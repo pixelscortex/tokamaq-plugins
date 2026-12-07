@@ -153,6 +153,69 @@ test("a second window editing another thread cannot restore sent or cleared draf
   third.dispose();
 });
 
+test("overlapping sends from two windows clear only their own drafts", async () => {
+  const member = "overlapping-writes";
+  const first = await reopened(member);
+  const second = await reopened(member);
+  first.drafts.setDraft(threadId, "First message");
+  second.drafts.setDraft("other", "Second message");
+
+  let release!: () => void;
+  const stored = new Promise<void>((resolve) => (release = resolve));
+  const firstSend = sender(first.drafts, threadId, () => stored);
+  const secondSend = sender(second.drafts, "other", () => stored);
+  try {
+    const sending = [firstSend.send(), secondSend.send()];
+    release();
+    second.drafts.setDraft("unsent", "Keep this");
+    await Promise.all(sending);
+
+    const third = await reopened(member);
+    try {
+      expect(third.drafts.draftOf(threadId)).toBe("");
+      expect(third.drafts.draftOf("other")).toBe("");
+      expect(third.drafts.draftOf("unsent")).toBe("Keep this");
+    } finally {
+      third.dispose();
+    }
+  } finally {
+    firstSend.dispose();
+    secondSend.dispose();
+    first.dispose();
+    second.dispose();
+  }
+});
+
+test("a successful send clears the stored draft after a transient write failure", async () => {
+  const member = "temporary-storage-failure";
+  const first = await reopened(member);
+  first.drafts.setDraft(threadId, "Send this");
+  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+    throw new Error("Cannot write to storage");
+  });
+  const sending = sender(first.drafts, threadId);
+  try {
+    first.drafts.setDraft("other", "An unsaved edit");
+    expect(write).toHaveBeenCalledOnce();
+    expect(first.drafts.draftOf("other")).toBe("An unsaved edit");
+    await sending.send();
+    expect(first.drafts.draftOf("other")).toBe("An unsaved edit");
+    first.drafts.setDraft("other", "Edit after storage recovers");
+
+    const second = await reopened(member);
+    try {
+      expect(second.drafts.draftOf(threadId)).toBe("");
+      expect(second.drafts.draftOf("other")).toBe("Edit after storage recovers");
+    } finally {
+      second.dispose();
+    }
+  } finally {
+    write.mockRestore();
+    sending.dispose();
+    first.dispose();
+  }
+});
+
 test.each(["same window", "another window"])("an edit during a delayed Send survives reopening (%s)", async (where) => {
   const member = `delayed-${where}`;
   const first = await reopened(member);

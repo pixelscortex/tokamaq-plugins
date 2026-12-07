@@ -427,14 +427,15 @@ async function checkForceAndSteer({ client, ai, folder, scratch, processInfo, cl
       await control.firstText();
       const pid = Number(await readFile(join(busyProject, "busy-pid"), "utf8"));
       assert.ok(processInfo(pid));
-      const stopBudget = STOP_GRACE_MS + FORCE_DRAIN_MS + 2_000;
       await control.stop();
+      // Start the deadline before releasing the spin so the five-second host watchdog cannot pass this check.
+      const deadline = performance.now() + STOP_GRACE_MS + FORCE_DRAIN_MS + 750;
       await writeFile(join(busyProject, "go"), "");
       await until("agent starts spinning", () => Bun.file(join(busyProject, "spinning")).exists());
       await until(
-        "Stop reaps the spinning invocation's program",
-        () => processInfo(pid) === undefined,
-        stopBudget,
+        "Stop reaps the spinning invocation's program before the watchdog",
+        () => processInfo(pid) === undefined && performance.now() < deadline,
+        deadline - performance.now(),
       );
     },
   });

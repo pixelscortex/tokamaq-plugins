@@ -27,33 +27,49 @@ type Saved = {
   chosenFolder?: string;
 };
 
+type Edit = (saved: Saved) => void | false;
+const FOLDER_PICK = Symbol();
+
 export function createChatState(memberId: string) {
   const key = JSON.stringify(["tokamaq.chat.composer", namespace, memberId]);
   const [revision, changed] = createSignal(0, { ownedWrite: true });
-  let memory: Saved = {};
-  let unavailable = false;
+  const pending = new Map<string | symbol, Edit>();
+  let stored: Saved = {};
+
+  function load(): Saved {
+    return (stored = JSON.parse(localStorage.getItem(key) ?? "{}") as Saved);
+  }
+  function withPending(): Saved {
+    const visible = { ...stored };
+    for (const edit of pending.values()) edit(visible);
+    return visible;
+  }
   function read(): Saved {
     revision();
-    if (!unavailable) {
-      try {
-        memory = JSON.parse(localStorage.getItem(key) ?? "{}") as Saved;
-      } catch {
-        unavailable = true;
-      }
+    try {
+      load();
+    } catch {
+      // Keep the last readable record while storage is unavailable.
     }
-    return memory;
+    return withPending();
   }
-  function update(edit: (current: Saved) => void | false) {
-    // Read again at write time: another window may already have sent or edited a draft.
-    const current = read();
-    if (edit(current) === false) return;
-    if (!unavailable) {
-      try {
+  function update(entry: string | symbol, edit: Edit) {
+    try {
+      // Read, edit and write the shared record synchronously, before notifying the UI.
+      const current = { ...load() };
+      if (pending.has(entry) && edit(withPending()) === false) return;
+      if (edit(current) === false) {
+        if (!pending.delete(entry)) return;
+      } else {
         if (Object.keys(current).length) localStorage.setItem(key, JSON.stringify(current));
         else localStorage.removeItem(key);
-      } catch {
-        unavailable = true;
+        stored = current;
+        pending.delete(entry);
       }
+    } catch {
+      // Keep the edit visible here without using it as the base for another write.
+      if (edit(withPending()) === false) return;
+      pending.set(entry, edit);
     }
     changed((n) => n + 1);
   }
@@ -83,10 +99,10 @@ export function createChatState(memberId: string) {
   return {
     draftOf: (thread: string) => draftIn(read(), thread),
     setDraft(thread: string, text: string) {
-      update((saved) => writeDraft(saved, thread, text));
+      update(thread, (saved) => writeDraft(saved, thread, text));
     },
     clearSent(thread: string, sent: string) {
-      update((saved) => {
+      update(thread, (saved) => {
         if (draftIn(saved, thread) !== sent) return false;
         writeDraft(saved, thread, "");
       });
@@ -94,7 +110,7 @@ export function createChatState(memberId: string) {
     newFolder: (): Folder => read().newFolder ?? { kind: "own" },
     chosenFolder: () => read().chosenFolder,
     pickFolder(folder: Folder, remember: boolean) {
-      update((saved) => {
+      update(FOLDER_PICK, (saved) => {
         saved.newFolder = folder;
         if (remember && folder.kind === "chosen") saved.chosenFolder = folder.path;
       });

@@ -326,3 +326,29 @@ test("Stop forces immediately when its grace timer cannot be scheduled", async (
     control.close();
   }
 });
+
+test("Stop retries a rejected immediate kill once when the grace timer cannot be scheduled", async () => {
+  vi.useFakeTimers();
+  const control = turnControl("timer-failed-kill-retry", "window");
+  control.onStop(() => {});
+  const kill = vi.fn(async () => {})
+    .mockRejectedValueOnce(new Error("Native kill failed"))
+    .mockRejectedValueOnce(new Error("Native kill failed again"));
+  const running = control.run(() => new Promise(() => {}), kill);
+  const timer = vi.spyOn(globalThis, "setTimeout").mockImplementationOnce(() => {
+    throw new Error("Cannot schedule grace timer");
+  });
+  try {
+    await control.requestStop(async () => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kill).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(STOP_GRACE_MS * 2);
+    expect(kill).toHaveBeenCalledTimes(2);
+    await expect(control.forceStop()).resolves.toBeNull();
+    await expect(running).resolves.toBeUndefined();
+  } finally {
+    timer.mockRestore();
+    control.close();
+    vi.useRealTimers();
+  }
+});

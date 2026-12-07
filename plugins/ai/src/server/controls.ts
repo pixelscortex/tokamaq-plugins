@@ -151,16 +151,17 @@ export function turnControl(
       let graceTimer: ReturnType<typeof setTimeout> | undefined;
       function escalate(retry: boolean) {
         if (settled || agentClosed) return;
+        const attempt = () => {
+          if (settled || agentClosed) return;
+          void control.forceStop().catch(() => {
+            // Retry a transient kill failure once; manual Force stop remains available.
+            if (retry) escalate(false);
+          });
+        };
         try {
-          graceTimer = setTimeout(() => {
-            if (!settled && !agentClosed)
-              void control.forceStop().catch(() => {
-                // Retry a transient kill failure once; manual Force stop remains available.
-                if (retry) escalate(false);
-              });
-          }, STOP_GRACE_MS);
+          graceTimer = setTimeout(attempt, STOP_GRACE_MS);
         } catch {
-          void control.forceStop().catch(() => {});
+          attempt();
         }
       }
       // The timer belongs to the running turn, so it outlives the Stop action.
