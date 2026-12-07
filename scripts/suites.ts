@@ -18,6 +18,7 @@ const suites: Record<string, Suite> = {
   "code-sync-story": { kind: "server", script: "tests/server/code-sync-story-driver.mjs", mode: "run" },
   "code-sync-random": { kind: "server", script: "tests/server/code-sync-random-driver.mjs", mode: "run" },
   "code-sync-measure": { kind: "server", script: "tests/server/code-sync-measure-driver.mjs", mode: "run", optIn: true },
+  "code-worktrees": { kind: "server", script: "tests/server/code-worktrees-driver.mjs", mode: "replay" },
   "code-snapshots": { kind: "server", script: "tests/server/code-snapshots-driver.mjs", mode: "replay" },
   "claude-turns": { kind: "server", script: "plugins/claude/tests/turns.mjs", mode: "replay" },
   "codex-turns": { kind: "server", script: "plugins/codex/tests/e2e.mjs", mode: "replay" },

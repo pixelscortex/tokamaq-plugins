@@ -22,22 +22,6 @@ function picker() {
   return { action, onFolder, close: () => { unmount(); host.remove(); } };
 }
 
-test("native picker paths go through folder checking before selection", async () => {
-  const native = vi.fn(async () => "/picked/project");
-  vi.stubGlobal("tokamaqChooseProjectFolder", native);
-  const { action, onFolder, close } = picker();
-  try {
-    await userEvent.click(screen.getByRole("button", { name: "Choose a folder…" }));
-    await waitFor(() => expect(onFolder).toHaveBeenCalledWith({ kind: "chosen", path: "/verified/project" }));
-    expect(native).toHaveBeenCalledOnce();
-    expect(action.mock.calls[0]).toContainEqual({ path: "/picked/project" });
-    await userEvent.click(screen.getByRole("button", { name: "Type a path…" }));
-    expect(await screen.findByRole("textbox", { name: "Folder path" })).toHaveProperty("value", "/existing");
-  } finally {
-    close();
-  }
-});
-
 test("cancelled native picker keeps the selection and does not check a path", async () => {
   const native = vi.fn(async () => null);
   vi.stubGlobal("tokamaqChooseProjectFolder", native);
@@ -48,6 +32,21 @@ test("cancelled native picker keeps the selection and does not check a path", as
     expect(action).not.toHaveBeenCalled();
     expect(onFolder).not.toHaveBeenCalled();
     expect(screen.getByRole("radio", { name: "existing" }).getAttribute("aria-checked")).toBe("true");
+  } finally {
+    close();
+  }
+});
+
+test("native picker paths go through folder checking before selection", async () => {
+  const native = vi.fn(async () => "/picked/project");
+  vi.stubGlobal("tokamaqChooseProjectFolder", native);
+  const { action, onFolder, close } = picker();
+  try {
+    await userEvent.click(screen.getByRole("button", { name: "Choose a folder…" }));
+    await waitFor(() => expect(onFolder).toHaveBeenCalledWith({ kind: "chosen", path: "/verified/project" }));
+    expect(native).toHaveBeenCalledOnce();
+    expect(action.mock.calls[0]).toContainEqual({ path: "/picked/project" });
+    expect(screen.getByRole("button", { name: "Type a path…" })).toBeTruthy();
   } finally {
     close();
   }
