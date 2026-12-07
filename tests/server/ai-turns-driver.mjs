@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { authCaller, createApi, isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { FORCE_STOP_MS } from "../../plugins/ai/src/shared/turn-timing.ts";
 import { agentHarness, build, copySource, within, workspace } from "../fake-agent/harness.mjs";
+import { until } from "../support/routing.mjs";
 import { checkProfileTurns } from "../fake-agent/profile-turns.mjs";
 import { checkLaunchSettings } from "../fake-agent/launch-settings.mjs";
 
@@ -657,8 +658,8 @@ async function stopTurns() {
       replyOf(turn)(list)?.parts[0]?.text.startsWith("Partial reply"),
     );
     const args = { turnId: turn._id };
-    await desk.action(ai.run.stop, args);
     if (model === "ignore-stop") {
+      await h.waitFor(folder, "process-tree.json");
       const pids = JSON.parse(await readFile(join(folder, "process-tree.json"), "utf8"));
       const alive = (pid) => {
         const ps = Bun.spawnSync(["ps", "-ww", "-o", "stat=", "-p", String(pid)]);
@@ -666,18 +667,12 @@ async function stopTurns() {
         return stat !== "" && !stat.startsWith("Z");
       };
       assert.equal(new Set(pids).size, 3);
-      assert.ok(pids.every(alive), "the agent, child and grandchild are still running after Stop");
+      assert.ok(pids.every(alive), "the agent, child and grandchild are running");
+      await desk.action(ai.run.stop, args);
       assert.equal((await desk.action(ai.run.forceStop, args)).kind, "TooEarly");
-      const [stopping] = await turns.until("stop was requested", (list) => !!list[0]?.stoppingAt);
-      await messages.until("agent got Stop", (list) =>
-        replyOf(turn)(list)?.parts[0]?.text.endsWith("Stop received."),
-      );
-      await Bun.sleep(Math.max(0, stopping.stoppingAt + FORCE_STOP_MS - Date.now()));
-      assert.equal(await desk.action(ai.run.forceStop, args), null);
-      assert.ok(
-        pids.every((pid) => !alive(pid)),
-        `Force stop must end the entire group: ${pids}`,
-      );
+      await until("Stop ends the entire process group", () => pids.every((pid) => !alive(pid)), 5_000);
+    } else {
+      await desk.action(ai.run.stop, args);
     }
     assert.deepEqual(await running, { turnId: turn._id, state: "stopped" });
     const [stopped] = await turns.until("stopped", (list) => list[0].state === "stopped");

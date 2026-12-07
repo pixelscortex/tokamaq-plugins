@@ -2,6 +2,7 @@ import { fail } from "@tokamaq/sdk";
 import { TURN_ENDED } from "@tokamaq/sdk/agent-turn";
 import type { Run } from "../contracts";
 import { errorText } from "../shared/turn-shared";
+import { STOP_GRACE_MS } from "../shared/turn-timing";
 
 type Steer = Parameters<Run["onSteer"]>[0];
 type Stop = Parameters<Run["onStop"]>[0];
@@ -34,6 +35,8 @@ export function turnControl(
   let closed = false;
   let forceKill: (() => Promise<void>) | undefined;
   let forcing: Promise<void> | undefined;
+  let resolveMarkedStop!: () => void;
+  const markedStop = new Promise<void>((resolve) => (resolveMarkedStop = resolve));
   let resolveForced!: () => void;
   const forcedEnd = new Promise<undefined>((resolve) => (resolveForced = () => resolve(undefined)));
   let steerLine: Promise<unknown> = Promise.resolve();
@@ -128,6 +131,7 @@ export function turnControl(
         stopRequested = false;
         throw error;
       }
+      resolveMarkedStop();
       cancelBefore?.();
       releaseSteers();
       try {
@@ -140,11 +144,22 @@ export function turnControl(
     },
     async run<T>(start: () => Promise<T>, kill: () => Promise<void>) {
       forceKill = kill;
+      let settled = false;
+      let graceTimer: ReturnType<typeof setTimeout> | undefined;
+      // The timer belongs to the running turn, so it outlives the Stop action.
+      void markedStop.then(() => {
+        if (settled || agentClosed || forcing) return;
+        graceTimer = setTimeout(() => {
+          if (!settled && !agentClosed) void control.forceStop().catch(() => {});
+        }, STOP_GRACE_MS);
+      });
       // A provider may never settle, even after every program dies. Race its promise, but let
       // any in-progress kill finish before releasing the queue if start settles during the kill.
       try {
         return await Promise.race([start(), forcedEnd]);
       } finally {
+        settled = true;
+        clearTimeout(graceTimer);
         await forcing;
         finishing = true;
         await steerLine;

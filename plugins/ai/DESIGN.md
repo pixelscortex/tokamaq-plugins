@@ -27,7 +27,8 @@ agent's prompt without changing the chat message.
 
 After hooks still run if Stop reaches a running agent. The reply ends with
 “Stopped · by Ari”, also when the sender stops their own turn. Cancelling
-a queued message shows just “Stopped”.
+a queued message shows just “Stopped”. If the agent is still running after
+three seconds, the Runner ends that turn’s programs automatically.
 
 While a turn runs, a member who can run here can use “Stop and send” to
 stop it and put their draft at the front of the queue. If the thread becomes

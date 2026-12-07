@@ -4,6 +4,7 @@ import type { AgentTurnStart } from "@tokamaq/sdk/agent-turn";
 import type { Agent } from "../src/contracts";
 import { startAgent } from "../src/server/agent-turn";
 import { turnControl } from "../src/server/controls";
+import { STOP_GRACE_MS } from "../src/shared/turn-timing";
 
 function linkedTurn(turnId: string, options: Partial<AgentTurnStart> = {}) {
   const input: AgentTurnStart = {
@@ -89,6 +90,22 @@ test("launch settings get space in the start frame before earlier history", asyn
     ]);
   } finally {
     await turn.end();
+  }
+});
+
+test("a graceful Stop cancels escalation even while the turn invocation is still open", async () => {
+  vi.useFakeTimers();
+  const turn = linkedTurn("gracefully-stopped");
+  try {
+    await turn.control.requestStop(async () => {});
+    expect(turn.send.mock.calls).toEqual([["stop", { threadId: "one-thread", turnId: "gracefully-stopped" }]]);
+    turn.finishAgent();
+    await turn.running;
+    await vi.advanceTimersByTimeAsync(STOP_GRACE_MS);
+    expect(turn.stopPrograms).not.toHaveBeenCalled();
+  } finally {
+    await turn.end();
+    vi.useRealTimers();
   }
 });
 

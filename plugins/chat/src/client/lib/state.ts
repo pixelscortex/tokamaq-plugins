@@ -12,13 +12,13 @@ export const NEW_THREAD = "new";
 export const openThread = state<Id<"threads"> | undefined>(undefined);
 
 /** Unsent text per thread, so switching threads never loses what was typed. */
-export const drafts = state<Readonly<Record<string, string>>>({});
+export const drafts = state<Readonly<Record<string, string>>>({}, { keep: "device" });
 
 /** Where the new thread will work once it is sent; "No folder" until one is picked. */
-export const newFolder = state<Folder>({ kind: "own" });
+export const newFolder = state<Folder>({ kind: "own" }, { keep: "device" });
 
 /** A folder picked with "Choose a folder…", offered first until it becomes a recent one. */
-export const chosenFolder = state<string | undefined>(undefined);
+export const chosenFolder = state<string | null>(null, { keep: "device" });
 
 /** The error line above the composer, shared by the new thread and an open one. */
 export const error = state<string | undefined>(undefined);

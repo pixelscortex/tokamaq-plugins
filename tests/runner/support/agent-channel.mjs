@@ -400,44 +400,18 @@ async function checkForceAndSteer({ client, ai, folder, scratch, processInfo, cl
 
   const forceProject = await folder("force-report");
   const busyProject = await folder("busy");
-  const forceReady = Promise.withResolvers();
-  const busyReady = Promise.withResolvers();
-  const stopping = (project, prompt, ready) => {
-    const result = claudeTurns.run(project, prompt, {
-      state: "stopped",
-      async during(control) {
-        await control.firstText();
-        const row = await control.replyUntil("turn running", () => true);
-        await control.stop();
-        ready.resolve({ turnId: row._id });
-      },
-    });
-    void result.catch(ready.reject);
-    return result;
-  };
-  const forced = stopping(forceProject, "@force-report", forceReady);
-  const busy = stopping(busyProject, "@busy", busyReady);
-  const [forceArgs, busyArgs] = await Promise.all([forceReady.promise, busyReady.promise]);
-  await Promise.all([
-    whileWaiting(),
-    until(
-      "Force stop deadline",
-      async () => {
-        const [tailDelay, busyDelay] = await Promise.all(
-          [forceArgs, busyArgs].map((args) => client.query(ai.turns.forceStopDelay, args)),
-        );
-        return tailDelay === 0 && busyDelay === 0;
-      },
-      12_000,
-    ),
-  ]);
-  await writeFile(join(forceProject, "go"), "");
-  await until("tail report in flight", () => Bun.file(join(forceProject, "report-ready")).exists());
-  const force = client.action(ai.run.forceStop, forceArgs);
-  void force.catch(() => {});
-  await until("Force stop sent", () => Bun.file(join(forceProject, "force-sent")).exists());
-  await writeFile(join(forceProject, "report-release"), "");
-  assert.equal(await force, null);
+  const forced = claudeTurns.run(forceProject, "@force-report", {
+    state: "stopped",
+    async during(control) {
+      await control.firstText();
+      await writeFile(join(forceProject, "go"), "");
+      await until("tail report in flight", () => Bun.file(join(forceProject, "report-ready")).exists());
+      await control.stop();
+      await until("Force stop sent", () => Bun.file(join(forceProject, "force-sent")).exists());
+      await writeFile(join(forceProject, "report-release"), "");
+    },
+  });
+  await Promise.all([whileWaiting(), forced]);
   const saved = await forced;
   assert.equal(saved.text, "ready: " + tail);
   assert.equal((await saved.steps())[0].state, "done");
@@ -446,19 +420,24 @@ async function checkForceAndSteer({ client, ai, folder, scratch, processInfo, cl
   await writeFile(join(siblingProject, "go"), "");
   assert.equal((await sibling).text, "held-finished");
 
-  const pid = Number(await readFile(join(busyProject, "busy-pid"), "utf8"));
-  assert.ok(processInfo(pid));
-  await writeFile(join(busyProject, "go"), "");
-  await until("agent starts spinning", () => Bun.file(join(busyProject, "spinning")).exists());
-  const began = performance.now();
-  assert.equal(await client.action(ai.run.forceStop, busyArgs), null);
-  await busy;
-  await until(
-    "native Force stop reaps the spinning invocation's program",
-    () => processInfo(pid) === undefined,
-    2_000,
-  );
-  assert.ok(performance.now() - began < 4_500, "Force stop completed before the five second watchdog");
+  await claudeTurns.run(busyProject, "@busy", {
+    state: "stopped",
+    async during(control) {
+      await control.firstText();
+      const pid = Number(await readFile(join(busyProject, "busy-pid"), "utf8"));
+      assert.ok(processInfo(pid));
+      const began = performance.now();
+      await control.stop();
+      await writeFile(join(busyProject, "go"), "");
+      await until("agent starts spinning", () => Bun.file(join(busyProject, "spinning")).exists());
+      await until(
+        "Stop reaps the spinning invocation's program",
+        () => processInfo(pid) === undefined,
+        4_500,
+      );
+      assert.ok(performance.now() - began < 4_500, "Stop completed before the five second watchdog");
+    },
+  });
   // Discovery routes a real invocation through Claude's host; it can only
   // respond after the watchdog has reset the stuck realm.
   await until("Claude answers again after the watchdog", async () =>

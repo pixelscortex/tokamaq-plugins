@@ -1,5 +1,5 @@
 import { createRoot, flush } from "solid-js";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { TokamaqClient, type ClientTransport, type Id, type JsonValue } from "@tokamaq/sdk";
 import { onSent, type Sent } from "../src/client/api";
 import { createSend } from "../src/client/lib/send";
@@ -77,4 +77,49 @@ test("in a window without a Runner a Send is announced with no folder", async ()
   const { log, seen } = await sendOnce(undefined);
   expect(log).toEqual(["stored", "chat/folders:resolve", "announced"]);
   expect(seen[0]?.folder).toBeUndefined();
+});
+
+test("a fresh window restores unsent text and its folder, but discards sent and cleared text", async () => {
+  const openWindow = async () => {
+    vi.resetModules();
+    return import("../src/client/lib/state");
+  };
+  const first = await openWindow();
+  first.setDraft(first.NEW_THREAD, "Start a new thread");
+  first.setDraft(threadId, "Continue this thread");
+  first.setDraft("cleared", "Discard this");
+  const folder = { kind: "chosen", path: "/home/sam/invoices-app" } as const;
+  first.newFolder.set(folder);
+  first.chosenFolder.set(folder.path);
+  flush();
+
+  const reopened = await openWindow();
+  expect(reopened.draftOf(reopened.NEW_THREAD)).toBe("Start a new thread");
+  expect(reopened.draftOf(threadId)).toBe("Continue this thread");
+  expect(reopened.draftOf("cleared")).toBe("Discard this");
+  expect(reopened.newFolder()).toEqual(folder);
+  expect(reopened.chosenFolder()).toBe(folder.path);
+
+  const { createSend: sendFromWindow } = await import("../src/client/lib/send");
+  const c = client(async () => folder.path, []);
+  const { dispose, send } = createRoot((dispose) => ({
+    dispose,
+    ...sendFromWindow(c, {
+      draftKey: () => threadId,
+      store: async () => ({ threadId, messageId, first: false }),
+    }),
+  }));
+  try {
+    await send();
+    reopened.setDraft("cleared", "");
+    flush();
+  } finally {
+    dispose();
+  }
+
+  const restored = await openWindow();
+  expect(restored.draftOf(threadId)).toBe("");
+  expect(restored.draftOf("cleared")).toBe("");
+  expect(restored.draftOf(restored.NEW_THREAD)).toBe("Start a new thread");
+  expect(restored.newFolder()).toEqual(folder);
 });

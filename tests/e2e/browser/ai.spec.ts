@@ -279,14 +279,10 @@ test("Enter steers, Cmd+Enter queues in order, and Escape stops", async ({ brows
     await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
 
     await selectReplay("ignore-stop");
-    await send("Test force stop");
+    await send("Stop an unresponsive agent");
     await expect(conversation(page)).toContainText("Partial reply from a stuck agent.");
-    const forceStop = page.getByRole("button", { name: "Force stop", exact: true });
     await page.getByRole("button", { name: "Stop", exact: true }).click();
     await expect(conversation(page)).toContainText("Stop received.");
-    await expect(forceStop).not.toBeVisible();
-    await expect(forceStop).toBeVisible();
-    await forceStop.click();
     await expect(conversation(page).getByText(/^Stopped · by /)).toHaveCount(3);
   } finally {
     await context.close();
