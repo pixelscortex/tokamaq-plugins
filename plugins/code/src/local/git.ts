@@ -98,7 +98,7 @@ export async function readGit(ctx: CallerActionContext, root: string, args: stri
 
 /** Completes a worktree operation even if the caller disconnects during it. */
 export async function writeWorktree(
-  ctx: CallerActionContext, root: string, operation: "add" | "remove" | "prune" | "repair", ...args: string[]
+  ctx: CallerActionContext, root: string, operation: "add" | "remove" | "move" | "repair", ...args: string[]
 ): Promise<void> {
   const result = await gitAt(ctx, root)(["worktree", operation, ...args]);
   if (result.code !== 0) throw new Error(`Git could not ${operation} the worktree: ${result.err.join("\n")}`);

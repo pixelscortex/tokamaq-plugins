@@ -1,13 +1,13 @@
 /// <reference types="node" />
 import { createHash } from "node:crypto";
-import { lstat, mkdir, realpath } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath, rename } from "node:fs/promises";
 import { basename, dirname, relative, sep } from "node:path";
 import type { CallerActionContext } from "@tokamaq/sdk";
-import { deleteBranchAt, readGit, repository, writeWorktree } from "./git";
-import { isFullLocalPath, join, pathKey, samePath } from "./paths";
+import { deleteBranchAt, folderPath, readGit, repository, writeWorktree } from "./git";
+import { ancestors, isFullLocalPath, join, pathKey, resolveGitPath, samePath } from "./paths";
 
-type Identity = { gitCommonDir: string; branch: string };
-export type Worktree = Identity & { repoRoot: string; path: string; baseCommit: string };
+type Identity = { gitCommonDir: string; gitDir: string };
+export type Worktree = Identity & { repoRoot: string; path: string; reservedPath: string; branch: string; baseCommit: string; prefix: string };
 
 export const MISSING_WORKTREE = "This thread’s worktree is missing or has moved. Restore or locate it in the thread header.";
 
@@ -32,7 +32,11 @@ export async function inspectFolder(ctx: CallerActionContext, folder: string) {
     branchName(ctx, repoRoot),
     dirtyFiles(ctx, repoRoot),
   ]);
-  return { repoRoot, gitCommonDir, baseRef: baseRef ?? "HEAD", dirty };
+  return { repoRoot, gitCommonDir, baseRef: baseRef ?? "HEAD", dirty, prefix: repo.prefix };
+}
+
+export function repositoryDigest(repoRoot: string) {
+  return createHash("sha256").update(repoRoot).digest("hex").slice(0, 8);
 }
 
 export async function baseCommit(ctx: CallerActionContext, repoRoot: string, ref: string, detached = false) {
@@ -45,18 +49,14 @@ export async function baseCommit(ctx: CallerActionContext, repoRoot: string, ref
   return commit;
 }
 
-export function worktreeTarget(data: string, repoRoot: string, text: string, key: string) {
-  const digest = createHash("sha256").update(repoRoot).digest("hex").slice(0, 8);
-  const slug = text.trim().split("\n", 1)[0]!.toLowerCase().replace(/[^a-z0-9]+/g, "-")
-    .slice(0, 32).replace(/^-|-$/g, "");
-  return {
-    path: join(data, "worktrees", `${basename(repoRoot)}-${digest}`, key),
-    branch: `tokamaq/${slug || "thread"}-${key.slice(0, 4)}`,
-  };
+export async function branchTaken(ctx: CallerActionContext, { repoRoot, branch }: Worktree) {
+  const desc = `refs/heads/${branch}`;
+  const refs = await readGit(ctx, repoRoot, ["for-each-ref", "--format=%(refname)", "refs/heads/tokamaq"]);
+  return refs.some((ref) => ref === desc || ref.startsWith(desc + "/") || desc.startsWith(ref + "/"));
 }
 
-async function dirtyFiles(ctx: CallerActionContext, path: string) {
-  return (await readGit(ctx, path, ["status", "--porcelain", "--untracked-files=all"])).length;
+async function dirtyFiles(ctx: CallerActionContext, path: string, ignored = false) {
+  return (await readGit(ctx, path, ["status", "--porcelain", "--untracked-files=all", ...(ignored ? ["--ignored"] : [])])).length;
 }
 
 export async function existingPath(path: string) {
@@ -66,19 +66,42 @@ export async function existingPath(path: string) {
   });
 }
 
-/** Accept only the root of a worktree on the recorded branch in the recorded repository. */
-export async function matchesWorktree(ctx: CallerActionContext, path: string, identity: Identity) {
-  if (!await existingPath(path)) return false;
-  const repo = await repository(ctx, path).catch(() => undefined);
+async function registeredFolder({ gitDir }: Identity) {
+  const file = (await readFile(join(gitDir, "gitdir"), "utf8")).replace(/\r?\n$/, "");
+  const root = dirname(resolveGitPath(gitDir, file));
+  return realpath(root).catch(() => root);
+}
+
+async function registeredAt(identity: Identity, path: string) {
+  return samePath(await registeredFolder(identity), await realpath(path).catch(() => path));
+}
+
+async function linkedIdentity(ctx: CallerActionContext, path: string, identity: Identity) {
+  if (!isFullLocalPath(path) || !await existingPath(path)) return false;
+  const repo = await repository(ctx, path);
   if (!repo || repo.prefix) return false;
-  return await branchName(ctx, repo.root) === identity.branch &&
-    samePath(await commonDir(ctx, repo.root), identity.gitCommonDir);
+  const [common, gitDir] = await Promise.all([
+    commonDir(ctx, repo.root),
+    readGit(ctx, repo.root, ["rev-parse", "--absolute-git-dir"]).then((lines) => realpath(lines.join("\n"))),
+  ]);
+  return !samePath(gitDir, common) && samePath(common, identity.gitCommonDir) && samePath(gitDir, identity.gitDir);
+}
+
+export async function matchesWorktree(ctx: CallerActionContext, path: string, identity: Identity) {
+  return await linkedIdentity(ctx, path, identity) && await registeredAt(identity, await realpath(path));
+}
+
+export async function existingAncestor(path: string, exists = existingPath) {
+  if (await exists(path)) return path;
+  for (const ancestor of ancestors(path)) {
+    if (await exists(ancestor)) return ancestor;
+  }
+  throw new Error("The worktree path’s filesystem root is unavailable.");
 }
 
 async function prepareParent(worktree: Worktree) {
   const parent = dirname(worktree.path);
-  let ancestor = parent;
-  while (!await existingPath(ancestor)) ancestor = dirname(ancestor);
+  const ancestor = await existingAncestor(parent);
   const canonical = join(await realpath(ancestor), relative(ancestor, parent));
   const repo = pathKey(worktree.repoRoot);
   if (pathKey(canonical) === repo || pathKey(canonical).startsWith(repo.endsWith(sep) ? repo : repo + sep))
@@ -86,52 +109,123 @@ async function prepareParent(worktree: Worktree) {
   await mkdir(parent, { recursive: true });
 }
 
-async function checkRepository(ctx: CallerActionContext, worktree: Worktree) {
+export async function ensureThreadFolder({ path, prefix }: Worktree) {
+  if (!prefix) return;
+  const folder = join(path, prefix);
+  const ancestor = await existingAncestor(folder);
+  if (!samePath(await realpath(ancestor), join(await realpath(path), relative(path, ancestor))))
+    throw new Error("The chosen subfolder points outside the worktree location.");
+  await mkdir(folder, { recursive: true });
+}
+
+export async function checkRepository(ctx: CallerActionContext, worktree: Worktree) {
   if (!isFullLocalPath(worktree.repoRoot) ||
-      !samePath(await commonDir(ctx, worktree.repoRoot), worktree.gitCommonDir))
+      !samePath(await commonDir(ctx, worktree.repoRoot).catch(() => ""), worktree.gitCommonDir))
     throw new Error("The original Git repository is no longer available.");
 }
 
 export async function addWorktree(ctx: CallerActionContext, worktree: Worktree) {
   if (await existingPath(worktree.path)) {
-    if (await matchesWorktree(ctx, worktree.path, worktree)) return;
+    if (await matchesWorktree(ctx, worktree.path, worktree) && await branchName(ctx, worktree.path) === worktree.branch) return;
     throw new Error("The worktree path already exists and does not match this thread.");
   }
   await checkRepository(ctx, worktree);
   await prepareParent(worktree);
+  if (await existingPath(worktree.gitDir)) throw new Error("The worktree’s Git registration is already occupied.");
   await writeWorktree(ctx, worktree.repoRoot, "add", "-b", worktree.branch, worktree.path, worktree.baseCommit);
+  if (!await matchesWorktree(ctx, worktree.path, worktree))
+    throw new Error("Git created a worktree with an unexpected registration. Locate it manually.");
 }
 
-export async function restoreWorktree(ctx: CallerActionContext, worktree: Worktree) {
-  if (await matchesWorktree(ctx, worktree.path, worktree)) return;
+export async function restoreWorktree(ctx: CallerActionContext, worktree: Worktree, recovery: { gitDir: string; path: string }) {
+  const restored = { ...worktree, gitDir: recovery.gitDir };
+  if (await matchesWorktree(ctx, restored.path, restored).catch(() => false)) return;
   if (await existingPath(worktree.path)) throw new Error("The worktree path is occupied. Locate the worktree or move the occupying folder first.");
   await checkRepository(ctx, worktree);
   await prepareParent(worktree);
-  await writeWorktree(ctx, worktree.repoRoot, "prune", "--expire", "now");
-  await writeWorktree(ctx, worktree.repoRoot, "add", "--", worktree.path, worktree.branch);
+  const staged = { ...restored, path: recovery.path };
+  if (!await matchesWorktree(ctx, staged.path, staged)) {
+    if (await existingPath(staged.path) || await existingPath(staged.gitDir))
+      throw new Error("The worktree recovery location is occupied.");
+    const backup = join(worktree.gitCommonDir, `tokamaq-worktree-recovery-${basename(staged.gitDir)}`);
+    const registered = await existingPath(worktree.gitDir);
+    if (registered) {
+      if (!samePath(await realpath(worktree.gitDir), worktree.gitDir) ||
+          !await registeredAt(worktree, worktree.path) || await existingPath(join(worktree.gitDir, "locked")) ||
+          await existingPath(backup))
+        throw new Error("The worktree’s Git registration is locked or points elsewhere. Locate the worktree first.");
+      // Park only this registration. A moved folder must never share the new Git index.
+      await rename(worktree.gitDir, backup);
+    } else if (!samePath(worktree.path, worktree.reservedPath) && !await registeredAt({ ...worktree, gitDir: backup }, worktree.path).catch(() => false)) {
+      throw new Error("The relocated worktree’s Git registration is missing. Locate it first.");
+    }
+    try {
+      await prepareParent(staged);
+      await writeWorktree(ctx, worktree.repoRoot, "add", "--", staged.path, staged.branch);
+    } catch (cause) {
+      if (!await existingPath(staged.gitDir) && await existingPath(backup))
+        await rename(backup, worktree.gitDir);
+      throw cause;
+    }
+  }
+  if (!await matchesWorktree(ctx, staged.path, staged) || await branchName(ctx, staged.path) !== worktree.branch)
+    throw new Error("The staged worktree does not match this thread.");
+  try {
+    await writeWorktree(ctx, worktree.repoRoot, "move", "--", staged.path, restored.path);
+  } catch (cause) {
+    throw new Error(`The restored worktree is at ${staged.path}. Remove the obstruction and retry Restore.`, { cause });
+  }
+  if (!await matchesWorktree(ctx, restored.path, restored))
+    throw new Error("Git restored the worktree with an unexpected registration.");
 }
 
 export async function locateWorktree(ctx: CallerActionContext, worktree: Worktree, path: string) {
-  if (!isFullLocalPath(path) || !await matchesWorktree(ctx, path, worktree))
-    throw new Error("Choose the worktree root on this thread’s branch and in its original Git repository.");
-  const found = await realpath(path);
-  if (!samePath(found, worktree.path)) {
-    await checkRepository(ctx, worktree);
-    await writeWorktree(ctx, worktree.repoRoot, "repair", found);
-  }
+  const expanded = folderPath(path.trim());
+  if (!await linkedIdentity(ctx, expanded, worktree) || await branchName(ctx, expanded) !== worktree.branch)
+    throw new Error("Choose this thread’s linked worktree root on its original branch and in its original Git repository.");
+  const found = await realpath(expanded);
+  if (!await registeredAt(worktree, found) && await existingPath(await registeredFolder(worktree)))
+    throw new Error("The Git registration points to a different worktree folder.");
   return found;
 }
 
-export async function removeWorktree(ctx: CallerActionContext, worktree: Worktree): Promise<boolean> {
-  if (!await matchesWorktree(ctx, worktree.path, worktree) || await dirtyFiles(ctx, worktree.path)) return false;
+export async function repairWorktree(ctx: CallerActionContext, worktree: Worktree, found: string) {
+  if (await registeredAt(worktree, found)) return;
   await checkRepository(ctx, worktree);
-  const tip = await baseCommit(ctx, worktree.repoRoot, worktree.branch);
-  const [ahead] = await readGit(ctx, worktree.repoRoot, ["rev-list", "--count", `${worktree.baseCommit}..${tip}`]);
-  await writeWorktree(ctx, worktree.repoRoot, "remove", "--", worktree.path);
-  if (ahead === "0") {
-    const refs = await readGit(ctx, worktree.repoRoot, ["worktree", "list", "--porcelain"]);
-    if (!refs.includes(`branch refs/heads/${worktree.branch}`))
-      await deleteBranchAt(ctx, worktree.repoRoot, worktree.branch, tip);
+  await writeWorktree(ctx, worktree.repoRoot, "repair", found);
+}
+
+async function operationInProgress(ctx: CallerActionContext, path: string) {
+  const markers = ["MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD", "sequencer", "BISECT_START"];
+  const args = markers.flatMap((marker) => ["--git-path", marker]);
+  const paths = await readGit(ctx, path, ["rev-parse", "--path-format=absolute", ...args]);
+  if (paths.length !== markers.length) throw new Error("Git could not check for an operation in progress.");
+  for (const marker of paths) {
+    if (await existingPath(marker)) return true;
+  }
+  return false;
+}
+
+export async function removeWorktree(ctx: CallerActionContext, worktree: Worktree): Promise<boolean> {
+  const safe = await (async () => await matchesWorktree(ctx, worktree.path, worktree) &&
+    !await dirtyFiles(ctx, worktree.path, true) && !await operationInProgress(ctx, worktree.path))().catch(() => false);
+  if (!safe) return false;
+  if (!await branchName(ctx, worktree.path)) {
+    const refs = await readGit(ctx, worktree.path, ["for-each-ref", "--contains", "HEAD", "refs/heads", "refs/tags"]);
+    if (!refs.length) return false;
+  }
+  await checkRepository(ctx, worktree);
+  const tip = await baseCommit(ctx, worktree.repoRoot, worktree.branch).catch(() => undefined);
+  const ahead = tip && (await readGit(ctx, worktree.repoRoot, ["rev-list", "--count", `${worktree.baseCommit}..${tip}`]).catch(() => []))[0];
+  try {
+    await writeWorktree(ctx, worktree.repoRoot, "remove", "--", worktree.path);
+  } catch {
+    return false;
+  }
+  if (tip && ahead === "0") {
+    const refs = await readGit(ctx, worktree.repoRoot, ["worktree", "list", "--porcelain"]).catch(() => undefined);
+    if (refs && !refs.includes(`branch refs/heads/${worktree.branch}`))
+      await deleteBranchAt(ctx, worktree.repoRoot, worktree.branch, tip).catch(() => {});
   }
   return true;
 }

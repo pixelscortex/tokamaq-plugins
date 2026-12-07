@@ -27,9 +27,16 @@ async function clear(dir) {
 }
 
 async function parentState(folder) {
+  async function files(dir, prefix = "") {
+    const entries = (await readdir(dir, { withFileTypes: true })).filter((entry) => entry.name !== ".git");
+    return (await Promise.all(entries.map(async (entry) => {
+      const file = join(dir, entry.name);
+      const key = prefix + entry.name;
+      return entry.isDirectory() ? files(file, key + "/") : [[key, await readFile(file, "hex")]];
+    }))).flat().sort(([a], [b]) => a.localeCompare(b));
+  }
   return {
-    entries: await Promise.all((await readdir(folder)).filter((name) => name !== ".git").sort().map(async (name) =>
-      [name, await readFile(join(folder, name), "hex")])),
+    entries: await files(folder),
     status: git(folder, "status", "--porcelain", "--untracked-files=all"),
     index: await readFile(join(folder, ".git", "index"), "hex"),
     head: git(folder, "rev-parse", "HEAD"),
@@ -152,20 +159,107 @@ exec /usr/bin/git "$@"
   return shim;
 }
 
+async function gitMarker(name) {
+  const commands = await h.folder(`${name} Git commands`);
+  const marker = join(commands, "calls");
+  const shim = join(commands, "git");
+  const literal = "'" + marker.replaceAll("'", "'\\''") + "'";
+  await writeFile(shim, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${literal}\nexec /usr/bin/git "$@"\n`);
+  await chmod(shim, 0o755);
+  return { marker, env: { PATH: `${commands}:${h.bin}:${process.env.PATH}` } };
+}
+
 async function hostedWorktree(parent) {
   const address = await h.serve("hosted", { shared: true, windowRouted: true });
-  const owner = await h.connect(address, { local: true, token: h.ownerToken });
+  const [ownerEnv, memberEnv] = await Promise.all([gitMarker("owner"), gitMarker("member")]);
+  let owner = await h.connect(address, { local: true, token: h.ownerToken, env: ownerEnv.env });
+  const member = await h.connect(address, {
+    local: true, token: (await h.signInMember(address, "Noor")).key, env: memberEnv.env,
+  });
   const started = await owner.action(code.worktrees.start, { folder: parent, text: "Hosted worktree" });
   assert.ok(started?.threadId && !started.warning, JSON.stringify(started));
-  assert.equal(await owner.action(chat.folders.resolve, { threadId: started.threadId }), started.folder);
+  const args = { threadId: started.threadId };
+  const path = started.folder;
+  assert.equal(await owner.action(chat.folders.resolve, args), path);
+  assert.equal(await member.action(code.worktrees.status, args), null);
+  assert.equal(await member.query(code["worktree-data"].get, args), null);
+  await assert.rejects(member.mutation(code["worktree-data"].update, { ...args, previousPath: path, state: "missing" }), /worktree changed/i);
+  await assert.rejects(member.mutation(code["worktree-data"].relocate, { ...args, previousPath: path, folder: parent }), /worktree changed/i);
+  await assert.rejects(member.action(code.worktrees.restore, args), /no worktree on this device/i);
+  await assert.rejects(member.action(code.worktrees.locate, { ...args, path }), /no worktree on this device/i);
+  assert.match(await readFile(ownerEnv.marker, "utf8"), /worktree add -b tokamaq/);
+  assert.equal(await Bun.file(memberEnv.marker).exists(), false);
+
   const runTurn = run(owner, started, "edit", started.messageId, started.folder);
   await h.gate(started.folder, "go");
   const result = await runTurn;
   assert.equal(result.state, "done", JSON.stringify(result));
   assert.equal(result.hookNotice, undefined);
-  const preserved = await owner.action(chat.threads.removeLocal, { threadId: started.threadId });
-  assert.ok(preserved?.warning?.includes(started.folder), JSON.stringify(preserved));
-  console.log("worktrees: hosted thread used its creator’s Runner and kept its dirty worktree on deletion");
+
+  const ownerDevice = await h.ownerDevice(address, "Other computer");
+  const other = await h.connect(address, { token: ownerDevice });
+  await h.quit(owner);
+  assert.equal(await other.mutation(chat.threads.remove, args), null);
+  assert.deepEqual(await other.query(code["worktree-data"].pending, {}), []);
+  assert.deepEqual(await member.query(code["worktree-data"].pending, {}), []);
+  assert.equal(await Bun.file(join(path, "agent.txt")).exists(), true);
+
+  owner = await h.connect(address, { local: true, token: h.ownerToken, env: ownerEnv.env });
+  assert.deepEqual(await owner.query(code["worktree-data"].pending, {}), [started.threadId]);
+  const notices = await owner.action(code.worktrees.cleanupPending, {});
+  assert.equal(notices.length, 1);
+  assert.ok(notices[0].includes(path), JSON.stringify(notices));
+  assert.deepEqual(await owner.query(code["worktree-data"].pending, {}), []);
+  assert.equal(await owner.query(code["worktree-data"].get, args), null);
+  assert.equal(await Bun.file(join(path, "agent.txt")).exists(), true);
+  console.log("worktrees: hosted member cannot read or change worktree state; only the creator’s Runner ran Git and processed its queued cleanup");
+}
+
+async function subfolderAndHead(desk, parent) {
+  const picked = join(parent, "nested project");
+  const thread = await start(desk, picked, prompt("Subfolder thread", "from subfolder\n"));
+  const args = { threadId: thread.threadId };
+  const { path, branch } = await desk.action(code.worktrees.status, args);
+  assert.equal(thread.folder, join(path, "nested project"));
+  assert.equal((await desk.query(chat.threads.get, args)).folderOrigin, picked);
+  git(path, "switch", "-c", "thread-switched");
+  assert.deepEqual(await desk.action(code.worktrees.status, args), { state: "ready", branch: "thread-switched", path });
+  assert.equal(await desk.action(code.changes.branch, args), "thread-switched");
+  git(path, "switch", "--detach");
+  const detached = git(path, "rev-parse", "--short", "HEAD");
+  assert.deepEqual(await desk.action(code.worktrees.status, args), { state: "ready", branch: detached, path });
+  assert.equal(await desk.action(code.changes.branch, args), detached);
+  const started = run(desk, thread, "code-sync-gated");
+  void started.catch(() => {});
+  await h.waitFor(thread.folder, "agent.txt");
+  await h.gate(thread.folder, ".sync-go");
+  assert.equal((await started).state, "done");
+  assert.equal(await readFile(join(thread.folder, "agent.txt"), "utf8"), "from subfolder\n");
+  assert.equal(await Bun.file(join(path, "agent.txt")).text(), "base\n");
+
+  git(path, "switch", branch);
+  const moved = join(appData, "moved nested thread");
+  await rename(path, moved);
+  assert.equal(await desk.action(code.worktrees.locate, { ...args, path: moved }), moved);
+  assert.equal(await desk.action(chat.folders.resolve, args), join(moved, "nested project"));
+  console.log("worktrees: branch switches and detached HEAD stay ready; a subfolder remains the turn’s folder after Locate");
+}
+
+async function refusesRoot(desk) {
+  const repo = await h.folder("main checkout on the thread branch");
+  git(repo, "init", "-qb", "main");
+  await writeFile(join(repo, "file"), "stay here\n");
+  commit(repo, "Initial");
+  const thread = await start(desk, repo, "Root rejection");
+  const args = { threadId: thread.threadId };
+  const { branch } = await desk.action(code.worktrees.status, args);
+  await clear(thread.folder);
+  // Drop only the empty fixture registration so this branch can be checked out in the primary worktree.
+  git(repo, "worktree", "remove", thread.folder);
+  git(repo, "switch", branch);
+  await assert.rejects(desk.action(code.worktrees.locate, { ...args, path: repo }), /linked worktree root/);
+  assert.equal(await readFile(join(repo, "file"), "utf8"), "stay here\n");
+  assert.equal(git(repo, "branch", "--show-current"), branch);
 }
 
 try {
@@ -183,6 +277,8 @@ try {
     writeFile(join(parent, "staged.txt"), "base\n"),
     writeFile(join(parent, ".gitignore"), ".sync-go\nprocess-tree.json\n"),
   ]);
+  await mkdir(join(parent, "nested project"));
+  await writeFile(join(parent, "nested project", "tracked.txt"), "tracked\n");
   const initial = commit(parent, "Initial");
   const alternate = git(parent, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
     "commit-tree", "HEAD^{tree}", "-p", initial, "-m", "Alternate base");
@@ -222,16 +318,34 @@ try {
   }
   await changed(desk, a, aResult, aText, bText);
   await changed(desk, b, bResult, bText, aText);
+  const collision = await desk.action(code.worktrees.status, { threadId: interrupted[0].threadId });
+  git(parent, "branch", collision.branch, initial);
   for (const thread of interrupted.slice(0, 2)) {
     assert.equal(await desk.action(code.worktrees.restore, { threadId: thread.threadId }), null);
     assert.equal((await desk.action(code.worktrees.status, { threadId: thread.threadId })).state, "ready");
   }
+  const retried = await desk.action(code.worktrees.status, { threadId: interrupted[0].threadId });
+  assert.notEqual(retried.branch, collision.branch);
+  assert.notEqual(retried.path, collision.path);
+  assert.equal(git(parent, "rev-parse", collision.branch), initial);
+  assert.equal(await desk.action(chat.folders.resolve, { threadId: interrupted[0].threadId }), retried.path);
+  interrupted[0].folder = retried.path;
   await assert.rejects(desk.action(code.worktrees.restore, { threadId: interrupted[2].threadId }), /already exists/);
   console.log("worktrees: restart preserved folders, branches, and changes; recovered before/after Git interruption and rejected a collision");
 
   const aBranch = branches[0].branch;
   commit(a.folder, "Keep alpha's edit");
   assert.ok(git(parent, "diff", `${initial}..${aBranch}`, "--", "agent.txt").includes("+" + aText));
+  const movedB = join(appData, "moved beta");
+  await rename(b.folder, movedB);
+  const bArgs = { threadId: b.threadId };
+  const aArgs = { threadId: a.threadId };
+  await assert.rejects(desk.mutation(code["worktree-data"].relocate, {
+    ...bArgs, previousPath: b.folder, folder: a.folder,
+  }), /another thread already owns/i);
+  await assert.rejects(desk.mutation(code["worktree-data"].update, {
+    ...bArgs, previousPath: b.folder, path: a.folder, branch: aBranch, state: "ready",
+  }), /unexpected|unknown|extra|argument|field/i);
   await clear(a.folder);
   assert.equal((await desk.action(code.worktrees.status, { threadId: a.threadId })).state, "missing");
   await assert.rejects(desk.action(chat.folders.resolve, { threadId: a.threadId }), /missing or has moved/);
@@ -240,13 +354,16 @@ try {
   assert.equal(refused.state, "failed", JSON.stringify(refused));
   const refusedTurn = (await desk.query(ai.turns.list, { threadId: a.threadId })).find((row) => row._id === refused.turnId);
   assert.match(JSON.stringify(refusedTurn), /worktree is missing or has moved/);
-  await assert.rejects(desk.action(code.worktrees.locate, { threadId: a.threadId, path: b.folder }), /original Git repository/);
+  await assert.rejects(desk.action(code.worktrees.locate, { threadId: a.threadId, path: movedB }), /original Git repository/);
   assert.equal(await desk.action(code.worktrees.restore, { threadId: a.threadId }), null);
   assert.equal(await readFile(join(a.folder, "agent.txt"), "utf8"), aText + "\n");
-  const moved = join(appData, "moved alpha");
+  assert.equal(await desk.action(code.worktrees.locate, { ...bArgs, path: movedB }), movedB);
+  assert.equal(await desk.action(chat.folders.resolve, bArgs), movedB);
+  b.folder = movedB;
+  const moved = join(h.home, "moved alpha");
   await rename(a.folder, moved);
-  assert.equal(await desk.action(code.worktrees.locate, { threadId: a.threadId, path: moved }), moved);
-  assert.equal(await desk.action(chat.folders.resolve, { threadId: a.threadId }), moved);
+  assert.equal(await desk.action(code.worktrees.locate, { threadId: a.threadId, path: "~/moved alpha" }), moved);
+  assert.equal(await desk.action(chat.folders.resolve, aArgs), moved);
   console.log("worktrees: missing folder blocked the turn; Restore recovered commits; Locate checked identity and updated Chat");
 
   const kept = await desk.action(chat.threads.removeLocal, { threadId: b.threadId });
@@ -261,6 +378,8 @@ try {
   console.log("worktrees: deleting a dirty thread kept its folder and branch; deleting a clean thread removed both");
 
   for (let round = 1; round < 20; round++) await parallelThreads(desk, parent, [initial, alternate], before, round);
+  await subfolderAndHead(desk, parent);
+  await refusesRoot(desk);
   assert.deepEqual(await parentState(parent), before);
   console.log("worktrees: 20 overlapping pairs, isolated changes, parent files and Git index byte-identical");
 } finally {

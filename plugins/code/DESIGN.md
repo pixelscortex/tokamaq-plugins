@@ -11,6 +11,17 @@ screen as the app draws it with every plugin on. Nothing is drawn on top of
 the artboards; the table under "What it adds to others" says which artboard
 shows each part.
 
+Choosing a subfolder starts the thread in that same subfolder inside the new
+worktree. The branch chip follows the current branch or detached commit; both
+can run turns. Restore acts only on this thread’s registration. Locate accepts
+a moved worktree root on its original branch, including a path starting with
+`~/`. Retry picks a fresh name if Git already has the reserved branch.
+
+Closing keeps folders with ignored files, other local changes, a Git operation
+in progress, or any refusal from Git. The notice gives the folder and branch.
+A close from elsewhere waits for the owning Runner and shows its notice in
+Chat when that Runner next processes the cleanup.
+
 ## Screens
 
 | Screen                                                                                                                                                               | Source                                                                                      | Paper artboard              |
@@ -60,11 +71,13 @@ and number a reply's turn ("Turn 2").
   `chat.find("footer")` gap (8) and message column (760); ai's cards above it
   are narrower (`max-w-read`).
 - The worktree choice follows the folder rows in [Chat](../chat/DESIGN.md). Check
-  direct and worktree modes, and the empty heading added by AI.
+  direct and worktree modes, the singular dirty notice, a selected subfolder,
+  and the empty heading added by AI.
 - The branch chip (`ms-2` after the title) or the layout control: chat's
   header (`gap-2`, the title truncates, the folder chip follows the title).
   Chat's own folder chip uses the same `Chip mono` look; keep them alike.
-  In the missing state check space for Restore and Locate alongside
+  With a switched branch or detached HEAD, check that the chip still leaves room
+  for the title. In the missing state check space for Restore and Locate alongside
   [Code Sync](../code-sync/DESIGN.md)’s version chip.
 - The review panel's header (`h-12`, `ps-4 pe-2`): the shell's page header
   is also `h-12 ps-4 pe-2`, so the two lines sit level.

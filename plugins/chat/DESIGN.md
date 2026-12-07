@@ -30,8 +30,11 @@ stopped reply line ("Stopped · by Ari", "Failed · …"), and a queued message
 On desktop, “Choose a folder…” uses the native folder picker when available.
 Cancelling keeps the current choice. “Type a path…” opens the same dialog
 used on browsers and older desktop builds. Both paths use the same check.
-Recent folders show the selected repository for a worktree thread. If deleting
-a thread keeps its worktree, the composer notice gives the folder and branch.
+Picking a recent folder or “No folder” clears a previous picker error. Recent
+folders show the exact folder selected for a worktree thread, including a
+repository subfolder. If deletion keeps the worktree, the composer notice gives
+the folder and branch. For a deletion from another device, the notice appears
+when the owning Runner processes it.
 
 The folder dialog reports invalid paths and missing folders inline. A missing or mismatched local build says
 “This computer doesn’t have this server’s Chat build. Install it in Settings → Plugins.” An offline or lost Runner says
@@ -116,6 +119,8 @@ Chat fills the shell's `Region.Sidebar` (thread list) and `Region.Header`
   function changes, check the review panel mount in the shell's panel region.
 - The empty folder choices: check [Code](../code/DESIGN.md) below the choices
   for new worktree and direct folder modes; keep the agent heading above both.
+  Check that picking a recent folder or “No folder” clears the picker error and
+  that a kept worktree is reported in the composer.
 - The empty state heading style (`text-read font-semibold`): `ai`
   changes the text through `Original` and inherits the heading markup and style.
 - Removing or renaming any part: every action on it in `ai` and `code`

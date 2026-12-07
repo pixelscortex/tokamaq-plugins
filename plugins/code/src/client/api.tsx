@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
 import { isFailure, type Id, type MachineFailure, type ResultOf } from "@tokamaq/sdk";
-import { after, append, attach, before, useClient } from "@tokamaq/sdk/client";
+import { after, append, attach, before, useClient, useQuery } from "@tokamaq/sdk/client";
 import * as chat from "plugin:chat/client";
 import { api } from "../server/_generated/api";
 import { lastOfTurn, oneAtATime, turnChanged, turnOf } from "./lib/changes";
@@ -118,6 +118,35 @@ function SnapshotCleanup() {
 }
 
 export const Cleanup = attach(chat.find("Composer"), SnapshotCleanup);
+
+function WorktreeCleanup() {
+  const client = useClient();
+  const pending = useQuery(client, api["worktree-data"].pending, () => ({}));
+  createEffect(
+    () => !!pending.data()?.length,
+    (queued) => {
+      if (!queued) return;
+      let active = true;
+      let timer: ReturnType<typeof setTimeout>;
+      async function clean() {
+        if (!active) return;
+        try {
+          const notices = await client.action(api.worktrees.cleanupPending, {});
+          if (!isFailure(notices) && notices.length) chat.showNotice(notices.join(" "));
+        } catch {
+          // The pending rows stay queued until their Runner can finish.
+        } finally {
+          if (active) timer = setTimeout(clean, 3000);
+        }
+      }
+      timer = setTimeout(clean, 500);
+      return () => { active = false; clearTimeout(timer); };
+    },
+  );
+  return null;
+}
+
+export const PendingWorktrees = attach(chat.find("Composer"), WorktreeCleanup);
 
 /** The change card under the last reply of a turn, only when the turn changed something. */
 export const Changes = append(chat.find("footer"), ChangeCard, {

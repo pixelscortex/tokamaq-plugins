@@ -1,19 +1,24 @@
 /// <reference types="node" />
+import { realpath } from "node:fs/promises";
 import { action, fail, type CallerActionContext, type Id, v } from "@tokamaq/sdk";
 import { api as chat } from "plugin:chat/server";
-import { deleteSnapshots } from "../local/git";
-import { isFullLocalPath, samePath } from "../local/paths";
+import { currentBranch } from "../local/changes";
+import { deleteSnapshots, folderPath, repository } from "../local/git";
+import { isFullLocalPath, join, samePath } from "../local/paths";
 import {
-  addWorktree, baseCommit, inspectFolder, locateWorktree, matchesWorktree, MISSING_WORKTREE,
-  removeWorktree, restoreWorktree, worktreeTarget, type Worktree,
+  addWorktree, baseCommit, branchTaken, checkRepository, ensureThreadFolder, existingPath, inspectFolder,
+  locateWorktree, matchesWorktree, MISSING_WORKTREE, removeWorktree, repairWorktree, repositoryDigest, restoreWorktree,
 } from "../local/worktrees";
 import { api } from "./_generated/api";
 
 const threadArgs = { threadId: v.id("threads") };
-type Row = Worktree & {
-  threadId: Id<"threads">;
-  state: "provisioning" | "ready" | "missing";
-};
+type Row = NonNullable<Awaited<ReturnType<typeof getWorktree>>>;
+
+function getWorktree(ctx: CallerActionContext, threadId: Id<"threads">) {
+  return ctx.runQuery(api["worktree-data"].get, { threadId });
+}
+
+type State = "provisioning" | "ready" | "missing";
 
 const pending = new Map<string, Promise<unknown>>();
 
@@ -43,18 +48,19 @@ export const start = action({
     if (!data || !isFullLocalPath(data)) throw new Error("This device did not provide an app data folder.");
     const ref = baseRef?.trim() || repo.baseRef;
     const commit = await baseCommit(ctx, repo.repoRoot, ref, !baseRef?.trim() && ref === "HEAD");
-    const target = worktreeTarget(data, repo.repoRoot, text, crypto.randomUUID());
+    const folderOrigin = folderPath(folder);
     const { threadId, messageId, row } = await ctx.runMutation(api["worktree-data"].begin, {
-      text, folderOrigin: folder,
-      worktree: { ...target, repoRoot: repo.repoRoot, gitCommonDir: repo.gitCommonDir, baseRef: ref, baseCommit: commit },
+      text, folderOrigin, dataRoot: folderPath(data), repoRoot: repo.repoRoot, gitCommonDir: repo.gitCommonDir,
+      digest: repositoryDigest(repo.repoRoot), prefix: repo.prefix, baseRef: ref, baseCommit: commit,
     });
-    const result = { threadId, messageId, folder: target.path, folderOrigin: folder };
+    let reserved: Row | typeof row = row;
+    let warning: string | undefined;
     try {
-      await serial(threadId, () => provision(ctx, row));
-      return result;
+      await serial(threadId, () => provision(ctx, row, (next) => { reserved = next; }));
     } catch (cause) {
-      return { ...result, warning: `Couldn't create the worktree: ${errorText(cause)}` };
+      warning = `Couldn't create the worktree: ${errorText(cause)}`;
     }
+    return { threadId, messageId, folder: join(reserved.path, reserved.prefix), folderOrigin, ...(warning ? { warning } : {}) };
   },
 });
 
@@ -62,20 +68,46 @@ function errorText(cause: unknown) {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-function mark(ctx: CallerActionContext, row: Row, state: Row["state"], path?: string) {
-  return ctx.runMutation(api["worktree-data"].update, {
-    threadId: row.threadId, previousPath: row.path, state, ...(path === undefined ? {} : { path }),
-  });
+function mark(ctx: CallerActionContext, row: Pick<Row, "threadId" | "path">, state: State) {
+  return ctx.runMutation(api["worktree-data"].update, { threadId: row.threadId, previousPath: row.path, state });
 }
 
-async function provision(ctx: CallerActionContext, row: Row) {
-  await addWorktree(ctx, row);
-  await mark(ctx, row, "ready");
+function checkReservation(row: Pick<Row, "dataRoot" | "digest" | "repoRoot">) {
+  if (!samePath(row.dataRoot, process.env.TOKAMAQ_APP_DATA_DIR ?? "") || row.digest !== repositoryDigest(row.repoRoot))
+    throw new Error("The worktree reservation does not match this Runner.");
+}
+
+async function provision(
+  ctx: CallerActionContext, initial: Omit<Row, "_id" | "_creationTime">, reserved?: (row: Row) => void,
+) {
+  let row = initial;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    checkReservation(row);
+    if (!samePath(row.path, row.reservedPath)) throw new Error("The provisioning path is not reserved for this thread.");
+    await checkRepository(ctx, row);
+    if (await existingPath(row.path) || !await branchTaken(ctx, row)) {
+      try {
+        await addWorktree(ctx, row);
+      } catch (cause) {
+        if (await existingPath(row.path) || !await branchTaken(ctx, row)) throw cause;
+      }
+      if (await matchesWorktree(ctx, row.path, row)) {
+        await ensureThreadFolder(row);
+        await mark(ctx, row, "ready");
+        return;
+      }
+    }
+    if (attempt === 7) break;
+    const next = await ctx.runMutation(api["worktree-data"].retry, { threadId: row.threadId, previousPath: row.path });
+    row = next;
+    reserved?.(next);
+  }
+  throw new Error("Couldn’t create a branch with a unique name. Try again.");
 }
 
 async function callerWorktree(ctx: CallerActionContext, threadId: Id<"threads">) {
   if ((await ctx.runQuery(chat.callerFolder, { threadId }))?.kind !== "creator") return null;
-  return ctx.runQuery(api["worktree-data"].get, { threadId });
+  return getWorktree(ctx, threadId);
 }
 
 async function requireWorktree(ctx: CallerActionContext, threadId: Id<"threads">) {
@@ -84,9 +116,9 @@ async function requireWorktree(ctx: CallerActionContext, threadId: Id<"threads">
   return row;
 }
 
-async function checkedState(ctx: CallerActionContext, row: Row): Promise<Row["state"]> {
+async function checkedState(ctx: CallerActionContext, row: Row): Promise<State> {
   if (row.state === "provisioning") return row.state;
-  const state = await matchesWorktree(ctx, row.path, row) ? "ready" : "missing";
+  const state = await matchesWorktree(ctx, row.path, row).catch(() => false) ? "ready" : "missing";
   if (state !== row.state) await mark(ctx, row, state);
   return state;
 }
@@ -97,7 +129,9 @@ export const status = action({
   handler: (ctx, { threadId }) => serial(threadId, async () => {
     const row = await callerWorktree(ctx, threadId);
     if (!row) return null;
-    return { state: await checkedState(ctx, row), branch: row.branch, path: row.path };
+    const state = await checkedState(ctx, row);
+    const branch = state === "ready" ? await currentBranch(ctx, { root: row.path, prefix: "" }) : row.branch;
+    return { state, branch, path: row.path };
   }),
 });
 
@@ -107,9 +141,16 @@ export const restore = action({
   handler: (ctx, { threadId }) => serial(threadId, async () => {
     const row = await requireWorktree(ctx, threadId);
     if (row.state === "provisioning") await provision(ctx, row);
-    else {
-      await restoreWorktree(ctx, row);
-      await mark(ctx, row, "ready");
+    else if (!await matchesWorktree(ctx, row.path, row).catch(() => false)) {
+      checkReservation(row);
+      const args = { threadId, previousPath: row.path };
+      const recovery = await ctx.runMutation(api["worktree-data"].reserveRecovery, args);
+      await restoreWorktree(ctx, row, recovery);
+      await ensureThreadFolder(row);
+      await ctx.runMutation(api["worktree-data"].finishRecovery, args);
+    } else {
+      await ensureThreadFolder(row);
+      if (row.state !== "ready") await mark(ctx, row, "ready");
     }
     return null;
   }),
@@ -121,7 +162,9 @@ export const locate = action({
   handler: (ctx, { threadId, path }) => serial(threadId, async () => {
     const row = await requireWorktree(ctx, threadId);
     const found = await locateWorktree(ctx, row, path);
-    await mark(ctx, row, "ready", found);
+    await ensureThreadFolder({ ...row, path: found });
+    await ctx.runMutation(api["worktree-data"].relocate, { threadId, previousPath: row.path, folder: found });
+    await repairWorktree(ctx, row, found);
     return found;
   }),
 });
@@ -131,8 +174,8 @@ export async function checkTurnWorktree(ctx: CallerActionContext, threadId: Id<"
   if (!thread?.folderOrigin || thread.createdBy !== ctx.auth.user.id || thread.folderDevice !== ctx.auth.device.id)
     return;
   return serial(threadId, async () => {
-    const row = await ctx.runQuery(api["worktree-data"].get, { threadId });
-    if (!row || await checkedState(ctx, row) !== "ready" || !samePath(folder, row.path))
+    const row = await getWorktree(ctx, threadId);
+    if (!row || await checkedState(ctx, row) !== "ready" || !await isThreadFolder(ctx, row, folder))
       return fail("WorktreeUnavailable", {
         reason: row?.state === "provisioning"
           ? "This thread’s worktree isn’t ready. Retry in the thread header."
@@ -141,13 +184,31 @@ export async function checkTurnWorktree(ctx: CallerActionContext, threadId: Id<"
   });
 }
 
+async function isThreadFolder(ctx: CallerActionContext, row: Row, folder: string) {
+  if (!samePath(folder, join(row.path, row.prefix))) return false;
+  const found = await repository(ctx, folder).catch(() => undefined);
+  return found?.prefix === row.prefix && samePath(await realpath(found.root), await realpath(row.path));
+}
+
 export async function closeWorktree(ctx: CallerActionContext, threadId: Id<"threads">) {
   return serial(threadId, async () => {
-    const row = await ctx.runQuery(api["worktree-data"].get, { threadId });
-    if (!row) return;
-    await deleteSnapshots(ctx, { root: row.repoRoot, threadId });
-    const removed = await removeWorktree(ctx, row);
+    const row = await getWorktree(ctx, threadId);
+    if (!row?.pendingCleanup) return;
+    const removed = await removeWorktree(ctx, row).catch(() => false);
+    await checkRepository(ctx, row).then(() => deleteSnapshots(ctx, { root: row.repoRoot, threadId })).catch(() => {});
     await ctx.runMutation(api["worktree-data"].forget, { threadId });
     return { warning: removed ? undefined : `Kept the worktree at ${row.path} and branch ${row.branch}.` };
   });
 }
+
+export const cleanupPending = action({
+  on: "caller",
+  handler: async (ctx) => {
+    const warnings: string[] = [];
+    for (const threadId of await ctx.runQuery(api["worktree-data"].pending, {})) {
+      const result = await closeWorktree(ctx, threadId);
+      if (result?.warning) warnings.push(result.warning);
+    }
+    return warnings;
+  },
+});

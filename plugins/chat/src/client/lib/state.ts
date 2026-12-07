@@ -23,6 +23,10 @@ export const chosenFolder = state<string | undefined>(undefined);
 /** The error line above the composer, shared by the new thread and an open one. */
 export const error = state<string | undefined>(undefined);
 
+export function showNotice(message: string) {
+  error.set(message);
+}
+
 export function draftOf(key: string): string {
   return drafts()[key] ?? "";
 }

@@ -113,7 +113,7 @@ export function WorktreeChoice(props: EmptyProps) {
                 <Input mono placeholder={found.baseRef} value={choice().baseRef ?? ""} onInput={(event) => change({ baseRef: event.currentTarget.value })} />
               </label>
               <Show when={found.dirty}>
-                <p class="break-words text-label text-ink-2">{found.dirty} uncommitted changes stay in {found.repoRoot}.</p>
+                <p class="break-words text-label text-ink-2">{found.dirty} {found.dirty === 1 ? "uncommitted change stays" : "uncommitted changes stay"} in {found.repoRoot}.</p>
               </Show>
             </Show>
           </div>

@@ -51,6 +51,10 @@ function FolderPicker(props: EmptyProps): JSX.Element {
   const valid = () => isFullPath(typed());
   // On the Runner a caller action expands `~` and checks the folder exists;
   // a plain browser stores the path as typed.
+  function select(folder: Folder) {
+    setProblem(undefined);
+    props.onFolder(folder);
+  }
   async function choose(path: string) {
     if (!isFullPath(path)) {
       setProblem("Use a full path.");
@@ -71,7 +75,7 @@ function FolderPicker(props: EmptyProps): JSX.Element {
         );
         return;
       }
-      props.onFolder({ kind: "chosen", path: result });
+      select({ kind: "chosen", path: result });
       setChoosing(false);
     } catch (cause) {
       setProblem(errorText(cause));
@@ -101,7 +105,7 @@ function FolderPicker(props: EmptyProps): JSX.Element {
             label={folderName(path)}
             detail={path}
             checked={picked(path)}
-            onPick={() => props.onFolder({ kind: "chosen", path })}
+            onPick={() => select({ kind: "chosen", path })}
           />
         )}
       </For>
@@ -119,7 +123,7 @@ function FolderPicker(props: EmptyProps): JSX.Element {
         icon={glyphs.noFolder}
         label="No folder"
         checked={props.folder.kind === "own"}
-        onPick={() => props.onFolder({ kind: "own" })}
+        onPick={() => select({ kind: "own" })}
       />
       <Show when={!choosing() && problem()}>
         <p role="alert" class="text-row text-ink-2">{problem()}</p>

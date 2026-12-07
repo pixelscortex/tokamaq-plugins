@@ -1,9 +1,15 @@
 import { defineSchema, defineTable, v } from "@tokamaq/sdk";
 
-export const worktreeFields = {
+const worktreeFields = {
   repoRoot: v.string(),
   gitCommonDir: v.string(),
   path: v.string(),
+  gitDir: v.string(),
+  prefix: v.string(),
+  dataRoot: v.string(),
+  digest: v.string(),
+  slug: v.string(),
+  reservedPath: v.string(),
   branch: v.string(),
   baseRef: v.string(),
   baseCommit: v.string(),
@@ -18,5 +24,9 @@ export default defineSchema({
     deviceId: v.string(),
     state: worktreeState,
     createdAt: v.number(),
-  }).index("by_thread", ["threadId"]).index("by_caller", ["userId", "deviceId", "threadId"]),
+    pendingCleanup: v.optional(v.boolean()),
+    recovery: v.optional(v.union(v.null(), v.object({ gitDir: v.string(), path: v.string() }))),
+  }).index("by_thread", ["threadId"])
+    .index("by_caller", ["userId", "deviceId", "threadId"])
+    .index("by_device", ["deviceId", "pendingCleanup"]),
 });

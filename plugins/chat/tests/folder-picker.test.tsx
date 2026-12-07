@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/dom";
+import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { render } from "@solidjs/web";
 import { TokamaqClient, type ClientTransport } from "@tokamaq/sdk";
@@ -19,7 +19,7 @@ function picker() {
       <Empty folders={["/existing"]} folder={{ kind: "chosen", path: "/existing" }} onFolder={onFolder} />
     </ClientContext>
   ), host);
-  return { action, onFolder, close: () => { unmount(); host.remove(); } };
+  return { action, onFolder, view: within(host), close: () => { unmount(); host.remove(); } };
 }
 
 test("cancelled native picker keeps the selection and does not check a path", async () => {
@@ -58,6 +58,27 @@ test("without a native picker Choose a folder opens the typed dialog", async () 
     await userEvent.click(screen.getByRole("button", { name: "Choose a folder…" }));
     expect(await screen.findByRole("dialog", { name: "Choose a folder" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Type a path…" })).toBeNull();
+  } finally {
+    close();
+  }
+});
+
+test("recent folders and No folder clear a native picker error", async () => {
+  const native = vi.fn(async () => { throw new Error("Picker unavailable"); });
+  vi.stubGlobal("tokamaqChooseProjectFolder", native);
+  const { close, onFolder, view } = picker();
+  try {
+    for (const [name, selection] of [
+      ["existing", { kind: "chosen", path: "/existing" }],
+      ["No folder", { kind: "own" }],
+    ] as const) {
+      fireEvent.click(view.getByRole("button", { name: "Choose a folder…" }));
+      expect((await view.findByRole("alert")).textContent).toBe("Picker unavailable");
+      fireEvent.click(view.getByRole("radio", { name }));
+      expect(onFolder).toHaveBeenLastCalledWith(selection);
+      await waitFor(() => expect(view.queryByRole("alert")).toBeNull());
+    }
+    expect(native).toHaveBeenCalledTimes(2);
   } finally {
     close();
   }
