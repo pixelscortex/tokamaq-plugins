@@ -1,0 +1,45 @@
+README.md
+  s_587a0a9b95c8df::t_7baa64a2e845dd 131,139-153
+tests/runner/solo/wire.mjs
+  s_587a0a9b95c8df::t_2b3ae3183cf392 7
+  s_587a0a9b95c8df::t_efc25acfb52d26 1-6,8-31
+tests/runner/solo/main.mjs
+  s_587a0a9b95c8df::t_46fa930b544de1 27,82-84
+  s_587a0a9b95c8df::t_7baa64a2e845dd 39,64
+  s_587a0a9b95c8df::t_cf9321ace22d0d 17-18,36-37,67,77,93
+tests/runner/solo/app.mjs
+  s_587a0a9b95c8df::t_7baa64a2e845dd 115,135-137,172,176
+  s_587a0a9b95c8df::t_70b9e01de2b08b 2,4,8-9,47,50-51,59-75,85,110-113,116,118-120,124,126-131,133-134,138-150,157-158,164-166,168-171,173-175,177-180,182,184,186,190-200,202-207,209-221,231-233,235-246,253-254
+  s_587a0a9b95c8df::t_dd8315384e0066 46,222-227
+  s_587a0a9b95c8df::t_f7379acd37e5d6 151-153,155-156,159-163,167,228-230,234
+tests/runner/solo/scenarios.mjs
+  s_587a0a9b95c8df::t_7baa64a2e845dd 44,70,81-84
+  s_587a0a9b95c8df::t_04a5fb95108e62 2,8-12,16-17,21,25-26,42-43,48,51,54-57,64,80,85-125
+tests/fake-agent/start-runner.ts
+  s_587a0a9b95c8df::t_70b9e01de2b08b 7,36,50-68,71-79,84-86,92-103,123
+  s_587a0a9b95c8df::t_c39d6f8774a8d4 80-83,87-91
+tests/fake-agent/processes.mjs
+  s_587a0a9b95c8df::t_70b9e01de2b08b 1-18
+tests/runner/solo/agents.mjs
+  s_587a0a9b95c8df::t_efc25acfb52d26 11,22,35-36,41-46,54-55,63-65,85-89,91-92
+tests/fake-agent/replays/codex/solo-stop.jsonl
+  s_587a0a9b95c8df::t_3fe338a339cff3 1-9
+tests/runner/solo/runner.mjs
+  s_587a0a9b95c8df::t_b6ea7d772d2f70 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "50170c13509044b574764afddba779e3b042d3e7",
+  "prompts": {},
+  "sessions": {
+    "s_587a0a9b95c8df": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25287-9efc-7d20-9f15-a505f552137e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
