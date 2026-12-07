@@ -49,21 +49,36 @@ export async function startRunner({
   const drained = new Promise<void>((resolve) => child.once("close", () => resolve()));
   const groups = new Set<number>();
   const root = child.pid;
+  let canInspect = process.platform !== "win32";
+  function inspect() {
+    if (!canInspect) return;
+    try {
+      return processTable();
+    } catch (error) {
+      // Minimal images may lack ps; macOS sandboxes cannot launch the setuid binary.
+      if (!["EPERM", "EACCES", "ENOENT"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      canInspect = false;
+    }
+  }
   function collectGroups() {
     if (!root || process.platform === "win32") return;
     groups.add(root);
-    for (const { group } of descendants(processTable(), [root])) groups.add(group);
+    for (const { group } of descendants(inspect() ?? [], [root])) groups.add(group);
   }
-  function killGroups() {
-    const live = new Set(processTable().map(({ group }) => group));
-    for (const group of groups) {
-      if (!live.has(group)) continue;
-      try {
-        process.kill(-group, "SIGKILL");
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-      }
+  function signalGroup(group: number, signal: NodeJS.Signals | 0) {
+    try {
+      return process.kill(-group, signal);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+      return false;
     }
+  }
+  function liveGroups() {
+    if (!groups.size) return [];
+    const table = inspect();
+    if (!table) return [...groups].filter((group) => signalGroup(group, 0));
+    const live = new Set(table.map(({ group }) => group));
+    return [...groups].filter((group) => live.has(group));
   }
 
   let stopping: Promise<number | null> | undefined;
@@ -79,13 +94,13 @@ export async function startRunner({
         deadline = setTimeout(() => child.kill("SIGKILL"), 5000);
         const status = await exited.finally(() => {
           clearInterval(scan);
-          killGroups();
+          for (const group of liveGroups()) signalGroup(group, "SIGKILL");
         });
         await Promise.race([drained, new Promise<void>((resolve) => {
           pipeDeadline = setTimeout(resolve, 750);
         })]);
         const end = Date.now() + 750;
-        while (groups.size && processTable().some(({ group }) => groups.has(group))) {
+        while (liveGroups().length) {
           if (Date.now() >= end) throw new Error("Runner process groups did not exit after SIGKILL");
           await new Promise((resolve) => setTimeout(resolve, 25));
         }
