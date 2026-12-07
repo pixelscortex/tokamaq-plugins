@@ -68,14 +68,16 @@ async function main() {
   } catch (error) {
     errors.push(error);
   } finally {
+    let stopped = false;
     try {
       await app.stopApp();
+      stopped = true;
     } catch (error) {
       errors.push(error);
     }
     try {
       await app.removeSignInLink();
-      if (keep) console.log(`Scratch: ${root}`);
+      if (keep || !stopped) console.log(`Scratch: ${root}`);
       else await cleanScratch(root);
     } catch (error) {
       errors.push(error);
