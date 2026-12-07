@@ -3,12 +3,14 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { cp, mkdir, readFile, realpath, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { createApi } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
+import { createApi, isFailure } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
 import { connect, watchQuery, within } from "../../fake-agent/harness.mjs";
-import { processTable } from "../../fake-agent/processes.mjs";
+import { descendants, processTable } from "../../fake-agent/processes.mjs";
 import { FORCE_STOP_MS } from "../../../plugins/ai/src/shared/turn-timing.ts";
 import { startRunner } from "../../fake-agent/start-runner.ts";
 import { buildPluginsIn } from "../../support/build-plugins.ts";
+import { onFolderStart, startWithFolder } from "../../../plugins/chat/src/client/lib/sent.ts";
+import { defaultWorktreeChoice, worktreeStarter } from "../../../plugins/code/src/client/lib/worktree-start.ts";
 import { installCommands } from "./agents.mjs";
 import { runnerBinary } from "./runner.mjs";
 
@@ -37,7 +39,7 @@ export function soloApp(root, realAgents, onLogLine) {
     GIT_CONFIG_GLOBAL: "/dev/null",
     TOKAMAQ_PLUGIN_DIR: plugins,
     TOKAMAQ_SERVER_DIR: join(root, "store"),
-    TOKAMAQ_APP_DATA_DIR: join(root, "store"),
+    TOKAMAQ_APP_DATA_DIR: root,
     CLAUDE_CONFIG_DIR: join(root, "claude"),
     CODEX_HOME: join(root, "codex"),
   };
@@ -54,6 +56,12 @@ export function soloApp(root, realAgents, onLogLine) {
       binary, plugins, directory: root, cwd: root, env, inheritEnv: false, onLogLine,
     });
     client = await connect(runner.endpoint.ws, { token: runner.endpoint.token, launch: runner.launch, cleanup: cleanups });
+    cleanups.push(onFolderStart(worktreeStarter(client, async (folder) => {
+      const repository = await client.action(code.worktrees.inspect, { folder });
+      assert.ok(repository && !isFailure(repository), "The selected fixture must be a Git repository with a commit");
+      assert.equal(repository.dirty, 3, "The staged, unstaged and untracked changes must all stay in the parent");
+      return defaultWorktreeChoice;
+    }, (kind) => `Code could not create the worktree: ${kind}`)));
   }
 
   function stopApp() {
@@ -90,21 +98,30 @@ export function soloApp(root, realAgents, onLogLine) {
     ({ launches, cliEnvNames } = await installCommands(root, env, realAgents));
   }
 
-  async function repository(folder) {
+  const git = (folder, ...args) => execFileSync("/usr/bin/git", ["--no-optional-locks", "-C", folder, ...args], { env });
+  const worktreesDir = join(env.TOKAMAQ_APP_DATA_DIR, "worktrees");
+
+  async function repository(folder, { dirty = false } = {}) {
     await mkdir(folder);
-    const git = (...args) => execFileSync("/usr/bin/git", args, { cwd: folder, env });
     await writeFile(join(folder, "notes.txt"), "Solo fixture\n");
-    git("init", "--quiet", "--initial-branch=main");
-    git("add", "notes.txt");
-    git("-c", "user.name=Solo Test", "-c", "user.email=solo@example.invalid", "commit", "--quiet", "-m", "Initial");
+    git(folder, "init", "--quiet", "--initial-branch=main");
+    if (dirty) await writeFile(join(folder, "unstaged.txt"), "Committed bytes\n");
+    git(folder, "add", ".");
+    git(folder, "-c", "user.name=Solo Test", "-c", "user.email=solo@example.invalid", "commit", "--quiet", "-m", "Initial");
+    if (dirty) {
+      await writeFile(join(folder, "staged.txt"), "Staged bytes\n");
+      git(folder, "add", "staged.txt");
+      await writeFile(join(folder, "unstaged.txt"), "Unstaged bytes\n");
+      await writeFile(join(folder, "untracked.txt"), "Untracked bytes\n");
+    }
   }
 
-  async function startThread(folder, agent) {
+  async function startThread(folder, agent, { worktree = false } = {}) {
     folder = await realpath(folder);
     const path = relative(root, folder);
     assert.ok(path && path !== ".." && !path.startsWith(".." + sep) && !isAbsolute(path), "Thread folder must be in the scratch workspace");
     // Chat stores a thread with its first message, so sendAndWait materializes it.
-    return { folder, agent };
+    return { folder, agent, worktree };
   }
 
   async function sendAndWait(thread, text, { onTurn, signal, timeout = 120_000 } = {}) {
@@ -115,14 +132,19 @@ export function soloApp(root, realAgents, onLogLine) {
     let abort, watcher, action, settled, refused, cancelled;
     const turn = { marker: randomUUID() };
     try {
-      const { folder, agent } = thread;
+      const { agent } = thread;
       text += `\nSOLO_HARNESS_TURN=${turn.marker}`;
       if (thread.threadId) turn.messageId = await client.mutation(chat.messages.post, { threadId: thread.threadId, text });
       else {
-        const first = await client.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } });
+        const first = thread.worktree
+          ? await startWithFolder(text, thread.folder)
+          : await client.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: thread.folder } });
+        assert.ok(first, "The Chat folder-start hook did not start a worktree");
+        assert.ok(!first.warning, first.warning);
         thread.threadId = first.threadId;
         turn.messageId = first.messageId;
       }
+      const folder = await resolveFolder(thread);
       signal?.throwIfAborted();
       turn.threadId = thread.threadId;
       const isTurn = (row) => row.messageId === turn.messageId;
@@ -209,6 +231,23 @@ export function soloApp(root, realAgents, onLogLine) {
     return { owned, shared };
   }
 
+  async function processTree(turn) {
+    const { owned, shared } = await processesOf(turn);
+    assert.deepEqual(shared, [], "Turns must not share a CLI process group");
+    return descendants(processTable(), owned).map(({ pid }) => pid);
+  }
+
+  function livePids(pids) {
+    return processTable().filter(({ pid }) => pids.includes(pid)).map(({ pid }) => pid);
+  }
+
+  function sleepProcesses(pids) {
+    return pids.filter((pid) => {
+      const result = Bun.spawnSync(["/bin/ps", "-p", String(pid), "-o", "comm="], { env });
+      return /(?:^|\/)sleep$/.test(result.stdout.toString().trim());
+    });
+  }
+
   async function poll(label, ready, timeout) {
     const deadline = Date.now() + timeout;
     do {
@@ -246,11 +285,17 @@ export function soloApp(root, realAgents, onLogLine) {
     }, FORCE_STOP_MS + 8_000);
   }
 
+  const resolveFolder = (thread) => client.action(chat.folders.resolve, { threadId: thread.threadId });
+  const worktreeStatus = (thread) => client.action(code.worktrees.status, { threadId: thread.threadId });
+  const removeThread = (thread) => client.action(chat.threads.removeLocal, { threadId: thread.threadId });
+  const requestLocalStop = (turn) => client.action(ai.run.stop, { turnId: turn.turnId });
+  const turnSteps = (turn) => client.query(ai.turns.steps, { turnId: turn.turnId });
   const turnChange = (thread, turn) => client.action(code.changes.diff, { threadId: thread.threadId, turnId: turn.turnId });
   const messages = (thread) => client.query(chat.messages.list, { threadId: thread.threadId });
   const getThread = (thread) => client.query(chat.threads.get, { threadId: thread.threadId });
 
-  return { prepare, repository, startApp, stopApp, restartApp, removeSignInLink, startThread, sendAndWait, processesOf,
-    stopTurn, poll, get running() { return Boolean(client); }, turnChange, messages, getThread, cliEnvNames: (id) => cliEnvNames[id],
+  return { prepare, repository, git, worktreesDir, startApp, stopApp, restartApp, removeSignInLink, startThread, sendAndWait, processesOf,
+    processTree, groupsOf, livePids, sleepProcesses, requestLocalStop, resolveFolder, worktreeStatus, removeThread,
+    stopTurn, poll, get running() { return Boolean(client); }, turnChange, turnSteps, messages, getThread, cliEnvNames: (id) => cliEnvNames[id],
     agents: () => within(client.action(ai.agents.list, {}), "agent discovery") };
 }

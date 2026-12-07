@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { agentHarness, build, within, workspace } from "../fake-agent/harness.mjs";
 import { until } from "../support/routing.mjs";
 import { alive } from "./code-snapshot-review-cases.mjs";
-import { FORCE_STOP_MS } from "../../plugins/ai/src/shared/turn-timing.ts";
 import { api as code } from "../../plugins/code/src/server/_generated/api.ts";
 
 const h = await agentHarness({ binary: process.argv[2], name: "code-worktrees" });
@@ -130,12 +129,10 @@ async function stopOnlyA(desk, a, b) {
   const aTurn = await turns.until("A starts", (rows) => rows.some((row) => row.messageId === aMessage));
   const args = { turnId: aTurn.find((row) => row.messageId === aMessage)._id };
   assert.equal(await desk.action(ai.run.stop, args), null);
-  const stopping = await turns.until("A starts stopping", (rows) => rows.some((row) => row._id === args.turnId && row.stoppingAt));
-  const { stoppingAt } = stopping.find((row) => row._id === args.turnId);
-  await Bun.sleep(Math.max(0, stoppingAt + FORCE_STOP_MS - Date.now()));
-  assert.equal(await desk.action(ai.run.forceStop, args), null);
-  assert.equal((await aRun).state, "stopped");
-  await until("A’s process tree exits", () => !pids.some(alive));
+  await within((async () => {
+    assert.equal((await aRun).state, "stopped");
+    await until("A’s process tree exits", () => !pids.some(alive), 8_000);
+  })(), "Stop A and drain its process tree", 8_000);
   const bTurn = (await desk.query(ai.turns.list, { threadId: b.threadId })).find((row) => row.messageId === bMessage);
   assert.equal(bTurn.state, "running");
   await h.gate(b.folder, ".sync-go");

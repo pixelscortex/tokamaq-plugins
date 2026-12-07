@@ -129,8 +129,10 @@ agent, with no account or API calls.
 bun run solo:live smoke
 bun run solo:live restart
 bun run solo:live stop
+bun run solo:live gate
 bun run solo:live smoke --real codex   # or claude
 bun run solo:live smoke --real both
+bun run solo:live gate --real both
 bun run solo:live smoke --keep
 ```
 
@@ -140,13 +142,19 @@ checks the thread, messages and change after reopening the same store. `stop`
 runs two replay turns in the same repository, stops the one that has a child
 and grandchild, and checks that the other turn still finishes and writes its
 edit. If the first turn ignores Stop, the harness requests Force stop after
-the app's deadline.
+the app's deadline. `gate` starts two threads through Chat's default worktree
+hook, stops A and checks its process tree is gone within eight seconds, and
+verifies B can finish and run again after a restart. It also checks each turn's
+patch, the untouched parent checkout, and the notice when deleting dirty B.
+The evidence includes both worktree paths, branches, and final file contents.
+With `--real both`, Codex runs A and Claude runs B; the gate waits for A to
+launch `sleep 300` before starting B.
 
 Real mode uses the signed-in CLIs on macOS and requires a model on the harness's
 inexpensive allowlist. It may incur provider charges. The CLI can write in its
-fixture, the reserved worktrees directory, its scratch state, and its temporary
-directory. Runner diagnostics print only recognized status events. Other error
-text is scrubbed for common credential formats and field names, but redaction
+fixture or worktree, its scratch state, and its temporary directory. Runner
+diagnostics print only recognized status events. Other error text is scrubbed
+for common credential formats and field names, but redaction
 cannot recognize arbitrary secrets. A failed real agent step also prints the
 names of variables passed to the CLI. Use `--keep` to save the scratch folder
 for inspection. The temporary link to the Codex sign-in file is removed even

@@ -5,14 +5,13 @@ import { Button, Input } from "@tokamaq/ui";
 import { isDesktopWindow, onFolderStart, runnerFailureMessage, type EmptyProps } from "plugin:chat/client";
 import { api } from "../../server/_generated/api";
 import { onRunner } from "../lib/runner";
+import { defaultWorktreeChoice, worktreeStarter, type WorktreeChoiceValue } from "../lib/worktree-start";
 
 type Inspection = Extract<ResultOf<typeof api.worktrees.inspect>, { repoRoot: string }>;
-type Choice = { useWorktree: boolean; baseRef?: string };
-const DEFAULT_CHOICE: Choice = { useWorktree: true };
-const choices = new Map<string, Choice>();
+const choices = new Map<string, WorktreeChoiceValue>();
 const storageKey = (root: string) => `tokamaq.code.worktree:${root}`;
 
-function remember(root: string, choice: Choice) {
+function remember(root: string, choice: WorktreeChoiceValue) {
   choices.set(root, choice);
   try {
     localStorage.setItem(storageKey(root), JSON.stringify(choice));
@@ -21,7 +20,7 @@ function remember(root: string, choice: Choice) {
   }
 }
 
-function choiceFor(root: string): Choice {
+function choiceFor(root: string): WorktreeChoiceValue {
   const cached = choices.get(root);
   if (cached) return cached;
   try {
@@ -34,13 +33,13 @@ function choiceFor(root: string): Choice {
   } catch {
     // An unavailable or malformed preference has the same default as a new repository.
   }
-  return DEFAULT_CHOICE;
+  return defaultWorktreeChoice;
 }
 
 export function WorktreeChoice(props: EmptyProps) {
   const client = useClient();
   const [repo, setRepo] = createSignal<Inspection | null>(null, { ownedWrite: true });
-  const [choice, setChoice] = createSignal<Choice>(DEFAULT_CHOICE, { ownedWrite: true });
+  const [choice, setChoice] = createSignal<WorktreeChoiceValue>(defaultWorktreeChoice, { ownedWrite: true });
   const [problem, setProblem] = createSignal<string | undefined>(undefined, { ownedWrite: true });
   const path = () => props.folder.kind === "chosen" ? props.folder.path : undefined;
   let inspection: { path: string; result: Promise<Inspection | null> } | undefined;
@@ -71,22 +70,13 @@ export function WorktreeChoice(props: EmptyProps) {
     return () => { active = false; };
   });
 
-  onCleanup(onFolderStart(async ({ text, folder }) => {
+  onCleanup(onFolderStart(worktreeStarter(client, async (folder) => {
     if (folder !== path()) return null;
     const found = await (inspection?.path === folder ? inspection.result : inspect(folder));
-    if (!found) return null;
-    const selected = choiceFor(found.repoRoot);
-    if (!selected.useWorktree) return null;
-    const result = await client.action(api.worktrees.start, {
-      text, folder, ...(selected.baseRef?.trim() ? { baseRef: selected.baseRef.trim() } : {}),
-    });
-    if (isFailure(result))
-      throw new Error(runnerFailureMessage(result.kind, "Code", "The Runner couldn’t create this worktree."));
-    if (!result) throw new Error("This folder no longer has a Git repository with a commit.");
-    return result;
-  }));
+    return found ? choiceFor(found.repoRoot) : null;
+  }, (kind) => runnerFailureMessage(kind, "Code", "The Runner couldn’t create this worktree."))));
 
-  function change(update: Partial<Choice>) {
+  function change(update: Partial<WorktreeChoiceValue>) {
     const root = repo()?.repoRoot;
     if (!root) return;
     const next = { ...choice(), ...update };
