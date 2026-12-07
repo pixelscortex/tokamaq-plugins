@@ -128,7 +128,8 @@ agent, with no account or API calls.
 ```sh
 bun run solo:live smoke
 bun run solo:live restart
-bun run solo:live smoke --real codex   # or claude, or both
+bun run solo:live smoke --real codex   # or claude
+bun run solo:live smoke --real both
 bun run solo:live smoke --keep
 ```
 
@@ -138,8 +139,9 @@ checks the thread, messages and change after reopening the same store. Real
 mode uses the signed-in CLIs on macOS, selects an explicit low-cost model from
 each CLI's catalog, and may incur provider charges. The CLI sandbox restricts
 writes to the scratch folder. Each run prints step timings and, on failure,
-the last 40 Runner log lines with secrets redacted. Pass `--keep` to keep the
-scratch folder and print its path.
+the last 40 Runner log lines with secrets redacted. A failed real agent step
+also prints the names of the variables passed to the CLI. Pass `--keep` to
+keep the scratch folder and print its path.
 
 ### Browser suite
 

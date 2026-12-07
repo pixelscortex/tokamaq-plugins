@@ -7,6 +7,7 @@ const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
 export async function installCommands(root, env, realAgents) {
   const bin = join(root, "bin");
   const launches = join(root, "agent-launches");
+  const cliEnvNames = {};
   await mkdir(bin, { mode: 0o755 });
   await writeFile(launches, "", { mode: 0o600 });
   const commands = {
@@ -42,25 +43,37 @@ esac`,
       if (!command) throw new Error(`${agent} is not on PATH`);
       const personalHome = process.env.HOME;
       if (!personalHome) throw new Error("HOME is required to use the signed-in CLI.");
-      const configVar = agent === "codex" ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR";
-      const personalConfig = process.env[configVar] || join(personalHome, `.${agent}`);
-      const cliConfig = agent === "codex" ? env.CODEX_HOME : personalConfig;
+      const cliEnv = {
+        HOME: agent === "codex" ? env.HOME : personalHome,
+        PATH: [dirname(command), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":"),
+        LANG: env.LANG,
+        TMPDIR: tmp,
+        TMP: tmp,
+        TEMP: tmp,
+        XDG_DATA_HOME: env.XDG_DATA_HOME,
+        GIT_CONFIG_NOSYSTEM: env.GIT_CONFIG_NOSYSTEM,
+        GIT_CONFIG_GLOBAL: env.GIT_CONFIG_GLOBAL,
+      };
       if (agent === "codex") {
         // App Server requires writable SQLite state. Let the CLI read its existing
         // login through a read-only link while its databases stay in scratch.
-        await mkdir(cliConfig, { mode: 0o700 });
-        await symlink(join(personalConfig, "auth.json"), join(cliConfig, "auth.json"));
+        const personalConfig = process.env.CODEX_HOME || join(personalHome, ".codex");
+        cliEnv.CODEX_HOME = env.CODEX_HOME;
+        await mkdir(cliEnv.CODEX_HOME, { mode: 0o700 });
+        await symlink(join(personalConfig, "auth.json"), join(cliEnv.CODEX_HOME, "auth.json"));
+      } else if (process.env.CLAUDE_CONFIG_DIR !== undefined) {
+        cliEnv.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
       }
+      cliEnvNames[agent] = Object.keys(cliEnv).sort();
+      const assignments = Object.entries(cliEnv).map(([name, value]) => quote(`${name}=${value}`)).join(" ");
       const flags = agent === "codex" ? '"$1" = app-server' : '"$1" = -p';
+      // Excluding the user settings source also breaks the signed-in Claude CLI.
       const quiet = agent === "claude"
-        ? 'if [ "$1" = -p ]; then set -- "$@" --strict-mcp-config --setting-sources project,local --no-session-persistence; fi'
+        ? `if [ "$1" = -p ]; then set -- "$@" --strict-mcp-config --no-session-persistence --settings '{"disableAllHooks":true}'; fi`
         : "";
       commands[agent] = `if [ ${flags} ]; then ${record(agent)}; fi
 ${quiet}
-export HOME=${quote(agent === "codex" ? env.HOME : personalHome)} ${configVar}=${quote(cliConfig)}
-export PATH=${quote([dirname(command), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":"))}
-export TMPDIR=${quote(tmp)} TMP=${quote(tmp)} TEMP=${quote(tmp)}
-exec /usr/bin/sandbox-exec -f ${quote(policy)} ${quote(command)} "$@"`;
+exec /usr/bin/sandbox-exec -f ${quote(policy)} /usr/bin/env -i ${assignments} ${quote(command)} "$@"`;
     }
   }
 
@@ -68,7 +81,7 @@ exec /usr/bin/sandbox-exec -f ${quote(policy)} ${quote(command)} "$@"`;
     await writeFile(join(bin, agent), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
   }
   env.PATH = `${bin}:${env.PATH}`;
-  return launches;
+  return { launches, cliEnvNames };
 
   function record(agent) {
     return `printf '%s\\t%s\\t%s\\n' "$$" "${agent}" "$PWD" >> ${quote(launches)}`;

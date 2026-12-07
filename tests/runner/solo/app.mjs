@@ -40,7 +40,7 @@ export function soloApp(root, realAgents, onLogLine) {
   };
   const cleanups = [];
   const active = new Set();
-  let runner, client, binary, launches;
+  let runner, client, binary, launches, cliEnvNames;
 
   async function startApp() {
     assert.ok(!runner, "Runner is already running");
@@ -71,7 +71,7 @@ export function soloApp(root, realAgents, onLogLine) {
     const sources = join(root, "sources");
     await buildPluginsIn(sources, ids, env);
     for (const id of ids) await cp(join(sources, id, "dist"), join(plugins, id, "dist"), { recursive: true });
-    launches = await installCommands(root, env, realAgents);
+    ({ launches, cliEnvNames } = await installCommands(root, env, realAgents));
   }
 
   async function repository(folder) {
@@ -162,5 +162,6 @@ export function soloApp(root, realAgents, onLogLine) {
   const getThread = (thread) => client.query(chat.threads.get, { threadId: thread.threadId });
 
   return { prepare, repository, startApp, stopApp, restartApp, startThread, sendAndWait, processesOf,
-    stopTurn, turnChange, messages, getThread, agents: () => within(client.action(ai.agents.list, {}), "agent discovery") };
+    stopTurn, turnChange, messages, getThread, cliEnvNames: (id) => cliEnvNames[id],
+    agents: () => within(client.action(ai.agents.list, {}), "agent discovery") };
 }

@@ -46,7 +46,7 @@ export const scenarios = {
         const agent = await step(`Select ${id} model`, () => realModel(id, entries.find((entry) => entry.id === id)?.info));
         await edit(app, step, folder, agent);
       } catch (error) {
-        errors.push(error);
+        errors.push(`${error.message}\n${id} CLI environment names: ${app.cliEnvNames(id).join(", ")}`);
       } finally {
         if (id !== realAgents.at(-1)) {
           // Each smoke must prove its own edit, even with both CLIs selected.
@@ -54,7 +54,7 @@ export const scenarios = {
         }
       }
     }
-    if (errors.length) throw new Error(errors.map((error) => error.message).join("\n"));
+    if (errors.length) throw new Error(errors.join("\n"));
   },
 
   async restart(context) {
