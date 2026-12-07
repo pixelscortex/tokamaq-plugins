@@ -119,6 +119,30 @@ demand. Set `TOKAMAQ_CLOUD_SERVER_BIN` and `TOKAMAQ_CLOUD_PLUGIN_HOST_BIN` to
 use prebuilt cloud binaries. Run the measurements by name; they do not run in
 `test:all` or `test:server`.
 
+### Solo live tests
+
+After setup, run a private desktop Runner on loopback with a temporary store,
+plugin builds, and a one-commit Git repository. The default uses the replay
+agent, with no account or API calls.
+
+```sh
+bun run solo:live smoke
+bun run solo:live restart
+bun run solo:live smoke --real codex   # or claude, or both
+bun run solo:live smoke --keep
+```
+
+`smoke` checks that the turn finished, the agent added `SOLO-OK` to `notes.txt`,
+and Code lists the edit. `restart` repeats smoke with the replay agent and
+checks the thread, messages and change after reopening the same store. Real
+mode uses the signed-in CLIs on macOS, selects an explicit low-cost model from
+each CLI's catalog, and may incur provider charges. The CLI sandbox restricts
+writes to the scratch folder. Each run prints step timings and, on failure,
+the last 40 Runner log lines with secrets redacted. Pass `--keep` to keep the
+scratch folder and print its path.
+
+### Browser suite
+
 The browser suite builds these plugins and serves a production build of the
 Tokamaq app. It uses Node.js for Playwright. Install Chromium and WebKit once
 from the linked Tokamaq checkout, then run the suite from this repository:

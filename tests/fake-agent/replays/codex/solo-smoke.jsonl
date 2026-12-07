@@ -1,0 +1,10 @@
+{"read":"init","expect":{"method":"initialize"}}
+{"out":{"id":{"$":"init.id"},"result":{}}}
+{"read":"ready","expect":{"method":"initialized"}}
+{"read":"thread","expect":{"method":"thread/start","params":{"model":"gpt-6.1-sol"}}}
+{"out":{"id":{"$":"thread.id"},"result":{"thread":{"id":"solo-session","turns":[]},"model":"gpt-6.1-sol","reasoningEffort":"low"}}}
+{"read":"turn","expect":{"method":"turn/start","params":{"threadId":"solo-session","input":[{"type":"text","text":"Append the line SOLO-OK to notes.txt and stop."}]}}}
+{"out":{"id":{"$":"turn.id"},"result":{"turn":{"id":"solo-turn","status":"inProgress"}}}}
+{"write":"notes.txt","text":"Solo fixture\nSOLO-OK\n"}
+{"out":{"method":"item/agentMessage/delta","params":{"threadId":"solo-session","turnId":"solo-turn","itemId":"solo-reply","delta":"Added SOLO-OK."}}}
+{"out":{"method":"turn/completed","params":{"threadId":"solo-session","turn":{"id":"solo-turn","status":"completed","error":null}}}}

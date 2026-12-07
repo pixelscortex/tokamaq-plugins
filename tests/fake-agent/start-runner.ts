@@ -12,18 +12,25 @@ export async function startRunner({
   directory,
   env,
   onClosedFrame,
+  onLogLine,
+  inheritEnv = true,
+  cwd,
 }: {
   binary: string;
   plugins: string;
   directory: string;
   env?: NodeJS.ProcessEnv;
+  onLogLine?: (line: string) => void;
+  inheritEnv?: boolean;
+  cwd?: string;
   onClosedFrame?: Parameters<typeof runnerLauncher>[1];
 }) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const token = randomBytes(32).toString("hex");
   const child = spawn(binary, ["--desktop", "--data", join(directory, "store"), "--plugins", plugins], {
-    env: { ...process.env, ...env },
-    stdio: ["pipe", "pipe", "inherit"],
+    cwd,
+    env: inheritEnv ? { ...process.env, ...env } : env,
+    stdio: ["pipe", "pipe", onLogLine ? "pipe" : "inherit"],
     windowsHide: true,
   });
   child.stdin.on("error", () => {});
@@ -32,6 +39,12 @@ export async function startRunner({
     child.once("error", reject);
   });
   const lines = createInterface({ input: child.stdout });
+  const stderr = child.stderr && createInterface({ input: child.stderr });
+  if (onLogLine) {
+    lines.on("line", onLogLine);
+    stderr?.on("line", onLogLine);
+  }
+  const drained = new Promise<void>((resolve) => child.once("close", () => resolve()));
   let stopping: Promise<number | null> | undefined;
   function stop() {
     if (stopping) return stopping;
@@ -39,7 +52,11 @@ export async function startRunner({
     const deadline = setTimeout(() => child.kill("SIGKILL"), 5000);
     return (stopping = exited.finally(() => {
       clearTimeout(deadline);
+    }).then(async (status) => {
+      await drained;
       lines.close();
+      stderr?.close();
+      return status;
     }));
   }
 
