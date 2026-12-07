@@ -16,6 +16,7 @@ export interface DeletedThread {
   readonly threadId: Id<"threads">;
   /** The stored path, if this thread had a folder. */
   readonly folder?: string;
+  readonly folderOrigin?: string;
 }
 
 export interface ThreadDeletedLocal {

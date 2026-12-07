@@ -7,7 +7,7 @@ import {
   addWorktree, baseCommit, inspectFolder, locateWorktree, matchesWorktree, MISSING_WORKTREE,
   removeWorktree, restoreWorktree, worktreeTarget, type Worktree,
 } from "../local/worktrees";
-import { internal } from "./_generated/internal";
+import { api } from "./_generated/api";
 
 const threadArgs = { threadId: v.id("threads") };
 type Row = Worktree & {
@@ -44,7 +44,7 @@ export const start = action({
     const ref = baseRef?.trim() || repo.baseRef;
     const commit = await baseCommit(ctx, repo.repoRoot, ref, !baseRef?.trim() && ref === "HEAD");
     const target = worktreeTarget(data, repo.repoRoot, text, crypto.randomUUID());
-    const { threadId, messageId, row } = await ctx.runMutation(internal["worktree-data"].begin, {
+    const { threadId, messageId, row } = await ctx.runMutation(api["worktree-data"].begin, {
       text, folderOrigin: folder,
       worktree: { ...target, repoRoot: repo.repoRoot, gitCommonDir: repo.gitCommonDir, baseRef: ref, baseCommit: commit },
     });
@@ -63,7 +63,7 @@ function errorText(cause: unknown) {
 }
 
 function mark(ctx: CallerActionContext, row: Row, state: Row["state"], path?: string) {
-  return ctx.runMutation(internal["worktree-data"].update, {
+  return ctx.runMutation(api["worktree-data"].update, {
     threadId: row.threadId, previousPath: row.path, state, ...(path === undefined ? {} : { path }),
   });
 }
@@ -75,7 +75,7 @@ async function provision(ctx: CallerActionContext, row: Row) {
 
 async function callerWorktree(ctx: CallerActionContext, threadId: Id<"threads">) {
   if ((await ctx.runQuery(chat.callerFolder, { threadId }))?.kind !== "creator") return null;
-  return ctx.runQuery(internal["worktree-data"].get, { threadId });
+  return ctx.runQuery(api["worktree-data"].get, { threadId });
 }
 
 async function requireWorktree(ctx: CallerActionContext, threadId: Id<"threads">) {
@@ -127,12 +127,14 @@ export const locate = action({
 });
 
 export async function checkTurnWorktree(ctx: CallerActionContext, threadId: Id<"threads">, folder: string) {
+  const thread = await ctx.runQuery(chat.getThread, { threadId });
+  if (!thread?.folderOrigin || thread.createdBy !== ctx.auth.user.id || thread.folderDevice !== ctx.auth.device.id)
+    return;
   return serial(threadId, async () => {
-    const row = await ctx.runQuery(internal["worktree-data"].get, { threadId });
-    if (!row) return;
-    if (await checkedState(ctx, row) !== "ready" || !samePath(folder, row.path))
+    const row = await ctx.runQuery(api["worktree-data"].get, { threadId });
+    if (!row || await checkedState(ctx, row) !== "ready" || !samePath(folder, row.path))
       return fail("WorktreeUnavailable", {
-        reason: row.state === "provisioning"
+        reason: row?.state === "provisioning"
           ? "This thread’s worktree isn’t ready. Retry in the thread header."
           : MISSING_WORKTREE,
       });
@@ -141,11 +143,11 @@ export async function checkTurnWorktree(ctx: CallerActionContext, threadId: Id<"
 
 export async function closeWorktree(ctx: CallerActionContext, threadId: Id<"threads">) {
   return serial(threadId, async () => {
-    const row = await ctx.runQuery(internal["worktree-data"].get, { threadId });
+    const row = await ctx.runQuery(api["worktree-data"].get, { threadId });
     if (!row) return;
     await deleteSnapshots(ctx, { root: row.repoRoot, threadId });
     const removed = await removeWorktree(ctx, row);
-    await ctx.runMutation(internal["worktree-data"].forget, { threadId });
+    await ctx.runMutation(api["worktree-data"].forget, { threadId });
     return { warning: removed ? undefined : `Kept the worktree at ${row.path} and branch ${row.branch}.` };
   });
 }

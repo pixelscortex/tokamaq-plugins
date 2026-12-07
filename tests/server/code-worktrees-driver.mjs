@@ -48,7 +48,7 @@ function prompt(title, content) {
 
 async function start(desk, folder, text, baseRef) {
   const thread = await desk.action(code.worktrees.start, { folder, text, ...(baseRef ? { baseRef } : {}) });
-  assert.equal(thread.warning, undefined, JSON.stringify(thread));
+  assert.ok(thread?.threadId && !thread.warning, JSON.stringify(thread));
   assert.equal(thread.folderOrigin, folder);
   assert.ok(thread.folder.startsWith(appData + "/worktrees/"), thread.folder);
   folders.set(thread.threadId, thread.folder);
@@ -152,6 +152,22 @@ exec /usr/bin/git "$@"
   return shim;
 }
 
+async function hostedWorktree(parent) {
+  const address = await h.serve("hosted", { shared: true, windowRouted: true });
+  const owner = await h.connect(address, { local: true, token: h.ownerToken });
+  const started = await owner.action(code.worktrees.start, { folder: parent, text: "Hosted worktree" });
+  assert.ok(started?.threadId && !started.warning, JSON.stringify(started));
+  assert.equal(await owner.action(chat.folders.resolve, { threadId: started.threadId }), started.folder);
+  const runTurn = run(owner, started, "edit", started.messageId, started.folder);
+  await h.gate(started.folder, "go");
+  const result = await runTurn;
+  assert.equal(result.state, "done", JSON.stringify(result));
+  assert.equal(result.hookNotice, undefined);
+  const preserved = await owner.action(chat.threads.removeLocal, { threadId: started.threadId });
+  assert.ok(preserved?.warning?.includes(started.folder), JSON.stringify(preserved));
+  console.log("worktrees: hosted thread used its creator’s Runner and kept its dirty worktree on deletion");
+}
+
 try {
   const source = join(workspace, "plugins/code");
   build(source);
@@ -176,6 +192,7 @@ try {
   await writeFile(join(parent, "staged.txt"), "unstaged\n");
   await writeFile(join(parent, "untracked.txt"), "untracked\n");
   const before = await parentState(parent);
+  await hostedWorktree(parent);
   const pair = await parallelThreads(desk, parent, [initial, alternate], before, 0);
   const { a, b, aResult, bResult, aText, bText } = pair;
   await stopOnlyA(desk, a, b);

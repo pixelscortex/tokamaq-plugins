@@ -3,7 +3,8 @@ import { api as chat } from "plugin:chat/server";
 import schema, { worktreeFields, worktreeState } from "./schema";
 
 type Model = ModelFromSchema<typeof schema>;
-const { internalMutation, internalQuery } = createFunctions(schema);
+// Hosted Runners relay public functions; each read and write is scoped to the calling device.
+const { mutation, query } = createFunctions(schema);
 const threadArgs = { threadId: v.id("threads") };
 
 function callerRow(db: DatabaseReader<Model>, auth: AuthContext, threadId: Id<"threads">) {
@@ -11,14 +12,17 @@ function callerRow(db: DatabaseReader<Model>, auth: AuthContext, threadId: Id<"t
     q.eq("userId", auth.user.id).eq("deviceId", auth.device.id).eq("threadId", threadId)).first();
 }
 
-export const get = internalQuery({
+export const get = query({
   args: threadArgs,
   handler: ({ db, auth }, { threadId }) => callerRow(db, auth, threadId),
 });
 
-export const begin = internalMutation({
+export const begin = mutation({
   args: { text: v.string(), folderOrigin: v.string(), worktree: v.object(worktreeFields) },
   handler: async (ctx, { text, folderOrigin, worktree }) => {
+    if (!/^tokamaq\/[a-z0-9][a-z0-9-]{0,31}-[a-f0-9]{4}$/.test(worktree.branch) ||
+        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(worktree.baseCommit))
+      throw new Error("Invalid worktree branch or base commit.");
     const started = await ctx.runMutation(chat.startThread, {
       text, folderOrigin, folder: { kind: "chosen", path: worktree.path },
     });
@@ -35,7 +39,7 @@ export const begin = internalMutation({
   },
 });
 
-export const update = internalMutation({
+export const update = mutation({
   args: { ...threadArgs, previousPath: v.string(), path: v.optional(v.string()), state: worktreeState },
   handler: async (ctx, { threadId, previousPath, path, state }) => {
     const { db, auth } = ctx;
@@ -48,11 +52,12 @@ export const update = internalMutation({
   },
 });
 
-export const forget = internalMutation({
+export const forget = mutation({
   args: threadArgs,
-  handler: async ({ db, auth }, { threadId }) => {
+  handler: async (ctx, { threadId }) => {
+    const { db, auth } = ctx;
     const row = await callerRow(db, auth, threadId);
-    if (row) await db.delete(row._id);
+    if (row && !await ctx.runQuery(chat.getThread, { threadId })) await db.delete(row._id);
     return null;
   },
 });

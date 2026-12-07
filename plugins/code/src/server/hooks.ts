@@ -78,9 +78,11 @@ export const snapshotHooks = provide(
 export const cleanup = provide(threadDeletedLocal, {
   after: action({
     on: "caller",
-    handler: async (ctx, { threadId, folder }: DeletedThread) => {
-      const closed = await closeWorktree(ctx, threadId);
-      if (closed) return closed.warning;
+    handler: async (ctx, { threadId, folder, folderOrigin }: DeletedThread) => {
+      if (folderOrigin) {
+        const closed = await closeWorktree(ctx, threadId);
+        if (closed) return closed.warning;
+      }
       if (!folder) return;
       const repo = await repository(ctx, folder);
       if (repo) await deleteSnapshots(ctx, { ...repo, threadId });

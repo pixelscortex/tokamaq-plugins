@@ -169,7 +169,11 @@ export const removeLocal = action({
         onUnavailable: ({ message }) => cleanupFailed(message),
       });
       const folder = ownsFolder(current, ctx.auth) ? current.folder?.path : undefined;
-      const event = { threadId, ...(folder === undefined ? {} : { folder }) };
+      const folderOrigin = folder === undefined ? undefined : current.folderOrigin;
+      const event = {
+        threadId, ...(folder === undefined ? {} : { folder }),
+        ...(folderOrigin === undefined ? {} : { folderOrigin }),
+      };
       await Promise.all(
         hooks.map(async (hook) => {
           try {
