@@ -27,8 +27,9 @@ agent's prompt without changing the chat message.
 
 After hooks still run if Stop reaches a running agent. The reply ends with
 “Stopped · by Ari”, also when the sender stops their own turn. Cancelling
-a queued message shows just “Stopped”. If the agent is still running after
-three seconds, the Runner ends that turn’s programs automatically.
+a queued message shows just “Stopped”. The Runner gives the agent three
+seconds after sending Stop, then ends that turn’s programs. If the turn
+survives escalation, the running window offers Force stop as a fallback.
 
 While a turn runs, a member who can run here can use “Stop and send” to
 stop it and put their draft at the front of the queue. If the thread becomes
@@ -152,7 +153,7 @@ All actions are in `plugins/ai/src/client/api.ts`.
 | ------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------- |
 | `chat.find("box")`        | after                                | Agent row: the agent picker's chip (mark, model · effort, ⇅); a line on the right ("esc to stop" in the running window; "Messages wait for Ari's turn" for another member who can run here). Its popover opens above the tray      | `ui/agent-row.tsx`, `ui/agent-picker.tsx` | every `AI ·` artboard; open in `AI · picker open`                             |
 | `chat.find("top")`        | prepend, while a question waits      | Permission card: lock, "Fake agent wants to run", the command in mono, Approve / Always allow this session / Decline / Cancel (keys 1–4) | `ui/permission-card.tsx`                  | `AI · permission question`                                                    |
-| `chat.find("SendButton")` | layer, while the thread's turn runs | Stop for anyone who sees the thread. Stop and send appears before it with a runnable draft; Force stop after 10 s only in the running window.                                                                                                        | `ui/turn-controls.tsx`                    | `AI · reply running`, `AI · permission question`                              |
+| `chat.find("SendButton")` | layer, while the thread's turn runs | Stop for anyone who sees the thread. Stop and send appears before it with a runnable draft; Stop escalates automatically after 3 s. If the turn is still active after 10 s, the running window offers Force stop as a fallback.                                                                                                        | `ui/turn-controls.tsx`                    | `AI · reply running`, `AI · permission question`                              |
 | `chat.find("body")`       | after, author's queued message        | Quiet Edit and Cancel buttons under the body                                                                                             | `ui/queued-message.tsx`                  | not drawn yet                                                                 |
 | `chat.find("body")`       | layer, while the author edits         | Queued label, inline text editor, Save and Discard inside chat's queued body                                                             | `ui/queued-message.tsx`                  | not drawn yet                                                                 |
 | `chat.find("heading")`    | layer                                | "What should Fake agent work on?" (the agent's name); otherwise chat draws its own heading                                               | `api.tsx` (keeps chat’s heading)          | `AI · new thread`                                                             |

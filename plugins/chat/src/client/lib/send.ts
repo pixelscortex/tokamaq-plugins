@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 import { isFailure, type Id, type TokamaqClient } from "@tokamaq/sdk";
 import { api } from "./api";
 import { announceSent, submitDraft, type DraftIntent } from "./sent";
-import { draftOf, error, errorText, setDraft } from "./state";
+import { error, errorText, type ChatState } from "./state";
 
 /**
  * One Send, for the new thread and for an open one: store the text, make sure
@@ -13,6 +13,7 @@ import { draftOf, error, errorText, setDraft } from "./state";
 export function createSend(
   client: TokamaqClient,
   options: {
+    drafts: Pick<ChatState, "draftOf" | "clearSent">;
     draftKey: () => string;
     threadId?: () => Id<"threads">;
     store: (text: string) => Promise<{ threadId: Id<"threads">; messageId: Id<"messages">; first: boolean }>;
@@ -21,18 +22,19 @@ export function createSend(
   const [sending, setSending] = createSignal(false, { ownedWrite: true });
   async function send(intent: DraftIntent = "steer") {
     const key = options.draftKey();
-    const text = draftOf(key).trim();
+    const draft = options.drafts.draftOf(key);
+    const text = draft.trim();
     if (!text || sending()) return;
     setSending(true);
     error.set(undefined);
     try {
       const threadId = options.threadId?.();
       if (threadId && (await submitDraft({ threadId, text, intent }))) {
-        if (draftOf(key).trim() === text) setDraft(key, "");
+        options.drafts.clearSent(key, draft);
         return;
       }
       const stored = await options.store(text);
-      setDraft(key, "");
+      options.drafts.clearSent(key, draft);
       let folder: string | undefined;
       try {
         folder = await resolveFolder(client, stored.threadId);

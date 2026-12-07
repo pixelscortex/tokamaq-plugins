@@ -18,6 +18,7 @@ import type {
   TurnResult,
 } from "@tokamaq/sdk/agent-turn";
 import type { Agent, Run } from "../contracts";
+import { FORCE_DRAIN_MS } from "../shared/turn-timing";
 import type { turnControl } from "./controls";
 
 type Questions = { ask(question: Question): Promise<TurnAnswer>; cancel(): Promise<void>; expire(): void };
@@ -26,7 +27,6 @@ type Reports = Pick<
   Run,
   "text" | "thinking" | "plan" | "tasks" | "tool" | "helper" | "usage" | "sessionChanged"
 >;
-const FORCE_DRAIN_MS = 750;
 
 function channelEnded(error: unknown): boolean {
   return error instanceof Error && error.message === "Local contract channel ended";
@@ -107,20 +107,27 @@ export function startAgent(
           await Promise.race([
             channel.send("forceStop", { ...address }).catch(() => {}),
             new Promise<void>((resolve) => {
-              timeout = setTimeout(resolve, FORCE_DRAIN_MS);
+              try {
+                timeout = setTimeout(resolve, FORCE_DRAIN_MS);
+              } catch {
+                resolve();
+              }
             }),
           ]);
         }
         await channel.stopPrograms();
       } catch (error) {
-        if (!ended && !channelEnded(error)) throw error;
+        if (!ended && !channelEnded(error)) {
+          forcing = false;
+          throw error;
+        }
       } finally {
         clearTimeout(timeout);
-        accepting = false;
-        await channel.close().catch((error: unknown) => {
-          if (!channelEnded(error)) throw error;
-        });
       }
+      accepting = false;
+      await channel.close().catch((error: unknown) => {
+        if (!channelEnded(error)) throw error;
+      });
     },
   );
 }

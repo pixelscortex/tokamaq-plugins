@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { FORCE_DRAIN_MS, STOP_GRACE_MS } from "../../../plugins/ai/src/shared/turn-timing.ts";
 import { agentTurns } from "../../fake-agent/agent-turn.mjs";
 import { within } from "../../fake-agent/harness.mjs";
 import { editBundle, until } from "../../support/routing.mjs";
@@ -426,16 +427,15 @@ async function checkForceAndSteer({ client, ai, folder, scratch, processInfo, cl
       await control.firstText();
       const pid = Number(await readFile(join(busyProject, "busy-pid"), "utf8"));
       assert.ok(processInfo(pid));
-      const began = performance.now();
+      const stopBudget = STOP_GRACE_MS + FORCE_DRAIN_MS + 2_000;
       await control.stop();
       await writeFile(join(busyProject, "go"), "");
       await until("agent starts spinning", () => Bun.file(join(busyProject, "spinning")).exists());
       await until(
         "Stop reaps the spinning invocation's program",
         () => processInfo(pid) === undefined,
-        4_500,
+        stopBudget,
       );
-      assert.ok(performance.now() - began < 4_500, "Stop completed before the five second watchdog");
     },
   });
   // Discovery routes a real invocation through Claude's host; it can only

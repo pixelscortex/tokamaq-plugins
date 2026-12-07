@@ -16,8 +16,8 @@ import {
 /**
  * A turn whose app went away. While a turn runs or waits, the sender's local
  * part calls `beat` every few seconds (keep-alive.ts). The server's sweep ends
- * a turn that has been silent for SILENCE_MS as `interrupted` with the reason
- * "Tokamaq was closed": the reply so far is kept and the thread is free again.
+ * a turn that has been silent for SILENCE_MS. The reply so far is kept and
+ * the thread is free again. A recorded Stop takes precedence over interruption.
  * A slow agent in an open app keeps beating, so it is never interrupted.
  *
  * Queued messages of a crashed app have nobody left to start them, and the
@@ -59,7 +59,7 @@ export const beat = mutation({
 
 /**
  * Called by a window once it can reach its Runner. Turns on this device
- * that the window does not own (`running`) are interrupted only once their
+ * that the window does not own (`running`) are ended only once their
  * last beat goes stale, so a turn in another open window keeps running.
  * Resolves how many such turns beat too recently to end yet; the window asks
  * again after a beat.
@@ -95,7 +95,7 @@ export const releaseReloaded = mutation({
     if (!turn || turn.replyToken !== replyToken || !isSendersDevice(turn, ctx.auth)) return false;
     if (!isActive(turn)) return "ended" as const;
     await interrupt(ctx, turn, Date.now(), RELOADED);
-    return true;
+    return turn.stoppingAt === undefined ? true : "stopped" as const;
   },
 });
 
@@ -148,24 +148,26 @@ async function lastHeard(db: DatabaseReader<Model>, turn: Turn) {
 }
 
 /**
- * Ends a silent turn: the reply keeps its text and says why it ended, a step
+ * Ends a lost turn: the reply keeps its text and says why it ended, a step
  * the agent never closed ends with it, and the question, if any, is gone.
  */
 async function interrupt(ctx: MutationContext<Model>, turn: Turn, now: number, reason = CLOSED) {
+  const stopped = turn.stoppingAt !== undefined;
   if (turn.replyId && turn.replyToken)
     await ctx.use(chat).writeReply({
       messageId: turn.replyId as ArgsOf<typeof chat.writeReply>["messageId"],
       token: turn.replyToken,
       done: true,
-      outcome: "interrupted",
-      error: reason,
+      ...(stopped
+        ? { outcome: "cancelled" as const, ...(turn.stoppedBy && { error: `by ${turn.stoppedBy.name}` }) }
+        : { outcome: "interrupted" as const, error: reason }),
     });
   const steps = await ctx.db
     .query("steps")
     .withIndex("by_turnId_n", (q) => q.eq("turnId", turn._id))
     .collect();
   for (const step of steps)
-    if (step.state === "running") await ctx.db.patch(step._id, { state: "failed", finishedAt: now });
+    if (step.state === "running") await ctx.db.patch(step._id, { state: stopped ? "done" : "failed", finishedAt: now });
   const {
     _id,
     _creationTime,
@@ -176,7 +178,11 @@ async function interrupt(ctx: MutationContext<Model>, turn: Turn, now: number, r
     pendingSteerOffset: _steerOffset,
     ...rest
   } = turn;
-  await ctx.db.replace(_id, { ...rest, state: "interrupted", error: reason, finishedAt: now });
+  await ctx.db.replace(_id, {
+    ...rest,
+    ...(stopped ? { state: "stopped" as const } : { state: "interrupted" as const, error: reason }),
+    finishedAt: now,
+  });
   const sign = await signOf(ctx.db, _id);
   if (sign) await ctx.db.delete(sign._id);
 }

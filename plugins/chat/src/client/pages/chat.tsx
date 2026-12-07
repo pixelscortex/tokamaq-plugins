@@ -1,23 +1,14 @@
 import { runnerFailureMessage } from "../lib/runner-failure";
 import { For, Show, createEffect, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { isFailure, type Id, type TokamaqClient } from "@tokamaq/sdk";
+import { authCaller, isFailure, type Id, type TokamaqClient } from "@tokamaq/sdk";
 import { Region, useClient, usePageTitle, useQuery, useShortcuts, view } from "@tokamaq/sdk/client";
 import { Button, ScrollArea, StatusIcon, icons } from "@tokamaq/ui";
 import { api, type Folder } from "../lib/api";
 import { createFollow } from "../lib/follow";
 import { chatIcon } from "../lib/icons";
 import { createSend } from "../lib/send";
-import {
-  NEW_THREAD,
-  chosenFolder,
-  draftOf,
-  error,
-  errorText,
-  newFolder,
-  openThread,
-  setDraft,
-} from "../lib/state";
+import { NEW_THREAD, createChatState, error, errorText, openThread, type ChatState } from "../lib/state";
 import { Composer, focusComposer } from "../ui/composer";
 import { Empty } from "../ui/empty";
 import { Message } from "../ui/message";
@@ -26,6 +17,7 @@ import { ThreadList } from "../ui/thread-list";
 
 export const Chat = view({ route: "/", icon: chatIcon }, () => {
   const client = useClient();
+  const caller = useQuery(client, authCaller, () => ({}));
   const shortcuts = useShortcuts();
   const threads = useQuery(client, api.threads.list, () => ({}));
   const current = () => threads.data()?.find((thread) => thread._id === openThread());
@@ -98,10 +90,17 @@ export const Chat = view({ route: "/", icon: chatIcon }, () => {
         data-thread-id={openThread() ?? ""}
         class="flex h-full min-h-0 flex-1 flex-col"
       >
-        <Show keyed when={openThread()} fallback={<NewThread client={client} />}>
-          {(threadId: Id<"threads">) => (
-            <OpenThread client={client} threadId={threadId} folder={current()?.folder} />
-          )}
+        <Show keyed when={caller.data()?.user.id}>
+          {(memberId) => {
+            const drafts = createChatState(memberId);
+            return (
+              <Show keyed when={openThread()} fallback={<NewThread client={client} drafts={drafts} />}>
+                {(threadId: Id<"threads">) => (
+                  <OpenThread client={client} drafts={drafts} threadId={threadId} folder={current()?.folder} />
+                )}
+              </Show>
+            );
+          }}
         </Show>
       </section>
     </>
@@ -112,38 +111,37 @@ export const Chat = view({ route: "/", icon: chatIcon }, () => {
  * The new thread: icon, heading, folders and the composer, centred. Nothing is
  * stored until the first Send, which creates the thread and its first message.
  */
-function NewThread(props: { client: TokamaqClient }): JSX.Element {
+function NewThread(props: { client: TokamaqClient; drafts: ChatState }): JSX.Element {
   const recent = useQuery(props.client, api.threads.recentFolders, () => ({}));
   const sender = createSend(props.client, {
+    drafts: props.drafts,
     draftKey: () => NEW_THREAD,
     async store(text) {
-      const started = await props.client.mutation(api.threads.start, { text, folder: newFolder() });
+      const started = await props.client.mutation(api.threads.start, { text, folder: props.drafts.newFolder() });
       openThread.set(started.threadId);
       return { ...started, first: true };
     },
   });
   const folders = () => {
     const list = recent.data() ?? [];
-    const picked = chosenFolder();
+    const picked = props.drafts.chosenFolder();
     return picked && !list.includes(picked) ? [picked, ...list] : list;
   };
   function pickFolder(folder: Folder) {
-    if (folder.kind === "chosen" && !(recent.data() ?? []).includes(folder.path))
-      chosenFolder.set(folder.path);
-    newFolder.set(folder);
+    props.drafts.pickFolder(folder, folder.kind === "chosen" && !(recent.data() ?? []).includes(folder.path));
   }
   return (
     <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-8 overflow-y-auto p-12">
-      <Empty folders={folders()} folder={newFolder()} onFolder={pickFolder} />
+      <Empty folders={folders()} folder={props.drafts.newFolder()} onFolder={pickFolder} />
       {/* The same column as an open thread's composer, so it does not change width on the first Send. */}
       <div class="flex w-full max-w-thread flex-col gap-2">
         <ErrorLine />
         <Composer
           threadId={undefined}
-          folder={newFolder()}
-          draft={draftOf(NEW_THREAD)}
+          folder={props.drafts.newFolder()}
+          draft={props.drafts.draftOf(NEW_THREAD)}
           sending={sender.sending()}
-          onDraft={(text) => setDraft(NEW_THREAD, text)}
+          onDraft={(text) => props.drafts.setDraft(NEW_THREAD, text)}
           onSend={() => void sender.send()}
         />
       </div>
@@ -154,12 +152,14 @@ function NewThread(props: { client: TokamaqClient }): JSX.Element {
 /** An open thread: its messages, live, above the composer. */
 function OpenThread(props: {
   client: TokamaqClient;
+  drafts: ChatState;
   threadId: Id<"threads">;
   folder: Folder | undefined;
 }): JSX.Element {
   const messages = useQuery(props.client, api.messages.list, () => ({ threadId: props.threadId }));
   const follow = createFollow();
   const sender = createSend(props.client, {
+    drafts: props.drafts,
     draftKey: () => props.threadId,
     threadId: () => props.threadId,
     async store(text) {
@@ -210,9 +210,9 @@ function OpenThread(props: {
           <Composer
             threadId={props.threadId}
             folder={props.folder}
-            draft={draftOf(props.threadId)}
+            draft={props.drafts.draftOf(props.threadId)}
             sending={sender.sending()}
-            onDraft={(text) => setDraft(props.threadId, text)}
+            onDraft={(text) => props.drafts.setDraft(props.threadId, text)}
             onSend={(intent) => void sender.send(intent)}
           />
         </div>

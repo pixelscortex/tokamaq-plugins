@@ -10,9 +10,9 @@ import { cp, mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { authCaller, createApi, isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
-import { FORCE_STOP_MS } from "../../plugins/ai/src/shared/turn-timing.ts";
+import { FORCE_DRAIN_MS, FORCE_STOP_MS, STOP_GRACE_MS } from "../../plugins/ai/src/shared/turn-timing.ts";
 import { agentHarness, build, copySource, within, workspace } from "../fake-agent/harness.mjs";
-import { until } from "../support/routing.mjs";
+import { failAutomaticStops, manualStopPrompt, until } from "../support/routing.mjs";
 import { checkProfileTurns } from "../fake-agent/profile-turns.mjs";
 import { checkLaunchSettings } from "../fake-agent/launch-settings.mjs";
 
@@ -639,12 +639,13 @@ async function noSteerHandler() {
 }
 
 async function stopTurns() {
+  await failAutomaticStops(join(h.plugins, "ai"));
   const address = await h.serve("stop");
   const desk = await h.connect(address, { local: true });
-  for (const model of ["stop", "ignore-stop"]) {
-    const folder = await h.folder(model);
+  for (const [model, manual] of [["stop", false], ["ignore-stop", false], ["ignore-stop", true]]) {
+    const folder = await h.folder(manual ? "manual-stop" : model);
     const { threadId, messageId } = await desk.mutation(chat.threads.start, {
-      text: "Start here",
+      text: manual ? manualStopPrompt : "Start here",
       folder: { kind: "own" },
     });
     const turns = h.watch(desk, ai.turns.list, { threadId });
@@ -670,12 +671,21 @@ async function stopTurns() {
       assert.ok(pids.every(alive), "the agent, child and grandchild are running");
       await desk.action(ai.run.stop, args);
       assert.equal((await desk.action(ai.run.forceStop, args)).kind, "TooEarly");
-      await until("Stop ends the entire process group", () => pids.every((pid) => !alive(pid)), 5_000);
+      await messages.until("Stop received.", (list) => replyOf(turn)(list)?.parts[0]?.text.endsWith("Stop received."));
+      if (manual) {
+        await until("manual Force stop becomes available", async () =>
+          (await desk.query(ai.turns.forceStopDelay, args)) === 0, FORCE_STOP_MS + 2_000);
+        assert.ok(pids.every(alive), "both automatic attempts failed; the program is still running");
+        assert.equal(await desk.action(ai.run.forceStop, args), null);
+      }
+      await until("Stop ends the entire process group", () => pids.every((pid) => !alive(pid)),
+        STOP_GRACE_MS + FORCE_DRAIN_MS + 2_000);
     } else {
       await desk.action(ai.run.stop, args);
     }
     assert.deepEqual(await running, { turnId: turn._id, state: "stopped" });
     const [stopped] = await turns.until("stopped", (list) => list[0].state === "stopped");
+    if (model === "stop") assert.equal(stopped.sessionId, "replay-stop-session", "graceful exit returned its session");
     const reply = replyOf(stopped)(await desk.query(chat.messages.list, { threadId }));
     assert.equal(reply.status, "cancelled");
     const { user } = await desk.query(authCaller, {});
