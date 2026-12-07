@@ -17,6 +17,7 @@ export async function runnerBinary() {
     await executable();
   } catch {
     if (override) throw new Error("TOKAMAQ_RUNNER_BIN and its sibling tokamaq-plugin-host must be executable.");
+    console.log(`Building Runner and plugin host into ${target}`);
     const result = spawnSync("cargo", [
       "build", "--locked", "--jobs", "4", "-p", "tokamaq-runner", "-p", "tokamaq-plugin-host", "--target-dir", target,
     ], { cwd: checkout, stdio: "inherit", env: { ...process.env, CARGO_TARGET_DIR: target } });

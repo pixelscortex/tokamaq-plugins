@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, realpath, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { createApi } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
 import { connect, watchQuery, within } from "../../fake-agent/harness.mjs";
+import { processTable } from "../../fake-agent/processes.mjs";
+import { FORCE_STOP_MS } from "../../../plugins/ai/src/shared/turn-timing.ts";
 import { startRunner } from "../../fake-agent/start-runner.ts";
 import { buildPluginsIn } from "../../support/build-plugins.ts";
 import { installCommands } from "./agents.mjs";
@@ -40,9 +43,12 @@ export function soloApp(root, realAgents, onLogLine) {
   };
   const cleanups = [];
   const active = new Set();
-  let runner, client, binary, launches, cliEnvNames;
+  const stoppingTurns = new WeakMap();
+  let runner, client, binary, launches, cliEnvNames, stopping;
 
   async function startApp() {
+    await stopping;
+    stopping = undefined;
     assert.ok(!runner, "Runner is already running");
     runner = await startRunner({
       binary, plugins, directory: root, cwd: root, env, inheritEnv: false, onLogLine,
@@ -50,14 +56,23 @@ export function soloApp(root, realAgents, onLogLine) {
     client = await connect(runner.endpoint.ws, { token: runner.endpoint.token, launch: runner.launch, cleanup: cleanups });
   }
 
-  async function stopApp() {
-    try {
-      while (cleanups.length) await cleanups.pop()();
-    } finally {
-      const running = runner;
-      runner = client = undefined;
-      await running?.stop();
-    }
+  function stopApp() {
+    return stopping ??= (async () => {
+      try {
+        while (cleanups.length) await cleanups.pop()();
+      } finally {
+        const running = runner;
+        runner = client = undefined;
+        await running?.stop();
+      }
+    })();
+  }
+
+  async function removeSignInLink() {
+    if (!realAgents.includes("codex")) return;
+    await unlink(join(env.CODEX_HOME, "auth.json")).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+    });
   }
 
   async function restartApp() {
@@ -67,6 +82,7 @@ export function soloApp(root, realAgents, onLogLine) {
 
   async function prepare() {
     await mkdir(home, { mode: 0o700 });
+    await mkdir(join(root, "fixtures"));
     binary = await runnerBinary();
     const sources = join(root, "sources");
     await buildPluginsIn(sources, ids, env);
@@ -91,77 +107,150 @@ export function soloApp(root, realAgents, onLogLine) {
     return { folder, agent };
   }
 
-  async function sendAndWait(thread, text, { onTurn, timeout = 120_000 } = {}) {
-    const { folder, agent } = thread;
-    assert.ok(!active.has(folder), "Solo allows only one active turn per folder");
-    active.add(folder);
+  async function sendAndWait(thread, text, { onTurn, signal, timeout = 120_000 } = {}) {
+    signal?.throwIfAborted();
+    assert.ok(!active.has(thread), "Thread already has an active turn");
+    active.add(thread);
     const stops = [];
+    let abort, watcher, action, settled, refused, cancelled;
+    const turn = { marker: randomUUID() };
     try {
-      const offset = (await readFile(launches)).length;
-      let messageId;
-      if (thread.threadId) messageId = await client.mutation(chat.messages.post, { threadId: thread.threadId, text });
+      const { folder, agent } = thread;
+      text += `\nSOLO_HARNESS_TURN=${turn.marker}`;
+      if (thread.threadId) turn.messageId = await client.mutation(chat.messages.post, { threadId: thread.threadId, text });
       else {
         const first = await client.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } });
         thread.threadId = first.threadId;
-        messageId = first.messageId;
+        turn.messageId = first.messageId;
       }
-      const { threadId } = thread;
-      const isTurn = (row) => row.messageId === messageId;
-      const watcher = watchQuery(client, ai.turns.list, { threadId }, stops);
-      const turn = { threadId, messageId, folder, agentId: agent.id, offset };
-      const running = within(client.action(ai.run.turn, {
-        threadId, messageId, folder, agentId: agent.id, model: agent.model, access: "full",
+      signal?.throwIfAborted();
+      turn.threadId = thread.threadId;
+      const isTurn = (row) => row.messageId === turn.messageId;
+      watcher = watchQuery(client, ai.turns.list, { threadId: turn.threadId }, stops);
+      action = client.action(ai.run.turn, {
+        threadId: turn.threadId, messageId: turn.messageId, folder, agentId: agent.id, model: agent.model, access: "full",
         ...(agent.effort && { effort: agent.effort }),
-      }), `${agent.id} turn`, timeout);
-      void running.catch(() => {});
-      if (onTurn) {
-        const rows = await Promise.race([
-          watcher.until("turn to start", (rows) => rows.some(isTurn), timeout),
-          running.then((result) => {
-            if (!result?.turnId) throw new Error(`Could not start ${agent.id}: ${JSON.stringify(result)}`);
-            return watcher.until("turn to appear", (rows) => rows.some(isTurn), timeout);
-          }),
+      }).then((result) => {
+        settled = true;
+        refused = !result?.turnId || !terminal.has(result.state);
+        assert.ok(!refused, `Could not start ${agent.id}: ${result?.kind ?? "no turn id"}`);
+        turn.turnId = result.turnId;
+        return result;
+      }, (error) => {
+        settled = true;
+        throw error;
+      });
+      void action.catch(() => {});
+      const interrupted = new Promise((_, reject) => {
+        if (!signal) return;
+        abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+        if (signal.aborted) abort();
+      });
+      const complete = async () => {
+        const row = await Promise.race([
+          poll("turn to start", () => cancelled || watcher.current()?.find(isTurn), timeout),
+          action.then(() => poll("turn to appear", () => cancelled || watcher.current()?.find(isTurn), timeout)),
         ]);
-        turn.turnId = rows.find(isTurn)._id;
-        await onTurn(turn);
+        if (cancelled || signal?.aborted) return;
+        turn.turnId = row._id;
+        await onTurn?.(turn);
+        const result = await action;
+        const ended = await poll("terminal turn", () => cancelled || watcher.current()?.find((row) => isTurn(row) && terminal.has(row.state)), 20_000);
+        if (cancelled) return;
+        assert.equal(ended._id, result.turnId);
+        assert.equal(ended.state, result.state);
+        return { ...turn, state: ended.state, error: ended.error, replyId: ended.replyId };
+      };
+      return await within(Promise.race([complete(), interrupted]), `${agent.id} turn`, timeout);
+    } catch (error) {
+      cancelled = true;
+      if (!action) throw error;
+      try {
+        // The row may arrive after the deadline, before the run action responds.
+        const rowForTurn = () => watcher.current()?.find((row) => row.messageId === turn.messageId);
+        await poll("turn id after cancellation", () => (turn.turnId ??= rowForTurn()?._id) || refused, 5_000);
+        if (turn.turnId) {
+          await stopTurn(turn, () => terminal.has(rowForTurn()?.state));
+          await poll("turn action to unwind", () => settled, 5_000);
+          assert.ok((await groupsOf(turn)).length, "The cancelled turn never identified its CLI process group");
+        }
+      } catch {
+        await stopApp();
+        throw new Error("Could not verify turn cleanup; stopped the private Runner.", { cause: error });
       }
-      const result = await running;
-      assert.ok(result?.turnId, `Could not start ${agent.id}: ${JSON.stringify(result)}`);
-      turn.turnId = result.turnId;
-      const rows = await watcher.until("terminal turn", (rows) => rows.some((row) => isTurn(row) && terminal.has(row.state)));
-      const row = rows.find(isTurn);
-      assert.equal(row._id, result.turnId);
-      assert.equal(row.state, result.state);
-      return { ...turn, state: row.state, error: row.error, replyId: row.replyId, launchEnd: (await readFile(launches)).length };
+      throw error;
     } finally {
+      if (abort) signal.removeEventListener("abort", abort);
       for (const stop of stops.reverse()) stop();
-      active.delete(folder);
+      active.delete(thread);
     }
+  }
+
+  async function records() {
+    return (await readFile(launches, "utf8")).trim().split("\n").filter(Boolean).map((line) => {
+      const [marker, group] = line.split("\t");
+      return { marker, group: Number(group) };
+    });
+  }
+
+  async function groupsOf(turn) {
+    return (await records()).filter(({ marker }) => marker === turn.marker).map(({ group }) => group);
   }
 
   async function processesOf(turn) {
-    const records = (await readFile(launches)).subarray(turn.offset, turn.launchEnd).toString().trimEnd().split("\n");
-    const agentPids = new Set(records.map((line) => line.split("\t"))
-      .filter(([, agent, folder]) => agent === turn.agentId && folder === turn.folder)
-      .map(([pid]) => Number(pid)));
-    const processes = execFileSync("/bin/ps", ["-axo", "pid=,ppid=,stat="], { encoding: "utf8", env })
-      .trim().split("\n").map((line) => line.trim().split(/\s+/));
-    const tree = new Set();
-    function visit(pid) {
-      if (tree.has(pid) || !processes.some(([id,, state]) => Number(id) === pid && !state.startsWith("Z"))) return;
-      tree.add(pid);
-      for (const [child, parent] of processes) if (Number(parent) === pid) visit(Number(child));
+    const launches = await records();
+    const groups = new Set(launches.filter(({ marker }) => marker === turn.marker).map(({ group }) => group));
+    const sharedGroups = new Set(launches.filter(({ marker }) => marker !== turn.marker).map(({ group }) => group));
+    const owned = [], shared = [];
+    for (const { pid, group } of processTable()) {
+      if (groups.has(group)) (sharedGroups.has(group) ? shared : owned).push(pid);
     }
-    for (const pid of agentPids) visit(pid);
-    return [...tree];
+    return { owned, shared };
   }
 
-  const stopTurn = (turn) => client.action(ai.run.stop, { turnId: turn.turnId });
+  async function poll(label, ready, timeout) {
+    const deadline = Date.now() + timeout;
+    do {
+      const value = await ready();
+      if (value) return value;
+      await Bun.sleep(50);
+    } while (Date.now() < deadline);
+    throw new Error(`timeout: ${label}`);
+  }
+
+  function stopTurn(turn, ended) {
+    if (!stoppingTurns.has(turn)) stoppingTurns.set(turn, requestStop(turn, ended));
+    return stoppingTurns.get(turn);
+  }
+
+  async function requestStop(turn, ended = async () => {
+    const rows = await within(client.query(ai.turns.list, { threadId: turn.threadId }), "turn state", 2_000);
+    return terminal.has(rows.find(({ _id }) => _id === turn.turnId)?.state);
+  }) {
+    let requested = false;
+    let forced = false;
+    await poll("stopped turn and its process groups to exit", async () => {
+      if (await ended()) {
+        const { owned, shared } = await processesOf(turn);
+        return !owned.length && !shared.length;
+      }
+      if (!requested) {
+        const result = await within(client.action(ai.run.stop, { turnId: turn.turnId }), "request stop", 2_000);
+        requested = result === null;
+      } else if (!forced && await within(client.query(ai.turns.forceStopDelay, { turnId: turn.turnId }), "force-stop deadline", 2_000) === 0) {
+        const result = await within(client.action(ai.run.forceStop, { turnId: turn.turnId }), "force stop", 5_000);
+        forced = result?.kind !== "TooEarly";
+      }
+      return false;
+    }, FORCE_STOP_MS + 8_000);
+  }
+
   const turnChange = (thread, turn) => client.action(code.changes.diff, { threadId: thread.threadId, turnId: turn.turnId });
   const messages = (thread) => client.query(chat.messages.list, { threadId: thread.threadId });
   const getThread = (thread) => client.query(chat.threads.get, { threadId: thread.threadId });
 
-  return { prepare, repository, startApp, stopApp, restartApp, startThread, sendAndWait, processesOf,
-    stopTurn, turnChange, messages, getThread, cliEnvNames: (id) => cliEnvNames[id],
+  return { prepare, repository, startApp, stopApp, restartApp, removeSignInLink, startThread, sendAndWait, processesOf,
+    stopTurn, poll, get running() { return Boolean(client); }, turnChange, messages, getThread, cliEnvNames: (id) => cliEnvNames[id],
     agents: () => within(client.action(ai.agents.list, {}), "agent discovery") };
 }

@@ -1,0 +1,9 @@
+{"read":"init","expect":{"method":"initialize"}}
+{"out":{"id":{"$":"init.id"},"result":{}}}
+{"read":"ready","expect":{"method":"initialized"}}
+{"read":"thread","expect":{"method":"thread/start","params":{"model":"gpt-6.1-sol"}}}
+{"out":{"id":{"$":"thread.id"},"result":{"thread":{"id":"solo-stop-session","turns":[]},"model":"gpt-6.1-sol","reasoningEffort":"low"}}}
+{"read":"turn","expect":{"method":"turn/start"}}
+{"out":{"id":{"$":"turn.id"},"result":{"turn":{"id":"solo-stop-turn","status":"inProgress"}}}}
+{"if":"turn.params.input.0.text","is":"Hold A until stopped.","then":[{"signals":"ignore"},{"grandchild":"a-pids.json"},{"read":"stop","expect":{"method":"turn/interrupt"}},{"out":{"id":{"$":"stop.id"},"result":{}}},{"gate":"never-release-a","ms":90000}]}
+{"if":"turn.params.input.0.text","is":"Hold B until released, then edit notes.txt.","then":[{"write":"b-ready","text":""},{"gate":"release-b","ms":90000},{"write":"notes.txt","text":"Solo fixture\nSOLO-B\n"},{"out":{"method":"item/agentMessage/delta","params":{"threadId":"solo-stop-session","turnId":"solo-stop-turn","itemId":"solo-stop-reply","delta":"Added SOLO-B."}}},{"out":{"method":"turn/completed","params":{"threadId":"solo-stop-session","turn":{"id":"solo-stop-turn","status":"completed","error":null}}}}]}

@@ -8,6 +8,7 @@ export async function installCommands(root, env, realAgents) {
   const bin = join(root, "bin");
   const launches = join(root, "agent-launches");
   const cliEnvNames = {};
+  const wire = `${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/wire.mjs"))} ${quote(launches)}`;
   await mkdir(bin, { mode: 0o755 });
   await writeFile(launches, "", { mode: 0o600 });
   const commands = {
@@ -18,7 +19,7 @@ export async function installCommands(root, env, realAgents) {
       tape=info
     else
       tape="\${PWD##*/}"
-      ${record("codex")}
+      exec ${wire} codex ${quote(process.execPath)} ${quote(join(workspace, "tests/fake-agent/program.mjs"))} --replay "codex/$tape"
     fi
     exec ${quote(process.execPath)} ${quote(join(workspace, "tests/fake-agent/program.mjs"))} --replay "codex/$tape"
     ;;
@@ -31,11 +32,18 @@ esac`,
     if (process.platform !== "darwin") throw new Error("Real mode needs macOS sandbox-exec to contain CLI writes.");
     const policy = join(root, "cli.sb");
     const tmp = join(root, "tmp");
+    const fixtures = join(root, "fixtures");
+    const worktrees = join(env.TOKAMAQ_APP_DATA_DIR, "worktrees");
     await mkdir(tmp);
     await writeFile(policy, `(version 1)
 (allow default)
 (deny file-write*)
-(allow file-write* (subpath ${JSON.stringify(root)}) (literal "/dev/null"))
+(allow file-write*
+  (subpath (param "FIXTURE"))
+  (subpath (param "CLI_STATE"))
+  (subpath ${JSON.stringify(worktrees)})
+  (subpath ${JSON.stringify(tmp)})
+  (literal "/dev/null"))
 (deny file-write* (literal ${JSON.stringify(join(root, "codex", "auth.json"))}))
 `);
     for (const agent of realAgents) {
@@ -43,6 +51,8 @@ esac`,
       if (!command) throw new Error(`${agent} is not on PATH`);
       const personalHome = process.env.HOME;
       if (!personalHome) throw new Error("HOME is required to use the signed-in CLI.");
+      const state = agent === "codex" ? env.CODEX_HOME : env.CLAUDE_CONFIG_DIR;
+      await mkdir(state, { mode: 0o700 });
       const cliEnv = {
         HOME: agent === "codex" ? env.HOME : personalHome,
         PATH: [dirname(command), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":"),
@@ -50,7 +60,9 @@ esac`,
         TMPDIR: tmp,
         TMP: tmp,
         TEMP: tmp,
-        XDG_DATA_HOME: env.XDG_DATA_HOME,
+        XDG_DATA_HOME: join(state, "xdg-data"),
+        XDG_CACHE_HOME: join(state, "xdg-cache"),
+        XDG_STATE_HOME: join(state, "xdg-state"),
         GIT_CONFIG_NOSYSTEM: env.GIT_CONFIG_NOSYSTEM,
         GIT_CONFIG_GLOBAL: env.GIT_CONFIG_GLOBAL,
       };
@@ -59,7 +71,6 @@ esac`,
         // login through a read-only link while its databases stay in scratch.
         const personalConfig = process.env.CODEX_HOME || join(personalHome, ".codex");
         cliEnv.CODEX_HOME = env.CODEX_HOME;
-        await mkdir(cliEnv.CODEX_HOME, { mode: 0o700 });
         await symlink(join(personalConfig, "auth.json"), join(cliEnv.CODEX_HOME, "auth.json"));
       } else if (process.env.CLAUDE_CONFIG_DIR !== undefined) {
         cliEnv.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
@@ -71,9 +82,14 @@ esac`,
       const quiet = agent === "claude"
         ? `if [ "$1" = -p ]; then set -- "$@" --strict-mcp-config --no-session-persistence --settings '{"disableAllHooks":true}'; fi`
         : "";
-      commands[agent] = `if [ ${flags} ]; then ${record(agent)}; fi
+      const isolated = `/usr/bin/sandbox-exec -D "FIXTURE=$fixture" -D ${quote(`CLI_STATE=${state}`)} -f ${quote(policy)} /usr/bin/env -i ${assignments} ${quote(command)} "$@"`;
+      commands[agent] = `fixture=${quote(tmp)}
+case "$PWD" in
+  ${quote(fixtures)}/*) fixture="$PWD" ;;
+esac
 ${quiet}
-exec /usr/bin/sandbox-exec -f ${quote(policy)} /usr/bin/env -i ${assignments} ${quote(command)} "$@"`;
+if [ ${flags} ]; then exec ${wire} ${agent} ${isolated}; fi
+exec ${isolated}`;
     }
   }
 
@@ -82,8 +98,4 @@ exec /usr/bin/sandbox-exec -f ${quote(policy)} /usr/bin/env -i ${assignments} ${
   }
   env.PATH = `${bin}:${env.PATH}`;
   return { launches, cliEnvNames };
-
-  function record(agent) {
-    return `printf '%s\\t%s\\t%s\\n' "$$" "${agent}" "$PWD" >> ${quote(launches)}`;
-  }
 }

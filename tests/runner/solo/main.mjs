@@ -14,8 +14,8 @@ function options() {
   const [scenario] = positionals;
   const real = values.real;
   if (positionals.length !== 1 || !Object.hasOwn(scenarios, scenario) ||
-      (real !== undefined && (!["claude", "codex", "both"].includes(real) || scenario === "restart"))) {
-    throw new Error("Usage: bun run solo:live <smoke|restart> [--real claude|codex|both] [--keep] (restart uses the fake agent)");
+      (real !== undefined && (!["claude", "codex", "both"].includes(real) || scenario !== "smoke"))) {
+    throw new Error("Usage: bun run solo:live <smoke|restart|stop> [--real claude|codex|both] [--keep] (restart and stop use the fake agent)");
   }
   return { scenario, realAgents: real === "both" ? ["codex", "claude"] : real ? [real] : [], keep: values.keep };
 }
@@ -24,7 +24,7 @@ function redact(value) {
   return stripVTControlCharacters(value)
     .replace(/\b(?:sk-[\w-]+|gh[pousr]_[\w-]+|eyJ[\w.-]+|[\da-f]{64,})\b/gi, "[REDACTED]")
     .replace(/(\bBearer\s+)[^\s"',;]+/gi, "$1[REDACTED]")
-    .replace(/(["']?(?:[\w-]*[_-])?(?:token|api[_-]?key|password|authorization|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[REDACTED]");
+    .replace(/(["']?[\w-]*(?:token|api[_-]?key|password|authorization|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[REDACTED]");
 }
 
 async function main() {
@@ -33,10 +33,10 @@ async function main() {
   const logs = [];
   const steps = [];
   const app = soloApp(root, realAgents, (line) => {
-    logs.push(redact(line));
-    if (logs.length > 40) logs.shift();
+    if (/^Tokamaq listening on ws:\/\/127\.0\.0\.1:\d+\/ws$/.test(line)) logs.push("Runner opened its loopback endpoint");
+    if (line.startsWith("Tokamaq store busy: ")) logs.push("Runner store is busy");
   });
-  const folder = join(root, "solo-smoke");
+  const folder = join(root, "fixtures", "solo-smoke");
   async function step(label, action) {
     const record = { label, status: "FAIL", start: performance.now() };
     steps.push(record);
@@ -54,7 +54,6 @@ async function main() {
   const interrupt = () => {
     if (!interrupted.signal.aborted) {
       interrupted.abort(new Error("Interrupted"));
-      void app.stopApp().catch(() => {});
     }
   };
   process.on("SIGINT", interrupt);
@@ -62,10 +61,10 @@ async function main() {
   try {
     await step("Build and install plugins", () => app.prepare());
     interrupted.signal.throwIfAborted();
-    await step("Create Git fixture", () => app.repository(folder));
+    if (scenario !== "stop") await step("Create Git fixture", () => app.repository(folder));
     await step("Start private Runner", () => app.startApp());
     interrupted.signal.throwIfAborted();
-    await scenarios[scenario]({ app, step, folder, realAgents });
+    await scenarios[scenario]({ app, step, folder, root, realAgents, signal: interrupted.signal });
   } catch (error) {
     errors.push(error);
   } finally {
@@ -74,13 +73,15 @@ async function main() {
     } catch (error) {
       errors.push(error);
     }
-    process.off("SIGINT", interrupt);
-    process.off("SIGTERM", interrupt);
     try {
+      await app.removeSignInLink();
       if (keep) console.log(`Scratch: ${root}`);
       else await cleanScratch(root);
     } catch (error) {
       errors.push(error);
+    } finally {
+      process.off("SIGINT", interrupt);
+      process.off("SIGTERM", interrupt);
     }
   }
   if (interrupted.signal.aborted && !errors.length) errors.push(interrupted.signal.reason);
@@ -89,7 +90,7 @@ async function main() {
   for (const { label, status, seconds } of steps) console.log(`${label.padEnd(width)}  ${status}    ${seconds.toFixed(2)}`);
   if (errors.length) {
     console.error(errors.map((error) => redact(error?.message ?? String(error))).join("\n"));
-    console.error("Runner log (last 40 lines):");
+    console.error("Runner status:");
     console.error(logs.join("\n") || "(no Runner output)");
     process.exitCode = 1;
   }
