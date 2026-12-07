@@ -15,7 +15,7 @@ import { runnerBinary } from "./runner.mjs";
 const ai = createApi("ai");
 const chat = createApi("chat");
 const code = createApi("code");
-const terminal = new Set(["done", "stopped", "failed"]);
+const terminal = new Set(["done", "stopped", "failed", "interrupted"]);
 const ids = ["chat", "ai", "code", "claude", "codex"];
 
 export function soloApp(root, realAgents, onLogLine) {
@@ -132,8 +132,8 @@ export function soloApp(root, realAgents, onLogLine) {
         ...(agent.effort && { effort: agent.effort }),
       }).then((result) => {
         settled = true;
-        refused = !result?.turnId || !terminal.has(result.state);
-        assert.ok(!refused, `Could not start ${agent.id}: ${result?.kind ?? "no turn id"}`);
+        refused = typeof result?.kind === "string" && !terminal.has(result.state);
+        assert.ok(result?.turnId && terminal.has(result.state), `Could not start ${agent.id}: ${result?.kind ?? "no terminal turn"}`);
         turn.turnId = result.turnId;
         return result;
       }, (error) => {
