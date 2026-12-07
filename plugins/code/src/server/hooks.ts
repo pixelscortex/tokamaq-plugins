@@ -6,6 +6,7 @@ import { folderHooks } from "../contracts";
 import { AFTER_SNAPSHOT_WARNING, deleteSnapshots, repository, snapshot } from "../local/git";
 import { ensureAfter, pruneSnapshots, trackSnapshots } from "../local/snapshots";
 import { BEFORE_NOT_SAVED } from "../shared/text";
+import { checkTurnWorktree, closeWorktree } from "./worktrees";
 
 const NOT_READY = "Couldn't bring this folder to the newest code version.";
 
@@ -37,9 +38,11 @@ export const snapshotHooks = provide(
     before: action({
       on: "caller",
       handler: async (ctx, turn: ai.TurnInfo) => {
-        const preparation = await prepareFolder(ctx, turn);
-        if (preparation) return preparation;
         try {
+          const unavailable = await checkTurnWorktree(ctx, turn.threadId, turn.folder);
+          if (unavailable) return unavailable;
+          const preparation = await prepareFolder(ctx, turn);
+          if (preparation) return preparation;
           const repo = await repository(ctx, turn.folder, turn.signal);
           if (!repo) return;
           const target = { ...repo, ...turn };
@@ -76,6 +79,8 @@ export const cleanup = provide(threadDeletedLocal, {
   after: action({
     on: "caller",
     handler: async (ctx, { threadId, folder }: DeletedThread) => {
+      const closed = await closeWorktree(ctx, threadId);
+      if (closed) return;
       if (!folder) return;
       const repo = await repository(ctx, folder);
       if (repo) await deleteSnapshots(ctx, { ...repo, threadId });

@@ -15,6 +15,13 @@ type References = {
   readonly "snapshots": {
     readonly "after": ReferenceFromDefinition<typeof import("../snapshots")["after"]>;
   };
+  readonly "worktrees": {
+    readonly "inspect": ReferenceFromDefinition<typeof import("../worktrees")["inspect"]>;
+    readonly "locate": ReferenceFromDefinition<typeof import("../worktrees")["locate"]>;
+    readonly "restore": ReferenceFromDefinition<typeof import("../worktrees")["restore"]>;
+    readonly "start": ReferenceFromDefinition<typeof import("../worktrees")["start"]>;
+    readonly "status": ReferenceFromDefinition<typeof import("../worktrees")["status"]>;
+  };
 };
 export const api: References = createApi("code", [
   "changes:branch",
@@ -23,4 +30,9 @@ export const api: References = createApi("code", [
   "hooks:prune",
   "notices:forTurn",
   "snapshots:after",
+  "worktrees:inspect",
+  "worktrees:locate",
+  "worktrees:restore",
+  "worktrees:start",
+  "worktrees:status",
 ]);
