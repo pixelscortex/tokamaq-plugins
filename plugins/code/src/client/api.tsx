@@ -6,6 +6,7 @@ import { api } from "../server/_generated/api";
 import { lastOfTurn, oneAtATime, turnChanged, turnOf } from "./lib/changes";
 import { onRunner, rememberClient, runnerMissing, watchRunnerFocus } from "./lib/runner";
 import { ChangeCard } from "./ui/change-card";
+import { WorktreeChoice } from "./ui/worktree-choice";
 import { BranchChip, ReviewPanelMount, ReviewToggle } from "./ui/thread-header";
 
 /**
@@ -122,6 +123,8 @@ export const Cleanup = attach(chat.find("Composer"), SnapshotCleanup);
 export const Changes = append(chat.find("footer"), ChangeCard, {
   when: (m) => lastOfTurn(m) && turnChanged(m),
 });
+
+export const WorktreeFolder = append(chat.find("folderOptions"), WorktreeChoice);
 
 /** The branch after the thread's title. */
 export const Branch = after(chat.find("title", { in: "Header" }), BranchChip);

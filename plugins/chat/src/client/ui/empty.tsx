@@ -32,7 +32,9 @@ export const Empty = (props: EmptyProps) => (
         Start a conversation
       </h2>
     </div>
-    <FolderPicker folders={props.folders} folder={props.folder} onFolder={props.onFolder} />
+    <div data-part="folderOptions" class="flex w-full max-w-dialog flex-col gap-2">
+      <FolderPicker folders={props.folders} folder={props.folder} onFolder={props.onFolder} />
+    </div>
   </div>
 );
 
