@@ -4,6 +4,7 @@ import type { AgentTurnStart } from "@tokamaq/sdk/agent-turn";
 import type { Agent } from "../src/contracts";
 import { startAgent } from "../src/server/agent-turn";
 import { turnControl } from "../src/server/controls";
+import { STOP_GRACE_MS } from "../src/shared/turn-timing";
 
 function linkedTurn(turnId: string, options: Partial<AgentTurnStart> = {}) {
   const input: AgentTurnStart = {
@@ -89,6 +90,22 @@ test("launch settings get space in the start frame before earlier history", asyn
     ]);
   } finally {
     await turn.end();
+  }
+});
+
+test("a graceful Stop cancels escalation even while the turn invocation is still open", async () => {
+  vi.useFakeTimers();
+  const turn = linkedTurn("gracefully-stopped");
+  try {
+    await turn.control.requestStop(async () => {});
+    expect(turn.send.mock.calls).toEqual([["stop", { threadId: "one-thread", turnId: "gracefully-stopped" }]]);
+    turn.finishAgent();
+    await turn.running;
+    await vi.advanceTimersByTimeAsync(STOP_GRACE_MS);
+    expect(turn.stopPrograms).not.toHaveBeenCalled();
+  } finally {
+    await turn.end();
+    vi.useRealTimers();
   }
 });
 
@@ -226,5 +243,112 @@ test("Force stop closes the link even while the agent's start never settles", as
     await expect(turn.running).resolves.toBeUndefined();
   } finally {
     await turn.end();
+  }
+});
+
+test("Stop gives the agent its whole grace period after question cancellation", async () => {
+  vi.useFakeTimers();
+  let cancel!: () => void;
+  const control = turnControl("cancelling-question", "window", () => new Promise((resolve) => (cancel = resolve)));
+  const stop = vi.fn();
+  const kill = vi.fn(async () => {});
+  control.onStop(stop);
+  const running = control.run(() => new Promise(() => {}), kill);
+  try {
+    const requested = control.requestStop(async () => {});
+    await vi.advanceTimersByTimeAsync(STOP_GRACE_MS);
+    expect(stop).not.toHaveBeenCalled();
+    expect(kill).not.toHaveBeenCalled();
+    cancel();
+    await requested;
+    expect(stop).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(STOP_GRACE_MS - 1);
+    expect(kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(running).resolves.toBeUndefined();
+    expect(kill).toHaveBeenCalledOnce();
+  } finally {
+    await control.forceStop();
+    control.close();
+    vi.useRealTimers();
+  }
+});
+
+test("automatic Stop retries a rejected native kill even if the agent never settles", async () => {
+  vi.useFakeTimers();
+  const turn = linkedTurn("kill-retry");
+  turn.stopPrograms.mockRejectedValueOnce(new Error("Native kill failed"));
+  try {
+    await turn.control.requestStop(async () => {});
+    await vi.advanceTimersByTimeAsync(STOP_GRACE_MS);
+    expect(turn.stopPrograms).toHaveBeenCalledOnce();
+    expect(turn.close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(STOP_GRACE_MS);
+    await expect(turn.running).resolves.toBeUndefined();
+    expect(turn.stopPrograms).toHaveBeenCalledTimes(2);
+    expect(turn.close).toHaveBeenCalledOnce();
+  } finally {
+    await turn.end();
+    vi.useRealTimers();
+  }
+});
+
+test("a rejected kill does not make a graceful result reject", async () => {
+  const turn = linkedTurn("kill-overlaps-result");
+  try {
+    let reject!: (cause: Error) => void;
+    turn.stopPrograms.mockReturnValueOnce(new Promise((_, no) => (reject = no)));
+    const forcing = expect(turn.control.forceStop()).rejects.toThrow("Native kill failed");
+    await vi.waitFor(() => expect(turn.stopPrograms).toHaveBeenCalled());
+    reject(new Error("Native kill failed"));
+    turn.finishAgent();
+    await forcing;
+    await expect(turn.running).resolves.toEqual({ sessionId: "replay" });
+  } finally {
+    await turn.end();
+  }
+});
+
+test("Stop forces immediately when its grace timer cannot be scheduled", async () => {
+  const control = turnControl("timer-failed", "window");
+  control.onStop(() => {});
+  const kill = vi.fn(async () => {});
+  const running = control.run(() => new Promise(() => {}), kill);
+  const timer = vi.spyOn(globalThis, "setTimeout").mockImplementationOnce(() => {
+    throw new Error("Cannot schedule grace timer");
+  });
+  try {
+    await control.requestStop(async () => {});
+    await expect(running).resolves.toBeUndefined();
+    expect(kill).toHaveBeenCalledOnce();
+  } finally {
+    timer.mockRestore();
+    control.close();
+  }
+});
+
+test("Stop retries a rejected immediate kill once when the grace timer cannot be scheduled", async () => {
+  vi.useFakeTimers();
+  const control = turnControl("timer-failed-kill-retry", "window");
+  control.onStop(() => {});
+  const kill = vi.fn(async () => {})
+    .mockRejectedValueOnce(new Error("Native kill failed"))
+    .mockRejectedValueOnce(new Error("Native kill failed again"));
+  const running = control.run(() => new Promise(() => {}), kill);
+  const timer = vi.spyOn(globalThis, "setTimeout").mockImplementationOnce(() => {
+    throw new Error("Cannot schedule grace timer");
+  });
+  try {
+    await control.requestStop(async () => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kill).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(STOP_GRACE_MS * 2);
+    expect(kill).toHaveBeenCalledTimes(2);
+    await expect(control.forceStop()).resolves.toBeNull();
+    await expect(running).resolves.toBeUndefined();
+  } finally {
+    timer.mockRestore();
+    control.close();
+    vi.useRealTimers();
   }
 });

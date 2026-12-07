@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { chmod, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { editBundle, inspectHosts, reload, until } from "../support/routing.mjs";
+import { within } from "../fake-agent/harness.mjs";
 import { runLocalTurn } from "../../plugins/ai/src/client/lib/local-turn.ts";
-import { FORCE_STOP_MS, RELOADED } from "../../plugins/ai/src/shared/turn-timing.ts";
+import { RELOADED } from "../../plugins/ai/src/shared/turn-timing.ts";
 import { alive, gitPids, stall } from "./code-snapshot-review-cases.mjs";
 
 export async function separateProcesses({ h, runner, desk, code, project, start, refs, turnRef }) {
@@ -90,29 +91,42 @@ export async function separateProcesses({ h, runner, desk, code, project, start,
 
 export async function stopIsolation({ h, desk, project, start, refs, turnRef }) {
   const { ai } = h.api;
-  const { folder, git } = await project("force-stop");
-  const agent = await start(desk, folder);
-  const running = agent.run(agent.messageId, "ignore-stop");
-  const [turn] = await agent.turns.until("agent turn started", (rows) => rows.length === 1);
-  await h.waitFor(folder, "process-tree.json");
-  const agentPids = await Bun.file(join(folder, "process-tree.json")).json();
-  const args = { turnId: turn._id };
-  await desk.action(ai.run.stop, args);
-  const [stopping] = await agent.turns.until("agent stopping", (rows) => !!rows[0]?.stoppingAt);
+  async function startResistant(name) {
+    const { folder, git } = await project(name);
+    const thread = await start(desk, folder);
+    const done = thread.run(thread.messageId, "ignore-stop");
+    void done.catch(() => {});
+    const [turn] = await thread.turns.until("agent turn started", (rows) => rows.length === 1);
+    await h.waitFor(folder, "process-tree.json");
+    const pids = await Bun.file(join(folder, "process-tree.json")).json();
+    assert.equal(new Set(pids).size, 3);
+    assert.ok(pids.every(alive), "the agent, child and grandchild start together");
+    return { thread, turnId: turn._id, done, pids, git };
+  }
 
+  const agent = await startResistant("auto-stop");
+  const other = await startResistant("other-running-thread");
   const blocked = await project("stop-before");
   await stall(blocked);
   await blocked.write("agent.txt", "Start a slow before snapshot.\n");
   const hook = await start(desk, blocked.folder);
   const pending = hook.run(hook.messageId, "edit");
   const pids = await gitPids(blocked);
-  await Bun.sleep(Math.max(0, stopping.stoppingAt + FORCE_STOP_MS - Date.now()));
-  assert.equal(await desk.action(ai.run.forceStop, args), null);
-  assert.ok(agentPids.every((pid) => !alive(pid)));
-  assert.ok(pids.every(alive), "agent Force stop leaves the running hook's Git group alone");
-  assert.deepEqual(await running, { turnId: turn._id, state: "stopped" });
-  const prefix = turnRef(agent.threadId, turn._id);
-  assert.deepEqual(refs(git, prefix), [`${prefix}/after`, `${prefix}/before`]);
+
+  await desk.action(ai.run.stop, { turnId: agent.turnId });
+  const [stopped] = await within(Promise.all([
+    agent.done,
+    until("Stop reaps the agent, child and grandchild", () => agent.pids.every((pid) => !alive(pid)), 5_000),
+  ]), "Stop ends the turn and all its programs", 5_000);
+  assert.deepEqual(stopped, { turnId: agent.turnId, state: "stopped" });
+  assert.equal((await other.thread.reply(other.turnId)).state, "running");
+  assert.ok(other.pids.every(alive), "Stop leaves the other thread's programs alone");
+  assert.ok(pids.every(alive), "Stop leaves the running hook's Git group alone");
+  const prefix = turnRef(agent.thread.threadId, agent.turnId);
+  assert.deepEqual(refs(agent.git, prefix), [`${prefix}/after`, `${prefix}/before`]);
+
+  await desk.action(ai.run.stop, { turnId: other.turnId });
+  assert.deepEqual(await other.done, { turnId: other.turnId, state: "stopped" });
 
   const [before] = await hook.turns.until("before hook is running", (rows) => rows.length === 1);
   await desk.action(ai.run.stop, { turnId: before._id });
@@ -120,7 +134,7 @@ export async function stopIsolation({ h, desk, project, start, refs, turnRef }) 
   await until("Stop cancels the hook's Git group", () => pids.every((pid) => !alive(pid)));
   assert.deepEqual(refs(blocked.git), []);
 
-  console.log("code snapshots: Force stop isolated agent programs; Stop cancelled before");
+  console.log("code snapshots: Stop reaped the agent process tree, spared the other thread and cancelled a before hook");
 }
 
 export async function windowOwnership({ h, desk, project, start }) {

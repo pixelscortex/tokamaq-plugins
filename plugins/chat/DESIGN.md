@@ -13,6 +13,11 @@ The creator can run a turn, as can a member with a folder supplied through
 queuing and beginning a turn, and refuses a member's forged folder when
 beginning it. Without a supplied folder, a member's message stays plain chat.
 
+Unsent composer text and the selected folder for a new thread stay on this device
+across reconnects and restarts, separately for each account and workspace. Chat keeps
+the new draft and the 100 most recently edited thread drafts. Clearing a draft removes
+it; sending removes it only if its text is unchanged.
+
 ## Screens
 
 | Screen                                                             | Source                                                                    | Paper artboard               |

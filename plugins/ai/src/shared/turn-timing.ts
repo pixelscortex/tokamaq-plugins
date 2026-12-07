@@ -1,3 +1,5 @@
+export const STOP_GRACE_MS = 3_000;
+export const FORCE_DRAIN_MS = 750;
 export const FORCE_STOP_MS = 10_000;
 /** How often the Runner checks for a stop requested outside its window. */
 export const STOP_POLL_MS = 1_000;

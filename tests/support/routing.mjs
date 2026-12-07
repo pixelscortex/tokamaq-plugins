@@ -16,6 +16,22 @@ export async function editBundle(dist, extra, transform = (code) => code) {
   await writeFile(path, JSON.stringify(manifest));
 }
 
+export const manualStopPrompt = "Exercise the manual Force stop fallback";
+
+export async function failAutomaticStops(dist) {
+  await editBundle(dist, "", (code) => {
+    const start = "const { threadId, turnId } = request;";
+    const kill = "await channel.stopPrograms();";
+    assert.ok(code.includes(start) && code.includes(kill), "find the native kill in the AI test bundle");
+    return code.replace(start, `${start} let killAttempts = 0;`).replace(
+      kill,
+      `if (request.prompt === ${JSON.stringify(manualStopPrompt)} && ++killAttempts <= 2)
+        throw new Error("Test native kill failure");
+      ${kill}`,
+    );
+  });
+}
+
 export async function installLocal(folder, id, code) {
   await mkdir(folder, { recursive: true });
   const artifact = { id, entryHash: hash(""), codeHash: hash(code) };
