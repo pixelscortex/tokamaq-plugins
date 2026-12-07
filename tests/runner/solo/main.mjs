@@ -9,16 +9,19 @@ import { scenarios } from "./scenarios.mjs";
 function options() {
   const { positionals, values } = parseArgs({
     args: process.argv.slice(2), allowPositionals: true,
-    options: { real: { type: "string" }, keep: { type: "boolean" } },
+    options: { real: { type: "string" }, keep: { type: "boolean" }, reverse: { type: "boolean" } },
   });
   const [scenario] = positionals;
   const real = values.real;
+  const realGate = scenario === "gate" && real === "both";
+  const realSmoke = scenario === "smoke" && ["claude", "codex", "both"].includes(real);
   if (positionals.length !== 1 || !Object.hasOwn(scenarios, scenario) ||
-      (real !== undefined && !(scenario === "smoke" && ["claude", "codex", "both"].includes(real)) &&
-       !(scenario === "gate" && real === "both"))) {
-    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate> [--keep]\nReal mode: smoke --real claude|codex|both; gate --real both");
+      (real !== undefined && !realGate && !realSmoke) || (values.reverse && !realGate)) {
+    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate> [--keep]\nReal mode: smoke --real claude|codex|both; gate --real both [--reverse]");
   }
-  return { scenario, realAgents: real === "both" ? ["codex", "claude"] : real ? [real] : [], keep: values.keep };
+  const realAgents = real === "both" ? ["codex", "claude"] : real ? [real] : [];
+  if (values.reverse) realAgents.reverse();
+  return { scenario, realAgents, keep: values.keep };
 }
 
 function redact(value) {

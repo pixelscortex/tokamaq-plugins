@@ -98,6 +98,12 @@ async function gate({ app, step, root, realAgents, signal }) {
     return realAgents.map((id) => realModel(id, entries.find((entry) => entry.id === id)?.info));
   }) : [fake, fake];
   const [a, b] = await Promise.all(agents.map((agent) => app.startThread(folder, agent, { worktree: true })));
+  const aPrompt = a.agent.id === "claude"
+    ? "Use Edit to append one line, GATE-A, to notes.txt. No blank line. Then run exactly sleep 300."
+    : gateA;
+  const bPrompt = (line, editPrompt) => real && b.agent.id === "codex"
+    ? `Run exactly: printf '${line}\\n' >> notes.txt`
+    : editPrompt;
   const cancel = new AbortController();
   const turnSignal = AbortSignal.any([signal, cancel.signal]);
   const pending = [];
@@ -114,7 +120,7 @@ async function gate({ app, step, root, realAgents, signal }) {
   try {
     let runA, runB, aPath, bPath, aPids;
     await step("Start A and B through Chat's worktree hook", async () => {
-      runA = run(a, gateA, (turn) => { runningA = turn; });
+      runA = run(a, aPrompt, (turn) => { runningA = turn; });
       const waitForA = app.poll(real ? "A to launch sleep 300" : "A to launch a child and grandchild", async () => {
         turnSignal.throwIfAborted();
         if (!runningA) return false;
@@ -133,9 +139,9 @@ async function gate({ app, step, root, realAgents, signal }) {
         await unlink(pidFile);
         return tree;
       }, real ? 90_000 : 15_000);
-      if (!real) runB = run(b, gateB, (turn) => { runningB = turn; });
+      if (!real) runB = run(b, bPrompt("GATE-B", gateB), (turn) => { runningB = turn; });
       aPids = await Promise.race([waitForA, stillRunning(runA, "A")]);
-      if (real) runB = run(b, gateB, (turn) => { runningB = turn; });
+      if (real) runB = run(b, bPrompt("GATE-B", gateB), (turn) => { runningB = turn; });
       const premature = real ? [] : [stillRunning(runB, "B")];
       await Promise.race([stillRunning(runA, "A"), ...premature, app.poll("B to start while A is running", async () => {
         turnSignal.throwIfAborted();
@@ -207,7 +213,7 @@ async function gate({ app, step, root, realAgents, signal }) {
       }
     });
     await step("Run B again in its original worktree", async () => {
-      const result = await run(b, gateB2);
+      const result = await run(b, bPrompt("GATE-B2", gateB2));
       assert.equal(result.state, "done", !real && result.error || `B’s second turn ended ${result.state} instead of done`);
       assert.equal(await app.resolveFolder(b), bPath);
       assert.deepEqual(await app.worktreeStatus(b), snapshots[1].worktree);

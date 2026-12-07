@@ -133,6 +133,7 @@ bun run solo:live gate
 bun run solo:live smoke --real codex   # or claude
 bun run solo:live smoke --real both
 bun run solo:live gate --real both
+bun run solo:live gate --real both --reverse
 bun run solo:live smoke --keep
 ```
 
@@ -148,7 +149,7 @@ verifies B can finish and run again after a restart. It also checks each turn's
 patch, the untouched parent checkout, and the notice when deleting dirty B.
 The evidence includes both worktree paths, branches, and final file contents.
 With `--real both`, Codex runs A and Claude runs B; the gate waits for A to
-launch `sleep 300` before starting B.
+launch `sleep 300` before starting B. Add `--reverse` to swap the two CLIs.
 
 Real mode uses the signed-in CLIs on macOS and requires a model on the harness's
 inexpensive allowlist. It may incur provider charges. The CLI can write in its
