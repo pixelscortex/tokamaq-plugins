@@ -5,6 +5,7 @@ import { isFailure } from "@tokamaq/sdk";
 import { useClient } from "@tokamaq/sdk/client";
 import { Button, Dialog, Icon, Row, Textarea } from "@tokamaq/ui";
 import { api, type Folder } from "../lib/api";
+import { projectFolderPicker } from "../lib/folder-picker";
 import { folderName, isFullPath } from "../lib/folders";
 import { chatIcon, glyphs } from "../lib/icons";
 import { errorText } from "../lib/state";
@@ -48,11 +49,13 @@ function FolderPicker(props: EmptyProps): JSX.Element {
   const valid = () => isFullPath(typed());
   // On the Runner a caller action expands `~` and checks the folder exists;
   // a plain browser stores the path as typed.
-  async function choose() {
-    if (!valid()) return;
+  async function choose(path: string) {
+    if (!isFullPath(path)) {
+      setProblem("Use a full path.");
+      return;
+    }
     setProblem(undefined);
     try {
-      const path = typed();
       const checked = await client.action(api.folders.check, { path });
       const result = isFailure(checked) && checked.kind === "noMachine" && !isDesktopWindow()
         ? path.trim() : checked;
@@ -68,6 +71,21 @@ function FolderPicker(props: EmptyProps): JSX.Element {
       }
       props.onFolder({ kind: "chosen", path: result });
       setChoosing(false);
+    } catch (cause) {
+      setProblem(errorText(cause));
+    }
+  }
+  function typePath() {
+    setTyped(props.folder.kind === "chosen" ? props.folder.path : "");
+    setProblem(undefined);
+    setChoosing(true);
+  }
+  async function pickFolder() {
+    const picker = projectFolderPicker();
+    if (!picker) return typePath();
+    try {
+      const path = await picker();
+      if (path !== null) await choose(path);
     } catch (cause) {
       setProblem(errorText(cause));
     }
@@ -90,18 +108,20 @@ function FolderPicker(props: EmptyProps): JSX.Element {
         label="Choose a folder…"
         checked={false}
         opensDialog
-        onPick={() => {
-          setTyped(props.folder.kind === "chosen" ? props.folder.path : "");
-          setProblem(undefined);
-          setChoosing(true);
-        }}
+        onPick={() => void pickFolder()}
       />
+      <Show when={projectFolderPicker()}>
+        <Choice icon={glyphs.add} label="Type a path…" checked={false} opensDialog onPick={typePath} />
+      </Show>
       <Choice
         icon={glyphs.noFolder}
         label="No folder"
         checked={props.folder.kind === "own"}
         onPick={() => props.onFolder({ kind: "own" })}
       />
+      <Show when={!choosing() && problem()}>
+        <p role="alert" class="text-row text-ink-2">{problem()}</p>
+      </Show>
       <Dialog.Root open={choosing()} onOpenChange={setChoosing}>
         <Dialog.Backdrop />
         <Dialog.Content>
@@ -113,7 +133,7 @@ function FolderPicker(props: EmptyProps): JSX.Element {
             class="flex flex-col gap-4 pt-2"
             onSubmit={(event) => {
               event.preventDefault();
-              void choose();
+              if (valid()) void choose(typed());
             }}
           >
             <Textarea
@@ -121,7 +141,7 @@ function FolderPicker(props: EmptyProps): JSX.Element {
               value={typed()}
               onValueChange={setTyped}
               submitShortcut="enter"
-              onSubmit={() => void choose()}
+              onSubmit={() => { if (valid()) void choose(typed()); }}
               autofocus
             />
             <Show

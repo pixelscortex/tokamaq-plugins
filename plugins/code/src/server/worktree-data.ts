@@ -18,9 +18,9 @@ export const get = internalQuery({
 
 export const begin = internalMutation({
   args: { text: v.string(), folderOrigin: v.string(), worktree: v.object(worktreeFields) },
-  handler: async (ctx, { text, worktree }) => {
+  handler: async (ctx, { text, folderOrigin, worktree }) => {
     const started = await ctx.runMutation(chat.startThread, {
-      text, folder: { kind: "chosen", path: worktree.path },
+      text, folderOrigin, folder: { kind: "chosen", path: worktree.path },
     });
     const row = {
       ...worktree,
@@ -37,9 +37,12 @@ export const begin = internalMutation({
 
 export const update = internalMutation({
   args: { ...threadArgs, previousPath: v.string(), path: v.optional(v.string()), state: worktreeState },
-  handler: async ({ db, auth }, { threadId, previousPath, path, state }) => {
+  handler: async (ctx, { threadId, previousPath, path, state }) => {
+    const { db, auth } = ctx;
     const row = await callerRow(db, auth, threadId);
     if (!row || row.path !== previousPath) throw new Error("The worktree changed. Try again.");
+    if (path !== undefined && path !== row.path)
+      await ctx.runMutation(chat.relocateFolder, { threadId, previousPath, path });
     await db.patch(row._id, { state, ...(path === undefined ? {} : { path }) });
     return null;
   },

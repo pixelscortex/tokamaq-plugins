@@ -80,7 +80,7 @@ export const cleanup = provide(threadDeletedLocal, {
     on: "caller",
     handler: async (ctx, { threadId, folder }: DeletedThread) => {
       const closed = await closeWorktree(ctx, threadId);
-      if (closed) return;
+      if (closed) return closed.warning;
       if (!folder) return;
       const repo = await repository(ctx, folder);
       if (repo) await deleteSnapshots(ctx, { ...repo, threadId });

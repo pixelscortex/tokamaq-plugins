@@ -45,10 +45,10 @@ export const start = action({
     const commit = await baseCommit(ctx, repo.repoRoot, ref, !baseRef?.trim() && ref === "HEAD");
     const target = worktreeTarget(data, repo.repoRoot, text, crypto.randomUUID());
     const { threadId, messageId, row } = await ctx.runMutation(internal["worktree-data"].begin, {
-      text, folderOrigin: repo.repoRoot,
+      text, folderOrigin: folder,
       worktree: { ...target, repoRoot: repo.repoRoot, gitCommonDir: repo.gitCommonDir, baseRef: ref, baseCommit: commit },
     });
-    const result = { threadId, messageId, folder: target.path, folderOrigin: repo.repoRoot };
+    const result = { threadId, messageId, folder: target.path, folderOrigin: folder };
     try {
       await serial(threadId, () => provision(ctx, row));
       return result;

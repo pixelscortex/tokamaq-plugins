@@ -75,14 +75,14 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "Icon": [["Empty" | "div" | "icon", P7], ["Choice" | "div" | "Row", P10], ["Choice" | "div" | "Row", P10], ["Header" | "div", P12], ["ThreadMenu" | "Menu.Root" | "Menu.Content" | "Menu.Item", P14], ["ThreadMenu" | "Menu.Root" | "Menu.Content" | "Menu.Item", P14], ["ThreadList" | "nav" | "Row", P18]];
   "heading": P7;
   "FolderPicker": P7;
-  "Choice": [["FolderPicker" | "div", P9], ["FolderPicker" | "div", P8], ["FolderPicker" | "div", P8]];
+  "Choice": [["FolderPicker" | "div", P9], ["FolderPicker" | "div", P8], ["FolderPicker" | "div", P8], ["FolderPicker" | "div", P8]];
+  "p": [["FolderPicker" | "div", P8, {"role":"alert"}], ["FolderPicker" | "div" | "Dialog.Root" | "Dialog.Content" | "form", P8, {"role":"alert"}], ["DeleteDialog" | "Dialog.Root" | "Dialog.Content", P15, {"role":"alert"}]];
   "Dialog.Root": [["FolderPicker" | "div", P8], ["DeleteDialog", P15]];
   "Dialog.Backdrop": [["FolderPicker" | "div" | "Dialog.Root", P8], ["DeleteDialog" | "Dialog.Root", P15]];
   "Dialog.Content": [["FolderPicker" | "div" | "Dialog.Root", P8], ["DeleteDialog" | "Dialog.Root", P15]];
   "Dialog.Title": [["FolderPicker" | "div" | "Dialog.Root" | "Dialog.Content", P8], ["DeleteDialog" | "Dialog.Root" | "Dialog.Content", P15]];
   "Dialog.Description": [["FolderPicker" | "div" | "Dialog.Root" | "Dialog.Content", P8], ["DeleteDialog" | "Dialog.Root" | "Dialog.Content", P15]];
   "form": P8;
-  "p": [["FolderPicker" | "div" | "Dialog.Root" | "Dialog.Content" | "form", P8, {"role":"alert"}], ["DeleteDialog" | "Dialog.Root" | "Dialog.Content", P15, {"role":"alert"}]];
   "Dialog.Close": [["FolderPicker" | "div" | "Dialog.Root" | "Dialog.Content" | "form", P8], ["DeleteDialog" | "Dialog.Root" | "Dialog.Content" | "div", P15]];
   "Row": [["Choice" | "div", P10], ["ThreadList" | "nav", P18]];
   "article": P11;
