@@ -1,0 +1,71 @@
+plugins/code/src/shared/worktree-path.ts
+  s_7cdedb0e7ed142::t_84f2416d1e0092 1-3,9-30,32-37
+  s_7cdedb0e7ed142::t_9b3f0b0a2d1dff 4-8,31
+plugins/code/src/local/worktrees.ts
+  s_7cdedb0e7ed142::t_4e2d6ed4910aa7 10,112-120,213-216
+  s_7cdedb0e7ed142::t_84f2416d1e0092 6-7,9,35-39,52-55,58-59,70,73-81,83-99,104,121,123,129,134,136-137,165,169-170,179,183-186,188,192-208,210-212,218-228
+  s_7cdedb0e7ed142::t_180b9a4032ef5b 3,69,71-72,140-142,146-164,166-168,171-178,187
+plugins/chat/DESIGN.md
+  s_7cdedb0e7ed142::t_dff13974d1b4c6 33-37,122-123
+plugins/code/src/server/schema.ts
+  s_7cdedb0e7ed142::t_9752efd52bd302 3,7-12,27-31
+plugins/code/src/server/worktree-data.ts
+  s_7cdedb0e7ed142::t_9752efd52bd302 1-2,4-5,8,10,17-20,26-28,30-32,35-47,49-61,63,66,78-83,85-141,146-158,160-163,166,168
+  s_7cdedb0e7ed142::t_55f7c0b0fcc80e 29,33-34,159
+plugins/code/src/server/worktrees.ts
+  s_7cdedb0e7ed142::t_4e2d6ed4910aa7 2,5-7,9-10,15-21,51,53-54,56-57,59,61,63,71-72,75-84,87-105,110,119,121,132-134,144-153,165-167,177-178,187-192,195-198,203-214
+  s_7cdedb0e7ed142::t_ca6487fa0adef8 85-86
+plugins/code/src/client/api.tsx
+  s_7cdedb0e7ed142::t_209e528c8bacb9 3,122-149
+  s_7cdedb0e7ed142::t_7d6c9f2d7d5781 150
+plugins/code/tests/worktrees.test.ts
+  s_7cdedb0e7ed142::t_8f98bf57b6d533 116
+  s_7cdedb0e7ed142::t_209e528c8bacb9 2,8-9,41-45,49,63-64,69,78-79,81,84,92-115,117-142
+  s_7cdedb0e7ed142::t_c560a1e36ba23f 82-83,85
+tests/server/code-worktrees-driver.mjs
+  s_7cdedb0e7ed142::t_ac844d34d60168 162-165,168,170-171,174,176,178,181-189,192,198-206,208-262,280-281,321-322,327-332,339-348,357,360-362,365-366,381
+  s_7cdedb0e7ed142::t_fccea90acb7ea8 363,382
+  s_7cdedb0e7ed142::t_e1ba8b4bb57fe4 30-37,39
+  s_7cdedb0e7ed142::t_0286549bd75be5 166-167,169,175,177,190-191,207
+plugins/code/DESIGN.md
+  s_7cdedb0e7ed142::t_dff13974d1b4c6 14-24,74-75,79-80
+plugins/chat/tests/folder-picker.test.tsx
+  s_7cdedb0e7ed142::t_b7b65914d5be4c 65,70,82-85
+  s_7cdedb0e7ed142::t_d97bc18eaefaab 1,22,66-69,71-81
+plugins/chat/src/client/api.ts
+  s_7cdedb0e7ed142::t_67328962a658fd 19-20
+plugins/chat/src/client/lib/state.ts
+  s_7cdedb0e7ed142::t_bb37ab63bf6732 26-29
+plugins/chat/src/client/ui/empty.tsx
+  s_7cdedb0e7ed142::t_92c4beadcb4161 54-57,78,108,126
+plugins/code/src/client/ui/worktree-choice.tsx
+  s_7cdedb0e7ed142::t_ff915d01468378 116
+plugins/code/src/local/git.ts
+  s_7cdedb0e7ed142::t_d1b8eefd6454ee 101
+plugins/code/src/server/_generated/api.ts
+  s_6190fe2731848e::t_dea5acb5b06629 20,23-26,30,46,49-52,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3e669aa8cabdaea8e95c05583b2834feed4d3d98",
+  "prompts": {},
+  "sessions": {
+    "s_6190fe2731848e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a252a9-7cd1-7dc2-9a6e-2fa83620abf7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    },
+    "s_7cdedb0e7ed142": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a252a3-43e3-7fc0-9360-bfa58d79c496",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
