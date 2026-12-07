@@ -1,0 +1,25 @@
+scripts/suites.ts
+  s_3354bb2c25609a::t_160c1b684cebab 21
+tests/server/code-worktrees-driver.mjs
+  s_3354bb2c25609a::t_a92dc459fcd44e 3,74,82,95-96,171-173,179,238,246
+  s_3354bb2c25609a::t_d0561da49dc705 13-14
+  s_3354bb2c25609a::t_160c1b684cebab 1-2,4-12,15-73,75-81,83-94,97-170,174-178,180-237,239-245,247-251
+plugins/chat/tests/folder-picker.test.tsx
+  s_3354bb2c25609a::t_6385a8f5429ee6 25-26,31-34,40-41,46-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5c1c826ad25e3ca4fb30f3ed51b13c8e958a73c2",
+  "prompts": {},
+  "sessions": {
+    "s_3354bb2c25609a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25271-c9fc-7771-960e-05d9b4e0600f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
