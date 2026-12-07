@@ -1,0 +1,40 @@
+tests/runner/solo/agents.mjs
+  s_29991a38ab0892::t_f3316b701f8f85 2-18,20-31,34-37,39-45,54,58,61,63-76
+  s_29991a38ab0892::t_223097cbad53c7 1,32-33,38,46-53,60,62
+  s_29991a38ab0892::t_8e11092c7bcf5c 19,55-57,59
+tests/fake-agent/replays/codex/solo-smoke.jsonl
+  s_29991a38ab0892::t_23f939fc6b7abe 1-10
+tests/runner/solo/main.mjs
+  s_29991a38ab0892::t_f3316b701f8f85 1-101
+README.md
+  s_29991a38ab0892::t_cad600637ec86e 122-143
+  s_29991a38ab0892::t_6c632a4391cb17 144-145
+package.json
+  s_29991a38ab0892::t_23f939fc6b7abe 15
+tests/runner/solo/runner.mjs
+  s_29991a38ab0892::t_23f939fc6b7abe 1-28
+tests/runner/solo/app.mjs
+  s_29991a38ab0892::t_f3316b701f8f85 1-166
+tests/fake-agent/start-runner.ts
+  s_29991a38ab0892::t_23f939fc6b7abe 15-17,23-25,31-33,42-47,55-56,58-59
+tests/runner/solo/scenarios.mjs
+  s_29991a38ab0892::t_f3316b701f8f85 1-76
+tests/support/build-plugins.ts
+  s_29991a38ab0892::t_23f939fc6b7abe 21,24,31,33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3ac2f339d338d9618a6d7143c8193397c1fa7edc",
+  "prompts": {},
+  "sessions": {
+    "s_29991a38ab0892": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25270-d24c-7610-8f24-8c3258896049",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
