@@ -16,7 +16,6 @@ type References = {
     readonly "get": ReferenceFromDefinition<typeof import("../threads/threads")["get"]>;
     readonly "list": ReferenceFromDefinition<typeof import("../threads/threads")["list"]>;
     readonly "recentFolders": ReferenceFromDefinition<typeof import("../threads/threads")["recentFolders"]>;
-    readonly "relocateFolder": ReferenceFromDefinition<typeof import("../threads/threads")["relocateFolder"]>;
     readonly "remove": ReferenceFromDefinition<typeof import("../threads/threads")["remove"]>;
     readonly "removeLocal": ReferenceFromDefinition<typeof import("../threads/threads")["removeLocal"]>;
     readonly "rename": ReferenceFromDefinition<typeof import("../threads/threads")["rename"]>;
@@ -35,7 +34,6 @@ export const api: References = createApi("chat", [
   "threads:get",
   "threads:list",
   "threads:recentFolders",
-  "threads:relocateFolder",
   "threads:remove",
   "threads:removeLocal",
   "threads:rename",

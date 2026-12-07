@@ -1,4 +1,4 @@
-import { action, v, type DatabaseReader, type Doc, type Id } from "@tokamaq/sdk";
+import { action, pluginOnly, v, type DatabaseReader, type Doc, type Id } from "@tokamaq/sdk";
 import { threadDeletedLocal, threadDeletedServer } from "../../contracts";
 import { api } from "../_generated/api";
 import { folder, isFullPath, ownsFolder } from "../folders/folder";
@@ -83,7 +83,7 @@ export const setFolder = mutation({
   },
 });
 
-export const relocateFolder = mutation({
+export const relocateFolder = pluginOnly(mutation({
   args: { threadId: v.id("threads"), previousPath: v.string(), path: v.string() },
   handler: async ({ db, auth }, { threadId, previousPath, path }) => {
     const current = await thread(db, threadId);
@@ -92,7 +92,7 @@ export const relocateFolder = mutation({
       throw new Error("This thread’s folder cannot be moved on this device.");
     return db.patch(threadId, { folder: { kind: "chosen", path: fullPath(path) } });
   },
-});
+}));
 
 /** The caller's most recently chosen folders, newest first; own folders are left out. */
 export const recentFolders = query({

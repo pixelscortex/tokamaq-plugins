@@ -127,14 +127,32 @@ export const finishRecovery = mutation({
   },
 });
 
-export const relocate = mutation({
+export const otherLocations = query({
+  args: threadArgs,
+  handler: async ({ db, auth }, { threadId }) =>
+    (await deviceRows(db, auth.device.id).collect())
+      .filter((row) => row.userId === auth.user.id && row.threadId !== threadId)
+      .map(({ path, reservedPath, recovery }) => ({ path, reservedPath, recovery: recovery ?? null })),
+});
+
+function within(path: string, root: string) {
+  const key = worktreePathKey(root);
+  return path === key || path.startsWith(key.endsWith("/") ? key : key + "/");
+}
+
+export const relocate = internalMutation({
   args: { ...threadArgs, previousPath: v.string(), folder: v.string() },
   handler: async (ctx, { threadId, previousPath, folder }) => {
     const row = await activeRow(ctx.db, ctx.auth, threadId, previousPath);
     if (row.state === "provisioning" || !absoluteWorktreePath(folder))
       throw new Error("Expected the absolute path of this thread’s linked worktree.");
     const others = (await deviceRows(ctx.db, row.deviceId).collect()).filter((other) => other._id !== row._id);
-    if (conflicts(others, { ...row, path: folder })) throw new Error("Another thread already owns this worktree.");
+    const path = worktreePathKey(folder);
+    if (within(path, row.repoRoot)) throw new Error("A thread’s worktree cannot be inside the original Git repository.");
+    if (conflicts(others, { ...row, path: folder }) || others.some((other) =>
+      [other.path, other.reservedPath, other.recovery?.path].some((root) =>
+        root && (within(path, root) || within(worktreePathKey(root), folder)))))
+      throw new Error("A thread’s worktree cannot be inside or contain another thread’s worktree.");
     await ctx.runMutation(chat.relocateFolder, {
       threadId, previousPath: joinWorktreePath(row.path, row.prefix), path: joinWorktreePath(folder, row.prefix),
     });

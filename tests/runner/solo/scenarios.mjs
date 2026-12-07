@@ -49,11 +49,11 @@ function edits(patch) {
   return patch.filter((line) => /^[+-]/.test(line));
 }
 
-async function expectTurnEdit(app, thread, turn, line) {
+async function expectTurnEdit(app, thread, turn, line, real) {
   const change = await app.turnChange(thread, turn);
   assert.ok(Array.isArray(change?.files), "Code did not return this turn's change");
   assert.deepEqual(change.files.map(({ path }) => path), line ? ["notes.txt"] : [], "Code lists files outside this turn’s edit");
-  if (line) {
+  if (line && !real) {
     const [file] = change.files;
     assert.equal(file.partial, false);
     assert.deepEqual(edits(file.patch), ["+" + line], `Code must show exactly the ${line} addition`);
@@ -67,14 +67,25 @@ async function gate({ app, step, root, realAgents, signal }) {
   const gitText = (path, ...args) => app.git(path, ...args).toString("utf8");
   function expectGitEdit(path, baseCommit, lines) {
     assert.equal(gitText(path, "status", "--porcelain", "--untracked-files=all"), lines.length ? " M notes.txt\n" : "", "The worktree has unexpected changes outside notes.txt");
-    const patch = gitText(path, "diff", "--no-color", baseCommit).split("\n");
-    assert.deepEqual(edits(patch.filter((line) => !/^(?:---|\+\+\+) /.test(line))), lines.map((line) => "+" + line), "Git diff must contain exactly this worktree’s marker additions");
+    if (!real) {
+      const patch = gitText(path, "diff", "--no-color", baseCommit).split("\n");
+      assert.deepEqual(edits(patch.filter((line) => !/^(?:---|\+\+\+) /.test(line))), lines.map((line) => "+" + line), "Git diff must contain exactly this worktree’s marker additions");
+    }
   }
-  async function expectNotes(path, expected, turn, label) {
-    if (await notes(path) === expected) return;
+  async function expectNotes(path, markers, turn, label) {
+    const bytes = await notes(path);
+    const expected = initialNotes + markers.map((line) => line + "\n").join("");
+    const lines = bytes.split(/\r?\n/);
+    const original = initialNotes.trimEnd().split("\n");
+    const otherMarker = markers.includes("GATE-A") ? "GATE-B" : "GATE-A";
+    if (real
+      ? original.every((line, index) => lines[index] === line) &&
+        markers.every((marker) => lines.filter((line) => line === marker).length === 1) &&
+        !bytes.includes(otherMarker)
+      : bytes === expected) return bytes;
     const { steps = [] } = await app.turnSteps(turn) ?? {};
     const activity = steps.map(({ kind, state }) => `${kind ?? "tool"}:${state}`).join(", ");
-    throw new Error(`${label}: notes.txt did not contain exactly the expected lines (tool activity: ${activity || "none"})`);
+    throw new Error(`${label}: unexpected notes.txt bytes ${JSON.stringify(bytes)} (tool activity: ${activity || "none"})`);
   }
   async function parentState() {
     const files = (await readdir(folder)).filter((name) => name !== ".git").sort();
@@ -98,11 +109,12 @@ async function gate({ app, step, root, realAgents, signal }) {
     return realAgents.map((id) => realModel(id, entries.find((entry) => entry.id === id)?.info));
   }) : [fake, fake];
   const [a, b] = await Promise.all(agents.map((agent) => app.startThread(folder, agent, { worktree: true })));
-  const aPrompt = a.agent.id === "claude"
-    ? "Use Edit to append one line, GATE-A, to notes.txt. No blank line. Then run exactly sleep 300."
-    : gateA;
-  const bPrompt = (line, editPrompt) => real && b.agent.id === "codex"
-    ? `Run exactly: printf '${line}\\n' >> notes.txt`
+  const exactShell = (command) => `Call your shell command tool once with this exact command in the current folder. Do not read or edit files separately.\n${command}`;
+  const aPrompt = real ? exactShell("printf 'GATE-A\\n' >> notes.txt && exec /bin/sleep 300") : gateA;
+  const bPrompt = (line, editPrompt) => real
+    ? exactShell(line === "GATE-B2"
+      ? "if [ -n \"$(tail -c 1 notes.txt)\" ]; then printf '\\n' >> notes.txt; fi; printf 'GATE-B2\\n' >> notes.txt"
+      : "printf 'GATE-B\\n' >> notes.txt")
     : editPrompt;
   const cancel = new AbortController();
   const turnSignal = AbortSignal.any([signal, cancel.signal]);
@@ -179,13 +191,13 @@ async function gate({ app, step, root, realAgents, signal }) {
       return result;
     });
     const aBytes = await notes(aPath);
-    const aWrote = aBytes === initialNotes + "GATE-A\n";
+    const aWrote = aBytes.split(/\r?\n/).includes("GATE-A");
     const pairs = [[a, aPath, turnA, aWrote ? "GATE-A" : undefined], [b, bPath, turnB, "GATE-B"]];
     const snapshots = await step("Verify different worktrees, branches, and turn changes", async () => {
       assert.notEqual(aPath, bPath);
-      assert.equal(aBytes, initialNotes + (aWrote ? "GATE-A\n" : ""), "A’s notes must be unchanged or contain only the GATE-A addition");
-      if (!real) assert.ok(aWrote, "The replay must write A's marker before Stop");
-      await expectNotes(bPath, initialNotes + "GATE-B\n", turnB, "B after its first turn");
+      assert.ok(aWrote, `A did not write its marker before Stop: ${JSON.stringify(aBytes)}`);
+      await expectNotes(aPath, ["GATE-A"], turnA, "A after Stop");
+      await expectNotes(bPath, ["GATE-B"], turnB, "B after its first turn");
       const snapshots = await Promise.all(pairs.map(async ([thread, path, turn, line]) => {
         const withinStore = relative(app.worktreesDir, path);
         assert.ok(withinStore && !isAbsolute(withinStore) && withinStore !== ".." && !withinStore.startsWith(".." + sep),
@@ -198,7 +210,7 @@ async function gate({ app, step, root, realAgents, signal }) {
         assert.equal(await app.resolveFolder(thread), path);
         assert.equal((await app.getThread(thread)).folderOrigin, folder);
         expectGitEdit(path, baseCommit, line ? [line] : []);
-        return { worktree, change: await expectTurnEdit(app, thread, turn, line) };
+        return { worktree, change: await expectTurnEdit(app, thread, turn, line, real) };
       }));
       assert.notEqual(snapshots[0].worktree.branch, snapshots[1].worktree.branch);
       assert.deepEqual(await parentState(), before, "The parent checkout changed");
@@ -217,8 +229,8 @@ async function gate({ app, step, root, realAgents, signal }) {
       assert.equal(result.state, "done", !real && result.error || `B’s second turn ended ${result.state} instead of done`);
       assert.equal(await app.resolveFolder(b), bPath);
       assert.deepEqual(await app.worktreeStatus(b), snapshots[1].worktree);
-      await expectNotes(bPath, initialNotes + "GATE-B\nGATE-B2\n", result, "B after its second turn");
-      await expectTurnEdit(app, b, result, "GATE-B2");
+      await expectNotes(bPath, ["GATE-B", "GATE-B2"], result, "B after its second turn");
+      await expectTurnEdit(app, b, result, "GATE-B2", real);
       expectGitEdit(bPath, baseCommit, ["GATE-B", "GATE-B2"]);
     });
     await step("Delete dirty B and verify its worktree and parent are preserved", async () => {

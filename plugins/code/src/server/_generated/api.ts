@@ -20,8 +20,8 @@ type References = {
     readonly "finishRecovery": ReferenceFromDefinition<typeof import("../worktree-data")["finishRecovery"]>;
     readonly "forget": ReferenceFromDefinition<typeof import("../worktree-data")["forget"]>;
     readonly "get": ReferenceFromDefinition<typeof import("../worktree-data")["get"]>;
+    readonly "otherLocations": ReferenceFromDefinition<typeof import("../worktree-data")["otherLocations"]>;
     readonly "pending": ReferenceFromDefinition<typeof import("../worktree-data")["pending"]>;
-    readonly "relocate": ReferenceFromDefinition<typeof import("../worktree-data")["relocate"]>;
     readonly "reserveRecovery": ReferenceFromDefinition<typeof import("../worktree-data")["reserveRecovery"]>;
     readonly "retry": ReferenceFromDefinition<typeof import("../worktree-data")["retry"]>;
     readonly "update": ReferenceFromDefinition<typeof import("../worktree-data")["update"]>;
@@ -46,8 +46,8 @@ export const api: References = createApi("code", [
   "worktree-data:finishRecovery",
   "worktree-data:forget",
   "worktree-data:get",
+  "worktree-data:otherLocations",
   "worktree-data:pending",
-  "worktree-data:relocate",
   "worktree-data:reserveRecovery",
   "worktree-data:retry",
   "worktree-data:update",

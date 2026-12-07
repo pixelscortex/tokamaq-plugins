@@ -69,7 +69,7 @@ test("worktree retries adopt matching Git identity, restore committed code and n
     await expect(addWorktree(ctx, { ...row, gitDir: row.gitDir + "-different" })).rejects.toThrow("does not match");
     expect(git(row.path, "status", "--porcelain")).toBe("");
     await writeFile(join(row.path, "file"), "worktree only");
-    expect(await removeWorktree(ctx, row)).toBe(false);
+    expect(await removeWorktree(ctx, row, [])).toBe(false);
     git(row.path, "add", "file");
     git(row.path, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "second");
     const moved = join(root, "moved");
@@ -82,7 +82,7 @@ test("worktree retries adopt matching Git identity, restore committed code and n
     const recovery = worktreeTarget(root, repo, inspected.gitCommonDir, repositoryDigest(repo), "first", "4321abcd4321abcd");
     await restoreWorktree(ctx, relocated, recovery);
     expect(git(moved, "show", "HEAD:file")).toBe("worktree only");
-    expect(await removeWorktree(ctx, { ...relocated, gitDir: recovery.gitDir })).toBe(true);
+    expect(await removeWorktree(ctx, { ...relocated, gitDir: recovery.gitDir }, [])).toBe(true);
     expect(git(repo, "branch", "--list", row.branch)).toContain(row.branch);
     expect(git(repo, "status", "--porcelain")).toBe("M file");
   } finally {
@@ -107,7 +107,7 @@ test("close keeps ignored bytes, in-progress Git operations and worktrees Git re
     const ignored = join(row.path, ".env");
     const bytes = Buffer.from([0, 0xff, 10, 0x42]);
     await writeFile(ignored, bytes);
-    expect(await removeWorktree(ctx, row)).toBe(false);
+    expect(await removeWorktree(ctx, row, [])).toBe(false);
     expect(await readFile(ignored)).toEqual(bytes);
     await unlink(ignored);
 
@@ -115,15 +115,15 @@ test("close keeps ignored bytes, in-progress Git operations and worktrees Git re
       "commit-tree", "HEAD^{tree}", "-p", base, "-m", "same tree");
     git(row.path, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "merge", "--no-ff", "--no-commit", other);
     expect(git(row.path, "status", "--porcelain", "--untracked-files=all", "--ignored")).toBe("");
-    expect(await removeWorktree(ctx, row)).toBe(false);
+    expect(await removeWorktree(ctx, row, [])).toBe(false);
     expect(git(row.path, "rev-parse", "MERGE_HEAD")).toBe(other);
     git(row.path, "merge", "--abort");
 
     git(repo, "worktree", "lock", row.path);
-    expect(await removeWorktree(ctx, row)).toBe(false);
+    expect(await removeWorktree(ctx, row, [])).toBe(false);
     expect(git(row.path, "rev-parse", "HEAD")).toBe(base);
     git(repo, "worktree", "unlock", row.path);
-    expect(await removeWorktree(ctx, row)).toBe(true);
+    expect(await removeWorktree(ctx, row, [])).toBe(true);
   } finally {
     await clear(root);
   }

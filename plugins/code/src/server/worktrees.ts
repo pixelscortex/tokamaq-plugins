@@ -6,16 +6,25 @@ import { currentBranch } from "../local/changes";
 import { deleteSnapshots, folderPath, repository } from "../local/git";
 import { isFullLocalPath, join, samePath } from "../local/paths";
 import {
-  addWorktree, baseCommit, branchTaken, checkRepository, ensureThreadFolder, existingPath, inspectFolder,
+  addWorktree, baseCommit, branchTaken, checkRepository, checkWorktreeLocation, ensureThreadFolder, existingPath, inspectFolder,
   locateWorktree, matchesWorktree, MISSING_WORKTREE, removeWorktree, repairWorktree, repositoryDigest, restoreWorktree,
 } from "../local/worktrees";
 import { api } from "./_generated/api";
+import { internal } from "./_generated/internal";
 
 const threadArgs = { threadId: v.id("threads") };
 type Row = NonNullable<Awaited<ReturnType<typeof getWorktree>>>;
 
 function getWorktree(ctx: CallerActionContext, threadId: Id<"threads">) {
   return ctx.runQuery(api["worktree-data"].get, { threadId });
+}
+
+function otherLocations(ctx: CallerActionContext, threadId: Id<"threads">) {
+  return ctx.runQuery(api["worktree-data"].otherLocations, { threadId });
+}
+
+async function checkLocation(ctx: CallerActionContext, row: Pick<Row, "path" | "repoRoot" | "threadId">) {
+  await checkWorktreeLocation(row.path, row.repoRoot, await otherLocations(ctx, row.threadId));
 }
 
 type State = "provisioning" | "ready" | "missing";
@@ -118,7 +127,7 @@ async function requireWorktree(ctx: CallerActionContext, threadId: Id<"threads">
 
 async function checkedState(ctx: CallerActionContext, row: Row): Promise<State> {
   if (row.state === "provisioning") return row.state;
-  const state = await matchesWorktree(ctx, row.path, row).catch(() => false) ? "ready" : "missing";
+  const state = await checkLocation(ctx, row).then(() => matchesWorktree(ctx, row.path, row)).catch(() => false) ? "ready" : "missing";
   if (state !== row.state) await mark(ctx, row, state);
   return state;
 }
@@ -141,16 +150,19 @@ export const restore = action({
   handler: (ctx, { threadId }) => serial(threadId, async () => {
     const row = await requireWorktree(ctx, threadId);
     if (row.state === "provisioning") await provision(ctx, row);
-    else if (!await matchesWorktree(ctx, row.path, row).catch(() => false)) {
-      checkReservation(row);
-      const args = { threadId, previousPath: row.path };
-      const recovery = await ctx.runMutation(api["worktree-data"].reserveRecovery, args);
-      await restoreWorktree(ctx, row, recovery);
-      await ensureThreadFolder(row);
-      await ctx.runMutation(api["worktree-data"].finishRecovery, args);
-    } else {
-      await ensureThreadFolder(row);
-      if (row.state !== "ready") await mark(ctx, row, "ready");
+    else {
+      await checkLocation(ctx, row);
+      if (!await matchesWorktree(ctx, row.path, row).catch(() => false)) {
+        checkReservation(row);
+        const args = { threadId, previousPath: row.path };
+        const recovery = await ctx.runMutation(api["worktree-data"].reserveRecovery, args);
+        await restoreWorktree(ctx, row, recovery);
+        await ensureThreadFolder(row);
+        await ctx.runMutation(api["worktree-data"].finishRecovery, args);
+      } else {
+        await ensureThreadFolder(row);
+        if (row.state !== "ready") await mark(ctx, row, "ready");
+      }
     }
     return null;
   }),
@@ -162,9 +174,12 @@ export const locate = action({
   handler: (ctx, { threadId, path }) => serial(threadId, async () => {
     const row = await requireWorktree(ctx, threadId);
     const found = await locateWorktree(ctx, row, path);
-    await ensureThreadFolder({ ...row, path: found });
-    await ctx.runMutation(api["worktree-data"].relocate, { threadId, previousPath: row.path, folder: found });
+    const relocated = { ...row, path: found };
+    await checkLocation(ctx, relocated);
+    await ensureThreadFolder(relocated);
     await repairWorktree(ctx, row, found);
+    if (!await matchesWorktree(ctx, found, row)) throw new Error(MISSING_WORKTREE);
+    await ctx.runMutation(internal["worktree-data"].relocate, { threadId, previousPath: row.path, folder: found });
     return found;
   }),
 });
@@ -194,7 +209,7 @@ export async function closeWorktree(ctx: CallerActionContext, threadId: Id<"thre
   return serial(threadId, async () => {
     const row = await getWorktree(ctx, threadId);
     if (!row?.pendingCleanup) return;
-    const removed = await removeWorktree(ctx, row).catch(() => false);
+    const removed = await otherLocations(ctx, threadId).then((others) => removeWorktree(ctx, row, others)).catch(() => false);
     await checkRepository(ctx, row).then(() => deleteSnapshots(ctx, { root: row.repoRoot, threadId })).catch(() => {});
     await ctx.runMutation(api["worktree-data"].forget, { threadId });
     return { warning: removed ? undefined : `Kept the worktree at ${row.path} and branch ${row.branch}.` };

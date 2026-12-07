@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, cp, mkdir, readFile, readdir, rename, rmdir, unlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, readdir, rename, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { agentHarness, build, within, workspace } from "../fake-agent/harness.mjs";
 import { until } from "../support/routing.mjs";
 import { alive } from "./code-snapshot-review-cases.mjs";
+import { createApi } from "@tokamaq/sdk";
 import { api as code } from "../../plugins/code/src/server/_generated/api.ts";
+
+const directChatRelocate = createApi("chat", ["threads:relocateFolder"]).threads.relocateFolder;
+const directRelocate = createApi("code", ["worktree-data:relocate"])["worktree-data"].relocate;
 
 const h = await agentHarness({ binary: process.argv[2], name: "code-worktrees" });
 const { ai, chat } = h.api;
@@ -181,7 +185,7 @@ async function hostedWorktree(parent) {
   assert.equal(await member.action(code.worktrees.status, args), null);
   assert.equal(await member.query(code["worktree-data"].get, args), null);
   await assert.rejects(member.mutation(code["worktree-data"].update, { ...args, previousPath: path, state: "missing" }), /worktree changed/i);
-  await assert.rejects(member.mutation(code["worktree-data"].relocate, { ...args, previousPath: path, folder: parent }), /worktree changed/i);
+  await assert.rejects(member.mutation(directRelocate, { ...args, previousPath: path, folder: parent }));
   await assert.rejects(member.action(code.worktrees.restore, args), /no worktree on this device/i);
   await assert.rejects(member.action(code.worktrees.locate, { ...args, path }), /no worktree on this device/i);
   assert.match(await readFile(ownerEnv.marker, "utf8"), /worktree add -b tokamaq/);
@@ -259,6 +263,50 @@ async function refusesRoot(desk) {
   assert.equal(git(repo, "branch", "--show-current"), branch);
 }
 
+async function keepsFlaggedEdits(desk, parent) {
+  for (const flag of ["assume-unchanged", "skip-worktree"]) {
+    const thread = await start(desk, parent, flag);
+    const args = { threadId: thread.threadId };
+    const { branch } = await desk.action(code.worktrees.status, args);
+    git(thread.folder, "update-index", "--" + flag, "agent.txt");
+    await writeFile(join(thread.folder, "agent.txt"), flag + "\n");
+    assert.equal(git(thread.folder, "status", "--porcelain"), "", "Git status hides this edit");
+    const result = await desk.action(chat.threads.removeLocal, args);
+    assert.ok(result?.warning?.includes(thread.folder), JSON.stringify(result));
+    assert.equal(await readFile(join(thread.folder, "agent.txt"), "utf8"), flag + "\n");
+    assert.equal(git(parent, "branch", "--list", branch).trim(), "+ " + branch);
+  }
+  console.log("worktrees: Close kept edits hidden by both index flags");
+}
+
+async function rejectsNestedWorktrees(desk) {
+  const parent = await h.folder("protected parent");
+  git(parent, "init", "-qb", "main");
+  await writeFile(join(parent, "agent.txt"), "base\n");
+  commit(parent, "Initial");
+  const other = await start(desk, parent, "Other thread");
+  for (const container of [parent, other.folder]) {
+    const thread = await start(desk, parent, prompt("Moved thread", "must not run\n"));
+    const args = { threadId: thread.threadId };
+    const { branch } = await desk.action(code.worktrees.status, args);
+    const dest = join(container, "nested worktree " + branch.split("-").at(-1));
+    git(parent, "worktree", "move", thread.folder, dest);
+    await assert.rejects(desk.action(code.worktrees.locate, { ...args, path: dest }), /inside/i);
+    assert.equal((await desk.query(code["worktree-data"].get, args)).path, thread.folder);
+    // A symlink can retarget an already bound path without calling Locate.
+    await symlink(dest, thread.folder, "dir");
+    const turn = await run(desk, thread, "edit");
+    assert.equal(turn.state, "failed", JSON.stringify(turn));
+    const result = await desk.action(chat.threads.removeLocal, args);
+    assert.ok(result?.warning?.includes(thread.folder), JSON.stringify(result));
+    assert.equal(await readFile(join(dest, "agent.txt"), "utf8"), "base\n");
+    assert.ok(git(parent, "branch", "--list", branch).includes(branch));
+  }
+  const kept = await desk.action(chat.threads.removeLocal, { threadId: other.threadId });
+  assert.ok(kept?.warning?.includes(other.folder));
+  console.log("worktrees: Locate, turns and Close protected the picked repository and other worktrees");
+}
+
 try {
   const source = join(workspace, "plugins/code");
   build(source);
@@ -285,6 +333,8 @@ try {
   await writeFile(join(parent, "staged.txt"), "unstaged\n");
   await writeFile(join(parent, "untracked.txt"), "untracked\n");
   const before = await parentState(parent);
+  await keepsFlaggedEdits(desk, parent);
+  await rejectsNestedWorktrees(desk);
   await hostedWorktree(parent);
   const pair = await parallelThreads(desk, parent, [initial, alternate], before, 0);
   const { a, b, aResult, bResult, aText, bText } = pair;
@@ -337,9 +387,12 @@ try {
   await rename(b.folder, movedB);
   const bArgs = { threadId: b.threadId };
   const aArgs = { threadId: a.threadId };
-  await assert.rejects(desk.mutation(code["worktree-data"].relocate, {
-    ...bArgs, previousPath: b.folder, folder: a.folder,
-  }), /another thread already owns/i);
+  const unverified = join(h.home, "unverified destination");
+  await assert.rejects(desk.mutation(directRelocate, {
+    ...bArgs, previousPath: b.folder, folder: unverified,
+  }));
+  await assert.rejects(desk.mutation(directChatRelocate, { ...bArgs, previousPath: b.folder, path: unverified }));
+  assert.equal((await desk.query(code["worktree-data"].get, bArgs)).path, b.folder);
   await assert.rejects(desk.mutation(code["worktree-data"].update, {
     ...bArgs, previousPath: b.folder, path: a.folder, branch: aBranch, state: "ready",
   }), /unexpected|unknown|extra|argument|field/i);
@@ -354,6 +407,7 @@ try {
   await assert.rejects(desk.action(code.worktrees.locate, { threadId: a.threadId, path: movedB }), /original Git repository/);
   assert.equal(await desk.action(code.worktrees.restore, { threadId: a.threadId }), null);
   assert.equal(await readFile(join(a.folder, "agent.txt"), "utf8"), aText + "\n");
+  assert.deepEqual((await readdir(join(parent, ".git"))).filter((name) => name.startsWith("tokamaq-worktree-recovery-")), []);
   assert.equal(await desk.action(code.worktrees.locate, { ...bArgs, path: movedB }), movedB);
   assert.equal(await desk.action(chat.folders.resolve, bArgs), movedB);
   b.folder = movedB;
