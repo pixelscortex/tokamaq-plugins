@@ -21,6 +21,8 @@ export async function runLocalTurn(
     });
     if (released === "ended") return undefined;
     if (!released) throw error;
-    return { state: "interrupted" as const, ended: RELOADED };
+    return released === "stopped"
+      ? { state: released }
+      : { state: "interrupted" as const, ended: RELOADED };
   }
 }

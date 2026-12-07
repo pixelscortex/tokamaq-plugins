@@ -747,7 +747,7 @@ export const finish = mutation({
   },
   handler: async (ctx, { turnId, state, error, sessionId, sessionHome, acknowledgedSteer, finishedAt }) => {
     const turn = await sendersRunningTurn(ctx, turnId);
-    if (turn.stoppingAt !== undefined && state !== "interrupted") state = "stopped";
+    if (turn.stoppingAt !== undefined) state = "stopped";
     const reason = error === undefined ? undefined : line(error, LINE_CHARS * 4);
     await ctx.use(chat).writeReply({
       messageId: turn.replyId as string as ArgsOf<typeof chat.writeReply>["messageId"],

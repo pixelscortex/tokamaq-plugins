@@ -11,7 +11,7 @@
 // case alongside. Allow about two minutes in the offline server suite.
 import assert from "node:assert/strict";
 import { isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
-import { BEAT_MS, RELOADED, SILENCE_MS } from "../../plugins/ai/src/shared/turn-timing.ts";
+import { BEAT_MS, RELOADED, SILENCE_MS, STOP_GRACE_MS } from "../../plugins/ai/src/shared/turn-timing.ts";
 import { cp, readFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { agentHarness, connect, watchQuery } from "../fake-agent/harness.mjs";
@@ -19,6 +19,7 @@ import { startRunner } from "../fake-agent/start-runner.ts";
 import { editBundle, inspectHosts } from "../support/routing.mjs";
 
 import { runLocalTurn } from "../../plugins/ai/src/client/lib/local-turn.ts";
+import { windowAction } from "../../plugins/ai/src/client/lib/window-actions.ts";
 
 const h = await agentHarness({ binary: process.argv[2], name: "ai-liveness" });
 const { ai, chat } = h.api;
@@ -29,7 +30,7 @@ const NOTICED_MS = SILENCE_MS + 30_000;
 
 try {
   // The lost server and a crashed ai host wait out their deadlines alongside.
-  const scenarios = [lostServer(), crashedApp(), windowReloadTimeout()];
+  const scenarios = [lostServer(), crashedApp(), windowReloadTimeout(), windowReloadTimeout(true)];
   const binary = process.env.TOKAMAQ_TEST_RUNNER_BIN;
   if (binary) scenarios.push(crashedManager(binary));
   await Promise.all(scenarios);
@@ -41,21 +42,22 @@ try {
 }
 
 /** A shared server dispatches the action through the caller’s window and attached desktop Runner. */
-async function windowReloadTimeout() {
-  const pluginsDir = join(h.scratch, "window-reload-plugins");
+async function windowReloadTimeout(stopping = false) {
+  const label = stopping ? "window-reload-stopping" : "window-reload";
+  const pluginsDir = join(h.scratch, label + "-plugins");
   await cp(h.plugins, pluginsDir, { recursive: true });
   const plugin = join(pluginsDir, "ai");
   const original = await readFile(join(plugin, "local.js"), "utf8");
   const finish = "state = await ctx.runMutation(api.turns.finish,";
   assert.ok(original.includes(finish));
   await editBundle(plugin, "", (code) => code.replace(finish, `await new Promise(() => {}); ${finish}`));
-  const address = await h.serve("window-reload", { shared: true, pluginsDir, windowRouted: true });
+  const address = await h.serve(label, { shared: true, pluginsDir, windowRouted: true });
   const desk = await h.connect(address, {
     token: await h.ownerDevice(address, "Reloading window"),
     local: true,
     pluginsDir,
   });
-  const folder = await h.folder("window-reload");
+  const folder = await h.folder(label);
   const { threadId, messageId } = await desk.mutation(chat.threads.start, {
     text: "Wait for permission",
     folder: { kind: "chosen", path: folder },
@@ -66,12 +68,19 @@ async function windowReloadTimeout() {
     messageId,
     folder,
     agentId: AGENT.id,
-    model: "ask-once",
+    model: stopping ? "ignore-stop" : "ask-once",
     access: "ask",
   });
   void running.catch(() => {});
-  await turns.until("window-routed caller action opens a question", (rows) => rows[0]?.state === "waiting");
-
+  if (stopping) {
+    const [active] = await turns.until("turn to stop", (rows) => rows[0]?.state === "running");
+    const messages = h.watch(desk, chat.messages.list, { threadId });
+    await messages.until("partial reply", (rows) => replyOf(active)(rows)?.parts[0]?.text.startsWith("Partial reply"));
+    assert.equal(await windowAction(desk, ai.run.stop, { turnId: active._id }), null);
+    await messages.until("Stop acknowledged before plugin reload", (rows) => replyOf(active)(rows)?.parts[0]?.text.endsWith("Stop received."), STOP_GRACE_MS);
+  } else {
+    await turns.until("window-routed caller action opens a question", (rows) => rows[0]?.state === "waiting");
+  }
   await editBundle(plugin, "", () => original);
   const route = new URL("/plugins/ai/reload", address.replace(/^ws:/, "http:"));
   const response = await fetch(route, {
@@ -80,6 +89,16 @@ async function windowReloadTimeout() {
   });
   assert.equal(response.status, 200, await response.text());
 
+  if (stopping) {
+    assert.deepEqual(await running, { state: "stopped" });
+    const [row] = await turns.until("recovery finishes the acknowledged Stop", (rows) => rows[0]?.state === "stopped");
+    const reply = replyOf(row)(await desk.query(chat.messages.list, { threadId }));
+    assert.equal(reply.status, "cancelled");
+    assert.equal(reply.error, `by ${row.stoppedBy.name}`);
+    assert.match(reply.parts[0].text, /Stop received\.$/);
+    assert.equal(row.error, undefined);
+    return;
+  }
   assert.deepEqual(await running, { state: "interrupted", ended: RELOADED });
   const [row] = await turns.until(
     "the window settles the timed-out turn",
@@ -123,11 +142,26 @@ async function crashedManager(binary) {
       "the manager's open question",
       (rows) => rows[0]?.state === "waiting",
     );
+    const stuck = await window.mutation(chat.threads.start, {
+      text: "Stop before losing the host",
+      folder: { kind: "chosen", path: folder },
+    });
+    const stopping = assert.rejects(window.action(ai.run.turn, {
+      ...stuck, folder, agentId: AGENT.id, model: "ignore-stop",
+    }), /Plugin ai process:/);
+    void stopping.catch(() => {});
+    const stoppingTurns = watchQuery(window, ai.turns.list, { threadId: stuck.threadId }, cleanup);
+    const messages = watchQuery(window, chat.messages.list, { threadId: stuck.threadId }, cleanup);
+    const [active] = await stoppingTurns.until("turn to stop", (rows) => rows[0]?.state === "running");
+    await messages.until("partial reply", (rows) => replyOf(active)(rows)?.parts[0]?.text.startsWith("Partial reply"));
+    assert.equal(await window.action(ai.run.stop, { turnId: active._id }), null);
+    await messages.until("Stop acknowledged before host loss", (rows) => replyOf(active)(rows)?.parts[0]?.text.endsWith("Stop received."), STOP_GRACE_MS);
+
     const pid = manager();
     assert.ok(pid);
     const killedAt = Date.now();
     process.kill(pid, "SIGKILL");
-    await stopped;
+    await Promise.all([stopped, stopping]);
     assert.deepEqual(await window.action(ai.working.list, {}), []);
     assert.ok(manager() && manager() !== pid, "ai restarted while the window remained connected");
     const [ended] = await turns.until(
@@ -139,6 +173,15 @@ async function crashedManager(binary) {
     assert.ok(waited >= SILENCE_MS - BEAT_MS);
     assert.equal(ended.question, undefined);
     assert.equal(ended.error, "Tokamaq was closed");
+    const [stoppedRow] = await stoppingTurns.until(
+      "maintenance finishes the acknowledged Stop after host loss",
+      (rows) => rows[0]?.state === "stopped",
+      NOTICED_MS,
+    );
+    const kept = replyOf(stoppedRow)(await window.query(chat.messages.list, { threadId: stuck.threadId }));
+    assert.equal(kept.status, "cancelled");
+    assert.equal(kept.error, `by ${stoppedRow.stoppedBy.name}`);
+    assert.match(kept.parts[0].text, /Stop received\.$/);
     const next = await window.mutation(chat.messages.post, { threadId, text: "Carry on" });
     await h.gate(folder, "go");
     assert.equal((await invoke(next, "slow", "full")).state, "done");

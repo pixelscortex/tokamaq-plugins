@@ -145,7 +145,9 @@ function liveChat(initial: MessageDoc[]) {
     query: async () => null,
     mutation: async () => null,
     subscribe(name, _args, onEvent) {
-      if (name === "chat/messages:list") {
+      if (name === "auth:caller") {
+        onEvent({ value: { user: { id: "local", name: "Sam", role: "owner" }, device: { id: "device:local", name: "This computer" } } });
+      } else if (name === "chat/messages:list") {
         receive = (value) => onEvent({ value });
         publish(initial);
       } else {

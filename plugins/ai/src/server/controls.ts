@@ -2,6 +2,7 @@ import { fail } from "@tokamaq/sdk";
 import { TURN_ENDED } from "@tokamaq/sdk/agent-turn";
 import type { Run } from "../contracts";
 import { errorText } from "../shared/turn-shared";
+import { STOP_GRACE_MS } from "../shared/turn-timing";
 
 type Steer = Parameters<Run["onSteer"]>[0];
 type Stop = Parameters<Run["onStop"]>[0];
@@ -34,6 +35,8 @@ export function turnControl(
   let closed = false;
   let forceKill: (() => Promise<void>) | undefined;
   let forcing: Promise<void> | undefined;
+  let resolveStopSent!: () => void;
+  const gracefulStopSent = new Promise<void>((resolve) => (resolveStopSent = resolve));
   let resolveForced!: () => void;
   const forcedEnd = new Promise<undefined>((resolve) => (resolveForced = () => resolve(undefined)));
   let steerLine: Promise<unknown> = Promise.resolve();
@@ -52,9 +55,13 @@ export function turnControl(
   function sendStop() {
     if (agentClosed || !stop || stopSent) return;
     stopSent = true;
-    void Promise.resolve()
-      .then(stop)
-      .catch(() => {});
+    try {
+      void Promise.resolve(stop()).catch(() => {});
+    } catch {
+      // A broken graceful stop still needs escalation.
+    } finally {
+      resolveStopSent();
+    }
   }
 
   async function settleSteer(record: RecordSteer) {
@@ -140,19 +147,44 @@ export function turnControl(
     },
     async run<T>(start: () => Promise<T>, kill: () => Promise<void>) {
       forceKill = kill;
+      let settled = false;
+      let graceTimer: ReturnType<typeof setTimeout> | undefined;
+      function escalate(retry: boolean) {
+        if (settled || agentClosed) return;
+        const attempt = () => {
+          if (settled || agentClosed) return;
+          void control.forceStop().catch(() => {
+            // Retry a transient kill failure once; manual Force stop remains available.
+            if (retry) escalate(false);
+          });
+        };
+        try {
+          graceTimer = setTimeout(attempt, STOP_GRACE_MS);
+        } catch {
+          attempt();
+        }
+      }
+      // The timer belongs to the running turn, so it outlives the Stop action.
+      void gracefulStopSent.then(() => escalate(true));
       // A provider may never settle, even after every program dies. Race its promise, but let
       // any in-progress kill finish before releasing the queue if start settles during the kill.
       try {
         return await Promise.race([start(), forcedEnd]);
       } finally {
-        await forcing;
+        settled = true;
+        clearTimeout(graceTimer);
+        await forcing?.catch(() => {});
         finishing = true;
         await steerLine;
       }
     },
     async forceStop() {
-      if (closed || !forceKill) return noRunningTurn(turnId);
-      forcing ??= forceKill().then(resolveForced);
+      const kill = forceKill;
+      if (closed || !kill) return noRunningTurn(turnId);
+      forcing ??= Promise.resolve().then(kill).then(resolveForced, (error: unknown) => {
+        forcing = undefined;
+        throw error;
+      });
       await forcing;
       return null;
     },

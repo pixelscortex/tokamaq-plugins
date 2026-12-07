@@ -24,7 +24,7 @@ export function StopButton(props: ComposerProps): JSX.Element {
     notice.set(undefined);
     try {
       await enqueueTurn(client, threadId, draft.trim(), true);
-      if (props.threadId === threadId && props.draft.trim() === draft.trim()) props.onDraft("");
+      if (props.threadId === threadId && props.draft === draft) props.onDraft("");
     } catch (cause) {
       notice.set(errorText(cause));
     } finally {

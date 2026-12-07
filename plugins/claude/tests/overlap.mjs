@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { within } from "../../../tests/fake-agent/harness.mjs";
-import { FORCE_STOP_MS } from "../../ai/src/shared/turn-timing.ts";
 
 function alive(pid) {
   const stat = Bun.spawnSync(["ps", "-ww", "-o", "stat=", "-p", String(pid)])
@@ -80,14 +79,10 @@ export async function resistantTurns({ h, client, hello, overlap, wire }) {
         if (action === "force") {
           assert.equal(await client.action(ai.run.stop, args), null);
           assert.equal((await client.action(ai.run.forceStop, args)).kind, "TooEarly");
-          const [stopping] = await turns.until("stop requested", ([turn]) => !!turn?.stoppingAt);
-          await Bun.sleep(Math.max(0, stopping.stoppingAt + FORCE_STOP_MS - Date.now()));
-          assert.ok(
-            pids.every(alive),
-            "the deadline makes Force stop available; it does not kill the program",
-          );
-          assert.equal(await client.action(ai.run.forceStop, args), null);
-          assert.deepEqual(await within(running, "forced turn returns"), { ...args, state: "stopped" });
+          assert.deepEqual(await within(running, "stopped turn returns", 5_000), {
+            ...args,
+            state: "stopped",
+          });
         } else {
           controller.abort();
           await assert.rejects(within(running, "cancelled turn returns"), /cancel/i);

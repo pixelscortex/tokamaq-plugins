@@ -2,9 +2,10 @@
 export * from "../api";
 import type { ComponentProps as C } from "@solidjs/web";
 import type { ComponentAttributes as A } from "@tokamaq/sdk/client";
-type P1 = Extract<NonNullable<{ client: import("@tokamaq/sdk").TokamaqClient }>, object>;
+type P1 = Extract<NonNullable<{ client: import("@tokamaq/sdk").TokamaqClient; drafts: import("../lib/state").ChatState }>, object>;
 type P2 = Extract<NonNullable<{
   client: import("@tokamaq/sdk").TokamaqClient;
+  drafts: import("../lib/state").ChatState;
   threadId: import("@tokamaq/sdk").Id<"threads">;
   folder: import("../../server/folders/folder").Folder | undefined;
 }>, object>;
