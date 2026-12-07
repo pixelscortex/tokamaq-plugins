@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { descendants, processTable } from "./processes.mjs";
 import { runnerLauncher } from "../../node_modules/@tokamaq/runtime/js/runner";
 
 export async function startRunner({
@@ -12,19 +13,27 @@ export async function startRunner({
   directory,
   env,
   onClosedFrame,
+  onLogLine,
+  inheritEnv = true,
+  cwd,
 }: {
   binary: string;
   plugins: string;
   directory: string;
   env?: NodeJS.ProcessEnv;
+  onLogLine?: (line: string) => void;
+  inheritEnv?: boolean;
+  cwd?: string;
   onClosedFrame?: Parameters<typeof runnerLauncher>[1];
 }) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const token = randomBytes(32).toString("hex");
   const child = spawn(binary, ["--desktop", "--data", join(directory, "store"), "--plugins", plugins], {
-    env: { ...process.env, ...env },
-    stdio: ["pipe", "pipe", "inherit"],
+    cwd,
+    env: inheritEnv ? { ...process.env, ...env } : env,
+    stdio: ["pipe", "pipe", onLogLine ? "pipe" : "inherit"],
     windowsHide: true,
+    detached: process.platform !== "win32",
   });
   child.stdin.on("error", () => {});
   const exited = new Promise<number | null>((resolve, reject) => {
@@ -32,15 +41,81 @@ export async function startRunner({
     child.once("error", reject);
   });
   const lines = createInterface({ input: child.stdout });
+  const stderr = child.stderr && createInterface({ input: child.stderr });
+  if (onLogLine) {
+    lines.on("line", onLogLine);
+    stderr?.on("line", onLogLine);
+  }
+  const drained = new Promise<void>((resolve) => child.once("close", () => resolve()));
+  const groups = new Set<number>();
+  const root = child.pid;
+  let canInspect = process.platform !== "win32";
+  function inspect() {
+    if (!canInspect) return;
+    try {
+      return processTable();
+    } catch (error) {
+      // Minimal images may lack ps; macOS sandboxes cannot launch the setuid binary.
+      if (!["EPERM", "EACCES", "ENOENT"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      canInspect = false;
+    }
+  }
+  function collectGroups() {
+    if (!root || process.platform === "win32") return;
+    groups.add(root);
+    for (const { group } of descendants(inspect() ?? [], [root])) groups.add(group);
+  }
+  function signalGroup(group: number, signal: NodeJS.Signals | 0) {
+    try {
+      return process.kill(-group, signal);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+      return false;
+    }
+  }
+  function liveGroups() {
+    if (!groups.size) return [];
+    const table = inspect();
+    if (!table) return [...groups].filter((group) => signalGroup(group, 0));
+    const live = new Set(table.map(({ group }) => group));
+    return [...groups].filter((group) => live.has(group));
+  }
+
   let stopping: Promise<number | null> | undefined;
   function stop() {
-    if (stopping) return stopping;
-    child.stdin.end();
-    const deadline = setTimeout(() => child.kill("SIGKILL"), 5000);
-    return (stopping = exited.finally(() => {
-      clearTimeout(deadline);
-      lines.close();
-    }));
+    return stopping ??= (async () => {
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      let pipeDeadline: ReturnType<typeof setTimeout> | undefined;
+      let scan: ReturnType<typeof setInterval> | undefined;
+      try {
+        collectGroups();
+        scan = setInterval(collectGroups, 100);
+        child.stdin.end();
+        deadline = setTimeout(() => child.kill("SIGKILL"), 5000);
+        const status = await exited.finally(() => {
+          clearInterval(scan);
+          for (const group of liveGroups()) signalGroup(group, "SIGKILL");
+        });
+        await Promise.race([drained, new Promise<void>((resolve) => {
+          pipeDeadline = setTimeout(resolve, 750);
+        })]);
+        const end = Date.now() + 750;
+        while (liveGroups().length) {
+          if (Date.now() >= end) throw new Error("Runner process groups did not exit after SIGKILL");
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        return status;
+      } finally {
+        clearTimeout(deadline);
+        clearTimeout(pipeDeadline);
+        clearInterval(scan);
+        lines.close();
+        stderr?.close();
+        child.stdin.destroy();
+        child.stdout.destroy();
+        child.stderr?.destroy();
+      }
+    })();
   }
 
   let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -60,7 +135,7 @@ export async function startRunner({
       }),
     ]);
     const endpoint = { ws, http: new URL(ws).origin.replace(/^ws:/, "http:"), token };
-    return { endpoint, launch: runnerLauncher(async () => endpoint, onClosedFrame), exited, stop, kill: () => { child.kill("SIGKILL"); return exited; } };
+    return { endpoint, launch: runnerLauncher(async () => endpoint, onClosedFrame), exited, stop, kill: () => { collectGroups(); child.kill("SIGKILL"); return exited; } };
   } catch (error) {
     await stop().catch(() => {});
     throw error;

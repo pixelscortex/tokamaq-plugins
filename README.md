@@ -119,6 +119,41 @@ demand. Set `TOKAMAQ_CLOUD_SERVER_BIN` and `TOKAMAQ_CLOUD_PLUGIN_HOST_BIN` to
 use prebuilt cloud binaries. Run the measurements by name; they do not run in
 `test:all` or `test:server`.
 
+### Solo live tests
+
+After setup, run a private desktop Runner on loopback with a temporary store,
+plugin builds, and a one-commit Git repository. The default uses the replay
+agent, with no account or API calls.
+
+```sh
+bun run solo:live smoke
+bun run solo:live restart
+bun run solo:live stop
+bun run solo:live smoke --real codex   # or claude
+bun run solo:live smoke --real both
+bun run solo:live smoke --keep
+```
+
+`smoke` checks that the turn finished, the agent added `SOLO-OK` to `notes.txt`,
+and Code lists the edit. `restart` repeats smoke with the replay agent and
+checks the thread, messages and change after reopening the same store. `stop`
+runs two replay turns in the same repository, stops the one that has a child
+and grandchild, and checks that the other turn still finishes and writes its
+edit. If the first turn ignores Stop, the harness requests Force stop after
+the app's deadline.
+
+Real mode uses the signed-in CLIs on macOS and requires a model on the harness's
+inexpensive allowlist. It may incur provider charges. The CLI can write in its
+fixture, the reserved worktrees directory, its scratch state, and its temporary
+directory. Runner diagnostics print only recognized status events. Other error
+text is scrubbed for common credential formats and field names, but redaction
+cannot recognize arbitrary secrets. A failed real agent step also prints the
+names of variables passed to the CLI. Use `--keep` to save the scratch folder
+for inspection. The temporary link to the Codex sign-in file is removed even
+when keeping the folder.
+
+### Browser suite
+
 The browser suite builds these plugins and serves a production build of the
 Tokamaq app. It uses Node.js for Playwright. Install Chromium and WebKit once
 from the linked Tokamaq checkout, then run the suite from this repository:

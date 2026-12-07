@@ -18,16 +18,17 @@ export async function copyPluginSources(sources: string, ids: readonly string[])
   }
 }
 
-export function buildPlugin(folder: string, bun = process.env.TOKAMAQ_TEST_BUN ?? process.execPath) {
+export function buildPlugin(folder: string, bun = process.env.TOKAMAQ_TEST_BUN ?? process.execPath, env?: NodeJS.ProcessEnv) {
   const result = spawnSync(bun, [join(modules, "@tokamaq/build/src/build.ts"), folder], {
     cwd: repo,
+    env,
     stdio: "inherit",
   });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`Could not build plugin at ${folder}: ${result.signal ?? result.status}`);
 }
 
-export async function buildPluginsIn(sources: string, ids: readonly string[]) {
+export async function buildPluginsIn(sources: string, ids: readonly string[], env?: NodeJS.ProcessEnv) {
   await copyPluginSources(sources, ids);
-  for (const id of ids) buildPlugin(join(sources, id));
+  for (const id of ids) buildPlugin(join(sources, id), env ? process.execPath : undefined, env);
 }
