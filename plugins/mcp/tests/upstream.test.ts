@@ -163,6 +163,25 @@ test.each(["timeout", "revision abort"])("closes a silent initialized notificati
   }
 }, 20_000);
 
+test("an upstream output schema with a runaway pattern is never run", async () => {
+  // Checking this reply against this pattern takes longer than the host allows a realm to run.
+  const stuck = { v: `${"a".repeat(40)}!` };
+  const server = fixture((method) => method === "tools/list" ? {
+    tools: [{ ...definition(), outputSchema: {
+      type: "object", properties: { v: { type: "string", pattern: "^(a+)+$" } }, required: ["v"],
+    } }],
+  } : { content: [], structuredContent: stuck });
+  const controller = new AbortController();
+  try {
+    const client = await server.open(controller.signal);
+    const started = performance.now();
+    await expect(client.call(client.tools[0]!, {}, controller.signal, [])).resolves.toEqual({
+      content: [], structuredContent: stuck,
+    });
+    expect(performance.now() - started).toBeLessThan(2000);
+  } finally { controller.abort(); server.stop(); }
+}, 20_000);
+
 test("forwards structured output without applying the upstream schema", async () => {
   const server = fixture((method) => method === "tools/list" ? {
     tools: [{ ...definition(), outputSchema: { type: "object", properties: { count: { type: "integer" } }, required: ["count"] } }],
