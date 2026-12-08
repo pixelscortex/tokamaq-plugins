@@ -36,6 +36,13 @@ Before the prompt is sent, Stop kills the CLI and the reply ends as stopped.
 The AI row distinguishes a missing CLI, an unexecutable installation, a slow
 startup, and an unavailable account catalog. Each failure gives a next step.
 
+The picker and turn startup share account discovery. They can use the last
+successful sign-in and model list for the known account while a fresh probe
+runs. Without that answer, discovery uses the turn's remaining startup
+budget. For a ChatGPT account, Codex may look up workspace routing over the
+network even though the app requests no token refresh. A routing timeout
+can be retried within that same startup budget.
+
 ## If you change X, check Y
 
 - The icon file: ai keeps only the viewBox and path outlines and paints them

@@ -114,11 +114,11 @@ export function cachedCatalog(client: TokamaqClient, threadId: string | undefine
 }
 
 /** Choices for one composer. Keep this answer separate from discovery and marks. */
-export async function agentCatalog(client: TokamaqClient, threadId: string | undefined) {
+export async function agentCatalog(client: TokamaqClient, threadId: string | undefined, preferRemembered = true) {
   const list = await windowAction(
     client,
     api.agents.list,
-    threadId === undefined ? { draft: true } : { threadId: threadId as Id<"threads"> },
+    { ...(threadId === undefined ? { draft: true } : { threadId: threadId as Id<"threads"> }), preferRemembered },
   );
   return isFailure(list) ? undefined : list;
 }

@@ -34,6 +34,8 @@ export interface Info {
   readonly signedIn: boolean;
   /** A successful probe may be reused for turns until this wall clock time. */
   readonly cacheUntil?: number;
+  /** Discovery returned an existing snapshot without refreshing it. */
+  readonly remembered?: true;
   /** A user-facing reason when the installed program needs an update. */
   readonly updateRequired?: string;
   /** A probe failed without establishing that the program is missing or signed out. */
@@ -85,7 +87,7 @@ export interface Agent {
    */
   readonly icon?: string;
   /** With a setup deadline (Unix milliseconds), check install and login only. Throw if unknown. */
-  info(options: { setupDeadline?: number; startupDeadline?: number; launchSettings?: LaunchSettings }): Promise<Info>;
+  info(options: { setupDeadline?: number; startupDeadline?: number; launchSettings?: LaunchSettings; preferRemembered?: boolean }): Promise<Info>;
   /** Runs one turn to its end and reports its outcome. */
   start(run: Run): Promise<TurnResult>;
 }

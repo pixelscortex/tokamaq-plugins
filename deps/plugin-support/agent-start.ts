@@ -8,8 +8,7 @@ const VERSION_BUDGET_MS = 20_000;
 const EXIT_GRACE_MS = 1_000;
 const CATALOG_MAX_AGE_MS = 24 * 60 * 60 * 1_000;
 export const HANDSHAKE_MS = 30_000;
-export const SIGN_IN_CHECK_MS = 30_000;
-export const MODEL_LIST_MS = 18_000;
+export const DISCOVERY_MS = 60_000;
 export const THREAD_SETUP_MS = 45_000;
 
 type Name = "Codex" | "Claude";
@@ -74,7 +73,7 @@ export function failure(
   const message = {
     NotInstalled: `${name} isn't installed. Install it, then try again.`,
     CannotRun: `${name} couldn't run. Check the installation and its permissions.`,
-    SlowToStart: `${name} is slow to start. Try again.`,
+    SlowToStart: detail ? `${name} is slow to start. ${detail}` : `${name} is slow to start. Try again.`,
     AgentStartFailed: detail
       ? `${detail.replace(/[.!?]+$/, "")}. Try again.`
       : `Could not complete the ${name} ${step}. Try again.`,
@@ -210,7 +209,10 @@ export function versionCheck(
         empty = code === 0 && !stdout;
         if (empty)
           throw failure(name, path, "version check", started, "AgentStartFailed", `Could not read the ${name} version.`);
-        if (!version) throw failure(name, path, "version check", started, "AgentStartFailed", code === 0 ? undefined : firstError);
+        if (!version) {
+          const kind = code !== 0 && !firstError ? "CannotRun" : "AgentStartFailed";
+          throw failure(name, path, "version check", started, kind, code === 0 ? undefined : firstError);
+        }
         if (executable) good = { executable, version };
         return version;
       } catch (cause) {
@@ -228,27 +230,133 @@ export function versionCheck(
 
 export function accountIdentity(...identifiers: unknown[]) {
   const identity = identifiers.find((value): value is string => typeof value === "string" && value.trim().length > 0);
-  return identity === undefined ? undefined : bytesToHex(sha256(utf8ToBytes(identity.trim().toLowerCase())));
+  return identity === undefined ? undefined : bytesToHex(sha256(utf8ToBytes(identity.trim())));
 }
 
-export function catalogCache<T extends { models: readonly unknown[] }>(name: Name) {
-  let good: { account: string; answer: T; at: number } | undefined;
+type Scope = { key: string; revision?: string };
+type Stamp = { ino: number; size: number; mtimeMs: number; ctimeMs: number };
+
+export async function discoveryScope(
+  name: Name,
+  path: string | undefined,
+  stat: (path: string) => Promise<Stamp>,
+  deadline?: number,
+  env: Env = process.env,
+) {
+  const home = env.HOME ?? env.USERPROFILE;
+  const codex = name === "Codex";
+  const config = codex ? env.CODEX_HOME ?? (home && `${home}/.codex`)
+    : env.CLAUDE_CONFIG_DIR ?? (home && `${home}/.claude`);
+  const key = JSON.stringify([home, config]);
+  const files = config ? (codex ? ["auth.json", "config.toml"] : [".credentials.json", "settings.json"])
+    .map((file) => `${config}/${file}`) : [];
+  const stamps = await within(Promise.all([path, ...files].map(async (file) => {
+    if (!file) return;
+    try {
+      const { ino, size, mtimeMs, ctimeMs } = await stat(file);
+      return [ino, size, mtimeMs, ctimeMs];
+    } catch (error) {
+      if ((error as { code?: string } | null)?.code === "ENOENT") return;
+      return false;
+    }
+  })), remaining(FIND_PROGRAM_MS, deadline));
+  if (stamps === TIMED_OUT || stamps.some((stamp) => stamp === false)) return { key };
+  const auth = codex ? [env.OPENAI_API_KEY, env.CODEX_API_KEY]
+    : [env.ANTHROPIC_API_KEY, env.ANTHROPIC_AUTH_TOKEN, env.CLAUDE_CODE_OAUTH_TOKEN, env.ANTHROPIC_BASE_URL];
+  const revision = bytesToHex(sha256(utf8ToBytes(JSON.stringify([path ?? env.PATH ?? env.Path, stamps, auth]))));
+  return { key, revision };
+}
+
+type Ready = { signedIn: boolean; models: readonly unknown[] };
+
+export function agentDiscovery<T extends Ready>(name: Name) {
+  type Snapshot = { revision: string; account: string; answer: T; at: number };
+  type Flight = { revision?: string; owner?: CallerActionContext["signal"]; account: Promise<T>; info: Promise<T>; step(): "sign-in check" | "model list" };
+  const good = new Map<string, Snapshot>();
+  const flights = new Map<string, Flight>();
+  const current = ({ key, revision }: Scope, now: number) => {
+    const snapshot = good.get(key);
+    if (snapshot && snapshot.revision === revision && now - snapshot.at < CATALOG_MAX_AGE_MS) return snapshot;
+    good.delete(key);
+  };
   return {
-    clear() { good = undefined; },
-    async read(account: string | undefined, path: string | undefined, list: () => Promise<T | undefined>) {
-      const started = Date.now();
-      if (good?.account !== account) good = undefined;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const answer = await list().catch(() => undefined);
-        if (answer?.models.length) {
-          if (account) good = { account, answer, at: Date.now() };
-          return answer;
-        }
+    remembered(scope: Scope) {
+      return current(scope, Date.now())?.answer;
+    },
+    async read(
+      scope: Scope,
+      path: string | undefined,
+      discover: (report: (account: string | undefined, answer: T) => void, deadline: number) => Promise<T>,
+      { deadline = Date.now() + DISCOVERY_MS, setup = false, signal }:
+        { deadline?: number; setup?: boolean; signal?: CallerActionContext["signal"] } = {},
+    ): Promise<T> {
+      const start = Date.now();
+      const { key, revision } = scope;
+      let flight = flights.get(key);
+      // A credential change invalidates the answer immediately. Let the old
+      // process exit before checking the new account in the same CLI home.
+      while (flight && flight.revision !== revision) {
+        const previous = await within(flight.info.catch(() => undefined), remaining(DISCOVERY_MS, deadline));
+        if (previous === TIMED_OUT) throw failure(name, path, "sign-in check", start, "SlowToStart");
+        flight = flights.get(key);
       }
-      if (account && good?.account === account && Date.now() - good.at < CATALOG_MAX_AGE_MS) return good.answer;
-      throw failure(name, path, "model list", started, "ModelsUnavailable");
+      if (!flight) {
+        const snapshot = current(scope, start);
+        let account: string | undefined;
+        let reported = false;
+        let report!: (answer: T) => void;
+        let reject!: (cause: unknown) => void;
+        const accountAnswer = new Promise<T>((resolve, fail) => { report = resolve; reject = fail; });
+        void accountAnswer.catch(() => {});
+        const info = Promise.resolve().then(() => discover((identity, answer) => {
+          account = identity;
+          reported = true;
+          if (!answer.signedIn || snapshot?.account !== account) good.delete(key);
+          report(answer);
+        }, start + DISCOVERY_MS)).then((answer) => {
+          if (revision !== undefined && account && answer.signedIn && answer.models.length)
+            good.set(key, { revision, account, answer, at: Date.now() });
+          return answer;
+        }).catch((cause) => {
+          reject(cause);
+          if (!signal?.aborted && snapshot && Date.now() - snapshot.at < CATALOG_MAX_AGE_MS &&
+            (cause instanceof StartFailure && (
+              cause.kind === "ModelsUnavailable" && snapshot.account === account ||
+              cause.kind === "SlowToStart" && !reported
+            ))) return snapshot.answer;
+          throw cause;
+        }).finally(() => flights.delete(key));
+        void info.catch(() => {});
+        flight = { revision, owner: signal, account: accountAnswer, info, step: () => reported ? "model list" : "sign-in check" };
+        flights.set(key, flight);
+      }
+      try {
+        const result = await within(setup ? flight.account : flight.info, remaining(DISCOVERY_MS, deadline));
+        if (result !== TIMED_OUT) return result;
+        const snapshot = !setup && current(scope, Date.now());
+        if (snapshot) return snapshot.answer;
+        throw failure(name, path, flight.step(), start, "SlowToStart");
+      } catch (cause) {
+        if (!flight.owner?.aborted || signal?.aborted || Date.now() >= deadline) throw cause;
+        // The Runner owns each probe under the invocation that started it.
+        // Another live waiter can take over once that invocation has reaped it.
+        const stopped = await within(flight.info.catch(() => undefined), remaining(DISCOVERY_MS, deadline));
+        if (stopped === TIMED_OUT) throw cause;
+        return this.read(scope, path, discover, { deadline, setup, signal });
+      }
     },
   };
+}
+
+export async function discoverCatalog<T extends { models: readonly unknown[] }>(
+  name: Name, path: string | undefined, deadline: number, list: (deadline: number) => Promise<T | undefined>,
+) {
+  const started = Date.now();
+  for (let attempt = 0; attempt < 2 && Date.now() < deadline; attempt++) {
+    const answer = await list(deadline).catch(() => undefined);
+    if (answer?.models.length) return answer;
+  }
+  throw failure(name, path, "model list", started, "ModelsUnavailable");
 }
 
 export async function interruptibleLaunch<

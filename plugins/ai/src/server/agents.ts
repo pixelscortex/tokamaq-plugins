@@ -2,6 +2,7 @@
 import { action, TIMED_OUT, v, within } from "@tokamaq/sdk";
 import { AGENT_INFO_MAX_AGE_MS, localProviderIdentity, localProviders } from "@tokamaq/sdk/agent-turn";
 import { agent, type Agent, type Info, type LaunchSettings } from "../contracts";
+import { DISCOVERY_MS } from "@tokamaq-plugin/support/agent-start";
 import { MAX_ICON_LENGTH } from "../shared/icon";
 
 /** An inconclusive probe must not count as a missing executable or a signed-out account. */
@@ -22,21 +23,22 @@ const UNKNOWN: Info = {
  */
 export const list = action({
   on: "caller",
-  args: { windowId: v.string(), threadId: v.optional(v.id("threads")), draft: v.optional(v.boolean()) },
-  handler: async (ctx) => {
+  args: { windowId: v.string(), threadId: v.optional(v.id("threads")), draft: v.optional(v.boolean()), agentId: v.optional(v.string()), preferRemembered: v.optional(v.boolean()) },
+  handler: async (ctx, { agentId, preferRemembered }) => {
     const { providers, incompatible } = await localProviders(agent, ctx);
+    const deadline = agentId ? Date.now() + DISCOVERY_MS : undefined;
     const available = await Promise.all(
-      providers.map(async (provider) => ({
+      providers.filter((provider) => !agentId || provider.id === agentId).map(async (provider) => ({
         id: provider.id,
         name: provider.name,
         ...(typeof provider.icon === "string" &&
           provider.icon.length <= MAX_ICON_LENGTH && { icon: provider.icon }),
-        info: await infoOf(provider),
+        info: await infoOf(provider, false, undefined, deadline, preferRemembered),
       })),
     );
     return [
       ...available,
-      ...incompatible.map((plugin): (typeof available)[number] => ({
+      ...incompatible.filter((plugin) => !agentId || plugin === agentId).map((plugin): (typeof available)[number] => ({
         id: plugin,
         name: plugin,
         info: {
@@ -75,6 +77,7 @@ export async function infoOf(
   forTurn = false,
   launchSettings?: LaunchSettings,
   startupDeadline?: number,
+  preferRemembered = forTurn,
 ): Promise<Info> {
   if (launchSettings) {
     // The isolated setup check never populates or reads the personal catalog cache.
@@ -83,15 +86,15 @@ export async function infoOf(
   const key = localProviderIdentity(provider);
   const cached = key && turnInfo.get(key);
   if (forTurn && cached && cached.until > Date.now()) return cached.info;
-  return readInfo(provider, startupDeadline).catch(() => {
+  return readInfo(provider, startupDeadline, preferRemembered).catch(() => {
     if (key) turnInfo.delete(key);
     return { ...UNKNOWN, installed: true, problem: { kind: "AgentStartFailed", message: `Could not check whether ${provider.name} is ready. Try again.` } };
   });
 }
 
-async function readInfo(provider: Agent, startupDeadline?: number): Promise<Info> {
+async function readInfo(provider: Agent, startupDeadline?: number, preferRemembered = false): Promise<Info> {
   const key = localProviderIdentity(provider);
-  const { cacheUntil, ...answer } = await provider.info(startupDeadline === undefined ? {} : { startupDeadline });
+  const { cacheUntil, ...answer } = await provider.info({ ...(startupDeadline !== undefined && { startupDeadline }), ...(preferRemembered && { preferRemembered }) });
   const info = { ...answer, speeds: answer.speeds ?? [], modes: answer.modes ?? [] };
   if (key) {
     const now = Date.now();

@@ -36,6 +36,11 @@ Before the prompt is sent, Stop kills the CLI and the reply ends as stopped.
 The AI row distinguishes a missing CLI, an unexecutable installation, a slow
 startup, and an unavailable account catalog. Each failure gives a next step.
 
+The picker and turn startup share the Claude sign-in probe and model list.
+They can use the last successful answer for the known account for up to
+24 hours while discovery refreshes. First use waits within the turn's
+startup budget.
+
 ## If you change X, check Y
 
 - The icon file: ai keeps only the viewBox and path outlines and paints them

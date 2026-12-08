@@ -4,7 +4,7 @@ import { signedIn } from "../../claude/src/server/wire";
 import type { CallerActionContext, RunningProcess } from "@tokamaq/sdk";
 import {
   accountIdentity,
-  catalogCache,
+  agentDiscovery,
   failure,
   firstLine,
   locate,
@@ -93,26 +93,40 @@ test("a child that does not confirm exit does not get a concurrent retry", async
   expect(proc).toHaveBeenCalledTimes(1);
 });
 
-test("the catalog fallback expires after 24 hours and requires a known matching account", async () => {
+test("remembered discovery expires after 24 hours and a changed account cannot use the old list", async () => {
   vi.useFakeTimers();
-  const cache = catalogCache<{ models: string[] }>("Codex");
-  const previous = { models: ["previous-model"] };
-  const list = () => Promise.resolve(previous);
-  const unavailable = () => Promise.resolve(undefined);
+  const cache = agentDiscovery<{ signedIn: boolean; models: string[] }>("Codex");
+  const previous = { signedIn: true, models: ["previous-model"] };
   const a = accountIdentity("first@example.test");
   const b = accountIdentity("second@example.test");
   expect(a).toMatch(/^[a-f0-9]{64}$/);
   expect(a).not.toBe(b);
   expect(accountIdentity(null)).toBeUndefined();
-  await expect(cache.read(a, undefined, list)).resolves.toEqual(previous);
+  const read = (identity: string | undefined, list: boolean) => cache.read({ key: "home", revision: "a" }, undefined, async (report) => {
+    report(identity, { signedIn: true, models: [] });
+    if (list) return previous;
+    throw failure("Codex", undefined, "model list", Date.now(), "ModelsUnavailable");
+  });
+  await expect(read(a, true)).resolves.toEqual(previous);
+  expect(cache.remembered({ key: "other home", revision: "a" })).toBeUndefined();
   await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1_000 - 1);
-  await expect(cache.read(a, undefined, unavailable)).resolves.toEqual(previous);
+  expect(cache.remembered({ key: "home", revision: "a" })).toEqual(previous);
+  await expect(read(a, false)).resolves.toEqual(previous);
   await vi.advanceTimersByTimeAsync(1);
-  await expect(cache.read(a, undefined, unavailable)).rejects.toMatchObject({ kind: "ModelsUnavailable" });
-  await cache.read(a, undefined, list);
-  await expect(cache.read(b, undefined, unavailable)).rejects.toMatchObject({ kind: "ModelsUnavailable" });
-  await cache.read(undefined, undefined, list);
-  await expect(cache.read(undefined, undefined, unavailable)).rejects.toMatchObject({ kind: "ModelsUnavailable" });
+  expect(cache.remembered({ key: "home", revision: "a" })).toBeUndefined();
+  await expect(read(a, false)).rejects.toMatchObject({ kind: "ModelsUnavailable" });
+  await read(a, true);
+  await expect(read(b, false)).rejects.toMatchObject({ kind: "ModelsUnavailable" });
+  expect(cache.remembered({ key: "home", revision: "a" })).toBeUndefined();
+  await read(undefined, true);
+  expect(cache.remembered({ key: "home", revision: "a" })).toBeUndefined();
+});
+
+test("a found CLI that exits without a version or error says it couldn't run", async () => {
+  const ctx = { proc: () => processWith(Promise.resolve(127)) } as unknown as CallerActionContext;
+  await expect(versionCheck("Claude", () => "ready")(ctx, "/fixture/bin/claude")).rejects.toMatchObject({
+    kind: "CannotRun", message: "Claude couldn't run. Check the installation and its permissions.",
+  });
 });
 
 test("locates a quoted Windows PATH directory without trying empty PATHEXT entries", async () => {

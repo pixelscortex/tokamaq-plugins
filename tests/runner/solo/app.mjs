@@ -429,5 +429,5 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
   return { plugin, mcp, prepare, repository, git, worktreesDir, startApp, stopApp, restartApp, removeSignInLink, startThread, sendAndWait, processesOf,
     processTree, groupsOf, livePids, sleepProcesses, requestLocalStop, resolveFolder, worktreeStatus, removeThread,
     stopTurn, poll, get running() { return Boolean(client); }, turnChange, turnSteps, messages, getThread, cliEnvNames: (id) => cliEnvNames[id],
-    agents: () => within(client.action(ai.agents.list, { windowId: "solo" }), "agent discovery", 125_000) };
+    agents: (agentId) => within(client.action(ai.agents.list, { windowId: "solo", agentId, preferRemembered: true }), "agent discovery", 125_000) };
 }

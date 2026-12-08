@@ -98,7 +98,10 @@ async function run({ scenario, realAgents, keep, ask }) {
     console.error("Runner status:");
     console.error(logs.join("\n") || "(no Runner output)");
     process.exitCode = 1;
-  } else if (evidence && (scenario === "gate" || scenario === "plugin-reload" || scenario === "mcp")) {
+  } else {
+    for (const log of logs.filter((line) => line.startsWith("[agent startup]"))) console.log(log);
+  }
+  if (!errors.length && evidence && (scenario === "gate" || scenario === "plugin-reload" || scenario === "mcp")) {
     console.log(`\nEvidence:\n${JSON.stringify(evidence, null, 2)}`);
   }
   return !interrupted.signal.aborted;

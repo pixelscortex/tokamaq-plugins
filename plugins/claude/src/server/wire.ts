@@ -1,6 +1,6 @@
 import type { CallerActionContext, RunningProcess } from "@tokamaq/sdk";
 import {
-  accountIdentity, failure, firstOutput, probe, remaining, SIGN_IN_CHECK_MS, spawnFailure,
+  accountIdentity, failure, firstOutput, probe, remaining, DISCOVERY_MS, spawnFailure,
 } from "@tokamaq-plugin/support/agent-start";
 
 export const minimumVersion = "2.1.330";
@@ -148,7 +148,7 @@ export function parseVersion(stdout: string) {
 }
 
 export async function signedIn(ctx: CallerActionContext, path?: string, deadline?: number): Promise<{ identity?: string } | undefined> {
-  const answer = await probe(ctx, "Claude", path, "sign-in check", ["auth", "status"], remaining(SIGN_IN_CHECK_MS, deadline));
+  const answer = await probe(ctx, "Claude", path, "sign-in check", ["auth", "status"], remaining(DISCOVERY_MS, deadline));
   try {
     const { loggedIn, loginExpiresAt, email } = JSON.parse(answer.stdout);
     // Claude reports an explicit logout with exit 1.

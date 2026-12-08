@@ -2,7 +2,7 @@
 /// <reference path="./svg.d.ts" />
 import { stat } from "node:fs/promises";
 import { withAgentLaunch } from "@tokamaq/sdk/agent-launch";
-import { catalogCache, interruptibleLaunch, locate, MODEL_LIST_MS, remaining, recordStartupFailure, StartFailure, versionCheck } from "@tokamaq-plugin/support/agent-start";
+import { agentDiscovery, discoverCatalog, discoveryScope, DISCOVERY_MS, interruptibleLaunch, locate, remaining, recordStartupFailure, StartFailure, versionCheck } from "@tokamaq-plugin/support/agent-start";
 import { action, provide, type CallerActionContext } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
 import { killAfter, minimumVersion, open, parse, parseVersion, signedIn, speeds, streamArgs } from "./wire";
@@ -21,40 +21,51 @@ async function claudeInfo(
   setupDeadline?: number,
   env?: Readonly<Record<string, string>>,
   startupDeadline?: number,
+  preferRemembered = false,
 ): Promise<ai.Info> {
-  await mcpFiles.sweep().catch(() => {});
-  const deadline = setupDeadline ?? startupDeadline;
+  const deadline = setupDeadline ?? startupDeadline ?? Date.now() + DISCOVERY_MS;
   const path = await locate("Claude", stat, env, deadline);
-  const version = await usableVersion(ctx, path, deadline, env, stat);
   const available = { ...setup, ...noCatalog, installed: true, signedIn: false };
-  if (version === "old") return { ...available, install: "claude update", updateRequired };
-  // Launch auth is checked at start, without asking the CLI to inspect an account.
-  if (env) return { ...available, signedIn: true };
-  const ready = await signedIn(ctx, path, deadline);
-  if (!ready) {
-    catalogs.clear();
-    return available;
+  const checkVersion = async (end: number) => {
+    const version = await usableVersion(ctx, path, end, env, stat);
+    return version === "old" ? { ...available, install: "claude update", updateRequired } : undefined;
+  };
+  if (env) return await checkVersion(deadline) ?? { ...available, signedIn: true };
+  const scope = await discoveryScope("Claude", path, stat, deadline);
+  if (preferRemembered) {
+    const answer = discovery.remembered(scope);
+    if (answer) return { ...answer, remembered: true };
   }
-  const signedInInfo = { ...available, signedIn: true };
-  if (setupDeadline !== undefined) return signedInInfo;
-  return { ...signedInInfo, ...(await catalogs.read(ready.identity, path, () => choices(ctx, path, deadline))) };
+  return discovery.read(scope, path, async (report, end) => {
+    await mcpFiles.sweep().catch(() => {});
+    const old = await checkVersion(end);
+    if (old) {
+      report(undefined, old);
+      return old;
+    }
+    const ready = await signedIn(ctx, path, end);
+    const answer = { ...available, signedIn: Boolean(ready) };
+    report(ready?.identity, answer);
+    if (!ready) return answer;
+    return { ...answer, ...(await discoverCatalog("Claude", path, end, (listDeadline) => choices(ctx, path, listDeadline))) };
+  }, { deadline, setup: setupDeadline !== undefined, signal: ctx.signal });
 }
 
-const catalogs = catalogCache<Pick<ai.Info, "models" | "speeds">>("Claude");
+const discovery = agentDiscovery<ai.Info>("Claude");
 const info = action({
   on: "caller",
   handler: async (
     ctx,
-    { setupDeadline, startupDeadline, launchSettings }: Parameters<ai.Agent["info"]>[0],
+    { setupDeadline, startupDeadline, launchSettings, preferRemembered }: Parameters<ai.Agent["info"]>[0],
   ): Promise<ai.Info> => {
     try {
       return await (launchSettings
         ? withAgentLaunch(launchSettings, "claude", ({ env }) => claudeInfo(ctx, setupDeadline, env, startupDeadline))
-        : claudeInfo(ctx, setupDeadline, undefined, startupDeadline));
+        : claudeInfo(ctx, setupDeadline, undefined, startupDeadline, preferRemembered));
     } catch (error) {
       if (!(error instanceof StartFailure)) throw error;
       if (ctx.signal?.aborted) throw error;
-      if (setupDeadline === undefined) recordStartupFailure(error);
+      if (startupDeadline !== undefined) recordStartupFailure(error);
       if (error.kind === "NotInstalled") return { ...setup, ...noCatalog, installed: false, signedIn: false };
       if (setupDeadline !== undefined) throw error;
       return {
@@ -95,7 +106,7 @@ async function choices(ctx: CallerActionContext, path?: string, deadline?: numbe
   // No user message is sent: initialize reveals model aliases and supported
   // effort levels without purchasing a turn. Avoid loading MCP servers just
   // to open the picker; keep Claude's account and gateway settings.
-  const timeout = remaining(MODEL_LIST_MS, deadline);
+  const timeout = remaining(DISCOVERY_MS, deadline);
   if (timeout <= 0) return;
   const wire = open(ctx, [
     ...streamArgs(),

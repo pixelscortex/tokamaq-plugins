@@ -181,10 +181,13 @@ and its permissions.” (also for Claude), an update, sign-out, and “Codex is
 slow to start. Try again.” A CLI that exits during setup shows the first
 usable line of its error and the next step. A turn is stoppable while its
 CLI is being checked, before a prompt is sent. Startup has one 60-second
-budget across discovery and opening the CLI. If a signed-in CLI cannot
-load models, the picker can reuse a catalog less than 24 hours old for the
-same known account; otherwise it says “Could not load Codex models. Try
-again.” Startup diagnostics contain the step, elapsed milliseconds, and
+budget across discovery and opening the CLI. First use waits inside that
+budget in the existing starting state. A known account's sign-in and model
+choices can be reused for 24 hours while discovery refreshes in the
+background. The picker and turns share discovery for each agent and CLI
+home; a known credential change invalidates the remembered choices. A
+failed background refresh does not end a running turn. Startup diagnostics
+are for the selected agent and contain the step, elapsed milliseconds, and
 the program path with the home prefix and email components obscured.
 
 ## If you change X, check Y

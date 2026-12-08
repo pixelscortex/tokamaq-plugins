@@ -210,6 +210,10 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
             return infoOf(scoped, true, launchSettings, startupDeadline);
           }),
         ]);
+        if (info.remembered && !control.stopping) {
+          // A separate provider call owns the refresh while this turn runs.
+          void infoOf(provider).catch(() => {});
+        }
         if (info.updateRequired) setupFailure = fail("UpdateRequired", {
           agent: provider.name,
           updateRequired: redactLaunchError(info.updateRequired, launchSettings),

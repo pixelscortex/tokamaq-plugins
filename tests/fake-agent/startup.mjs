@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { appendFile, writeFile } from "node:fs/promises";
 
 const [agent, scenario, marker] = process.argv.slice(2);
 if (scenario === "version-wait") {
@@ -8,7 +8,8 @@ if (scenario === "version-wait") {
   process.exit(0);
 }
 
-const keychain = scenario === "account" ? await Bun.file(marker).text() : undefined;
+const keychain = scenario === "account" || scenario === "deferred" ? await Bun.file(marker).text() : undefined;
+const fixtureAccount = keychain?.split("-")[0];
 let lists = 0;
 for await (const line of console) {
   const request = JSON.parse(line);
@@ -30,8 +31,12 @@ for await (const line of console) {
     }
     if (method === "thread/start") result = { thread: { id: "fixture" }, model: "fixture-model" };
     if (method === "turn/start") await writeFile(`${marker}.prompt`, "prompt received");
+    if (method === "account/read" && scenario === "deferred") {
+      await appendFile(`${marker}.calls`, "account/read\n");
+      if (keychain.endsWith("-slow")) await Bun.sleep(20_000);
+    }
     if (method === "account/read") result = {
-      account: { type: "chatgpt", ...(keychain && { email: `${keychain.split("-")[0]}@example.test` }) },
+      account: { type: "chatgpt", ...(fixtureAccount && { email: `${fixtureAccount}@example.test` }) },
       requiresOpenaiAuth: true,
     };
     if (method === "model/list") {
@@ -39,7 +44,7 @@ for await (const line of console) {
         : (++lists !== 1 || scenario === "over-budget") && scenario !== "empty";
       if (scenario === "slow") await Bun.sleep(800);
       result = {
-        data: offer ? [{ model: "fixture-model", displayName: "Fixture", isDefault: true, supportedReasoningEfforts: [] }] : [],
+        data: offer ? [{ model: scenario === "deferred" ? "gpt-6.2-sol" : "fixture-model", displayName: "Fixture", isDefault: true, supportedReasoningEfforts: scenario === "deferred" ? [{ reasoningEffort: "medium" }] : [] }] : [],
         nextCursor: null,
       };
     }

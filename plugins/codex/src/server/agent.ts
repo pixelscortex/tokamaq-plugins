@@ -14,16 +14,16 @@ const info = action({
   on: "caller",
   handler: async (
     ctx,
-    { setupDeadline, startupDeadline, launchSettings }: Parameters<ai.Agent["info"]>[0],
+    { setupDeadline, startupDeadline, launchSettings, preferRemembered }: Parameters<ai.Agent["info"]>[0],
   ): Promise<ai.Info> => {
     try {
       return await (launchSettings
         ? withAgentLaunch(launchSettings, "codex", ({ env }) => codexInfo(ctx, setupDeadline, env, startupDeadline))
-        : codexInfo(ctx, setupDeadline, undefined, startupDeadline));
+        : codexInfo(ctx, setupDeadline, undefined, startupDeadline, preferRemembered));
     } catch (error) {
       if (!(error instanceof StartFailure)) throw error;
       if (ctx.signal?.aborted) throw error;
-      if (setupDeadline === undefined) recordStartupFailure(error);
+      if (startupDeadline !== undefined) recordStartupFailure(error);
       if (error.kind === "NotInstalled") return UNAVAILABLE;
       if (setupDeadline !== undefined) throw error;
       return {

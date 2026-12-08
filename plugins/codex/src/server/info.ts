@@ -2,8 +2,8 @@
 import { stat } from "node:fs/promises";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import {
-  accountIdentity, catalogCache, failure, HANDSHAKE_MS, locate, MODEL_LIST_MS, remaining,
-  SIGN_IN_CHECK_MS, versionCheck,
+  accountIdentity, agentDiscovery, discoverCatalog, discoveryScope, failure, locate, remaining,
+  DISCOVERY_MS, StartFailure, versionCheck,
 } from "@tokamaq-plugin/support/agent-start";
 import type { Info } from "plugin:ai/contracts";
 import { AppServer, isRecord } from "./rpc";
@@ -21,51 +21,80 @@ export const UNAVAILABLE: Info = {
   speeds: [],
 };
 
-const catalogs = catalogCache<Pick<Info, "models" | "speeds" | "modes">>("Codex");
+const discovery = agentDiscovery<Info>("Codex");
 
 export async function codexInfo(
   ctx: CallerActionContext,
   setupDeadline?: number,
   env?: Readonly<Record<string, string>>,
   startupDeadline?: number,
+  preferRemembered = false,
 ): Promise<Info> {
-  const deadline = setupDeadline ?? startupDeadline;
+  const deadline = setupDeadline ?? startupDeadline ?? Date.now() + DISCOVERY_MS;
   const path = await locate("Codex", stat, env, deadline);
-  const version = await support(ctx, path, deadline, env, stat);
-  if (version === "old")
-    return { ...UNAVAILABLE, installed: true, updateRequired: `Codex needs Codex CLI ${MINIMUM_VERSION} or later. Update Codex, then try again.` };
   const available = { ...UNAVAILABLE, installed: true };
-  // Launch settings may use a custom provider. The real turn checks its auth.
-  if (env) return { ...available, signedIn: true };
-  const app = new AppServer(ctx, undefined, undefined, path, deadline);
-  try {
-    await app.initialize(remaining(HANDSHAKE_MS, deadline));
-    const started = Date.now();
-    const { account, requiresOpenaiAuth } = await app.startupCall<{
-      account: unknown;
-      requiresOpenaiAuth: unknown;
-    }>("account/read", { refreshToken: false }, remaining(SIGN_IN_CHECK_MS, deadline));
-    if (account === null && requiresOpenaiAuth === true) {
-      catalogs.clear();
-      return available;
+  const checkVersion = async (end: number) => {
+    const version = await support(ctx, path, end, env, stat);
+    return version === "old"
+      ? { ...available, updateRequired: `Codex needs Codex CLI ${MINIMUM_VERSION} or later. Update Codex, then try again.` }
+      : undefined;
+  };
+  if (env) return await checkVersion(deadline) ?? { ...available, signedIn: true };
+  const scope = await discoveryScope("Codex", path, stat, deadline);
+  if (preferRemembered) {
+    const answer = discovery.remembered(scope);
+    if (answer) return { ...answer, remembered: true };
+  }
+  return discovery.read(scope, path, async (report, end) => {
+    const old = await checkVersion(end);
+    if (old) {
+      report(undefined, old);
+      return old;
     }
-    if (!isRecord(account) && !(account === null && requiresOpenaiAuth === false))
-      throw failure("Codex", path, "sign-in check", started, "AgentStartFailed");
-    const signedIn = { ...available, signedIn: true };
-    if (setupDeadline !== undefined) return signedIn;
-    const identity = isRecord(account) ? accountIdentity(account.email) : undefined;
-    const catalog = await catalogs.read(identity, path, async () => {
-      const listDeadline = Math.min(Date.now() + MODEL_LIST_MS, deadline ?? Infinity);
-      if (listDeadline <= Date.now()) return;
-      const [models, modes] = await Promise.all([
-        listModels(app, listDeadline),
-        listModes(app, listDeadline).catch(() => []),
-      ]);
-      return { ...models, modes };
-    });
-    return { ...signedIn, ...catalog };
-  } finally {
-    app.stop();
+    const app = new AppServer(ctx, undefined, undefined, path, end);
+    try {
+      await app.initialize(remaining(DISCOVERY_MS, end));
+      const started = Date.now();
+      const { account, requiresOpenaiAuth, userId, workspaceRouting } = await readAccount(app, end);
+      if (account === null && requiresOpenaiAuth === true) {
+        report(undefined, available);
+        return available;
+      }
+      if (!isRecord(account) && !(account === null && requiresOpenaiAuth === false))
+        throw failure("Codex", path, "sign-in check", started, "AgentStartFailed");
+      const signedIn = { ...available, signedIn: true };
+      const user = isRecord(account) && accountIdentity(userId, account.email);
+      const workspace = isRecord(workspaceRouting) && workspaceRouting.chatgptAccountId;
+      const identity = user ? accountIdentity(JSON.stringify([user, workspace || null])) : undefined;
+      report(identity, signedIn);
+      const catalog = await discoverCatalog("Codex", path, end, async (listDeadline) => {
+        const [models, modes] = await Promise.all([
+          listModels(app, listDeadline),
+          listModes(app, listDeadline).catch(() => []),
+        ]);
+        return { ...models, modes };
+      });
+      return { ...signedIn, ...catalog };
+    } finally {
+      await app.close();
+    }
+  }, { deadline, setup: setupDeadline !== undefined, signal: ctx.signal });
+}
+
+type Account = { account: unknown; requiresOpenaiAuth: unknown; userId?: unknown; workspaceRouting?: unknown };
+
+async function readAccount(app: AppServer, deadline: number): Promise<Account> {
+  const started = Date.now();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await app.startupCall("account/read", { refreshToken: false }, remaining(DISCOVERY_MS, deadline));
+    } catch (error) {
+      // Codex can return its own routing timeout before the startup budget ends.
+      if (!(error instanceof StartFailure) || !/^workspace routing discovery timed out\b/i.test(error.message)) throw error;
+      if (attempt === 2 || Date.now() >= deadline) {
+        throw failure("Codex", app.path, "sign-in check", started, "SlowToStart", error.message);
+      }
+    }
   }
 }
 
@@ -86,7 +115,7 @@ async function listModels(app: AppServer, deadline: number) {
     const page: { data: Model[]; nextCursor: string | null } = await app.call("model/list", {
       includeHidden: false,
       cursor,
-    }, remaining(MODEL_LIST_MS, deadline));
+    }, remaining(DISCOVERY_MS, deadline));
     models.push(...page.data.filter((model) => !model.hidden));
     cursor = page.nextCursor;
     if (cursor && seen.has(cursor)) throw new Error("Codex returned a repeated model cursor");
@@ -109,7 +138,7 @@ async function listModels(app: AppServer, deadline: number) {
 }
 
 async function listModes(app: AppServer, deadline: number) {
-  const { data } = await app.call<{ data: { mode: string | null }[] }>("collaborationMode/list", {}, remaining(MODEL_LIST_MS, deadline));
+  const { data } = await app.call<{ data: { mode: string | null }[] }>("collaborationMode/list", {}, remaining(DISCOVERY_MS, deadline));
   // No selection already means Default. Keep it first when explicitly selected.
   return ["default", "plan"].filter((mode) => data.some((preset) => preset.mode === mode));
 }

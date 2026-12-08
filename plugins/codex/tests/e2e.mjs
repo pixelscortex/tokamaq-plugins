@@ -6,7 +6,7 @@ import { cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises"
 import { delimiter, join } from "node:path";
 import { homedir } from "node:os";
 import { agentTurns, stopBeforePrompt } from "../../../tests/fake-agent/agent-turn.mjs";
-import { agentHarness, build, bunPath, connect, workspace } from "../../../tests/fake-agent/harness.mjs";
+import { agentHarness, build, bunPath, connect, within, workspace } from "../../../tests/fake-agent/harness.mjs";
 import {
   CODEX_PERSONAL_ENV,
   inheritPersonalEnv,
@@ -160,6 +160,50 @@ try {
     timeout: real ? 120_000 : undefined,
   });
   const run = async (tape, prompt, options) => turns.run(await h.folder(tape), prompt, options);
+
+  if (!real) {
+    await writeFile(status, "models-deferred\n");
+    const mode = join(codexHome, "discovery-mode");
+    const calls = `${mode}.calls`;
+    const discovered = () => readFile(calls, "utf8").catch(() => "");
+    const slowTurns = agentTurns({
+      h, client: agentClient, agent: { id: "codex", name: "Codex" }, model, effort: "medium", timeout: 45_000,
+    });
+    const start = async (label) => {
+      const folder = join(await h.folder(label), "hello");
+      await mkdir(folder);
+      return slowTurns.run(folder, "Reply only: Hello from Codex.");
+    };
+    await writeFile(mode, "first-slow");
+    const coldStart = Date.now();
+    const [a, b, listed] = await Promise.all([start("cold-a"), start("cold-b"), info(agentClient)]);
+    const coldMs = Date.now() - coldStart;
+    assert.ok(coldMs >= 20_000 && coldMs < 45_000, `cold discovery took ${coldMs} ms`);
+    assert.equal(a.row.state, "done");
+    assert.equal(b.row.state, "done");
+    assert.deepEqual(listed.models.map(({ id }) => id), [model]);
+    assert.equal(await discovered(), "account/read\n", "both turns and the list share one probe");
+
+    const refresh = info(agentClient);
+    void refresh.catch(() => {});
+    await within((async () => {
+      while ((await discovered()).split("account/read").length < 3) await Bun.sleep(20);
+    })(), "background account/read", 5_000);
+    const warmStart = Date.now();
+    assert.equal((await start("warm")).row.state, "done");
+    const warmMs = Date.now() - warmStart;
+    assert.ok(warmMs < 10_000, `remembered discovery held the turn for ${warmMs} ms`);
+    assert.deepEqual((await refresh).models.map(({ id }) => id), [model]);
+    assert.equal(await discovered(), "account/read\naccount/read\n", "the warm turn joins the refresh");
+
+    await writeFile(mode, "second-empty");
+    await writeFile(status, "models-deferred\n");
+    const changed = (await agentClient.action(ai.agents.list, { agentId: "codex", preferRemembered: true }))[0].info;
+    assert.equal(changed.problem?.kind, "ModelsUnavailable");
+    assert.deepEqual(changed.models, []);
+    await writeFile(status, "signed-in\n");
+    console.log(`Codex 20-second sign-in replay: two cold turns plus picker, one check (${coldMs} ms); warm turn ${warmMs} ms; changed login did not use the old models.`);
+  }
 
   if (!real) {
     for (const stage of ["stop-handshake", "stop-thread"]) {
@@ -558,6 +602,7 @@ case "$1" in
     # root's parent with Runner. A turn has its own explicit working folder.
     if [ "$PWD" -ef "$HOME" ] || [ "$PWD/home" -ef "$HOME" ]; then
       case "$status" in
+        models-deferred) exec ${shellQuote(bunPath())} ${shellQuote(startup)} codex deferred "$CODEX_HOME/discovery-mode" ;;
         models-account) exec ${shellQuote(bunPath())} ${shellQuote(startup)} codex account "$CODEX_HOME/keychain" ;;
         models-*) exec ${shellQuote(bunPath())} ${shellQuote(startup)} codex "\${status#models-}" ;;
         signed-out) tape=signed-out ;;
