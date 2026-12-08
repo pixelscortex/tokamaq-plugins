@@ -47,7 +47,7 @@ exit "$status"
       tape=info
     else
       case "$PWD" in
-        */solo-mcp*) ${mcpEnv}; exec ${wire} codex ${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/mcp-fake.mjs"))} "$@" ;;
+        ${mcpFixture ? `*/solo-mcp*) ${mcpEnv}; exec ${wire} codex ${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/mcp-fake.mjs"))} "$@" ;;` : ""}
         ${quote(join(env.TOKAMAQ_APP_DATA_DIR, "worktrees"))}/*) tape=solo-gate ;;
         *) tape="\${PWD##*/}" ;;
       esac
