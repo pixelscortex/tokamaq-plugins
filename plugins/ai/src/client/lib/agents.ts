@@ -124,7 +124,7 @@ export async function agentCatalog(client: TokamaqClient, threadId: string | und
 }
 
 /** Why a turn cannot run or begin, as `run:turn` fails or the row sees it. */
-export type Reason = "NoAgent" | "NotInstalled" | "UpdateRequired" | "SlowToStart" | "AgentStartFailed" | "ModelsUnavailable" | "SignedOut" | "Busy" | "Answered" | MachineFailure["kind"];
+export type Reason = "NoAgent" | "NotInstalled" | "CannotRun" | "UpdateRequired" | "SlowToStart" | "AgentStartFailed" | "ModelsUnavailable" | "SignedOut" | "Busy" | "Answered" | MachineFailure["kind"];
 
 /** The row's line for `reason`, naming the agent as a person sees it. */
 export function reasonLine(reason: Reason, agent: string, detail?: string): string {
@@ -139,11 +139,13 @@ export function reasonLine(reason: Reason, agent: string, detail?: string): stri
     case "runnerCapabilityUnavailable":
       return runnerFailureMessage(reason, "AI", "This machine can’t run this action.");
     case "NotInstalled":
-      return `${agent} isn't installed.`;
+      return `${agent} isn't installed. Install it, then try again.`;
+    case "CannotRun":
+      return `${agent} couldn't run. Check the installation and its permissions.`;
     case "UpdateRequired":
       return detail ?? `Update ${agent}, then try again.`;
     case "SlowToStart":
-      return `${agent} is taking long to start. Try again.`;
+      return `${agent} is slow to start. Try again.`;
     case "AgentStartFailed":
       return detail ?? `Could not start ${agent}. Try again.`;
     case "ModelsUnavailable":

@@ -32,6 +32,10 @@ account keeps its last good model list after a slow or empty refresh; without
 one the row says “Could not load Claude models. Try again.” See the
 [AI plugin's status line](../ai/DESIGN.md).
 
+Before the prompt is sent, Stop kills the CLI and the reply ends as stopped.
+The AI row distinguishes a missing CLI, an unexecutable installation, a slow
+startup, and an unavailable account catalog. Each failure gives a next step.
+
 ## If you change X, check Y
 
 - The icon file: ai keeps only the viewBox and path outlines and paints them

@@ -1,3 +1,4 @@
+import { failure, remaining, HANDSHAKE_MS } from "@tokamaq-plugin/support/agent-start";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import { codexMcp } from "@tokamaq-plugin/support/mcp";
 import type { Run, TurnResult } from "plugin:ai/contracts";
@@ -23,19 +24,25 @@ export async function codexTurn(
   launch?: ConstructorParameters<typeof AppServer>[2],
   path?: string,
 ): Promise<TurnResult> {
+  if (remaining(HANDSHAKE_MS, run.startupDeadline) === 0)
+    throw failure("Codex", path, "handshake", Date.now(), "SlowToStart");
   const mcp = run.mcp && codexMcp(run.mcp);
   const app = new AppServer(ctx, run.folder, mcp ? {
     args: [...(launch?.args ?? []), ...mcp.args],
     env: { ...(launch?.env ?? process.env), ...mcp.env } as Record<string, string>,
-  } : launch, path);
+  } : launch, path, run.startupDeadline);
   const controls = registerTurnControls(app, run);
   let mustFlushSession = false;
+  let openedSession: string | undefined;
   try {
     await app.initialize();
+    if (controls.stopped()) return { stopped: true };
     const early: Event[] = [];
     app.listen((event) => early.push(event));
     const { thread, resumed } = await openThread(app, run);
+    if (controls.stopped()) return { stopped: true };
     const sessionId = thread.thread.id;
+    openedSession = sessionId;
     // Injected history can be buffered in the session file. A failed
     // handshake with no recorded work only needs a stop.
     mustFlushSession = !resumed && run.history.length > 0;
@@ -54,10 +61,16 @@ export async function codexTurn(
     const { turn } = await app.startupCall<{ turn: Turn }>("turn/start", turnSettings(run, thread));
     controls.bind({ sessionId, turnId: turn.id });
     return await waitForTurn(app, run, sessionId, turn, resumed, early, controls);
+  } catch (cause) {
+    if (controls.stoppedDuringStartup())
+      return { stopped: true, ...(openedSession !== undefined && { sessionId: openedSession }) };
+    throw cause;
   } finally {
     controls.close();
-    if (mustFlushSession || launch) await app.close();
-    else app.stop();
+    if (!controls.stoppedDuringStartup()) {
+      if (mustFlushSession || launch) await app.close();
+      else app.stop();
+    }
   }
 }
 
@@ -90,6 +103,7 @@ function registerTurnControls(app: AppServer, run: Run) {
   let bind!: (target?: Target) => void;
   const ready = new Promise<Target | undefined>((resolve) => (bind = resolve));
   let stopped = false;
+  let bound = false;
   let closed = false;
   async function control(method: "turn/steer" | "turn/interrupt", text?: string) {
     const target = await ready;
@@ -110,11 +124,20 @@ function registerTurnControls(app: AppServer, run: Run) {
   run.onStop(async () => {
     if (closed || stopped) return;
     stopped = true;
+    if (!bound) {
+      app.stop("SIGKILL");
+      return;
+    }
     await control("turn/interrupt");
   });
   return {
-    bind,
+    bind(target: Target) {
+      if (stopped && !bound) return;
+      bound = true;
+      bind(target);
+    },
     stopped: () => stopped,
+    stoppedDuringStartup: () => stopped && !bound,
     close() {
       closed = true;
       bind();

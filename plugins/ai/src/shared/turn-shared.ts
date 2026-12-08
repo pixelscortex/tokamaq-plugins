@@ -11,7 +11,7 @@ export function setupReason(agent: string, info: Info, withCommand = true): stri
   if (!info.updateRequired && info.installed && info.signedIn) return;
   const reason = info.updateRequired ?? (info.installed
     ? `${agent} is signed out. Sign in, then come back.`
-    : `${agent} isn't installed.`);
+    : `${agent} isn't installed. Install it, then try again.`);
   const command = info.installed && !info.updateRequired ? info.signIn : info.install;
   return withCommand && command ? `${reason} Run \`${command}\`.` : reason;
 }

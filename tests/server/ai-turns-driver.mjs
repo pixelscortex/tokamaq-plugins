@@ -101,7 +101,8 @@ async function localServer() {
   assert.deepEqual(turn.agent, AGENT);
   assert.equal(turn.model, "echo");
   assert.equal(turn.access, "ask");
-  assert.equal(turn.mode, "default", "a mode the agent does not offer falls back to its first");
+  await turns.until("startup to resolve the offered mode", (list) => list[0]?.mode === "default");
+  assert.equal(turns.current()[0].mode, "default", "a mode the agent does not offer falls back to its first");
   assert.equal("replyToken" in turn, false);
 
   // The reply streams: the other window sees the first part while the agent still works.

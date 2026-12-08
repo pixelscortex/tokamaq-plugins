@@ -1,6 +1,6 @@
 import type { CallerActionContext, RunningProcess } from "@tokamaq/sdk";
 import {
-  failure, firstOutput, probe, remaining, SIGN_IN_CHECK_MS, spawnFailure, versionCheck,
+  accountIdentity, failure, firstOutput, probe, remaining, SIGN_IN_CHECK_MS, spawnFailure,
 } from "@tokamaq-plugin/support/agent-start";
 
 export const minimumVersion = "2.1.330";
@@ -116,7 +116,7 @@ export function open(
   try {
     proc = ctx.proc(["claude", ...args], { cwd, ...(env && { env }) });
   } catch (cause) {
-    throw failure("Claude", path, "handshake", started, spawnFailure(cause) ? "NotInstalled" : "AgentStartFailed");
+    throw failure("Claude", path, "handshake", started, spawnFailure(cause, path) ?? "AgentStartFailed");
   }
   const exited = proc.exited.catch(() => -1);
   const stderr = firstOutput(proc.stderr).catch(() => undefined);
@@ -138,21 +138,21 @@ export function open(
   return { proc, exited, stderr, started, send, control, close };
 }
 
-export const usableVersion = versionCheck("Claude", (stdout) => {
+export function parseVersion(stdout: string) {
   const version = stdout.match(/(?:^|[^\w])v?(\d+\.\d+\.\d+)\b/i)?.[1];
   if (!version) return;
   const actual = version.split(".").map(Number);
   const minimum = minimumVersion.split(".").map(Number);
   const diff = actual.findIndex((part, index) => part !== minimum[index]);
   return diff === -1 || actual[diff] > minimum[diff] ? "ready" : "old";
-});
+}
 
-export async function signedIn(ctx: CallerActionContext, path?: string, deadline?: number): Promise<boolean> {
+export async function signedIn(ctx: CallerActionContext, path?: string, deadline?: number): Promise<{ identity?: string } | undefined> {
   const answer = await probe(ctx, "Claude", path, "sign-in check", ["auth", "status"], remaining(SIGN_IN_CHECK_MS, deadline));
   try {
-    const { loggedIn, loginExpiresAt } = JSON.parse(answer.stdout);
+    const { loggedIn, loginExpiresAt, email } = JSON.parse(answer.stdout);
     // Claude reports an explicit logout with exit 1.
-    if (loggedIn === false && (answer.code === 0 || answer.code === 1)) return false;
+    if (loggedIn === false && (answer.code === 0 || answer.code === 1)) return undefined;
     if (loggedIn !== true || answer.code !== 0) throw new Error("Claude auth status did not establish login");
     // Current Unix seconds fit in ten digits; even a millisecond deadline
     // from the year 2000 is longer than that.
@@ -164,7 +164,7 @@ export async function signedIn(ctx: CallerActionContext, path?: string, deadline
         : typeof loginExpiresAt === "string"
           ? Date.parse(loginExpiresAt)
           : NaN;
-    return !Number.isFinite(timestamp) || timestamp > Date.now();
+    return !Number.isFinite(timestamp) || timestamp > Date.now() ? { identity: accountIdentity(email) } : undefined;
   } catch {
     throw failure("Claude", path, "sign-in check", answer.started, "AgentStartFailed",
       answer.code !== 0 ? answer.firstError : undefined);

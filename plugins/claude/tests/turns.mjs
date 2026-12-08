@@ -8,7 +8,7 @@ import { permissionCases } from "./permissions.mjs";
 import { claudeSnapshots } from "./snapshots.mjs";
 import { overlappingHello, resistantTurns } from "./overlap.mjs";
 import { turnWire } from "./turn-wire.mjs";
-import { agentTurns } from "../../../tests/fake-agent/agent-turn.mjs";
+import { agentTurns, stopBeforePrompt } from "../../../tests/fake-agent/agent-turn.mjs";
 import { fileURLToPath } from "node:url";
 import { agentHarness, build, bunPath, connect } from "../../../tests/fake-agent/harness.mjs";
 import {
@@ -75,6 +75,9 @@ try {
     assert.deepEqual(readyState(await aboutClaude(signedOut)), [true, false]);
   } else {
     await discovery(client);
+    const stopFolder = await caseFolder("stop-handshake");
+    await stopBeforePrompt(turns, stopFolder, join(stopFolder, "startup.pid"));
+    console.log("Claude startup replay: Stop killed the CLI during the handshake before sending a prompt.");
     const personal = join(h.home, ".claude");
     const personalLogin = join(personal, ".credentials.json");
     await writeFile(personalLogin, "signed-out");
@@ -106,7 +109,7 @@ try {
         agentId: "claude",
       });
       assert.equal(outdated.kind, "UpdateRequired");
-      assert.equal(outdated.data.updateRequired, "Claude needs Claude Code 2.1.330 or later.");
+      assert.equal(outdated.data.updateRequired, "Claude needs Claude Code 2.1.330 or later. Update Claude, then try again.");
       assert.equal(await Bun.file(join(folder, "isolated-home")).exists(), false);
       await launch.set(auth, ["--permission-mode=default"]);
       const owned = await turns.run(folder, hello, { state: "failed" });
@@ -145,7 +148,7 @@ try {
     const keychain = join(h.home, "claude-replay-signed-out");
     await writeFile(keychain, "");
     try {
-      const failed = await run("signed-out", hello, { state: "failed" });
+      const failed = await run("signed-out", hello, { state: "failed", setupFailure: "SignedOut" });
       assert.equal(
         failed.row.error,
         "Claude is signed out. Sign in, then come back. Run `claude auth login`.",
@@ -159,7 +162,7 @@ try {
       const started = performance.now();
       try {
         const failed = await run(`rate-limit-${probe}`, hello, { state: "failed" });
-        assert.equal(failed.row.error, "Rate limit reached", `${probe} setup probe`);
+        assert.equal(failed.row.error, "Rate limit reached. Try again.", `${probe} setup probe`);
         assert.equal(await Bun.file(join(h.home, "claude-replay-unexpected-models")).exists(), false);
         if (probe === "timeout")
           assert.ok(performance.now() - started < 4_500, "A timed-out setup probe must not hold the turn");
@@ -237,7 +240,13 @@ async function realClient(address, profile = process.env.CLAUDE_CONFIG_DIR) {
 
 async function installReplay() {
   const impl = join(source, "tests/replay.mjs");
-  await writeFile(executable(), `#!/bin/sh\nexec "${bunPath()}" "${impl}" "$@"\n`);
+  const startup = join(source, "../../tests/fake-agent/startup.mjs");
+  await writeFile(executable(), `#!/bin/sh
+if [ "\${PWD##*/}" = claude-stop-handshake ] && [ "$1" = -p ]; then
+  exec "${bunPath()}" "${startup}" claude stop-handshake "$PWD/startup.pid"
+fi
+exec "${bunPath()}" "${impl}" "$@"
+`);
   await chmod(executable(), 0o755);
 }
 
@@ -270,7 +279,7 @@ async function discovery(client) {
   await writeFile(marker, "version-error");
   const broken = await info();
   assert.equal(broken.installed, true);
-  assert.equal(broken.problem?.message, "Claude test executable failed");
+  assert.equal(broken.problem?.message, "Claude test executable failed. Try again.");
   await writeFile(marker, "models-empty");
   const noModels = await info();
   assert.equal(noModels.signedIn, true);
@@ -283,7 +292,7 @@ async function discovery(client) {
   const old = await info();
   assert.deepEqual(readyState(old), [true, false]);
   assert.equal(old.install, "claude update");
-  assert.equal(old.updateRequired, "Claude needs Claude Code 2.1.330 or later.");
+  assert.equal(old.updateRequired, "Claude needs Claude Code 2.1.330 or later. Update Claude, then try again.");
   const { threadId, messageId } = await client.mutation(chat.threads.start, {
     text: "Check whether Claude needs an update",
     folder: { kind: "chosen", path: h.home },

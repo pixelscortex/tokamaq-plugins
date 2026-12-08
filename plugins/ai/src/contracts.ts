@@ -1,6 +1,6 @@
 import { contract, type Failure, type Id, type JsonValue, type CallerActionContext } from "@tokamaq/sdk";
 
-import type { LaunchSettings, Run as CoreRun, TurnResult } from "@tokamaq/sdk/agent-turn";
+import type { LaunchSettings, Run as CoreRun, TurnResult as CoreTurnResult } from "@tokamaq/sdk/agent-turn";
 export type {
   Access,
   Answer,
@@ -11,7 +11,6 @@ export type {
   StepState,
   Task,
   Tool,
-  TurnResult,
   Usage,
 } from "@tokamaq/sdk/agent-turn";
 
@@ -22,7 +21,8 @@ export interface McpSession {
   readonly tools: readonly string[];
 }
 
-export type Run = CoreRun & { readonly mcp?: McpSession };
+export type Run = CoreRun & { readonly mcp?: McpSession; readonly startupDeadline?: number };
+export type TurnResult = CoreTurnResult | { readonly stopped: true; readonly sessionId?: string };
 
 /**
  * What an agent plugin (`claude`, `codex`, a test fake) tells the agent row,
@@ -38,8 +38,9 @@ export interface Info {
   readonly updateRequired?: string;
   /** A probe failed without establishing that the program is missing or signed out. */
   readonly problem?: {
-    readonly kind: "SlowToStart" | "AgentStartFailed" | "ModelsUnavailable";
+    readonly kind: "SlowToStart" | "AgentStartFailed" | "ModelsUnavailable" | "CannotRun";
     readonly message: string;
+    readonly account?: true;
   };
   /** The command that installs the agent's program; kept for a later one-click install. */
   readonly install: string;
@@ -84,7 +85,7 @@ export interface Agent {
    */
   readonly icon?: string;
   /** With a setup deadline (Unix milliseconds), check install and login only. Throw if unknown. */
-  info(options: { setupDeadline?: number; launchSettings?: LaunchSettings }): Promise<Info>;
+  info(options: { setupDeadline?: number; startupDeadline?: number; launchSettings?: LaunchSettings }): Promise<Info>;
   /** Runs one turn to its end and reports its outcome. */
   start(run: Run): Promise<TurnResult>;
 }

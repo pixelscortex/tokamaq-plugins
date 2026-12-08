@@ -26,7 +26,7 @@ export function agentTurns({ h, client, agent, model, effort, timeout }) {
       return threadId;
     },
 
-    async run(folder, text, { threadId, during, state = "done", answers = 0, ...settings } = {}) {
+    async run(folder, text, { threadId, during, state = "done", setupFailure, answers = 0, ...settings } = {}) {
       let messageId;
       if (threadId) messageId = await client.mutation(chat.messages.post, { threadId, text });
       else ({ threadId, messageId } = await start(folder, text));
@@ -52,7 +52,7 @@ export function agentTurns({ h, client, agent, model, effort, timeout }) {
       try {
         const controls = during && turnControls(context, running, cleanup, timeout);
         if (controls) await during(controls);
-        const report = await storedReply(context, await running, state);
+        const report = await storedReply(context, await running, state, setupFailure);
         assert.equal(controls?.answeredCount ?? 0, answers, `${label}: permission questions answered`);
         return { folder, threadId, ...report };
       } finally {
@@ -60,6 +60,35 @@ export function agentTurns({ h, client, agent, model, effort, timeout }) {
       }
     },
   };
+}
+
+/** Stop only once the fake CLI has reached the selected startup step. */
+export async function stopBeforePrompt(turns, folder, marker) {
+  let pid;
+  await turns.run(folder, "This prompt must not reach the CLI.", {
+    state: "stopped",
+    async during(controls) {
+      await within((async () => {
+        while (!(await Bun.file(marker).exists())) await Bun.sleep(20);
+        pid = Number(await Bun.file(marker).text());
+      })(), "fake CLI waiting during startup", 5_000);
+      assert.ok(pid > 0);
+      await controls.stop();
+    },
+  });
+  const alive = () => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+      return false;
+    }
+  };
+  await within((async () => {
+    while (alive()) await Bun.sleep(20);
+  })(), "startup CLI to exit on Stop", 1_000);
+  assert.equal(await Bun.file(`${marker}.prompt`).exists(), false);
 }
 
 function turnControls({ client, ai, chat, args, label, isTurn }, running, cleanup, timeout) {
@@ -125,11 +154,16 @@ function turnControls({ client, ai, chat, args, label, isTurn }, running, cleanu
   };
 }
 
-async function storedReply({ client, ai, chat, args, label, isTurn }, result, state) {
+async function storedReply({ client, ai, chat, args, label, isTurn }, result, state, setupFailure) {
   const row = (await client.query(ai.turns.list, args)).find(isTurn);
-  assert.equal(result.state, state, `${label}: ${row?.error ?? JSON.stringify(result)}`);
+  if (setupFailure) {
+    assert.equal(result.failed, true);
+    assert.equal(result.kind, setupFailure);
+  } else {
+    assert.equal(result.state, state, `${label}: ${row?.error ?? JSON.stringify(result)}`);
+  }
   assert.ok(row, `${label} stored a turn`);
-  assert.equal(row._id, result.turnId);
+  if (!setupFailure) assert.equal(row._id, result.turnId);
   assert.equal(row.state, state);
   assert.equal(row.question, undefined);
   const reply = (await client.query(ai.turns.replies, args)).find(isTurn);

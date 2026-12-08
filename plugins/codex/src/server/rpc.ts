@@ -1,6 +1,6 @@
 import { TIMED_OUT, within, type CallerActionContext, type RunningProcess } from "@tokamaq/sdk";
 
-import { execFailure, failure, firstLine, firstOutput, HANDSHAKE_MS, spawnFailure, THREAD_SETUP_MS } from "@tokamaq-plugin/support/agent-start";
+import { execFailure, failure, firstLine, firstOutput, HANDSHAKE_MS, remaining, spawnFailure, THREAD_SETUP_MS } from "@tokamaq-plugin/support/agent-start";
 
 class RpcTimeout extends Error {}
 
@@ -39,8 +39,9 @@ export class AppServer {
   constructor(
     ctx: CallerActionContext,
     cwd?: string,
-    launch?: { args: readonly string[]; env: Readonly<Record<string, string>> },
+    private readonly launch?: { args: readonly string[]; env: Readonly<Record<string, string>> },
     readonly path?: string,
+    readonly deadline?: number,
   ) {
     // Omit env: ctx.proc would replace the client's environment and lose the
     // user's PATH, home, and any forwarded CODEX_HOME.
@@ -49,7 +50,7 @@ export class AppServer {
         ? ctx.proc(["codex", "app-server", ...launch.args], { cwd, env: launch.env })
         : ctx.proc(["codex", "app-server"], cwd === undefined ? undefined : { cwd });
     } catch (cause) {
-      throw failure("Codex", path, "handshake", this.#started, spawnFailure(cause) ? "NotInstalled" : "AgentStartFailed");
+      throw failure("Codex", path, "handshake", this.#started, spawnFailure(cause, path) ?? "AgentStartFailed");
     }
     void this.#process.exited.catch(() => {});
     this.#stderr = firstOutput(this.#process.stderr).catch(() => undefined);
@@ -76,7 +77,9 @@ export class AppServer {
     const started = method === "initialize" ? this.#started : Date.now();
     const step = method === "initialize" ? "handshake" : method === "account/read" ? "sign-in check" : method;
     try {
-      return await this.call<Result>(method, params, timeout);
+      const budget = remaining(timeout, this.deadline);
+      if (budget <= 0) throw new RpcTimeout(`Codex did not answer ${method}`);
+      return await this.call<Result>(method, params, budget);
     } catch (cause) {
       if (cause instanceof RpcTimeout)
         throw failure("Codex", this.path, step, started, "SlowToStart");
@@ -86,8 +89,8 @@ export class AppServer {
       );
       const [code, stderr] = exit && exit !== TIMED_OUT ? exit : [];
       throw failure("Codex", this.path, step, started,
-        code !== undefined && execFailure("codex", code, stderr) ? "NotInstalled" : "AgentStartFailed",
-        firstLine(stderr ?? asError(cause).message));
+        (code === undefined ? undefined : execFailure("codex", code, stderr, this.path)) ?? "AgentStartFailed",
+        firstLine(stderr ?? asError(cause).message, this.launch?.env));
     }
   }
 
@@ -120,8 +123,12 @@ export class AppServer {
     this.#write({ id, error: { code: -32601, message } });
   }
 
-  stop() {
-    this.#process.stop();
+  stop(signal?: "SIGKILL") {
+    if (signal) {
+      this.#failure ??= new Error("Codex startup stopped");
+      for (const pending of this.#pending.values()) pending.reject(this.#failure);
+    }
+    this.#process.stop(signal);
   }
 
   async close() {

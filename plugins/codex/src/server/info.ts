@@ -2,7 +2,7 @@
 import { stat } from "node:fs/promises";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import {
-  catalogCache, failure, HANDSHAKE_MS, locate, MODEL_LIST_MS, remaining,
+  accountIdentity, catalogCache, failure, HANDSHAKE_MS, locate, MODEL_LIST_MS, remaining,
   SIGN_IN_CHECK_MS, versionCheck,
 } from "@tokamaq-plugin/support/agent-start";
 import type { Info } from "plugin:ai/contracts";
@@ -27,23 +27,24 @@ export async function codexInfo(
   ctx: CallerActionContext,
   setupDeadline?: number,
   env?: Readonly<Record<string, string>>,
-  revision = "",
+  startupDeadline?: number,
 ): Promise<Info> {
-  const path = await locate("Codex", stat, env, setupDeadline);
-  const version = await support(ctx, path, setupDeadline, env);
+  const deadline = setupDeadline ?? startupDeadline;
+  const path = await locate("Codex", stat, env, deadline);
+  const version = await support(ctx, path, deadline, env, stat);
   if (version === "old")
-    return { ...UNAVAILABLE, installed: true, updateRequired: `Codex needs Codex CLI ${MINIMUM_VERSION} or later.` };
+    return { ...UNAVAILABLE, installed: true, updateRequired: `Codex needs Codex CLI ${MINIMUM_VERSION} or later. Update Codex, then try again.` };
   const available = { ...UNAVAILABLE, installed: true };
   // Launch settings may use a custom provider. The real turn checks its auth.
   if (env) return { ...available, signedIn: true };
-  const app = new AppServer(ctx, undefined, undefined, path);
+  const app = new AppServer(ctx, undefined, undefined, path, deadline);
   try {
-    await app.initialize(remaining(HANDSHAKE_MS, setupDeadline));
+    await app.initialize(remaining(HANDSHAKE_MS, deadline));
     const started = Date.now();
     const { account, requiresOpenaiAuth } = await app.startupCall<{
       account: unknown;
       requiresOpenaiAuth: unknown;
-    }>("account/read", { refreshToken: false }, remaining(SIGN_IN_CHECK_MS, setupDeadline));
+    }>("account/read", { refreshToken: false }, remaining(SIGN_IN_CHECK_MS, deadline));
     if (account === null && requiresOpenaiAuth === true) {
       catalogs.clear();
       return available;
@@ -52,11 +53,13 @@ export async function codexInfo(
       throw failure("Codex", path, "sign-in check", started, "AgentStartFailed");
     const signedIn = { ...available, signedIn: true };
     if (setupDeadline !== undefined) return signedIn;
-    const catalog = await catalogs.read(JSON.stringify([path, revision]), path, async () => {
-      const deadline = Date.now() + MODEL_LIST_MS;
+    const identity = isRecord(account) ? accountIdentity(account.email) : undefined;
+    const catalog = await catalogs.read(identity, path, async () => {
+      const listDeadline = Math.min(Date.now() + MODEL_LIST_MS, deadline ?? Infinity);
+      if (listDeadline <= Date.now()) return;
       const [models, modes] = await Promise.all([
-        listModels(app, deadline),
-        listModes(app).catch(() => []),
+        listModels(app, listDeadline),
+        listModes(app, listDeadline).catch(() => []),
       ]);
       return { ...models, modes };
     });
@@ -105,8 +108,8 @@ async function listModels(app: AppServer, deadline: number) {
   };
 }
 
-async function listModes(app: AppServer) {
-  const { data } = await app.call<{ data: { mode: string | null }[] }>("collaborationMode/list", {}, MODEL_LIST_MS);
+async function listModes(app: AppServer, deadline: number) {
+  const { data } = await app.call<{ data: { mode: string | null }[] }>("collaborationMode/list", {}, remaining(MODEL_LIST_MS, deadline));
   // No selection already means Default. Keep it first when explicitly selected.
   return ["default", "plan"].filter((mode) => data.some((preset) => preset.mode === mode));
 }

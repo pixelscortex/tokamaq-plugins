@@ -74,23 +74,24 @@ export async function infoOf(
   provider: Agent,
   forTurn = false,
   launchSettings?: LaunchSettings,
+  startupDeadline?: number,
 ): Promise<Info> {
   if (launchSettings) {
     // The isolated setup check never populates or reads the personal catalog cache.
-    return provider.info({ launchSettings });
+    return provider.info({ launchSettings, ...(startupDeadline !== undefined && { startupDeadline }) });
   }
   const key = localProviderIdentity(provider);
   const cached = key && turnInfo.get(key);
   if (forTurn && cached && cached.until > Date.now()) return cached.info;
-  return readInfo(provider).catch(() => {
+  return readInfo(provider, startupDeadline).catch(() => {
     if (key) turnInfo.delete(key);
     return { ...UNKNOWN, installed: true, problem: { kind: "AgentStartFailed", message: `Could not check whether ${provider.name} is ready. Try again.` } };
   });
 }
 
-async function readInfo(provider: Agent): Promise<Info> {
+async function readInfo(provider: Agent, startupDeadline?: number): Promise<Info> {
   const key = localProviderIdentity(provider);
-  const { cacheUntil, ...answer } = await provider.info({});
+  const { cacheUntil, ...answer } = await provider.info(startupDeadline === undefined ? {} : { startupDeadline });
   const info = { ...answer, speeds: answer.speeds ?? [], modes: answer.modes ?? [] };
   if (key) {
     const now = Date.now();

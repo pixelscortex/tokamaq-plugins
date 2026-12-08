@@ -122,6 +122,9 @@ export function turnControl(
       return unsettledSteer?.delivery === "delivered" ? unsettledSteer.text : undefined;
     },
     /** Cancel a pending run.ask before interrupting; some providers wait for the answer to proceed. */
+    get stopping() {
+      return stopRequested;
+    },
     get active() {
       return !agentClosed;
     },

@@ -176,14 +176,16 @@ in the same look. Replies without steers keep chat's own body.
 
 It also turns chat's Send off with `holdSend` while the thread's agent is
 unavailable, and listens to `onSent` / `onDraftSubmit`. The same status line
-distinguishes a missing or unexecutable CLI, an update, and sign-out from
-“Codex is taking long to start. Try again.” (also for Claude). A CLI that exits
-during setup shows the first usable line of its error. If a signed-in CLI
-cannot load models, the picker keeps its last good catalog for that account.
-Without a previous catalog the row says “Could not load Codex models. Try
-again.” instead of showing an empty list as a valid catalog. Startup
-diagnostics in the Runner log contain the step, elapsed milliseconds and
-program path, without CLI output or launch settings.
+distinguishes a missing CLI from “Codex couldn't run. Check the installation
+and its permissions.” (also for Claude), an update, sign-out, and “Codex is
+slow to start. Try again.” A CLI that exits during setup shows the first
+usable line of its error and the next step. A turn is stoppable while its
+CLI is being checked, before a prompt is sent. Startup has one 60-second
+budget across discovery and opening the CLI. If a signed-in CLI cannot
+load models, the picker can reuse a catalog less than 24 hours old for the
+same known account; otherwise it says “Could not load Codex models. Try
+again.” Startup diagnostics contain the step, elapsed milliseconds, and
+the program path with the home prefix and email components obscured.
 
 ## If you change X, check Y
 
