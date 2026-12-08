@@ -115,15 +115,15 @@ esac`,
       const quiet = agent === "claude"
         ? `if [ "$1" = -p ]; then set -- "$@" ${mcpFixture ? "" : "--strict-mcp-config"} --no-session-persistence --settings '{"disableAllHooks":true}'; fi`
         : "";
-      const isolated = `/usr/bin/sandbox-exec -D "FIXTURE=$fixture" -D ${quote(`CLI_STATE=${state}`)} -f ${quote(policy)} /usr/bin/env ${mcpFixture ? "" : "-i"} ${assignments} ${quote(command)} "$@"`;
+      const isolated = (inheritMcp = false) => `/usr/bin/sandbox-exec -D "FIXTURE=$fixture" -D ${quote(`CLI_STATE=${state}`)} -f ${quote(policy)} /usr/bin/env ${inheritMcp ? "" : "-i"} ${assignments} ${quote(command)} "$@"`;
       commands[agent] = `fixture=${quote(tmp)}
 ${mcpEnv}
 case "$PWD" in
   ${quote(fixtures)}/*|${quote(worktrees)}/*) fixture="$PWD" ;;
 esac
 ${quiet}
-if [ ${flags} ]; then ${pluginTools ? `export SOLO_TOOL_ACTIVITY=${quote(join(root, "tool-activity"))}; ` : ""}exec ${wire} ${agent} ${isolated}; fi
-exec ${isolated}`;
+if [ ${flags} ]; then ${pluginTools ? `export SOLO_TOOL_ACTIVITY=${quote(join(root, "tool-activity"))}; ` : ""}exec ${wire} ${agent} ${isolated(Boolean(mcpFixture))}; fi
+exec ${isolated()}`;
     }
   }
 
