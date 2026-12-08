@@ -1,0 +1,20 @@
+tests/server/ai-tasks-driver.mjs
+  s_a85da59a8d1b67::t_52e3d724be14e7 14-15,31,41-70
+  s_a85da59a8d1b67::t_8a6f174abd5d82 71-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9142fa6ca2d915e45848ca9ea4f55f70c911fb2a",
+  "prompts": {},
+  "sessions": {
+    "s_a85da59a8d1b67": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a257a5-b7bf-7b23-8083-a1a10df473a7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
