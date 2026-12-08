@@ -26,6 +26,23 @@ None.
 | ai agent row line                         | "Codex isn't installed." / signed out / update needed                                            | `src/server/info.ts`, lines in `plugins/ai/src/client/lib/agents.ts` | not drawn yet                                                                 |
 | ai reply                                  | Tool steps, tasks, the proposed plan, helper agents, usage; approvals on Ask first               | `src/server/reports.ts`, `src/server/approvals.ts`                   | `AI · reply running`, `reply finished`, `reply opened`, `permission question` |
 
+Startup timeouts say “Codex is taking long to start. Try again.” A program
+that exits during setup reports its first usable error line. A signed-in
+account keeps its last good model list after a slow or empty refresh; without
+one the row says “Could not load Codex models. Try again.” See the
+[AI plugin's status line](../ai/DESIGN.md).
+
+Before the prompt is sent, Stop kills the CLI and the reply ends as stopped.
+The AI row distinguishes a missing CLI, an unexecutable installation, a slow
+startup, and an unavailable account catalog. Each failure gives a next step.
+
+The picker and turn startup share account discovery. They can use the last
+successful sign-in and model list for the known account while a fresh probe
+runs. Without that answer, discovery uses the turn's remaining startup
+budget. For a ChatGPT account, Codex may look up workspace routing over the
+network even though the app requests no token refresh. A routing timeout
+can be retried within that same startup budget.
+
 ## If you change X, check Y
 
 - The icon file: ai keeps only the viewBox and path outlines and paints them

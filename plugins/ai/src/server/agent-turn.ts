@@ -17,10 +17,9 @@ import type {
   Question,
   TurnAddress,
   TurnAnswer,
-  TurnResult,
 } from "@tokamaq/sdk/agent-turn";
 import { mcpRedactor, mcpStreamRedactor } from "@tokamaq-plugin/support/mcp";
-import type { Agent, Run } from "../contracts";
+import type { Agent, Run, TurnResult } from "../contracts";
 import { FORCE_DRAIN_MS } from "../shared/turn-timing";
 import type { turnControl } from "./controls";
 
@@ -38,12 +37,13 @@ function channelEnded(error: unknown): boolean {
 /** A linked start owns every message of one turn, even across an agent reload. */
 export function startAgent(
   provider: Agent,
-  request: AgentTurnStart & Pick<Run, "mcp">,
+  request: AgentTurnStart & Pick<Run, "mcp" | "startupDeadline">,
   reports: Reports,
   questions: Questions,
   control: Control,
   promptChanged = false,
 ) {
+  if (control.stopping) return Promise.resolve(undefined);
   const { threadId, turnId } = request;
   // The server budgets history before it sees caller launch settings or notes.
   const history = request.launchSettings || request.mcp || promptChanged ? agentTurnHistory(request) : request.history;

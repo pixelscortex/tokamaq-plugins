@@ -1,5 +1,9 @@
 import { TIMED_OUT, within, type CallerActionContext, type RunningProcess } from "@tokamaq/sdk";
 
+import { execFailure, failure, firstLine, firstOutput, HANDSHAKE_MS, remaining, spawnFailure, THREAD_SETUP_MS } from "@tokamaq-plugin/support/agent-start";
+
+class RpcTimeout extends Error {}
+
 const CLOSE_GRACE_MS = 2_000;
 
 /** Codex app-server uses newline-delimited JSON-RPC without the jsonrpc field. */
@@ -16,6 +20,10 @@ export class RpcError extends Error {
   }
 }
 
+export function isMissingRollout(cause: unknown) {
+  return cause instanceof RpcError && cause.code === -32600 && /^no rollout found for thread id\b/i.test(cause.message);
+}
+
 type Pending = { resolve(value: unknown): void; reject(error: Error): void };
 
 export class AppServer {
@@ -25,30 +33,32 @@ export class AppServer {
   #next = 0;
   #onEvent?: (event: Event) => void;
   readonly closed: Promise<Error>;
+  readonly #stderr: Promise<string | undefined>;
+  readonly #started = Date.now();
 
   constructor(
     ctx: CallerActionContext,
     cwd?: string,
-    launch?: { args: readonly string[]; env: Readonly<Record<string, string>> },
+    private readonly launch?: { args: readonly string[]; env: Readonly<Record<string, string>> },
+    readonly path?: string,
+    readonly deadline?: number,
   ) {
     // Omit env: ctx.proc would replace the client's environment and lose the
     // user's PATH, home, and any forwarded CODEX_HOME.
-    const process = launch
-      ? ctx.proc(["codex", "app-server", ...launch.args], { cwd, env: launch.env })
-      : ctx.proc(["codex", "app-server"], cwd === undefined ? undefined : { cwd });
-    this.#process = process;
+    try {
+      this.#process = launch
+        ? ctx.proc(["codex", "app-server", ...launch.args], { cwd, env: launch.env })
+        : ctx.proc(["codex", "app-server"], cwd === undefined ? undefined : { cwd });
+    } catch (cause) {
+      throw failure("Codex", path, "handshake", this.#started, spawnFailure(cause, path) ?? "AgentStartFailed");
+    }
     void this.#process.exited.catch(() => {});
-    // Drain stderr; Codex may print credentials or private paths in logs.
-    void (async () => {
-      for await (const _line of process.stderr) {
-        // Only protocol messages from stdout reach the thread.
-      }
-    })().catch(() => {});
+    this.#stderr = firstOutput(this.#process.stderr).catch(() => undefined);
     this.closed = this.#read();
   }
 
-  async initialize(timeout?: number) {
-    await this.call(
+  async initialize(timeout = HANDSHAKE_MS) {
+    await this.startupCall(
       "initialize",
       {
         clientInfo: { name: "tokamaq", title: "Tokamaq", version: "0.1.0" },
@@ -57,6 +67,31 @@ export class AppServer {
       timeout,
     );
     this.#write({ method: "initialized" });
+  }
+
+  async startupCall<Result>(
+    method: "initialize" | "account/read" | "thread/start" | "thread/resume" | "thread/inject_items" | "turn/start",
+    params: Params,
+    timeout = THREAD_SETUP_MS,
+  ): Promise<Result> {
+    const started = method === "initialize" ? this.#started : Date.now();
+    const step = method === "initialize" ? "handshake" : method === "account/read" ? "sign-in check" : method;
+    try {
+      const budget = remaining(timeout, this.deadline);
+      if (budget <= 0) throw new RpcTimeout(`Codex did not answer ${method}`);
+      return await this.call<Result>(method, params, budget);
+    } catch (cause) {
+      if (cause instanceof RpcTimeout)
+        throw failure("Codex", this.path, step, started, "SlowToStart");
+      if (method === "thread/resume" && isMissingRollout(cause)) throw cause;
+      const exit = this.#failure && await within(
+        Promise.all([this.#process.exited, this.#stderr]).catch(() => undefined), 250,
+      );
+      const [code, stderr] = exit && exit !== TIMED_OUT ? exit : [];
+      throw failure("Codex", this.path, step, started,
+        (code === undefined ? undefined : execFailure("codex", code, stderr, this.path)) ?? "AgentStartFailed",
+        firstLine(stderr ?? asError(cause).message, this.launch?.env));
+    }
   }
 
   listen(handler: (event: Event) => void) {
@@ -68,7 +103,7 @@ export class AppServer {
     const id = ++this.#next;
     const answer = new Promise<unknown>((resolve, reject) => this.#pending.set(id, { resolve, reject }));
     const timer = setTimeout(
-      () => this.#pending.get(id)?.reject(new Error(`Codex did not answer ${method}`)),
+      () => this.#pending.get(id)?.reject(new RpcTimeout(`Codex did not answer ${method}`)),
       timeout,
     );
     try {
@@ -88,8 +123,12 @@ export class AppServer {
     this.#write({ id, error: { code: -32601, message } });
   }
 
-  stop() {
-    this.#process.stop();
+  stop(signal?: "SIGKILL") {
+    if (signal) {
+      this.#failure ??= new Error("Codex startup stopped");
+      for (const pending of this.#pending.values()) pending.reject(this.#failure);
+    }
+    this.#process.stop(signal);
   }
 
   async close() {

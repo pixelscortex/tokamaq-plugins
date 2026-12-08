@@ -3,7 +3,7 @@ import { state } from "@tokamaq/sdk/client";
 import type { Access, Info } from "../../contracts";
 import type { Choices } from "../../server/schema";
 import { offered, type Offered, type Picked } from "../../shared/offered";
-import { agents, api, cachedCatalog, type AgentEntry } from "./agents";
+import { agentCatalog, agents, api, cachedCatalog, unavailable, type AgentEntry } from "./agents";
 
 export type { Access, Choices };
 
@@ -48,22 +48,18 @@ export function newThreadChoices(catalog?: readonly AgentEntry[]): Resolved | un
 
 /**
  * This device's last picks, for the new thread or a thread with none stored.
- * When that agent is gone, the first one that can answer now. Undefined
+ * When that agent cannot answer, prefer one that can. Undefined
  * without agents (none installed, or a plain browser).
  */
 export function deviceChoices(
   access: Access = "full",
   catalog?: readonly AgentEntry[],
 ): Resolved | undefined {
-  const list = agents();
-  const agent =
-    list.find((entry) => entry.id === lastAgent()) ??
-    list.find((entry) => entry.info.installed && entry.info.signedIn) ??
-    list[0];
-  return (
-    agent &&
-    resolveWith(catalog?.find((entry) => entry.id === agent.id) ?? agent, lastPicks()[agent.id] ?? {}, access)
-  );
+  const list = catalog ?? agents();
+  const preferred = list.find((entry) => entry.id === lastAgent());
+  const agent = (preferred && !unavailable(preferred) ? preferred : undefined) ??
+    list.find((entry) => !unavailable(entry)) ?? preferred ?? list[0];
+  return agent && resolveWith(agent, lastPicks()[agent.id] ?? {}, access);
 }
 
 /**
@@ -140,7 +136,8 @@ export async function threadChoices(
   threadId: string,
   first: boolean,
 ): Promise<Resolved | undefined> {
-  const catalog = cachedCatalog(client, first ? undefined : threadId);
+  const scope = first ? undefined : threadId;
+  const catalog = cachedCatalog(client, scope) ?? await agentCatalog(client, scope);
   if (first) {
     const resolved = newThreadChoices(catalog);
     newAccess.set("full");

@@ -1,9 +1,10 @@
 import * as mcpFiles from "./mcp-files";
+import { execFailure, failure, firstLine, HANDSHAKE_MS, remaining } from "@tokamaq-plugin/support/agent-start";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import type { Run, TurnResult } from "plugin:ai/contracts";
 import { ReplyEvents } from "./events";
 import { Permissions } from "./permissions";
-import { killAfter, open, parse, speeds, streamArgs, type Frame } from "./wire";
+import { open, parse, speeds, streamArgs, type Frame } from "./wire";
 
 class MissingSession extends Error {}
 
@@ -51,13 +52,15 @@ export async function turn(
   ctx: CallerActionContext,
   run: Run,
   env?: Readonly<Record<string, string>>,
+  path?: string,
 ): Promise<TurnResult> {
-  const lifecycle = new Turn(ctx, run, env);
+  const lifecycle = new Turn(ctx, run, env, path);
   try {
     try {
       return await lifecycle.play(run.sessionId);
     } catch (error) {
-      if (!(error instanceof MissingSession) || lifecycle.stopping) throw error;
+      if (lifecycle.stopping) return { stopped: true };
+      if (!(error instanceof MissingSession)) throw error;
       run.sessionChanged(undefined);
       return await lifecycle.play();
     }
@@ -81,7 +84,9 @@ class Turn {
   #sessionId?: string;
   stopping = false;
 
-  constructor(ctx: CallerActionContext, run: Run, env?: Readonly<Record<string, string>>) {
+  constructor(
+    ctx: CallerActionContext, run: Run, env?: Readonly<Record<string, string>>, private readonly path?: string,
+  ) {
     this.#ctx = ctx;
     this.#run = run;
     this.#env = env;
@@ -109,6 +114,7 @@ class Turn {
       this.stopping = true;
       this.#permissions?.close();
       if (this.#ready) this.#wire?.control("interrupt");
+      else this.#wire?.proc.stop("SIGKILL");
     });
   }
 
@@ -133,7 +139,13 @@ class Turn {
     const mcp = run.mcp && await mcpFiles.claudeMcp(run.mcp);
     let wire;
     try {
-      wire = open(this.#ctx, launchArgs(run, resume, mcp), run.folder, this.#env);
+      if (this.stopping) {
+        await mcp?.close();
+        return { stopped: true };
+      }
+      if (remaining(HANDSHAKE_MS, run.startupDeadline) === 0)
+        throw failure("Claude", this.path, "handshake", Date.now(), "SlowToStart");
+      wire = open(this.#ctx, launchArgs(run, resume, mcp), run.folder, this.#env, this.path);
     } catch (error) {
       await mcp?.close();
       throw error;
@@ -143,11 +155,17 @@ class Turn {
     this.#permissions = permissions;
     const reports = new ReplyEvents(run, permissions.stoppedTools);
     this.#reports = reports;
-    // A CLI that cannot initialize should fail promptly.
-    const cancelKill = killAfter(wire.proc, 15_000);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      wire.proc.stop("SIGKILL");
+    }, remaining(HANDSHAKE_MS, run.startupDeadline));
+    const cancelKill = () => clearTimeout(timer);
     try {
       const init = wire.control("initialize");
       for await (const line of wire.proc.stdout) {
+        if (this.stopping && !this.#ready) return { stopped: true };
+        if (timedOut) break;
         const frame = parse(line);
         if (!frame) continue;
         if (frame.session_id && frame.session_id !== this.#sessionId) {
@@ -155,15 +173,31 @@ class Turn {
           run.sessionChanged(frame.session_id);
         }
         if (frame.type === "control_response" && frame.response?.request_id === init) {
-          if (frame.response.subtype !== "success") throw new Error("Claude could not initialize.");
+          if (frame.response.subtype !== "success")
+            throw failure("Claude", this.path, "handshake", wire.started, "AgentStartFailed",
+              firstLine(frame.response.error, this.#env));
           cancelKill();
           this.#start(resume);
         } else if (frame.type === "result") {
-          const done = this.#result(frame, reports, permissions.cancelSent, resume);
-          if (done) return done;
+          try {
+            const done = this.#result(frame, reports, permissions.cancelSent, resume);
+            if (done) return done;
+          } catch (error) {
+            if (this.#ready || error instanceof MissingSession || !(error instanceof Error)) throw error;
+            throw failure("Claude", this.path, "handshake", wire.started, "AgentStartFailed",
+              firstLine(error.message, this.#env));
+          }
         } else this.#report(frame, reports, permissions);
       }
-      throw new Error(`Claude quit before finishing its reply (exit ${await wire.exited}).`);
+      if (this.stopping && !this.#ready) return { stopped: true };
+      if (timedOut) throw failure("Claude", this.path, "handshake", wire.started, "SlowToStart");
+      const code = await wire.exited;
+      if (!this.#ready) {
+        const stderr = await wire.stderr;
+        throw failure("Claude", this.path, "handshake", wire.started,
+          execFailure("claude", code, stderr, this.path) ?? "AgentStartFailed", firstLine(stderr, this.#env));
+      }
+      throw new Error(`Claude quit before finishing its reply (exit ${code}).`);
     } finally {
       cancelKill();
       this.#ready = false;
@@ -186,11 +220,10 @@ class Turn {
   }
 
   #start(resume?: string) {
-    if (this.#ready) return;
+    if (this.#ready || this.stopping) return;
     this.#ready = true;
     this.#user(prompt(this.#run, resume), "");
-    if (this.stopping) this.#wire?.control("interrupt");
-    else for (const text of this.#steers.splice(0)) this.#user(text, this.#sessionId ?? "", true);
+    for (const text of this.#steers.splice(0)) this.#user(text, this.#sessionId ?? "", true);
   }
 
   #result(

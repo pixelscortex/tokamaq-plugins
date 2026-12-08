@@ -114,6 +114,41 @@ export async function proxyGate({ app, step, root, realAgents, mcpFixture, upstr
     await action(mcp.sources.set, { name: "mcp-source-fixture__echo", enabled: true }, "enable contributor tool");
   });
 
+  if (!realAgents.length) {
+    await enable("stdio", "unvalidated");
+    const hubStarts = () => readFile(join(root, "hub-starts"), "utf8").then(Number).catch((error) => {
+      if (error.code === "ENOENT") return 0;
+      throw error;
+    });
+    for (const discovery of [true, false]) {
+      await step(discovery ? "Stop during discovery without starting an MCP hub" : "Stop in the CLI handshake and close the MCP session and hub", async () => {
+        const before = await hubStarts();
+        const startupFolder = join(root, "fixtures", "stop-proxy-handshake");
+        if (discovery) await writeFile(join(root, "wait-for-discovery"), "");
+        else await mkdir(startupFolder);
+        const marker = discovery ? join(root, "discovery.pid") : join(startupFolder, "startup.pid");
+        const thread = await app.startThread(discovery ? folder : startupFolder, fake);
+        let pid;
+        const sessionCount = (turnId) => window().query(mcp["session-probe"].count, { turnId });
+        const turn = await app.sendAndWait(thread, "This prompt must not reach the CLI.", { signal, onTurn: async (turn) => {
+          pid = await app.poll("CLI reached the startup step", async () => {
+            const file = Bun.file(marker);
+            return await file.exists() && Number(await file.text());
+          }, 5_000);
+          assert.equal(await sessionCount(turn.turnId), discovery ? 0 : 1);
+          assert.equal(await hubCount(), discovery ? 0 : 1);
+          assert.equal(await app.requestLocalStop(turn), null);
+        } });
+        assert.equal(turn.state, "stopped");
+        assert.equal(await sessionCount(turn.turnId), 0);
+        assert.equal(await hubCount(), 0);
+        assert.equal(await hubStarts(), before + (discovery ? 0 : 1));
+        assert.equal(await Bun.file(`${marker}.prompt`).exists(), false);
+        await app.poll("startup CLI exits on Stop", () => !alive(pid), 5_000);
+      });
+    }
+  }
+
   async function after(turn, session, from) {
     assert.equal((await probe("ping", {}, session)).status, 401, "Turn bearer remained active");
     assert.equal(await hubCount(), 0, "The hub maps retained a turn");
@@ -216,7 +251,7 @@ export async function proxyGate({ app, step, root, realAgents, mcpFixture, upstr
     await after(turn, session, from);
   });
 
-  if (!realAgents.length) await step("Simultaneous sessions own separate stdio clients; edits stop both", async () => {
+  if (!realAgents.length) await step("Forward unvalidated replies without replacing either hub; edits stop both", async () => {
     const first = await app.startThread(folder, fake);
     const second = await app.startThread(folder, fake);
     const from = (await getEvents()).length;
@@ -241,6 +276,14 @@ export async function proxyGate({ app, step, root, realAgents, mcpFixture, upstr
       }
       const records = (await getEvents()).slice(from).filter((value) => value.spawned);
       assert.equal(new Set(records.map(({ spawned }) => spawned)).size, 2);
+      const started = performance.now();
+      const unchecked = await call("stdio__unvalidated", {}, both[0].session);
+      assert.deepEqual(unchecked.result?.structuredContent, { label: "fixture" });
+      assert.ok(performance.now() - started < 2_000, "Forwarding an unchecked reply took too long");
+      assert.equal(await hubCount(), 2);
+      assert.ok(records.every(({ spawned, child }) => alive(spawned) && alive(child)));
+      for (const { session } of both)
+        assert.equal((await call("stdio__count", {}, session)).result?.content[0]?.text, "2", "The original hub lost its stateful connection");
       const stdio = { type: "stdio", command: process.execPath, args: [file, journal, createHash("sha256").update(upstream.stdioSecret).digest("hex")] };
       await action(mcp.servers.set, { name: "stdio", server: stdio }, "Edit while both turns run");
       await app.poll("edited registration exits in both sessions", () =>

@@ -120,8 +120,9 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
         const code = await readFile(hub, "utf8");
         const marker = "const folder = await ctx.runQuery(internal.sessions.hubFolder, { id });";
         assert.ok(code.includes(marker), "MCP hub failure fixture could not locate startup");
-        await writeFile(hub, `import { stat } from "node:fs/promises";\n${code.replace(marker,
-          'if (await stat(process.env.TOKAMAQ_APP_DATA_DIR + "/fail-proxy-hub").catch(() => null)) throw new Error("Fixture hub startup failure");\n      ' + marker)}`);
+        const audit = realAgents.length ? "" : `await writeFile(${JSON.stringify(join(root, "hub-starts"))}, String(++fixtureStarts));\n      `;
+        await writeFile(hub, `import { stat, writeFile } from "node:fs/promises";\nlet fixtureStarts = 0;\n${code.replace(marker,
+          audit + 'if (await stat(process.env.TOKAMAQ_APP_DATA_DIR + "/fail-proxy-hub").catch(() => null)) throw new Error("Fixture hub startup failure");\n      ' + marker)}`);
       }
       await appendFile(join(mcpServer, "api.ts"), '\nexport { count, endedWithoutClose, expire, fullGrants, grantOnce, sessionOwner } from "./session-probe";\n');
       for (const id of ids) buildPlugin(join(sources, id), process.execPath, env);
@@ -217,7 +218,10 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
       const complete = async () => {
         const row = await Promise.race([
           poll("turn to start", () => cancelled || watcher.current()?.find(isTurn), timeout),
-          action.then(() => poll("turn to appear", () => cancelled || watcher.current()?.find(isTurn), timeout)),
+          action.then((result) => {
+            if (result?.failed) throw new Error(`Could not start ${agent.id}: ${result.kind}`);
+            return poll("turn to appear", () => cancelled || watcher.current()?.find(isTurn), timeout);
+          }),
         ]);
         if (cancelled || signal?.aborted) return;
         turn.turnId = row._id;
@@ -441,5 +445,5 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
   return { plugin, mcp, prepare, repository, git, worktreesDir, startApp, stopApp, restartApp, removeSignInLink, startThread, sendAndWait, processesOf,
     processTree, groupsOf, livePids, sleepProcesses, requestLocalStop, resolveFolder, worktreeStatus, removeThread,
     stopTurn, poll, get running() { return Boolean(client); }, turnChange, turnSteps, messages, getThread, cliEnvNames: (id) => cliEnvNames[id],
-    agents: () => within(client.action(ai.agents.list, { windowId: "solo" }), "agent discovery", 60_000) };
+    agents: (agentId) => within(client.action(ai.agents.list, { windowId: "solo", ...(agentId !== undefined && { agentId }), preferRemembered: true }), "agent discovery", 125_000) };
 }

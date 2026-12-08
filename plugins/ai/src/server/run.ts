@@ -58,6 +58,9 @@ const mcpApi = createApi<{
   closeTurn: FunctionReference<"action", { id: string }, null>;
 } }>("mcp");
 
+const STARTUP_MS = 60_000;
+const slowStart = (agent: string) => `${agent} is slow to start. Try again.`;
+
 const turnArgs = {
   windowId: v.string(),
   threadId: v.id("threads"),
@@ -117,45 +120,14 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     launchId,
     ...(wanted.model !== undefined && { model: wanted.model }),
   });
-  let setupError: string | undefined;
-  // The normal catalog checks the person's own login. An isolated turn
-  // instead uses the choices from the window and lets its CLI validate them.
-  // A queued turn keeps the settings it was queued with.
-  let modelName: string | undefined;
-  let choices = {
+  let settings = {
     model: wanted.model ?? "default",
-    effort: wanted.effort,
-    speed: wanted.speed,
-    mode: wanted.mode,
-  };
-  if (!launchError) {
-    try {
-      const info = await infoOf(provider, true, launchSettings);
-      if (!info.installed)
-        return fail("NotInstalled", {
-          agent: provider.name,
-          ...(info.updateRequired && {
-            updateRequired: redactLaunchError(info.updateRequired, launchSettings),
-          }),
-        });
-      if (!info.signedIn) return fail("SignedOut", { agent: provider.name });
-      if (!launchSettings) {
-        const { model, effort, speed, mode } = offered(info, wanted);
-        modelName = model?.name;
-        choices = { model: model?.id ?? "default", effort, speed, mode };
-      }
-    } catch (cause) {
-      setupError = errorText(cause);
-    }
-  }
-  const { model, effort, speed, mode } = choices;
-  const settings = {
-    model,
-    ...(effort !== undefined && { effort }),
-    ...(speed !== undefined && { speed }),
-    ...(mode !== undefined && { mode }),
+    ...(wanted.effort !== undefined && { effort: wanted.effort }),
+    ...(wanted.speed !== undefined && { speed: wanted.speed }),
+    ...(wanted.mode !== undefined && { mode: wanted.mode }),
     access: wanted.access ?? ("full" as const),
   };
+  const token = replyToken ?? randomBytes(32).toString("hex");
   const begun = await ctx.runMutation(api.turns.begin, {
     threadId,
     messageId,
@@ -163,8 +135,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     skipHistoryFit: !hasLocalChannel(provider),
     agent: { id: provider.id, name: provider.name },
     ...settings,
-    ...(modelName !== undefined && { modelName }),
-    replyToken: replyToken ?? randomBytes(32).toString("hex"),
+    replyToken: token,
   });
   if (isFailure(begun)) return begun;
   if ("state" in begun) {
@@ -186,8 +157,23 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     session: sessionKey(owner, threadId, provider.id),
     carried: sessionId,
   });
+  let mcp: McpSession | undefined;
+  let mcpSessionId: string | undefined;
+  let mcpNotice: string | undefined;
+  let hub: Promise<null | undefined> | undefined;
+  let closingMcp: Promise<void> | undefined;
+  const closeMcp = () => {
+    if (!mcpSessionId) return closingMcp;
+    return closingMcp ??= ctx.runAction(mcpApi.lifecycle.closeTurn, { id: mcpSessionId })
+      .then(async () => {
+        mcpSessionId = undefined;
+        if (hub) await Promise.race([hub, wait(2_000)]);
+      }, () => { closingMcp = undefined; });
+  };
   // Stop answers a waiting question "cancel" first: an agent may wait for the answer before it stops.
+  const discovery = new AbortController();
   const control = turnControl(turnId, owner, questions.cancel, () => {
+    discovery.abort();
     hooks.stopBefore();
     void closeMcp();
   });
@@ -201,7 +187,9 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     }
     if (lost !== undefined) return;
     lost = reason;
+    discovery.abort();
     hooks.cancel(reason);
+    void closeMcp();
     void control.forceStop().catch(() => {});
   };
   const alive = keepAlive(ctx, turnId, loseTurn);
@@ -216,28 +204,74 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     control,
     skipAfter: hooks.skipAfter,
   });
-  let mcp: McpSession | undefined;
-  let mcpSessionId: string | undefined;
-  let mcpNotice: string | undefined;
-  let hub: Promise<null | undefined> | undefined;
-  const closeMcp = async () => {
-    if (!mcpSessionId) return;
-    await ctx.runAction(mcpApi.lifecycle.closeTurn, { id: mcpSessionId }).then(() => { mcpSessionId = undefined; }, () => {});
-    if (hub) await Promise.race([hub, wait(2_000)]);
-  };
   try {
+    const startupDeadline = Date.now() + STARTUP_MS;
+    let setupError: string | undefined;
+    let setupFailure;
+    if (!launchError && !discovery.signal.aborted) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const info = await Promise.race([
+          new Promise<never>((_, reject) => {
+            discovery.signal.addEventListener("abort", () => reject(new Error(slowStart(provider.name))), { once: true });
+            timer = setTimeout(() => {
+              console.warn(`[agent startup] ${provider.name}: discovery; ${STARTUP_MS} ms; program "(not resolved on PATH)"; SlowToStart`);
+              discovery.abort();
+            }, STARTUP_MS);
+          }),
+          agent.get(selectedAgent, ctx, { signal: discovery.signal }).then((scoped) => {
+            if (!scoped) throw new Error(`Could not find ${provider.name}. Install it, then try again.`);
+            return infoOf(scoped, true, launchSettings, startupDeadline);
+          }),
+        ]);
+        if (info.remembered && !control.stopping) {
+          // A separate provider call owns the refresh while this turn runs.
+          void infoOf(provider).catch(() => {});
+        }
+        if (info.updateRequired) setupFailure = fail("UpdateRequired", {
+          agent: provider.name,
+          updateRequired: redactLaunchError(info.updateRequired, launchSettings),
+        });
+        else if (info.problem) {
+          const { kind, message } = info.problem;
+          setupFailure = fail(kind, { agent: provider.name, message: redactLaunchError(message, launchSettings) });
+        } else if (!info.installed) setupFailure = fail("NotInstalled", { agent: provider.name });
+        else if (!info.signedIn) setupFailure = fail("SignedOut", { agent: provider.name });
+        if (setupFailure) setupError = setupReason(provider.name, info);
+        else if (!launchSettings && !control.stopping) {
+          const { model, effort, speed, mode } = offered(info, wanted);
+          settings = {
+            model: model?.id ?? "default",
+            ...(effort !== undefined && { effort }),
+            ...(speed !== undefined && { speed }),
+            ...(mode !== undefined && { mode }),
+            access: settings.access,
+          };
+          if (!queued) await ctx.runMutation(api.turns.useDiscoveredSettings, {
+            turnId,
+            replyToken: token,
+            ...settings,
+            ...(model && { modelName: model.name }),
+          });
+        }
+      } catch (cause) {
+        if (!control.stopping && lost === undefined) setupError = errorText(cause);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
     let ending: Pick<ArgsOf<typeof api.turns.finish>, "state" | "error" | "sessionId">;
-    const beforeError = lost ?? launchError ?? setupError ?? (await hooks.before());
-    const notes = lost === undefined && beforeError === undefined && !hooks.stoppedBefore && control.active
+    const beforeError = lost ?? launchError ?? setupError ?? (control.stopping ? undefined : await hooks.before());
+    const notes = lost === undefined && beforeError === undefined && !control.stopping && !hooks.stoppedBefore && control.active
       ? await hooks.notes()
       : [];
     const lostBefore = lost;
     if (lostBefore !== undefined) {
       ending = { state: "interrupted", error: lostBefore };
-    } else if (hooks.stoppedBefore || (!control.active && beforeError === undefined)) {
+    } else if (control.stopping || hooks.stoppedBefore || (!control.active && beforeError === undefined)) {
       ending = { state: "stopped" };
-    } else if (beforeError !== undefined) {
-      ending = { state: "failed", error: beforeError };
+    } else if (beforeError !== undefined || Date.now() >= startupDeadline) {
+      ending = { state: "failed", error: beforeError ?? slowStart(provider.name) };
     } else {
       try {
         // A write the server refused twice: stop the agent's programs now, as Force stop does.
@@ -250,14 +284,14 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
         mcpSessionId = turnMcp.id;
         mcp = turnMcp.session;
         mcpNotice = turnMcp.notice;
-        if (mcpSessionId) {
+        if (mcpSessionId && !control.stopping && lost === undefined) {
           const id = mcpSessionId;
           let settled = false;
           hub = ctx.runAction(mcpApi.hub.hold, { id }).catch(() => undefined).finally(() => { settled = true; });
           const readiness = async () => {
             const deadline = Date.now() + 2_000;
             do {
-              if (settled || !mcpSessionId || !control.active || ctx.signal.aborted) return null;
+              if (settled || !mcpSessionId || control.stopping || lost !== undefined || !control.active || ctx.signal.aborted) return null;
               const tools = await ctx.runAction(mcpApi.hub.ready, { id }).catch(() => null);
               if (tools) return tools;
               await wait(25);
@@ -265,7 +299,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
             return null;
           };
           const names = await Promise.race([readiness(), wait(2_100).then(() => null)]);
-          if (names && mcp && mcpSessionId && await ctx.runAction(mcpApi.hub.activate, { id }).catch(() => false))
+          if (names && mcp && mcpSessionId && !control.stopping && lost === undefined && await ctx.runAction(mcpApi.hub.activate, { id }).catch(() => false))
             mcp = { ...mcp, tools: [...new Set([...mcp.tools, ...names])] };
           else mcpNotice = "Registered MCP servers are unavailable for this turn. Tokamaq tools are still available.";
         }
@@ -279,24 +313,25 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
           ...(sessionId === undefined ? {} : { sessionId }),
         };
         const reports = { ...writer.reports, sessionChanged: questions.sessionChanged };
-        const result = await startAgent(
+        const result = lost === undefined ? await startAgent(
           provider,
-          { threadId, turnId, ...input },
+          { threadId, turnId, ...input, startupDeadline },
           reports,
           questions,
           control,
-          notes.length > 0,
-        );
+          true,
+        ) : undefined;
         ending = result
           ? {
               state: result.stopped ? "stopped" : "done",
-              sessionId: result.sessionId,
+              ...(result.sessionId !== undefined && { sessionId: result.sessionId }),
             }
           : { state: "stopped" };
       } catch (cause) {
         const current =
-          lost === undefined && !launchSettings ? await infoAfterStartFailure(provider) : undefined;
-        ending = {
+          !control.stopping && lost === undefined && !launchSettings && Date.now() < startupDeadline
+            ? await infoAfterStartFailure(provider) : undefined;
+        ending = control.stopping ? { state: "stopped" } : {
           state: "failed",
           error: (current && setupReason(provider.name, current)) ?? errorText(cause),
         };
@@ -346,6 +381,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
         ...(lost !== undefined && { ended: lost }),
       };
     }
+    if (state === "failed" && setupFailure) return setupFailure;
     return {
       turnId,
       state,

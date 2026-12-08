@@ -8,6 +8,7 @@ import { ClientContext } from "@tokamaq/sdk/solid";
 import type { ComposerProps } from "plugin:chat/client";
 import { submitDraft } from "../../chat/src/client/lib/sent";
 import { isHeld } from "../../chat/src/client/lib/hold";
+import { profileInfo } from "../../ai-profiles/src/server/profile-info";
 import type { Info } from "../src/contracts";
 import { refreshAgents } from "../src/client/lib/agents";
 import { startTurn } from "../src/client/lib/turn";
@@ -194,11 +195,50 @@ test("an open thread waits for its profile's agent status before showing a local
   expect(isHeld(composer(threadId))).toBe(false);
 });
 
+test("Send uses a valid profile despite a failed personal model list, but stops for a program error", async () => {
+  const personal = {
+    ...ready,
+    problem: { kind: "ModelsUnavailable", message: "Could not load Codex models. Try again." },
+    models: [],
+  } satisfies Info;
+  const codex: (typeof installed)[number] = { id: "codex", name: "Codex", info: personal };
+  const models = [{ id: "profile-model", name: "Profile model" }];
+  installed = [codex];
+  stored = { agent: { id: "codex", name: "Codex" }, model: "profile-model", access: "full" };
+  const connection = client();
+  await refreshAgents(connection);
+  scoped = [{
+    ...codex,
+    info: profileInfo({
+      ...personal,
+      problem: { kind: "CannotRun", message: "Codex couldn't run. Check the installation and its permissions." },
+    }, models),
+  }];
+  await startTurn(connection, { ...sent, first: false, folder: "/fixture" });
+  expect(actions).not.toContain("ai/run:turn");
+  scoped = [{ ...codex, info: profileInfo(personal, models) }];
+  await startTurn(connection, { ...sent, first: false, folder: "/fixture" });
+  expect(actions.filter((action) => action === "ai/run:turn")).toHaveLength(1);
+});
+
+test.each([
+  { problem: { kind: "SlowToStart", message: "Codex is slow to start. Try again." } },
+  { updateRequired: "Update Codex, then try again." },
+] satisfies Partial<Info>[])("a draft defaults to a healthy agent instead of one whose startup needs attention: %j", async (failure) => {
+  installed = [
+    { id: "codex", name: "Codex", info: { ...ready, ...failure } },
+    { id: "claude", name: "Claude", info: ready },
+  ];
+  mount(undefined);
+  await screen.findByRole("button", { name: chip("Claude · opus 5.5") });
+  expect(isHeld(composer(undefined))).toBe(false);
+});
+
 test("a thread whose agent plugin was removed keeps that agent, says it isn't installed and holds Send", async () => {
   installed = [{ id: "solo", name: "Solo", info: ready }];
   stored = { agent: { id: "gone", name: "Gone" }, model: "opus", access: "ask" };
   mount("t1");
-  await screen.findByText("Gone isn't installed.");
+  await screen.findByText("Gone isn't installed. Install it, then try again.");
   expect(screen.getByRole("button", { name: chip("Gone") })).toBeTruthy();
   expect(isHeld(composer("t1"))).toBe(true);
   expect(isHeld(composer("t2"))).toBe(false);

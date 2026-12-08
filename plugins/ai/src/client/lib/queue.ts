@@ -89,7 +89,11 @@ async function launchQueued(client: TokamaqClient, head: TurnView, isClosed: () 
     if (result.kind === "noMachine" || result.kind === "runnerCapabilityUnavailable") {
       notice.set(reasonLine(result.kind, head.agent.name));
       return result.kind;
-    } else if (result.kind !== "Busy") await settle(client, head, reasonLine(result.kind, head.agent.name));
+    } else if (result.kind !== "Busy") {
+      const detail = result.data && ("message" in result.data ? result.data.message :
+        "updateRequired" in result.data ? result.data.updateRequired : undefined);
+      await settle(client, head, reasonLine(result.kind, head.agent.name, detail ?? undefined));
+    }
   } else if (!isClosed() && "ended" in result && result.ended) {
     notice.set(result.ended);
   } else if (!isClosed() && "hookNotice" in result && result.hookNotice) {

@@ -52,6 +52,7 @@ permission questions also show the reason when the Runner cannot act.
 | Base: chat's open thread without this plugin (a copy of `Chat · open thread`)                  | `plugins/chat`                                                      | `Base · Chat · open thread` |
 | New thread: agent heading when an agent is available, agent row                                | `plugins/ai/src/client/api.tsx`, `ui/agent-row.tsx`                 | `AI · new thread`           |
 | Checking the agent catalog for this thread’s profile | `ui/agent-row.tsx` | `AI · checking agents` |
+| Slow start or a model list that could not load | `ui/agent-row.tsx` | `AI · agent slow to start`, `AI · models could not load` |
 | Agent picker open: one popover above the new thread's composer                                 | `ui/agent-picker.tsx`                                               | `AI · picker open`          |
 | Reply while the turn runs: work line with the step and clock, Stop, thread status              | `ui/reply-work.tsx`, `ui/turn-controls.tsx`, `ui/thread-status.tsx` | `AI · reply running`        |
 | Reply after the turn: reply header, "Worked · 5 actions", helper row, text, tasks, plan, usage | `ui/reply-header.tsx`, `ui/reply-work.tsx`, `ui/reply-cards.tsx`    | `AI · reply finished`       |
@@ -174,7 +175,20 @@ text so far. Turns stored before offsets draw their steers after the text,
 in the same look. Replies without steers keep chat's own body.
 
 It also turns chat's Send off with `holdSend` while the thread's agent is
-missing or signed out, and listens to `onSent` / `onDraftSubmit`.
+unavailable, and listens to `onSent` / `onDraftSubmit`. The same status line
+distinguishes a missing CLI from “Codex couldn't run. Check the installation
+and its permissions.” (also for Claude), an update, sign-out, and “Codex is
+slow to start. Try again.” A CLI that exits during setup shows the first
+usable line of its error and the next step. A turn is stoppable while its
+CLI is being checked, before a prompt is sent. Startup has one 60-second
+budget across discovery and opening the CLI. First use waits inside that
+budget in the existing starting state. A known account's sign-in and model
+choices can be reused for 24 hours while discovery refreshes in the
+background. The picker and turns share discovery for each agent and CLI
+home; a known credential change invalidates the remembered choices. A
+failed background refresh does not end a running turn. Startup diagnostics
+are for the selected agent and contain the step, elapsed milliseconds, and
+the program path with the home prefix and email components obscured.
 
 ## If you change X, check Y
 

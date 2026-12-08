@@ -39,14 +39,22 @@ exit "$status"
   const mcpEnv = mcpFixture
     ? `export SOLO_MCP_CAPTURE=${quote(mcpFixture)} SOLO_TOOL_ACTIVITY=${quote(join(root, "tool-activity"))}\n[ ! -f ${quote(join(root, "mcp-audit"))} ] || export SOLO_MCP_SCAN=${quote(join(root, "mcp-audit"))}`
     : "";
+  const startup = `${quote(process.execPath)} ${quote(join(workspace, "tests/fake-agent/startup.mjs"))} codex`;
   const commands = {
     codex: `case "$1" in
-  --version) echo 'codex-cli 0.170.0' ;;
+  --version)
+    if [ -f ${quote(join(root, "wait-for-discovery"))} ]; then
+      /bin/unlink ${quote(join(root, "wait-for-discovery"))}
+      exec ${startup} version-wait ${quote(join(root, "discovery.pid"))}
+    fi
+    echo 'codex-cli 0.170.0'
+    ;;
   app-server)
     if [ "$PWD" -ef "$HOME" ] || [ "$PWD/home" -ef "$HOME" ] || [ "$PWD" -ef ${quote(root)} ]; then
       tape=info
     else
       case "$PWD" in
+        */stop-proxy-handshake) exec ${startup} stop-handshake "$PWD/startup.pid" ;;
         ${mcpFixture ? `*/solo-mcp*) ${mcpEnv}; exec ${wire} codex ${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/mcp-fake.mjs"))} "$@" ;;` : ""}
         ${quote(join(env.TOKAMAQ_APP_DATA_DIR, "worktrees"))}/*) tape=solo-gate ;;
         *) tape="\${PWD##*/}" ;;

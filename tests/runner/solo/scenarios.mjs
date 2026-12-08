@@ -15,7 +15,9 @@ const modelAllowlist = {
 };
 
 export function realModel(id, info) {
-  assert.ok(info?.installed, `${id} is not installed or is too old`);
+  assert.ok(!info?.problem, info?.problem?.message);
+  assert.ok(!info?.updateRequired, info?.updateRequired);
+  assert.ok(info?.installed, `${id} could not be found or executed`);
   assert.ok(info.signedIn, `${id} CLI did not report a signed-in account`);
   const model = modelAllowlist[id].map((pattern) => info.models.find(({ id }) => pattern.test(id))).find(Boolean);
   assert.ok(model, `${id} CLI offered no approved inexpensive model`);
@@ -267,7 +269,7 @@ export const scenarios = {
     const { app, realAgents, step } = context;
     const [id] = realAgents;
     const agent = id ? await step(`Select inexpensive ${id} model`, async () => {
-      const entries = await app.agents();
+      const entries = await app.agents(id);
       return realModel(id, entries.find((entry) => entry.id === id)?.info);
     }) : fake;
     return pluginReload({ ...context, agent });
@@ -275,7 +277,7 @@ export const scenarios = {
   async smoke({ app, step, folder, realAgents, signal }) {
     if (!realAgents.length) return edit(app, step, folder, fake, signal);
     signal.throwIfAborted();
-    const entries = await step("Discover CLI accounts and models", () => app.agents());
+    const entries = await step("Discover CLI accounts and models", async () => (await Promise.all(realAgents.map((id) => app.agents(id)))).flat());
     const errors = [];
     for (const id of realAgents) {
       signal.throwIfAborted();

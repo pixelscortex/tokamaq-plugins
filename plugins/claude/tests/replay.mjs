@@ -27,6 +27,10 @@ function checkLaunchEnvironment() {
 if (args[0] === "--version") {
   assert.deepEqual(args, ["--version"]);
   if (process.env.TOKAMAQ_LAUNCH_TEST) checkLaunchEnvironment();
+  if (status === "version-error") {
+    console.error("Claude test executable failed\nsecond line");
+    process.exit(42);
+  }
   console.log(
     status === "old" || process.env.TOKAMAQ_REPLAY_OLD
       ? "Claude Code v2.1.329 (test build)"
@@ -90,6 +94,12 @@ if (args[0] === "--version") {
       JSON.stringify({ type: "result", subtype: "error", is_error: true, errors: ["Rate limit reached"] }),
     );
     process.exit(1);
+  }
+  if (replay === "claude-info" && status.startsWith("models-")) {
+    const fixture = fileURLToPath(new URL("../../../tests/fake-agent/startup.mjs", import.meta.url));
+    const child = Bun.spawn([process.execPath, fixture, "claude", status.slice("models-".length),
+      join(process.env.HOME, "claude-model-list-attempt")], { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+    process.exit(await child.exited);
   }
   if (replay === "claude-info" && (await Bun.file(failedStart).exists()))
     await writeFile(join(process.env.HOME, "claude-replay-unexpected-models"), "");

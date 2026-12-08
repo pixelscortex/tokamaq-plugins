@@ -3,6 +3,7 @@ import { api as proxy } from "plugin:agent-proxy/server";
 import { api as ai } from "plugin:ai/server";
 import { api } from "./_generated/api";
 import { internal } from "./_generated/internal";
+import { profileInfo } from "./profile-info";
 import { syncSubscription } from "./profiles";
 import schema from "./schema";
 
@@ -31,19 +32,7 @@ export const narrowAgents = hook(ai.listAgents, {
     return agents.flatMap((agent) => {
       const models = profileAgent(agent.id) ? selected.agents[agent.id] : null;
       if (!models) return [];
-      return [
-        {
-          ...agent,
-          info: {
-            ...agent.info,
-            signedIn: agent.info.installed,
-            models: models.map((model) => ({
-              ...model,
-              efforts: agent.info.models.find((option) => option.id === model.id)?.efforts ?? [],
-            })),
-          },
-        },
-      ];
+      return [{ ...agent, info: profileInfo(agent.info, models) }];
     });
   },
 });
