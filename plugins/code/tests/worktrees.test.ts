@@ -41,6 +41,16 @@ test("worktree inspection does not report that a folder is non-Git when Git is u
   await expect(inspectFolder(cannotRun, tmpdir())).rejects.toThrow("git unavailable");
 });
 
+test("a broken Git directory is not a confirmed plain folder", async () => {
+  const root = await mkdtemp(join(tmpdir(), "worktree-damaged-"));
+  try {
+    await mkdir(join(root, ".git"));
+    await expect(inspectFolder(ctx, root)).rejects.toThrow("Git metadata exists");
+  } finally {
+    await clear(root);
+  }
+});
+
 test("worktree paths and branches are derived from the repository and first line", () => {
   const root = join(tmpdir(), "My Repo");
   const target = (text: string) => worktreeTarget(tmpdir(), root, join(root, ".git"), repositoryDigest(root), worktreeSlug(text), "1234abcd1234abcd");

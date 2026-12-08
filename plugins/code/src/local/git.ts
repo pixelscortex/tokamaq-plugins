@@ -2,7 +2,7 @@
 import { cp, lstat, mkdtemp, realpath, rm, unlink } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { sep } from "node:path";
-import { gitRelativePath, isFullLocalPath, join, nativePath, readWorktree, resolveGitPath } from "./paths";
+import { ancestors, gitRelativePath, isFullLocalPath, join, nativePath, readWorktree, resolveGitPath } from "./paths";
 import type { CallerActionContext, Id } from "@tokamaq/sdk";
 
 export type Repository = { root: string; prefix: string };
@@ -149,12 +149,9 @@ async function checked(git: Git, args: string[], stdin?: string): Promise<string
   return result.out;
 }
 
-/** Finds the worktree and the selected folder's path within it. */
-export async function inspectRepository(
-  ctx: CallerActionContext, folder: string, signal = ctx.signal,
+async function lookupRepository(
+  ctx: CallerActionContext, path: string, signal: CallerActionContext["signal"],
 ): Promise<Repository | undefined> {
-  const path = folderPath(folder);
-  if (!isFullLocalPath(path)) throw new Error("The folder path is not absolute.");
   const result = await readWorktree(gitAt(ctx, path, {}, signal));
   if (result.root) {
     const { root } = result;
@@ -166,13 +163,28 @@ export async function inspectRepository(
   throw new Error(`Git could not read the repository: ${result.err.join("\n") || `exit ${result.code}`}`);
 }
 
+/** Finds the worktree, or confirms Git metadata is absent from the folder and its parents. */
+export async function inspectRepository(ctx: CallerActionContext, folder: string): Promise<Repository | undefined> {
+  const path = folderPath(folder);
+  if (!isFullLocalPath(path)) throw new Error("The folder path is not absolute.");
+  const found = await lookupRepository(ctx, path, ctx.signal);
+  if (found) return found;
+  for (const dir of [path, ...ancestors(path)]) {
+    const marker = await lstat(join(dir, ".git")).catch((cause) => {
+      if (!isMissing(cause)) throw cause;
+    });
+    if (marker) throw new Error("Git metadata exists, but Git could not open the repository.");
+  }
+}
+
 /** Change tracking is optional on devices without Git or a working tree. */
 export async function repository(
   ctx: CallerActionContext, folder: string, signal = ctx.signal,
 ): Promise<Repository | undefined> {
-  if (!isFullLocalPath(folderPath(folder))) return;
+  const path = folderPath(folder);
+  if (!isFullLocalPath(path)) return;
   try {
-    return await inspectRepository(ctx, folder, signal);
+    return await lookupRepository(ctx, path, signal);
   } catch (cause) {
     if (isMissing(cause) || (cause instanceof Error &&
         /git: not found|must be run in a work tree/.test(cause.message))) return;
@@ -184,6 +196,8 @@ export async function inspectHead(ctx: CallerActionContext, root: string): Promi
   const git = gitAt(ctx, root);
   const head = await git(["rev-parse", "--verify", "HEAD^{commit}"]);
   if (head.code === 0 && head.out[0]) return head.out[0];
+  if (head.code !== 128 || head.err.length !== 1 || head.err[0] !== "fatal: Needed a single revision")
+    throw new Error("Git could not verify the current commit.");
   const [ref] = await checked(git, ["symbolic-ref", "HEAD"]);
   if (ref?.startsWith("refs/heads/")) {
     const found = await git(["for-each-ref", "--format=%(refname)", ref]);
