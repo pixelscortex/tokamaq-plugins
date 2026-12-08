@@ -1,0 +1,36 @@
+plugins/mcp/tests/oauth-refresh.test.ts
+  s_6778baccd86169::t_23151ab582f585 2,60-114
+tests/runner/solo/proxy-fixtures.mjs
+  s_6778baccd86169::t_506bf3cccca8d8 113-115
+plugins/mcp/tests/hub.test.ts
+  s_6778baccd86169::t_23151ab582f585 2-4,7,9-10,74-136,138-160
+  s_6778baccd86169::t_b665078e7625bc 137,161
+tests/runner/solo/proxy-gate.mjs
+  s_6778baccd86169::t_506bf3cccca8d8 150-152
+plugins/mcp/tests/upstream.test.ts
+  s_6778baccd86169::t_23151ab582f585 63-66,74-77,101,126-130,142-143,145-151,153-163,166,173-178
+plugins/mcp/DESIGN.md
+  s_6778baccd86169::t_25634620dcf874 62-65,75-80
+plugins/mcp/src/server/hub.ts
+  s_6778baccd86169::t_93e2ea3ff8b208 142-149,153
+plugins/mcp/src/server/oauth-client.ts
+  s_6778baccd86169::t_d5065f8a4ff283 107-115,148-149,151
+plugins/mcp/src/server/upstream.ts
+  s_6778baccd86169::t_c393079cb03224 59,62,69-70,78-84,96-99,110-112,130-132,134-136,221-234,243,251,258-260,271-273,276,283-284,298-299,308-310,316,339-340,343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8d357c75b789aaa76d4d07025184c781b4df82b5",
+  "prompts": {},
+  "sessions": {
+    "s_6778baccd86169": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a254cc-a519-7312-8de5-bd3f49f98017",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
