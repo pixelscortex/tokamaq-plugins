@@ -36,7 +36,7 @@ for await (const line of console) {
       if (keychain.endsWith("-slow")) await Bun.sleep(20_000);
     }
     if (method === "account/read") result = {
-      account: { type: "chatgpt", ...(fixtureAccount && { email: `${fixtureAccount}@example.test` }) },
+      account: keychain === "signed-out" ? null : { type: "chatgpt", ...(fixtureAccount && { email: `${fixtureAccount}@example.test` }) },
       requiresOpenaiAuth: true,
     };
     if (method === "model/list") {

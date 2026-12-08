@@ -58,7 +58,7 @@ test("the picker shows only what the agent offers, and Send waits while the agen
   // Not installed, then installed.
   await unlink(join(bin, "other-agent"));
   await lookAgain(page);
-  await expect(agentRow(page).getByRole("status")).toHaveText("Other agent isn't installed.");
+  await expect(agentRow(page).getByRole("status")).toHaveText("Other agent isn't installed. Install it, then try again.");
   await expect(send(page)).toBeDisabled();
   await installFakeAgent(bin, ["other-agent"]);
   await lookAgain(page);

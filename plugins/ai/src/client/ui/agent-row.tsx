@@ -169,17 +169,17 @@ function Row(props: {
       }
       setChecking(false);
     };
-    void agentCatalog(props.client, props.threadId).then(
+    void agentCatalog(props.client, props.threadId, check).then(
       (list) => {
-        apply(list);
-        if (request === revision && list?.some(({ info }) => info.remembered)) {
+        if (list || checking()) apply(list);
+        if (check && request === revision && list?.some(({ info }) => info.remembered)) {
           void agentCatalog(props.client, props.threadId, false).then((fresh) => {
             if (fresh) apply(fresh);
           }, () => {});
         }
       },
       () => {
-        if (request === revision) resetCatalog();
+        if (request === revision && checking()) resetCatalog();
       },
     );
   };
