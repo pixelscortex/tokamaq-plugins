@@ -3,6 +3,7 @@ import { api as ai } from "plugin:ai/server";
 import { internal } from "./_generated/internal";
 import { enabledTools, toCatalog } from "./catalog";
 import { grantLifetime, mintGrant, publicFunctions, revokeGrant, unavailable } from "./core";
+import { registeredServers } from "./servers";
 import { newToken, tokenHash } from "./token";
 
 export const openTurn = hook(ai.turn.points.mcpStart, {
@@ -22,11 +23,16 @@ export const openTurn = hook(ai.turn.points.mcpStart, {
       const tools = enabledTools(catalog, new Map(rules.plugins), new Map(rules.functions)).map(({ name, functionName, kind }) => ({
         name, functionName, kind,
       }));
+      const registration = await registeredServers(ctx).then(
+        (servers) => ({ servers }),
+        () => ({ servers: [], notice: "MCP could not read registered servers on this device." }),
+      );
       await ctx.runMutation(internal.sessions.save, {
         hash, tools, threadId: turn.threadId, turnId: turn.turnId, folder: turn.folder,
         expiresAt: Date.now() + grantLifetime,
       });
-      return { ...turn, session: { url, token, grant, servers: [] } };
+      return { ...turn, notice: "notice" in registration ? registration.notice : undefined,
+        session: { url, token, grant, servers: registration.servers } };
     } catch (cause) {
       if (grant) await revokeGrant(ctx, grant).catch(() => {});
       if (hash) await ctx.runMutation(internal.sessions.drop, { hash }).catch(() => {});

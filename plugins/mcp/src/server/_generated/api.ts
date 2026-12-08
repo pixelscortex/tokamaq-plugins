@@ -4,6 +4,11 @@ type References = {
   readonly "activity": {
     readonly "recent": ReferenceFromDefinition<typeof import("../activity")["recent"]>;
   };
+  readonly "servers": {
+    readonly "list": ReferenceFromDefinition<typeof import("../servers")["list"]>;
+    readonly "remove": ReferenceFromDefinition<typeof import("../servers")["remove"]>;
+    readonly "set": ReferenceFromDefinition<typeof import("../servers")["set"]>;
+  };
   readonly "settings": {
     readonly "setTool": ReferenceFromDefinition<typeof import("../settings")["setTool"]>;
     readonly "tools": ReferenceFromDefinition<typeof import("../settings")["tools"]>;
@@ -11,6 +16,9 @@ type References = {
 };
 export const api: References = createApi("mcp", [
   "activity:recent",
+  "servers:list",
+  "servers:remove",
+  "servers:set",
   "settings:setTool",
   "settings:tools",
 ]);
