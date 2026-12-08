@@ -1,0 +1,89 @@
+plugins/ai/src/server/tasks.ts
+  s_3f615f3f44b476::t_a8a68593313aa1 52-53
+  s_3f615f3f44b476::t_f6e26bc4d77b2f 10,60,108
+plugins/ai/src/server/task-data.ts
+  s_3f615f3f44b476::t_a8a68593313aa1 1,34-37
+  s_3f615f3f44b476::t_ec5fb0ab3b8b43 6,121-126,128,138,152,171
+  s_3f615f3f44b476::t_59a26a07534bcc 52-57
+plugins/mcp/src/server/excluded-functions.ts
+  s_3f615f3f44b476::t_a8a68593313aa1 21
+plugins/chat/DESIGN.md
+  s_3f615f3f44b476::t_a896bab6b143f5 51-52
+plugins/mcp/src/server/endpoint.ts
+  s_3f615f3f44b476::t_a8a68593313aa1 7,28-29,31
+plugins/ai/src/server/task-code.ts
+  s_3f615f3f44b476::t_ec5fb0ab3b8b43 1,5
+plugins/mcp/src/server/lifecycle.ts
+  s_3f615f3f44b476::t_a8a68593313aa1 9,12,37-40
+plugins/ai/src/server/choices.ts
+  s_3f615f3f44b476::t_a8a68593313aa1 1,4,59-79
+plugins/ai/src/client/lib/choices.ts
+  s_3f615f3f44b476::t_a8a68593313aa1 124,144-146
+  s_3f615f3f44b476::t_07c6e74457e4a4 120,126
+plugins/chat/src/server/messages/messages.ts
+  s_3f615f3f44b476::t_ec5fb0ab3b8b43 131-149
+plugins/chat/src/server/api.ts
+  s_3f615f3f44b476::t_ec5fb0ab3b8b43 19
+plugins/ai/tests/task-limits.test.ts
+  s_3f615f3f44b476::t_9a84c4d7fcd49e 2,22-26
+  s_3f615f3f44b476::t_a82e44a9cf9e79 27
+plugins/ai/src/server/schema.ts
+  s_3f615f3f44b476::t_a8a68593313aa1 111-117
+plugins/ai/tests/agent-row.test.tsx
+  s_3f615f3f44b476::t_07c6e74457e4a4 50,57-60,173,478
+plugins/mcp/src/server/api.ts
+  s_3f615f3f44b476::t_4078df2f491665 7
+plugins/chat/src/server/threads/threads.ts
+  s_3f615f3f44b476::t_f6e26bc4d77b2f 134
+  s_3f615f3f44b476::t_f5859c04b4415c 84
+plugins/ai/src/server/task-limits.ts
+  s_3f615f3f44b476::t_f6e26bc4d77b2f 1-2,25-32
+plugins/ai/DESIGN.md
+  s_3f615f3f44b476::t_a8a68593313aa1 31-36
+plugins/ai/src/server/task-lifecycle.ts
+  s_3f615f3f44b476::t_a8a68593313aa1 73,113
+  s_3f615f3f44b476::t_ec5fb0ab3b8b43 2,5-6,23-40,49,53,62-64,68-72,74-89,101,109,114-117
+  s_3f615f3f44b476::t_a896bab6b143f5 110-112
+  s_3f615f3f44b476::t_fdd30602d3462e 1
+plugins/ai/src/server/thread-deleted.ts
+  s_3f615f3f44b476::t_ec5fb0ab3b8b43 3,9-11,17
+plugins/mcp/src/server/task-tools.ts
+  s_3f615f3f44b476::t_a8a68593313aa1 1-9
+plugins/ai/src/server/turns.ts
+  s_3f615f3f44b476::t_ec5fb0ab3b8b43 20,22,542-543,794
+plugins/mcp/src/server/sessions.ts
+  s_3f615f3f44b476::t_a8a68593313aa1 3,5,96,100-107
+  s_3f615f3f44b476::t_1609549bccbe62 1,108-113
+plugins/ai/src/client/_generated/components.d.ts
+  s_3f615f3f44b476::t_f89aea7b48417c 84
+plugins/ai/src/server/_generated/api.ts
+  s_3f615f3f44b476::t_e26a97f7aa8c94 10,76
+plugins/ai/src/server/_generated/internal.ts
+  s_3f615f3f44b476::t_5d22d8c48005e0 4-6,25
+plugins/chat/src/server/_generated/plugin.ts
+  s_3f615f3f44b476::t_09f1eec79f9efd 11,29
+plugins/chat/src/server/schema.ts
+  s_3f615f3f44b476::t_467f8c54004087 38
+plugins/mcp/DESIGN.md
+  s_3f615f3f44b476::t_60dfb11f226bbc 16
+plugins/mcp/src/server/_generated/plugin.ts
+  s_3f615f3f44b476::t_61b88d5ebc9e45 17-19,29
+plugins/mcp/src/server/_generated/internal.ts
+  s_3f615f3f44b476::t_9c098b55ee4bb8 30,55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "09bbd807927df3ed5da2d9185b7133ffa2855ac2",
+  "prompts": {},
+  "sessions": {
+    "s_3f615f3f44b476": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256b4-6696-74b3-a0e1-35b04d29ef78",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
