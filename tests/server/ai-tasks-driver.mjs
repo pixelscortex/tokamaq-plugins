@@ -11,6 +11,8 @@ import { fixtures } from "../support/mcp-fixtures.mjs";
 import { redact } from "../runner/solo/tool-activity.mjs";
 import { cleanScratch } from "../support/scratch.mjs";
 
+const ai = createApi("ai"), chat = createApi("chat");
+const aiProbe = ai["task-state-probe"], chatProbe = chat["task-state-probe"];
 const root = await mkdtemp(join(process.env.TOKAMAQ_TEST_TEMP ?? tmpdir(), "ai-tasks-"));
 const fixture = fixtures();
 const app = playbackApp(root, () => {}, { mcpFixture: fixture.captureUrl, delegate: true, sharedTaskFixture: true });
@@ -26,6 +28,7 @@ try {
       return output;
     },
   });
+  await restartWithUnfinishedTask();
 } catch (error) {
   console.error(redact(error.stack ?? error.message));
   process.exitCode = 1;
@@ -33,6 +36,38 @@ try {
   fixture.service.stop(true);
   await app.stopApp();
   await cleanScratch(root);
+}
+
+async function restartWithUnfinishedTask() {
+  const client = () => app.mcp.client;
+  const folder = join(root, "fixtures");
+  const start = (text) => client().mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } });
+  const parent = await start("Interrupted parent"), child = await start("Queued child");
+  const { turnId } = await client().mutation(ai.turns.begin, {
+    ...parent, folder, skipHistoryFit: true, agent: { id: "codex", name: "Codex" }, model: "codex",
+    access: "full", replyToken: "ab".repeat(32),
+  });
+  await client().mutation(chatProbe.seedChild, {
+    parentThreadId: parent.threadId, childThreadId: child.threadId, messageId: child.messageId,
+  });
+  const childTurnId = await client().mutation(aiProbe.seedQueued, {
+    parentTurnId: turnId, childThreadId: child.threadId, messageId: child.messageId, folder,
+  });
+  const childRow = async () => (await client().query(ai.turns.list, { threadId: child.threadId }))[0];
+  assert.equal((await childRow()).state, "queued");
+  await app.mcp.kill();
+  await app.restartApp();
+  await app.poll("restart settles a queued child", async () => {
+    await client().mutation(ai.liveness.release, { running: [] });
+    return (await childRow()).state === "stopped";
+  }, 25_000);
+  assert.equal((await childRow())._id, childTurnId);
+  const [reply] = await client().query(ai.turns.replies, { threadId: parent.threadId });
+  assert.equal(reply._id, turnId);
+  assert.equal(reply.delegated[0].state, "stopped");
+  assert.equal(reply.delegated[0].childThreadId, child.threadId);
+  assert.equal((await client().query(chat.threads.get, { threadId: child.threadId })).parentThreadId, parent.threadId);
+  console.log("PASS Restart settles the unfinished delegation and preserves both thread links");
 }
 
 async function queuedChildStop() {

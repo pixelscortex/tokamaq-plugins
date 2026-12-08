@@ -468,37 +468,9 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
       });
     }
 
-    let unfinished;
-    if (!realAgents.length) {
-      await step("Leave a running parent and queued child when the Runner exits", async () => {
-        stopQueue();
-        const marker = randomUUID();
-        const first = await client().mutation(chat.threads.start, {
-          text: marked("MCP hold", marker), folder: { kind: "chosen", path: await realpath(folder) },
-        });
-        void client().action(ai.run.turn, {
-          threadId: first.threadId, messageId: first.messageId, folder: await realpath(folder),
-          windowId: "restart-parent", agentId: "codex", model: fakeAgents.codex.model,
-        }).catch(() => null);
-        const session = await app.poll("parent session before restart", () => mcpFixture.captures.get(marker), 12_000);
-        const child = await call(session, "delegate", taskArgs("TASK-CHILD NOOP", { wait: false }));
-        assert.equal((await rows(child.childThreadId))[0].state, "queued");
-        const [turn] = await rows(first.threadId);
-        unfinished = { threadId: first.threadId, turnId: turn._id, child };
-        await app.mcp.kill();
-      });
-    }
     await step("Restart and verify the same task rows, both threads and their links", async () => {
       stopQueue();
       await app.restartApp();
-      if (unfinished) {
-        await app.poll("restart settles the unfinished delegation", async () => {
-          await client().mutation(ai.liveness.release, { running: [] });
-          return (await taskRows(unfinished))[0]?.state === "stopped";
-        }, 25_000);
-        const [childTurn] = await rows(unfinished.child.childThreadId);
-        assert.equal(childTurn.state, "stopped");
-      }
       stopQueue = consumeQueue(client());
       for (const { parent, done, task } of evidence) {
         assert.deepEqual(await taskRows(done), [task]);
