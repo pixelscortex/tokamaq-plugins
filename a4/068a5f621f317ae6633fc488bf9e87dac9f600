@@ -1,0 +1,33 @@
+tests/runner/solo/mcp-fake.mjs
+  s_66efccdbd7f53c::t_b275c99964ff81 3,28,43-44,55-89,204,229
+tests/server/ai-tasks-driver.mjs
+  s_66efccdbd7f53c::t_b275c99964ff81 1-31
+tests/runner/solo/agents.mjs
+  s_66efccdbd7f53c::t_b275c99964ff81 7,58
+tests/runner/solo/app.mjs
+  s_66efccdbd7f53c::t_b275c99964ff81 24,127,144
+scripts/suites.ts
+  s_66efccdbd7f53c::t_b275c99964ff81 16
+tests/runner/solo/delegate-cases.mjs
+  s_66efccdbd7f53c::t_b275c99964ff81 1-245
+tests/server/fixtures/ai-task-probe.ts
+  s_66efccdbd7f53c::t_b275c99964ff81 1-8
+tests/runner/solo/mcp-fixtures.mjs
+  s_66efccdbd7f53c::t_b275c99964ff81 56,64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a4068a5f621f317ae6633fc488bf9e87dac9f600",
+  "prompts": {},
+  "sessions": {
+    "s_66efccdbd7f53c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2560e-6144-7653-9018-4f000ea7b9bd",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
