@@ -5,13 +5,14 @@ import type {
 
 export type { PublicFunction, ValidatorDescription };
 
+// The supported CLIs use launch-time headers and have no hard turn limit.
 export const grantLifetime = 6 * 60 * 60 * 1_000;
 
 export function mintGrant(ctx: CallerActionContext) {
   return ctx.callerGrant.mint(grantLifetime);
 }
 
-export function revokeGrant(ctx: CallerActionContext, grant: string) {
+export function revokeGrant(ctx: Pick<CallerActionContext, "callerGrant">, grant: string) {
   return ctx.callerGrant.revoke(grant as CallerGrant);
 }
 

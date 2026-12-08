@@ -15,7 +15,7 @@ const servers = claude && configIndex >= 0
       "Tokamaq-Caller-Grant": process.env.TOKAMAQ_MCP_GRANT } } } : undefined;
 if (servers && (Object.keys(servers).join() !== "tokamaq" ||
     overrides.some((arg) => !arg.startsWith("mcp_servers.tokamaq.")))) throw new Error("Unexpected MCP server");
-if (claude && servers && !args.includes("--strict-mcp-config")) throw new Error("Claude lacks strict MCP mode");
+if (claude && servers && args.includes("--strict-mcp-config")) throw new Error("Claude disabled the user’s MCP servers");
 const shell = Bun.spawnSync(["/bin/sh", "-c", 'exec "$1" -e "$2"', "mcp", process.execPath,
   "for (const name of Object.keys(process.env)) console.log(name)"], { stderr: "ignore" });
 const shellNames = shell.stdout.toString().trim().split("\n");
@@ -59,9 +59,15 @@ async function start(prompt) {
     throw new Error("Claude Ask first must use the permission prompt");
   if (ask && !claude && approvalPolicy !== "untrusted")
     throw new Error("Codex Ask first must retain shell approval");
-  if (ask && !claude && overrides.some((arg) => arg.includes(".default_tools_approval_mode=") ||
-      arg.startsWith("mcp_servers.tokamaq.tools.chat__messages__post.")))
-    throw new Error("Codex approved a tool outside the enabled set");
+  if (ask && !claude) {
+    const enabled = overrides.find((arg) => arg.startsWith("mcp_servers.tokamaq.enabled_tools="));
+    const names = JSON.parse(enabled?.slice(enabled.indexOf("=") + 1) ?? "[]");
+    if (names.includes("chat__messages__post")) throw new Error("Codex enabled an unselected Tokamaq tool");
+    const expected = names.map((name) => `mcp_servers.tokamaq.tools.${name}.approval_mode="approve"`);
+    const configured = args.filter((arg) => arg.includes("approval_mode="));
+    if (JSON.stringify(configured.toSorted()) !== JSON.stringify(expected.toSorted()))
+      throw new Error("Codex changed the approval policy for a tool outside this session's enabled set");
+  }
   const threadId = /"threadId":"(chat\/threads:[\w-]+)"|thread (chat\/threads:[\w-]+)/.exec(prompt)?.slice(1).find(Boolean);
   const tool = async (server, name, call) => {
     const id = randomUUID();
@@ -96,9 +102,12 @@ async function start(prompt) {
   if (ask) {
     const command = "touch tokamaq-approval";
     if (claude) {
-      if (prompt.includes("MCP disabled approval probe") &&
-          (await claudePermission("mcp__tokamaq__chat__messages__post"))?.behavior !== "deny")
-        throw new Error("Claude approved a disabled Tokamaq tool");
+      if (prompt.includes("MCP disabled approval probe")) {
+        for (const name of ["mcp__tokamaq__chat__messages__post", "mcp__personal__chat__threads__get"]) {
+          if ((await claudePermission(name))?.behavior !== "deny")
+            throw new Error("Claude approved a tool outside this session's enabled set");
+        }
+      }
       if ((await claudePermission("Bash", { command }))?.behavior !== "deny")
         throw new Error("Shell approval was not declined");
     } else {

@@ -14,7 +14,7 @@ function launchArgs(run: Run, resume?: string, mcp?: Awaited<ReturnType<typeof m
   return [
     ...(run.launchSettings?.args ?? []),
     ...streamArgs(),
-    ...(mcp ? ["--strict-mcp-config", ...mcp.args] : []),
+    ...(mcp?.args ?? []),
     "--include-partial-messages",
     "--replay-user-messages",
     "--permission-prompt-tool", "stdio",

@@ -19,6 +19,15 @@ export const grant = httpAction({
   },
 });
 
+export const endedWithoutClose = mutation({
+  args: { turnId: v.string() },
+  async handler(ctx, { turnId }) {
+    const row = await ctx.db.query("sessions").withIndex("by_turn", (q) => q.eq("turnId", turnId)).first();
+    if (!row) throw new Error("Missing test session");
+    await ctx.db.patch(row._id, { closed: true });
+  },
+});
+
 export const expire = mutation({
   args: { turnId: v.string() },
   async handler(ctx, { turnId }) {

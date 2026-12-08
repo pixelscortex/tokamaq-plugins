@@ -1,5 +1,6 @@
 import { For, Show, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import type { Id } from "@tokamaq/sdk";
 import { useClient, useQuery } from "@tokamaq/sdk/client";
 import type { ThreadRowProps } from "plugin:chat/client";
 import { StatusIcon, rowVariants } from "@tokamaq/ui";
@@ -42,7 +43,7 @@ export const hasLiveThreadDetail = (threadId: string) => isWorking(statusOf(thre
 
 /** Agent and model from the most recent turn, or the choices on a thread without turns. */
 export function SavedAgentDetail(props: ThreadRowProps): JSX.Element {
-  const choices = useQuery(useClient(), api.choices.get, () => ({ threadId: props.thread._id }));
+  const choices = useQuery(useClient(), api.choices.get, () => ({ threadId: props.thread._id as string as Id<"chat.threads"> }));
   const agent = () => statusOf(props.thread._id)?.agent ?? choices.data()?.agent;
   const model = () => modelLabel(agent()?.name, statusOf(props.thread._id)?.model ?? choices.data()?.model);
   return (

@@ -1,7 +1,7 @@
 import type { JsonObject } from "@tokamaq/sdk";
 import type { PublicFunction, ValidatorDescription } from "./core";
 import { crossThreadQueries, excludedFunction } from "./excluded-functions";
-import { isThreadId } from "./thread-arguments";
+import { isThreadId, threadArgument } from "./thread-arguments";
 import type { McpTool } from "./protocol";
 
 const nameParts = /^([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+):([a-zA-Z0-9_-]+)$/;
@@ -16,7 +16,7 @@ export interface CatalogTool extends McpTool {
   readonly crossThread: boolean;
 }
 
-function schemaFor(shape: ValidatorDescription): JsonObject | undefined {
+function schemaFor(shape: ValidatorDescription, topLevel = false): JsonObject | undefined {
   switch (shape.kind) {
     case "string":
     case "number":
@@ -27,6 +27,8 @@ function schemaFor(shape: ValidatorDescription): JsonObject | undefined {
       return {};
     case "id":
       return { type: "string" };
+    case "ref":
+      return isThreadId(shape) ? { type: "string" } : undefined;
     case "literal":
       return { const: shape.value };
     case "array": {
@@ -34,7 +36,7 @@ function schemaFor(shape: ValidatorDescription): JsonObject | undefined {
       return items && { type: "array", items };
     }
     case "union": {
-      const anyOf = shape.members.map(schemaFor);
+      const anyOf = shape.members.map((member) => schemaFor(member));
       return anyOf.length && anyOf.every((schema) => schema !== undefined) ? { anyOf } : undefined;
     }
     case "object": {
@@ -45,7 +47,7 @@ function schemaFor(shape: ValidatorDescription): JsonObject | undefined {
         const schema = schemaFor(optional ? field.inner : field);
         if (!schema) return;
         fields.push([name, schema]);
-        if (!optional && !isThreadId(field)) required.push(name);
+        if (!optional && !isThreadId(topLevel ? threadArgument(name, field) : field)) required.push(name);
       }
       return {
         type: "object",
@@ -68,7 +70,7 @@ export function toCatalog(functions: readonly PublicFunction[]): CatalogTool[] {
     if (!plugin || !module || !method || excludedFunction(plugin, module, fn.name, fn.kind)) continue;
     const name = `${plugin}__${module}__${method}`;
     if (name.length > maxToolName || fn.args.kind !== "object") continue;
-    const inputSchema = schemaFor(fn.args);
+    const inputSchema = schemaFor(fn.args, true);
     if (!inputSchema) continue;
     candidates.set(
       name,

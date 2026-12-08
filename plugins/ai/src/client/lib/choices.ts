@@ -1,4 +1,4 @@
-import type { TokamaqClient } from "@tokamaq/sdk";
+import type { Id, TokamaqClient } from "@tokamaq/sdk";
 import { state } from "@tokamaq/sdk/client";
 import type { Access, Info } from "../../contracts";
 import type { Choices } from "../../server/schema";
@@ -146,7 +146,7 @@ export async function threadChoices(
     newAccess.set("full");
     return resolved;
   }
-  const stored = await client.query(api.choices.get, { threadId });
+  const stored = await client.query(api.choices.get, { threadId: threadId as Id<"chat.threads"> });
   return stored ? storedChoices(stored, catalog) : deviceChoices(undefined, catalog);
 }
 

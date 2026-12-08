@@ -10,12 +10,12 @@ type References = {
   };
   readonly "sessions": {
     readonly "admit": ReferenceFromDefinition<typeof import("../sessions")["admit"]>;
+    readonly "attachGrant": ReferenceFromDefinition<typeof import("../sessions")["attachGrant"]>;
     readonly "closedForCaller": ReferenceFromDefinition<typeof import("../sessions")["closedForCaller"]>;
     readonly "drop": ReferenceFromDefinition<typeof import("../sessions")["drop"]>;
     readonly "endpoint": ReferenceFromDefinition<typeof import("../sessions")["endpoint"]>;
     readonly "markClosed": ReferenceFromDefinition<typeof import("../sessions")["markClosed"]>;
-    readonly "owned": ReferenceFromDefinition<typeof import("../sessions")["owned"]>;
-    readonly "save": ReferenceFromDefinition<typeof import("../sessions")["save"]>;
+    readonly "reserve": ReferenceFromDefinition<typeof import("../sessions")["reserve"]>;
     readonly "sweep": ReferenceFromDefinition<typeof import("../sessions")["sweep"]>;
   };
   readonly "settings": {
@@ -27,12 +27,12 @@ export const internal: References = createApi("mcp", [
   "invoke:read",
   "invoke:write",
   "sessions:admit",
+  "sessions:attachGrant",
   "sessions:closedForCaller",
   "sessions:drop",
   "sessions:endpoint",
   "sessions:markClosed",
-  "sessions:owned",
-  "sessions:save",
+  "sessions:reserve",
   "sessions:sweep",
   "settings:ownRules",
 ]);

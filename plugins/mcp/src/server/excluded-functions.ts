@@ -19,6 +19,10 @@ const excludedModules: ReadonlySet<string> = new Set([
 
 const excludedFunctions: ReadonlySet<string> = new Set([
   "ai/choices:set", // Can change the model, agent or permission level for later turns.
+  "chat/folders:check", // Probes arbitrary paths on the caller's device.
+  "chat/folders:resolve", // Resolves and can create a caller-selected folder.
+  "chat/threads:setFolder", // Binds the thread to a caller-selected folder.
+  "chat/threads:start", // Creates another thread and posts as the member.
   "chat/threads:remove", // Deletes a chat thread and schedules associated cleanup.
   "chat/threads:removeLocal", // Deletes a chat thread and may remove its worktree.
   "code/worktrees:start", // Creates a worktree from a caller-selected path.

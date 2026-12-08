@@ -1,7 +1,14 @@
 import { validate, type JsonValue, type ValidatorDescription } from "@tokamaq/sdk";
 
 export function isThreadId(shape: ValidatorDescription): boolean {
-  return shape.kind === "id" && (shape.table === "threads" || shape.table === "chat.threads");
+  return (shape.kind === "id" && (shape.table === "threads" || shape.table === "chat.threads")) ||
+    (shape.kind === "ref" && shape.table === "chat.threads");
+}
+
+export function threadArgument(name: string, shape: ValidatorDescription): ValidatorDescription {
+  if (name !== "thread" && name !== "threadId") return shape;
+  if (shape.kind === "optional") return { kind: "optional", inner: threadArgument(name, shape.inner) };
+  return shape.kind === "string" ? { kind: "id", table: "threads" } : shape;
 }
 
 function threadShape(shape: ValidatorDescription, optional: boolean): ValidatorDescription {
@@ -61,6 +68,11 @@ function bind(shape: ValidatorDescription, value: JsonValue | undefined, threadI
 }
 
 export function bindThreadArguments(shape: ValidatorDescription, args: JsonValue, threadId: string): JsonValue {
+  if (shape.kind === "object") {
+    shape = { kind: "object", fields: Object.fromEntries(Object.entries(shape.fields).map(
+      ([name, field]) => [name, threadArgument(name, field)],
+    )) };
+  }
   validate(threadShape(shape, true), args);
   const bound = bind(shape, args, threadId)!;
   validate(threadShape(shape, false), bound);

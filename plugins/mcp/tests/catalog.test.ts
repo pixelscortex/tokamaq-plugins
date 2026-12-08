@@ -51,6 +51,10 @@ test("settings can enable writes but never reintroduce exclusions", () => {
   const list = toCatalog([
     fn("chat/threads:get"),
     fn("chat/threads:rename", "mutation"),
+    fn("chat/folders:check", "action"),
+    fn("chat/folders:resolve", "action"),
+    fn("chat/threads:setFolder", "mutation"),
+    fn("chat/threads:start", "mutation"),
     fn("chat/threads:remove", "mutation"),
     fn("chat/threads:removeLocal", "action"),
     fn("code/worktrees:start", "action"),
@@ -107,4 +111,15 @@ test("bind a missing thread argument at any supplied nesting level and reject an
 test("labels approved catalog queries that can see other threads", () => {
   expect(toCatalog([fn("chat/threads:list"), fn("chat/threads:get")]).map(({ crossThread }) => crossThread))
     .toEqual([true, false]);
+});
+
+test.each(["threadId", "thread"])("binds a top-level string argument named %s", (key) => {
+  const shape = fn("notes/read:items", "query", {
+    [key]: { kind: "string" },
+    nested: { kind: "object", fields: { [key]: { kind: "string" } } },
+  }).args;
+  const thread = "chat/threads:mine";
+  const args = { nested: { [key]: "ordinary text" } };
+  expect(bindThreadArguments(shape, args, thread)).toEqual({ ...args, [key]: thread });
+  expect(() => bindThreadArguments(shape, { ...args, [key]: "chat/threads:other" }, thread)).toThrow("another thread");
 });

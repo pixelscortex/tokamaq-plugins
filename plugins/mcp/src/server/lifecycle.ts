@@ -1,70 +1,69 @@
-import { createApi, pluginOnly, v, type CallerActionContext, type FunctionReference } from "@tokamaq/sdk";
+import { pluginOnly, v } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
 import { enabledTools, toCatalog } from "./catalog";
 import { grantLifetime, mintGrant, publicFunctions, revokeGrant, unavailable } from "./core";
 import { action } from "./functions";
+import { recoverClosed } from "./recovery";
 import { newToken, tokenHash } from "./token";
-
-const ai = createApi<{ mcpTicket: {
-  consume: FunctionReference<"mutation", { turnId: string; ticketHash: string }, boolean>;
-} }>("ai");
 
 export const openTurn = pluginOnly(action({
   on: "caller",
   args: { threadId: v.string(), turnId: v.string(), folder: v.string(), ticket: v.string(), agentId: v.string() },
   async handler(ctx, { ticket, agentId, ...turn }) {
+    await recoverClosed(ctx, internal.sessions);
+    const id = newToken();
+    const token = newToken();
+    const hash = tokenHash(token);
+    let reserved = false;
     let grant: string | undefined;
-    let hash: string | undefined;
+    let expiresAt = Date.now() + grantLifetime;
     try {
       if (!ctx.call.threadId || ctx.call.threadId !== turn.threadId)
         return { notice: "MCP unavailable: the turn has no caller thread." };
-      if (!/^[a-f0-9]{64}$/.test(ticket) || !await ctx.runMutation(ai.mcpTicket.consume, {
-        turnId: turn.turnId, ticketHash: tokenHash(ticket),
-      })) return { notice: "MCP unavailable: the turn did not authorize a session." };
-      await retryClosed(ctx).catch(() => {});
+      if (!/^[a-f0-9]{64}$/.test(ticket))
+        return { notice: "MCP unavailable: the turn did not authorize a session." };
       if (process.platform === "win32" && agentId === "claude")
         return { notice: "MCP unavailable: Claude requires private turn files, which are not supported on Windows." };
-      grant = await mintGrant(ctx);
       const url = await ctx.runAction(internal.sessions.endpoint, {});
-      if (!url) throw new Error("No embedded Runner endpoint");
-      const token = newToken();
-      const id = newToken();
-      hash = tokenHash(token);
+      if (!url) return { notice: "MCP unavailable: this Runner is connected to a hosted Server." };
       const catalog = toCatalog(await publicFunctions(ctx));
       const rules = await ctx.runQuery(internal.settings.ownRules, {});
       const tools = enabledTools(catalog, new Map(rules)).map(({ name, functionName, kind }) => ({
         name, functionName, kind,
       }));
-      await ctx.runMutation(internal.sessions.save, {
-        id, grant, hash, tools, threadId: turn.threadId, turnId: turn.turnId, folder: turn.folder,
-        expiresAt: Date.now() + grantLifetime,
+      reserved = await ctx.runMutation(internal.sessions.reserve, {
+        id, hash, tools, ...turn, expiresAt, ticketHash: tokenHash(ticket),
       });
+      if (!reserved) return { notice: "MCP unavailable: the turn did not authorize a session." };
+      grant = await mintGrant(ctx);
+      expiresAt = Date.now() + grantLifetime;
+      if (!await ctx.runMutation(internal.sessions.attachGrant, { id, grant, expiresAt, closing: false }))
+        throw new Error("The turn closed before its MCP session was ready");
       return { id, session: { url, token, grant, tools: tools.map(({ name }) => name) } };
     } catch (cause) {
-      if (grant) await revokeGrant(ctx, grant).catch(() => {});
-      if (hash) await ctx.runMutation(internal.sessions.drop, { hash }).catch(() => {});
+      if (reserved) await ctx.runMutation(internal.sessions.markClosed, { id }).catch(() => {});
+      if (grant) {
+        try {
+          await revokeGrant(ctx, grant);
+        } catch {
+          await ctx.runMutation(internal.sessions.attachGrant, { id, grant, expiresAt, closing: true }).catch(() => {});
+          return { notice: unavailable(cause) };
+        }
+      }
+      if (reserved) await ctx.runMutation(internal.sessions.drop, { hash }).catch(() => {});
       return { notice: unavailable(cause) };
     }
   },
 }));
 
-async function retryClosed(ctx: CallerActionContext) {
-  const rows = await ctx.runQuery(internal.sessions.closedForCaller, {});
-  for (const { id, grant, hash } of rows) {
-    if (!id || !grant) continue;
-    await revokeGrant(ctx, grant);
-    await ctx.runMutation(internal.sessions.drop, { hash });
-  }
-}
-
 export const closeTurn = pluginOnly(action({
   on: "caller",
   args: { id: v.string() },
   async handler(ctx, { id }) {
-    const row = await ctx.runQuery(internal.sessions.owned, { id });
-    if (!row?.grant) return;
-    await ctx.runMutation(internal.sessions.markClosed, { id });
-    await revokeGrant(ctx, row.grant);
-    await ctx.runMutation(internal.sessions.drop, { hash: row.hash });
+    try {
+      await ctx.runMutation(internal.sessions.markClosed, { id });
+    } finally {
+      await recoverClosed(ctx, internal.sessions);
+    }
   },
 }));

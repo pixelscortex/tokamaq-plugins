@@ -1,4 +1,4 @@
-import { createTrigger, v, type AuthContext, type DatabaseReader, type ModelFromSchema } from "@tokamaq/sdk";
+import { createApi, createTrigger, v, type AuthContext, type DatabaseReader, type FunctionReference, type ModelFromSchema } from "@tokamaq/sdk";
 import { loopbackEndpoint } from "./core";
 import { internalAction, internalMutation, internalQuery } from "./functions";
 import schema, { tool } from "./schema";
@@ -6,15 +6,32 @@ import { tables } from "plugin:ai/tables";
 
 export const endpoint = internalAction({ handler: loopbackEndpoint });
 
-export const save = internalMutation({
+const ai = createApi<{ mcpTicket: {
+  consume: FunctionReference<"mutation", { turnId: string; ticketHash: string }, boolean>;
+} }>("ai");
+
+export const reserve = internalMutation({
   args: {
-    id: v.string(), grant: v.string(), hash: v.string(), threadId: v.string(), turnId: v.string(), folder: v.string(),
-    tools: v.array(tool), expiresAt: v.number(),
+    id: v.string(), hash: v.string(), threadId: v.string(), turnId: v.string(), folder: v.string(),
+    tools: v.array(tool), expiresAt: v.number(), ticketHash: v.string(),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, { ticketHash, ...session }) => {
+    if (!await ctx.runMutation(ai.mcpTicket.consume, { turnId: session.turnId, ticketHash })) return false;
     await ctx.db.insert("sessions", {
-      ...args, member: ctx.auth.user.id, device: ctx.auth.device.id,
+      ...session, member: ctx.auth.user.id, device: ctx.auth.device.id,
     });
+    return true;
+  },
+});
+
+export const attachGrant = internalMutation({
+  args: { id: v.string(), grant: v.string(), expiresAt: v.number(), closing: v.boolean() },
+  async handler(ctx, { id, grant, expiresAt, closing }) {
+    const row = await ownedSession(ctx.db, ctx.auth, id);
+    if (!row) return false;
+    const closed = closing || row.closed === true;
+    await ctx.db.patch(row._id, { grant, expiresAt, closed });
+    return !closed;
   },
 });
 
@@ -31,11 +48,6 @@ async function ownedSession(db: DatabaseReader<ModelFromSchema<typeof schema>>, 
   return row && row.member === auth.user.id && row.device === auth.device.id ? row : null;
 }
 
-export const owned = internalQuery({
-  args: { id: v.string() },
-  handler: (ctx, { id }) => ownedSession(ctx.db, ctx.auth, id),
-});
-
 export const markClosed = internalMutation({
   args: { id: v.string() },
   async handler(ctx, { id }) {
@@ -47,12 +59,12 @@ export const markClosed = internalMutation({
 export const closedForCaller = internalQuery({
   async handler(ctx) {
     return ctx.db.query("sessions").withIndex("by_owner_closed", (q) =>
-      q.eq("member", ctx.auth.user.id).eq("device", ctx.auth.device.id).eq("closed", true)).take(128);
+      q.eq("member", ctx.auth.user.id).eq("device", ctx.auth.device.id).eq("closed", true)).collect();
   },
 });
 
-// Maintenance has no caller identity and cannot invoke actions. Expired grants
-// are already invalid in core; a signed-in action retries terminal rows sooner.
+// The Runner already invalidates grants on restart and plugin reload. Maintenance
+// cannot revoke with a member's identity; only delete rows past their grant expiry.
 export const sweep = internalMutation({
   handler: async (ctx) => {
     const expired = await ctx.db.query("sessions").withIndex("by_expiry", (q) =>

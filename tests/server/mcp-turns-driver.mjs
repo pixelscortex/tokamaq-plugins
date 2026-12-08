@@ -85,6 +85,10 @@ try {
   const secondWindow = await app.mcp.otherWindow();
   const a = await begin(owner, "MCP hold");
   const b = await begin(secondWindow, "MCP hold");
+  for (const name of ["ai/choices:get", "ai/choices:creator"]) {
+    const tool = catalog.functions.find((fn) => fn.name === name);
+    assert.deepEqual(tool?.args.fields.threadId, { kind: "ref", table: "chat.threads" });
+  }
   const list = await rpc(endpoint(), "tools/list", {}, a.capture);
   assert.equal(list.status, 200);
   assert.equal(await grantStatus(a.capture), 204);
@@ -212,7 +216,10 @@ try {
         }), null);
         answered = question.id;
       };
-      if (chosen.id === "claude") await decline("use", /^mcp__tokamaq__chat__messages__post$/);
+      if (chosen.id === "claude") {
+        await decline("use", /^mcp__tokamaq__chat__messages__post$/);
+        await decline("use", /^mcp__personal__chat__threads__get$/);
+      }
       await decline("run", /tokamaq-approval/);
     };
     const result = await app.sendAndWait(thread, topic, { access: "ask", signal: abort.signal, onTurn: answerShell });
@@ -220,6 +227,17 @@ try {
     assert.equal((await app.getThread(thread)).title, `MCP-OK-${chosen.id}`);
     console.log(`ok     fake ${chosen.id} runs enabled MCP tools in Ask first and asks about the shell`);
   }
+
+  const abandoned = await begin(app.mcp.client, "MCP hold");
+  await app.mcp.client.mutation(mcp["session-probe"].endedWithoutClose, { turnId: abandoned.turn.turnId });
+  await refused(abandoned.capture);
+  assert.equal(await grantStatus(abandoned.capture), 204);
+  await app.mcp.client.action(mcp.servers.list, {});
+  assert.equal(await grantStatus(abandoned.capture), 401);
+  assert.equal(await app.mcp.client.query(mcp["session-probe"].count, { turnId: abandoned.turn.turnId }), 0);
+  await app.stopTurn(abandoned.turn);
+  await abandoned.promise;
+  console.log("ok     the next signed-in MCP action revokes a closed turn’s abandoned grant");
 
   const expired = await begin(app.mcp.client, "MCP hold");
   await app.mcp.client.mutation(mcp["session-probe"].expire, { turnId: expired.turn.turnId });

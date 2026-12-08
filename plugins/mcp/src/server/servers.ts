@@ -2,7 +2,9 @@
 import { lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { v, type CallerActionContext } from "@tokamaq/sdk";
+import { internal } from "./_generated/internal";
 import { action } from "./functions";
+import { recoverClosed } from "./recovery";
 import { tokenHash } from "./token";
 
 type Registration =
@@ -102,6 +104,7 @@ function checkName(name: string) {
 export const list = action({
   on: "caller",
   handler: async (ctx) => {
+    await recoverClosed(ctx, internal.sessions);
     try {
       return (await read(pathFor(ctx))).map(visible);
     } catch {
@@ -114,6 +117,7 @@ export const set = action({
   on: "caller",
   args: { name: v.string(), server: serverInput },
   handler: async (ctx, { name, server }) => {
+    await recoverClosed(ctx, internal.sessions);
     checkName(name);
     await update(ctx, (servers) => {
       const index = servers.findIndex((entry) => entry.name === name);
