@@ -115,6 +115,14 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
       await cp(join(import.meta.dirname, "../../server/fixtures/mcp-endpoint-audit.ts"), join(mcpServer, "endpoint-audit.ts"));
       await writeFile(endpoint, `import { auditEndpoint } from "./endpoint-audit";\n${source.replace(declaration, "const endpoint = httpAction(")}\nexport const turn = httpAction({ path: "/turn", handler: auditEndpoint(endpoint.handler) });\n`);
       await cp(join(import.meta.dirname, "../../server/fixtures/mcp-session-probe.ts"), join(mcpServer, "session-probe.ts"));
+      if (proxy) {
+        const hub = join(mcpServer, "hub.ts");
+        const code = await readFile(hub, "utf8");
+        const marker = "const folder = await ctx.runQuery(internal.sessions.hubFolder, { id });";
+        assert.ok(code.includes(marker), "MCP hub failure fixture could not locate startup");
+        await writeFile(hub, `import { stat } from "node:fs/promises";\n${code.replace(marker,
+          'if (await stat(process.env.TOKAMAQ_APP_DATA_DIR + "/fail-proxy-hub").catch(() => null)) throw new Error("Fixture hub startup failure");\n      ' + marker)}`);
+      }
       await appendFile(join(mcpServer, "api.ts"), '\nexport { count, endedWithoutClose, expire, fullGrants, grantOnce, sessionOwner } from "./session-probe";\n');
       for (const id of ids) buildPlugin(join(sources, id), process.execPath, env);
       const probe = join(sources, "mcp-probe");

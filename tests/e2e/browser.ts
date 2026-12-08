@@ -68,7 +68,7 @@ await buildAgentPlugins(scratch, (id: string) => join(plugins, id, "dist"));
 await failAutomaticStops(join(plugins, "ai", "dist"));
 for (const [directory, ids] of [
   [plugins, ["code", "basic-auth"]],
-  [env.TOKAMAQ_E2E_EXTRA_PLUGINS, ["agent-proxy", "ai-profiles", "claude", "codex", "code-sync"]],
+  [env.TOKAMAQ_E2E_EXTRA_PLUGINS, ["agent-proxy", "ai-profiles", "claude", "codex", "code-sync", "mcp"]],
 ] as const) {
   for (const id of ids) {
     const source = join(workspace, "plugins", id);

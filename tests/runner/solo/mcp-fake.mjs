@@ -82,6 +82,17 @@ async function start(prompt) {
     if (claude) send({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } });
     else notify("item/completed", { item: { ...item, status: "completed" } });
   };
+  if (prompt.startsWith("MCP hub failure probe")) {
+    const found = await rpc(tokamaq.url, "tools/list", {}, session);
+    const names = found.result?.tools.map(({ name }) => name) ?? [];
+    if (!names.includes("chat__threads__get") || names.some((name) => name.startsWith("remote__")))
+      throw new Error("The hub failure did not leave only Tokamaq tools available");
+    await tool("tokamaq", "chat__threads__get", async () => {
+      const result = await rpc(tokamaq.url, "tools/call", { name: "chat__threads__get", arguments: {} }, session);
+      if (!result.result || result.result.isError) throw new Error("Read tool failed");
+    });
+    return end("completed");
+  }
   if (prompt.startsWith("MCP proxy")) {
     const found = await rpc(tokamaq.url, "tools/list", {}, session);
     const names = found.result?.tools.map(({ name }) => name) ?? [];

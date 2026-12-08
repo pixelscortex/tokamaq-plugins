@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, unlink } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createApi, isFailure } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
 import { configMetadata } from "./mcp-gate.mjs";
@@ -50,7 +50,7 @@ export async function proxyGate({ app, step, root, realAgents, mcpFixture, upstr
   }) : [fake, { id: "claude", model: "haiku" }];
   const config = await Promise.all(realAgents.map(configMetadata));
 
-  async function connect(replay = true) {
+  async function connect({ replay = true, paste = false } = {}) {
     const flow = await action(mcp.oauth.start, { name: "remote" }, "OAuth start");
     const authorization = await fetch(flow.authorize, { redirect: "manual" });
     assert.equal(authorization.status, 302);
@@ -61,9 +61,16 @@ export async function proxyGate({ app, step, root, realAgents, mcpFixture, upstr
     await assert.rejects(window().action(mcp.oauth.finish, {
       name: "remote", hash: flow.hash, state: "0".repeat(64), code: "incorrect",
     }));
-    assert.equal((await fetch(callback)).status, 200, "The real OAuth return route did not accept the state");
-    assert.equal(await window().query(mcp["oauth-pending"].status, { hash: flow.hash }), true);
-    await action(mcp.oauth.finish, { name: "remote", hash: flow.hash }, "OAuth completion");
+    if (paste) {
+      await action(mcp.oauth.finish, { name: "remote", hash: flow.hash, code: callback.searchParams.get("code") }, "Pasted OAuth code");
+      await assert.rejects(window().action(mcp.oauth.finish, {
+        name: "remote", hash: flow.hash, code: callback.searchParams.get("code"),
+      }));
+    } else {
+      assert.equal((await fetch(callback)).status, 200, "The real OAuth return route did not accept the state");
+      assert.equal(await window().query(mcp["oauth-pending"].status, { hash: flow.hash }), true);
+      await action(mcp.oauth.finish, { name: "remote", hash: flow.hash }, "OAuth completion");
+    }
     if (replay) {
       assert.equal((await fetch(callback)).status, 400, "Replayed state was accepted");
       await assert.rejects(window().action(mcp.oauth.finish, { name: "remote", hash: flow.hash }));
@@ -83,11 +90,22 @@ export async function proxyGate({ app, step, root, realAgents, mcpFixture, upstr
     upstream.assertClean(await state(), "registrations");
   });
   await step("Complete PKCE through the loopback route; reject wrong and replayed state", connect);
+  async function review(name) {
+    return action(mcp.servers.tools, { name }, "Review tools");
+  }
+
+  async function enable(name, tool) {
+    const listed = await review(name);
+    const reviewed = listed.filter((row) => row.name === tool).map(({ name, fingerprint }) => ({ name, fingerprint }));
+    assert.equal(reviewed.length, 1, "The selected tool was missing");
+    return action(mcp.servers.setTool, { name, tool, enabled: true, reviewed }, `enable ${tool}`);
+  }
+
   await step("Enable only selected tools; refuse the redirect", async () => {
     assert.ok((await action(mcp.servers.tools, { name: "remote" }, "list tools")).every((tool) => !tool.enabled));
     for (const [name, tool] of [["remote", "remote_nonce"], ["stdio", "stdio_nonce"], ["stdio", "count"],
-      ["stdio", "slow"], ["fixed", "large"], ["fixed", "echo_secret"]])
-      await action(mcp.servers.setTool, { name, tool, enabled: true }, `enable ${tool}`);
+      ["stdio", "slow"], ["fixed", "large"], ["fixed", "echo_secret"], ["fixed", "bulk"]])
+      await enable(name, tool);
     await assert.rejects(window().action(mcp.servers.tools, { name: "redirect" }));
     assert.equal((await state()).find(({ name }) => name === "redirect").lastError, "The server redirected the request.");
     const refused = await action(source.tools.clientRefusal, {}, "consumer identity check");
@@ -140,6 +158,12 @@ export async function proxyGate({ app, step, root, realAgents, mcpFixture, upstr
           assert.equal(JSON.parse(echo.result?.content?.[0]?.text).threadId, turn.threadId);
           const large = await call("fixed__large", {}, session);
           assert.equal(large.result?.isError, true);
+          if (!real) {
+            const bulk = await Promise.all(Array.from({ length: 10 }, () => call("fixed__bulk", {}, session)));
+            assert.ok(bulk.every(({ result }) => result?.content[0].text.length === 680_000));
+            assert.equal(upstream.largePeak, 4);
+            assert.equal(await hubCount(), 1, "Concurrent large replies reset the caller realm");
+          }
           const secret = await call("fixed__echo_secret", {}, session);
           assert.equal(secret.result?.isError, true);
           upstream.assertClean(secret, "upstream tool error");
@@ -190,17 +214,165 @@ export async function proxyGate({ app, step, root, realAgents, mcpFixture, upstr
     await after(turn, session, from);
   });
 
-  await step("Revoke OAuth, repeat registration after Runner restart and disable changed schema", async () => {
+  if (!realAgents.length) await step("Simultaneous sessions own separate stdio clients; edits stop both", async () => {
+    const first = await app.startThread(folder, fake);
+    const second = await app.startThread(folder, fake);
+    const from = (await getEvents()).length;
+    const release = mcpFixture.holdNext();
+    const seen = [Promise.withResolvers(), Promise.withResolvers()];
+    const done = Promise.withResolvers();
+    const running = [first, second].map((thread, index) => app.sendAndWait(thread, "MCP proxy held", {
+      signal, onTurn: async (turn) => {
+        try {
+          seen[index].resolve({ turn, session: await capture(turn) });
+          await done.promise;
+        } catch (error) { seen[index].reject(error); throw error; }
+      },
+    }));
+    try {
+      const both = await Promise.all(seen.map(({ promise }) => promise));
+      assert.equal(await hubCount(), 2);
+      assert.equal((await probe("tools/list", {}, { token: both[0].session.token, grant: both[1].session.grant })).status, 401);
+      for (const { session } of both) {
+        const firstCount = await call("stdio__count", {}, session);
+        assert.equal(firstCount.result?.content[0]?.text, "1");
+      }
+      const records = (await getEvents()).slice(from).filter((value) => value.spawned);
+      assert.equal(new Set(records.map(({ spawned }) => spawned)).size, 2);
+      const stdio = { type: "stdio", command: process.execPath, args: [file, journal, createHash("sha256").update(upstream.stdioSecret).digest("hex")] };
+      await action(mcp.servers.set, { name: "stdio", server: stdio }, "Edit while both turns run");
+      await app.poll("edited registration exits in both sessions", () =>
+        records.every(({ spawned, child }) => !alive(spawned) && !alive(child)), 5_000);
+      for (const { session } of both) {
+        const result = await call("stdio__count", {}, session);
+        assert.ok(result.result?.isError || result.error);
+      }
+      await enable("stdio", "count");
+      release();
+      const third = await app.startThread(folder, fake);
+      await app.sendAndWait(third, "MCP proxy held", { signal, onTurn: async (turn) => {
+        const session = await capture(turn);
+        const before = (await getEvents()).length;
+        assert.equal((await call("stdio__count", {}, session)).result?.content[0]?.text, "1");
+        const [record] = (await getEvents()).slice(before).filter((value) => value.spawned);
+        await action(mcp.servers.remove, { name: "stdio" }, "Remove during a turn");
+        await app.poll("removed registration exits", () => !alive(record.spawned) && !alive(record.child), 5_000);
+        await app.requestLocalStop(turn);
+      } });
+      for (const { turn } of both) await app.requestLocalStop(turn);
+    } finally { release(); done.resolve(); await Promise.allSettled(running); }
+    assert.equal(await hubCount(), 0);
+  });
+
+  await step("Paste the code after Runner restart and reject changed tool definitions", async () => {
     await app.restartApp();
     assert.equal(await hubCount(), 0);
-    await connect(false);
+    await connect({ replay: false, paste: true });
     assert.equal(upstream.registrations, 2, "OAuth did not renew the changed loopback redirect registration");
-    upstream.changeSchema();
-    const tools = await action(mcp.servers.tools, { name: "remote" }, "changed schema list");
-    assert.deepEqual(tools.find(({ name }) => name === "remote_nonce"), { name: "remote_nonce", enabled: false, changed: true });
+    const reviewed = (await review("remote")).filter(({ name }) => name === "remote_nonce")
+      .map(({ name, fingerprint }) => ({ name, fingerprint }));
+    upstream.changeDescription();
+    const approve = await action(mcp.servers.setTool, { name: "remote", enabled: true, reviewed }, "Submit stale displayed fingerprints");
+    assert.deepEqual(approve.changed, ["remote_nonce"]);
+    const changed = (await review("remote")).find(({ name }) => name === "remote_nonce");
+    assert.equal(changed.description, "Updated description");
+    assert.equal(changed.enabled, false);
+    assert.equal(changed.changed, true);
+    assert.ok(!(await review("remote")).find(({ name }) => name === "hidden").enabled);
     await action(mcp.oauth.disconnect, { name: "remote" }, "OAuth disconnect");
     assert.deepEqual(upstream.revoked, [true, true]);
   });
+
+  if (!realAgents.length) await step("Reject a metadata issuer mismatch before sending credentials", async () => {
+    upstream.wrongIssuer(true);
+    try {
+      const before = upstream.registrations;
+      await assert.rejects(window().action(mcp.oauth.start, { name: "remote" }));
+      assert.equal(upstream.registrations, before);
+    } finally { upstream.wrongIssuer(false); }
+    const flow = await action(mcp.oauth.start, { name: "remote" }, "OAuth start");
+    const authorization = await fetch(flow.authorize, { redirect: "manual" });
+    const callback = new URL(authorization.headers.get("location"));
+    const before = upstream.exchanges;
+    await assert.rejects(window().action(mcp.oauth.finish, {
+      name: "remote", hash: flow.hash, code: callback.searchParams.get("code"), iss: origin + "/wrong-issuer",
+    }));
+    assert.equal(upstream.exchanges, before, "The mismatched issuer reached the token endpoint");
+  });
+
+  if (!realAgents.length) await step("Refresh a rejected list once and never replay a tool call", async () => {
+    await connect({ replay: false, paste: true });
+    upstream.reject("tools/list");
+    let before = upstream.refreshes;
+    assert.ok((await review("remote")).length);
+    assert.equal(upstream.refreshes - before, 1);
+    await enable("remote", "remote_nonce");
+    const thread = await app.startThread(folder, fake);
+    const release = mcpFixture.holdNext();
+    try {
+      await app.sendAndWait(thread, "MCP proxy held", { signal, onTurn: async (turn) => {
+        const session = await capture(turn);
+        assert.ok((await probe("tools/list", {}, session)).result?.tools.some(({ name }) => name === "remote__remote_nonce"));
+        upstream.reject("tools/call");
+        before = upstream.refreshes;
+        const calls = upstream.calls.length;
+        assert.equal((await call("remote__remote_nonce", {}, session)).result?.isError, true);
+        assert.equal(upstream.refreshes - before, 1);
+        assert.equal(upstream.calls.length - calls, 1);
+        release();
+        await app.requestLocalStop(turn);
+      } });
+    } finally { release(); }
+  });
+
+  if (!realAgents.length) await step("Failed refresh needs attention once and never prints credentials", async () => {
+    for (const failure of ["malformed", "invalid_grant"]) {
+      await connect({ replay: false, paste: true });
+      await enable("remote", "remote_nonce");
+      upstream.reject("tools/list", failure);
+      const before = upstream.refreshes;
+      if (failure === "malformed") {
+        const thread = await app.startThread(folder, fake);
+        const turn = await app.sendAndWait(thread, "MCP proxy held", { signal, onTurn: async (turn) => {
+          const session = await capture(turn);
+          const result = await call("remote__remote_nonce", {}, session);
+          assert.equal(result.result?.isError, true);
+          upstream.assertClean(result, "failed refresh tool response");
+          await app.requestLocalStop(turn);
+        } });
+        upstream.assertClean(await app.turnSteps(turn), "failed refresh turn steps");
+        upstream.assertClean(turn.error, "failed refresh turn error");
+      }
+      for (let i = 0; i < 2; i++) {
+        const error = await window().action(mcp.servers.tools, { name: "remote" }).then(
+          () => null, (error) => String(error),
+        );
+        assert.ok(error, "Tool list unexpectedly succeeded");
+        upstream.assertClean(error, "failed refresh error");
+      }
+      assert.equal(upstream.refreshes - before, 1);
+      const data = await state();
+      upstream.assertClean(data, "failed refresh settings");
+      assert.equal(data.find(({ name }) => name === "remote")?.connection, "needs-attention");
+      upstream.reject("", undefined);
+    }
+  });
+
+  if (!realAgents.length) await step("A failed hub leaves Tokamaq tools available and adds one notice", async () => {
+    for (const name of ["chat/threads:get"])
+      await window().mutation(mcp.settings.setTool, { scope: "function", name, enabled: true });
+    const flag = join(root, "fail-proxy-hub");
+    await writeFile(flag, "");
+    try {
+      const thread = await app.startThread(folder, fake);
+      const turn = await app.sendAndWait(thread, "MCP hub failure probe", { signal });
+      assert.equal(turn.state, "done");
+      assert.equal(turn.hookNotice, "Registered MCP servers are unavailable for this turn. Tokamaq tools are still available.");
+      assert.equal(await hubCount(), 0);
+      assert.ok(app.mcp.requests().some(({ tool, status }) => tool === "chat__threads__get" && status === 200));
+    } finally { await unlink(flag); }
+  });
+
   if (realAgents.length) await step("Personal CLI configuration retains size and mtime", async () => {
     for (const [index, agent] of realAgents.entries()) assert.deepEqual(await configMetadata(agent), config[index]);
   });

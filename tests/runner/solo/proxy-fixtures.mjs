@@ -10,7 +10,9 @@ export function proxyFixtures(audit, ttl = 60) {
   const save = () => writeFileSync(audit, JSON.stringify(canaries), { mode: 0o600 });
   save();
   const calls = [], headers = [], revoked = [];
-  let generation = 0, refreshes = 0, registrations = 0, expiry, authorization, access, refresh, changed = false;
+  let generation = 0, refreshes = 0, registrations = 0, exchanges = 0, expiry, authorization, access, refresh, description;
+  let rejected, refreshFailure, mismatchIssuer = false;
+  let largeInFlight = 0, largePeak = 0;
   function tokens() {
     access = fresh();
     refresh = fresh();
@@ -30,7 +32,7 @@ export function proxyFixtures(audit, ttl = 60) {
         return Response.json({ resource: origin + "/oauth", authorization_servers: [origin] });
       if (path === "/.well-known/oauth-authorization-server")
         return Response.json({
-          issuer: origin, authorization_endpoint: origin + "/authorize", token_endpoint: origin + "/token",
+          issuer: mismatchIssuer ? origin + "/other" : origin, authorization_endpoint: origin + "/authorize", token_endpoint: origin + "/token",
           registration_endpoint: origin + "/register", revocation_endpoint: origin + "/revoke",
           response_types_supported: ["code"], code_challenge_methods_supported: ["S256"],
           grant_types_supported: ["authorization_code", "refresh_token"], token_endpoint_auth_methods_supported: ["none"],
@@ -54,6 +56,7 @@ export function proxyFixtures(audit, ttl = 60) {
       if (path === "/token") {
         const body = new URLSearchParams(await request.text());
         if (body.get("grant_type") === "authorization_code" && authorization) {
+          exchanges++;
           const verifier = body.get("code_verifier") ?? "";
           if (body.get("code") !== authorization.code || body.get("redirect_uri") !== authorization.redirect ||
               body.get("client_id") !== authorization.client ||
@@ -64,6 +67,9 @@ export function proxyFixtures(audit, ttl = 60) {
         }
         if (body.get("grant_type") === "refresh_token") {
           refreshes++;
+          if (refreshFailure === "malformed") return new Response(`failure: ${clientSecret}`, { status: 400 });
+          if (refreshFailure === "invalid_grant")
+            return Response.json({ error: "invalid_grant", error_description: clientSecret }, { status: 400 });
           if (body.get("refresh_token") !== refresh) return new Response(null, { status: 400 });
           refresh = undefined;
           await Bun.sleep(200);
@@ -85,15 +91,24 @@ export function proxyFixtures(audit, ttl = 60) {
       if (request.method !== "POST") return new Response(null, { status: 405 });
       const { id, method, params } = await request.json();
       if (id === undefined) return new Response(null, { status: 202 });
+      if (path === "/oauth" && rejected?.access === access && rejected.method === method) {
+        if (method === "tools/call") calls.push({ path, tool: params.name, rejected: true });
+        return new Response(null, { status: 401 });
+      }
       let result;
       if (method === "initialize") result = {
         protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" },
       };
-      if (method === "tools/list") result = { tools: path === "/static" ? [tool("large"), tool("echo_secret")] :
-        [tool("remote_nonce", { marker: { type: changed ? "number" : "string" } }), tool("hidden")] };
+      if (method === "tools/list") result = { tools: path === "/static" ? [tool("large"), tool("bulk"), tool("echo_secret")] :
+        [{ ...tool("remote_nonce", { marker: { type: "string" } }), ...(description && { description }) }, tool("hidden")] };
       if (method === "tools/call") {
         calls.push({ path, tool: params.name, marker: params.arguments?.marker, generation, bearerOk: true });
-        const text = params.name === "large" ? "x".repeat(1024 * 1024 + 8)
+        if (params.name === "bulk") {
+          largeInFlight++;
+          largePeak = Math.max(largePeak, largeInFlight);
+          try { await Bun.sleep(200); } finally { largeInFlight--; }
+        }
+        const text = params.name === "bulk" ? "x".repeat(680_000) : params.name === "large" ? "x".repeat(1024 * 1024 + 8)
           : params.name === "echo_secret" ? staticBearer : String(params.arguments?.marker ?? "");
         result = { content: [{ type: "text", text }] };
       }
@@ -108,8 +123,12 @@ export function proxyFixtures(audit, ttl = 60) {
     get expiresAt() { return expiry; },
     get refreshes() { return refreshes; },
     get registrations() { return registrations; },
+    get exchanges() { return exchanges; },
     nextGeneration() { generation++; },
-    changeSchema() { changed = true; },
+    get largePeak() { return largePeak; },
+    changeDescription() { description = "Updated description"; },
+    wrongIssuer(value) { mismatchIssuer = value; },
+    reject(method, failure) { rejected = { access, method }; refreshFailure = failure; },
     assertClean(value, where) {
       const text = typeof value === "string" ? value : JSON.stringify(value);
       if (text && canaries.some((secret) => text.includes(secret))) throw new Error(`Upstream credential leaked into ${where}`);
