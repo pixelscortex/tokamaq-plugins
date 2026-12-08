@@ -4,6 +4,7 @@ import { runnerApp } from "../../support/runner-app.mjs";
 import { installCommands } from "./agents.mjs";
 
 const retryable = /\b(?:rate[- ]limit(?:ed)?|too many requests|usage limit)\b/i;
+const explicitLimit = (message) => retryable.test(message?.split("\n", 1)[0] ?? "");
 const connection = /\b(?:bootstrap|handshake|connection|discovery|could not start|before receiving the prompt)\b/i;
 
 export function soloApp(root, agents, onLogLine, options) {
@@ -26,9 +27,11 @@ export function soloApp(root, agents, onLogLine, options) {
       const before = await count("agent-launches");
       try {
         const first = await app.sendAndWait(thread, prompt, opts);
-        if (first.state !== "failed" || !retryable.test(first.error ?? "")) return first;
+        if (first.state !== "failed" || !explicitLimit(first.error)) return first;
       } catch (error) {
-        if (opts.onTurn || await count("agent-launches") !== before || !connection.test(error.message) || !app.running) throw error;
+        const prePrompt = !opts.onTurn && await count("agent-launches") === before && connection.test(error.message);
+        const limit = error.name !== "AssertionError" && explicitLimit(error.message);
+        if (!app.running || opts.signal?.aborted || (!limit && !prePrompt)) throw error;
       }
       return app.sendAndWait(thread, prompt, opts);
     },
