@@ -1,0 +1,29 @@
+tests/runner/solo/wire.mjs
+  s_4c1529c8e42ee7::t_d2890b5858d9c1 48,55-61,63,91
+  s_4c1529c8e42ee7::t_3ff6550b3d2410 18,45,49,62,100-101,108-110
+tests/runner/solo/mcp-gate.mjs
+  s_4c1529c8e42ee7::t_d2890b5858d9c1 5,144,147
+  s_4c1529c8e42ee7::t_3ff6550b3d2410 128,146,148,204
+tests/runner/solo/mcp-fixtures.mjs
+  s_4c1529c8e42ee7::t_d2890b5858d9c1 2-20
+  s_4c1529c8e42ee7::t_3ff6550b3d2410 29-31
+tests/runner/solo/proxy-gate.mjs
+  s_4c1529c8e42ee7::t_a96510c011a590 263-266
+  s_4c1529c8e42ee7::t_d2890b5858d9c1 7,39,42-43,45,239-262,267-271
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6c8ee47c59284a110d7bd0fba92355dee0cf5c46",
+  "prompts": {},
+  "sessions": {
+    "s_4c1529c8e42ee7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25583-de83-7751-bd30-a11ab385cd25",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
