@@ -85,6 +85,11 @@ export async function deleteTree(path: string): Promise<void> {
 // ---- Build ------------------------------------------------------------------
 
 function build(plugin: Plugin): boolean {
+  const prebuild = join(plugin.folder, "bundle-client.ts");
+  if (existsSync(prebuild)) {
+    const result = spawnSync(process.execPath, [prebuild], { cwd: plugin.folder, stdio: "inherit" });
+    if (result.status !== 0) return false;
+  }
   const result = spawnSync(
     process.execPath,
     [join(repo, "node_modules/@tokamaq/build/src/build.ts"), plugin.folder],

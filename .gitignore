@@ -10,3 +10,5 @@ dist/
 
 # Playwright traces and reports.
 .ci-results/
+
+/plugins/mcp/portable-client.js
