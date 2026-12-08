@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createApi } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
 import { auditLaunch, auditShell, auditStored } from "./credentials.mjs";
@@ -31,10 +31,11 @@ export async function pluginReload(context) {
     const client = app.mcp.client;
     await client.mutation(mcp.settings.setTool, { scope: "function", name: "abc/hello:ping", enabled: true });
     const thread = await app.startThread(folder, agent);
+    const resultPath = `mcp-result-${version}`;
     await step(`${agent.id}: call plugin revision ${version} over MCP`, async () => {
       const release = mcpFixture.holdNext();
       let capture;
-      const turn = await app.send(thread, "Call the Tokamaq MCP tool abc__hello__ping once. Then run: tokamaq-check-shell > mcp-shell-audit", {
+      const turn = await app.send(thread, `Call the Tokamaq MCP tool abc__hello__ping once. Write only its returned v value to ${resultPath}. Run: tokamaq-check-shell > mcp-shell-audit`, {
         signal, onTurn: async (turn) => {
           try { capture = await auditLaunch(context, turn, agent); }
           finally { release(); }
@@ -43,6 +44,7 @@ export async function pluginReload(context) {
       assert.equal(turn.state, "done", turn.error);
       const calls = await client.query(mcp.activity.recent, {});
       assert.ok(calls.some(({ turnId, tool, ok }) => turnId === turn.turnId && tool === "abc__hello__ping" && ok));
+      assert.equal((await readFile(join(folder, resultPath), "utf8")).trim(), String(version));
       await auditStored(context, thread, turn, capture);
       await auditShell(folder);
     });
