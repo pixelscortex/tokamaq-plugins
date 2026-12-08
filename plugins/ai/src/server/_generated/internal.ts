@@ -8,9 +8,19 @@ type References = {
     readonly "clear": ReferenceFromDefinition<typeof import("../mcpTicket")["clear"]>;
     readonly "issue": ReferenceFromDefinition<typeof import("../mcpTicket")["issue"]>;
   };
+  readonly "task-data": {
+    readonly "childThread": ReferenceFromDefinition<typeof import("../task-data")["childThread"]>;
+    readonly "readOwned": ReferenceFromDefinition<typeof import("../task-data")["readOwned"]>;
+    readonly "readParent": ReferenceFromDefinition<typeof import("../task-data")["readParent"]>;
+    readonly "reserve": ReferenceFromDefinition<typeof import("../task-data")["reserve"]>;
+  };
 };
 export const internal: References = createApi("ai", [
   "liveness:sweep",
   "mcpTicket:clear",
   "mcpTicket:issue",
+  "task-data:childThread",
+  "task-data:readOwned",
+  "task-data:readParent",
+  "task-data:reserve",
 ]);

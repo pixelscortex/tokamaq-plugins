@@ -2,7 +2,7 @@ import { createFunctions, type DatabaseReader, type Doc, type ModelFromSchema } 
 import { ACTIVE, ENDED } from "../shared/turn-shared";
 import schema from "./schema";
 
-export const { query, mutation, internalMutation } = createFunctions(schema);
+export const { query, mutation, internalQuery, internalMutation } = createFunctions(schema);
 export type Model = ModelFromSchema<typeof schema>;
 export type Turn = Doc<Model, "turns">;
 /**
