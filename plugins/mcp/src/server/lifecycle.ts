@@ -3,7 +3,7 @@ import { api as ai } from "plugin:ai/server";
 import { internal } from "./_generated/internal";
 import { enabledTools, toCatalog } from "./catalog";
 import { grantLifetime, mintGrant, publicFunctions, revokeGrant, unavailable } from "./core";
-import { registeredServers } from "./servers";
+import { registeredServers, saveOutcomes } from "./servers";
 import { newToken, tokenHash } from "./token";
 
 export const openTurn = hook(ai.turn.points.mcpStart, {
@@ -44,11 +44,17 @@ export const openTurn = hook(ai.turn.points.mcpStart, {
 export const closeTurn = hook(ai.turn.points.mcpEnd, {
   async before(ctx, session) {
     if (!session) return session;
-    const { token, grant } = session;
-    await Promise.all([
-      revokeGrant(ctx, grant).catch(() => {}),
-      ctx.runMutation(internal.sessions.drop, { hash: tokenHash(token) }).catch(() => {}),
-    ]);
+    const { token, grant, calls } = session;
+    const hash = tokenHash(token);
+    const revoke = revokeGrant(ctx, grant).catch(() => {});
+    if (calls.length) {
+      const events = calls.map(({ server, tool, ok }) => ({ tool: `${server}: ${tool}`, ok }));
+      await Promise.all([
+        ctx.runMutation(internal.activity.recordExternal, { hash, calls: events }).catch(() => {}),
+        saveOutcomes(ctx, calls).catch(() => {}),
+      ]);
+    }
+    await Promise.all([revoke, ctx.runMutation(internal.sessions.drop, { hash }).catch(() => {})]);
     return session;
   },
 });

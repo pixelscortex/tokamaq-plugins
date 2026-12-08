@@ -129,6 +129,13 @@ try {
   assert.equal(await app.mcp.client.query(mcp["session-probe"].count, { turnId: done.turn.turnId }), 0);
   await refused(done.capture);
   assert.equal((await app.getThread(done.thread)).title, "MCP-OK-codex");
+  const used = await app.mcp.client.action(mcp.servers.list, {});
+  assert.ok(used.every(({ state }) => state === "used"));
+  fixture.assertNoSecrets(JSON.stringify(used));
+  const recent = await app.mcp.client.query(mcp.activity.recent, {});
+  for (const tool of ["fixture_http: http_nonce", "fixture_stdio: stdio_nonce"])
+    assert.ok(recent.some((call) => call.turnId === done.turn.turnId && call.tool === tool && call.ok));
+
   console.log("ok     done and failed runs revoke the bearer; enabled rename succeeds");
 } catch (cause) {
   throw new Error(`${redact(cause.message)}${diagnostics.length ? "\n" + diagnostics.join("\n") : ""}`);

@@ -1,6 +1,6 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { useClient, useQuery, view } from "@tokamaq/sdk/client";
-import { Button, Input, ScrollArea, StatusIcon, Switch, Textarea } from "@tokamaq/ui";
+import { Button, Collapsible, Input, ScrollArea, StatusIcon, Switch, Textarea } from "@tokamaq/ui";
 import { isFailure, type ArgsOf, type ResultOf } from "@tokamaq/sdk";
 import { api } from "../server/_generated/api";
 
@@ -32,7 +32,7 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
       group.push(tool);
       grouped.set(tool.plugin, group);
     }
-    return [...grouped].sort(([a], [b]) => a.localeCompare(b));
+    return grouped;
   });
 
   async function save(change: () => Promise<unknown>, message: string) {
@@ -79,10 +79,12 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
           <For each={servers()}>
             {(server) => (
               <div class="flex min-h-10 items-center gap-3">
-                <StatusIcon status="done" label={`${server.name}, registered`} />
+                <StatusIcon status={server.state === "failed" ? "failed" : "done"}
+                  label={`${server.name}, ${server.state === "configured" ? "registered" : "last call"}`} />
                 <div class="min-w-0 flex-1">
                   <p class="text-row">{server.name}</p>
                   <p class="truncate text-data text-ink-3">{server.type === "http" ? server.url : server.command}</p>
+                  <Show when={server.lastError}><p class="text-label text-removed">{server.lastError}</p></Show>
                 </div>
                 <Button variant="ghost" onClick={() => setEditing(server)} disabled={busy()}>Edit</Button>
                 <Button variant="ghost" onClick={() => void save(async () => {
@@ -100,45 +102,48 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
           <p class="text-row text-ink-2">Queries start enabled. Mutations and actions start disabled.</p>
           <Input aria-label="Filter plugin tools" placeholder="Find a tool" value={filter()}
             onInput={(event) => setFilter(event.currentTarget.value)} />
-          <For each={groups()}>
-            {([plugin, entries]) => (
-              <details class="py-2">
-                <summary class="min-h-8 cursor-pointer text-row focus-ring">{plugin} · {entries.length} tools</summary>
-                <div class="flex flex-col gap-2 ps-4">
+          <For each={[...groups().keys()].sort()}>
+            {(plugin) => {
+              const entries = () => groups().get(plugin) ?? [];
+              return <Collapsible.Root>
+                <Collapsible.Trigger variant="quiet" class="w-full" trail={`${entries().length} tools`}>
+                  {plugin}
+                </Collapsible.Trigger>
+                <Collapsible.Panel class="flex flex-col gap-2 ps-4">
                   <div class="flex min-h-10 items-center gap-3">
                     <span class="flex-1 text-label text-ink-2">Plugin default</span>
                     <Button variant="ghost" onClick={() => void save(() => client.mutation(api.settings.setTool, {
                       scope: "plugin", name: plugin, enabled: null,
-                    }), "Could not reset the plugin default.")} disabled={busy() || entries[0]?.pluginRule === null}>
+                    }), "Could not reset the plugin default.")} disabled={busy() || entries()[0]?.pluginRule === null}>
                       Reset
                     </Button>
-                    <Switch aria-label={`Allow all tools from ${plugin}`} checked={entries[0]?.pluginRule === true}
+                    <Switch aria-label={`Allow all tools from ${plugin}`} checked={entries()[0]?.pluginRule === true}
                       disabled={busy()} onCheckedChange={(enabled) => void save(() => client.mutation(api.settings.setTool, {
                         scope: "plugin", name: plugin, enabled,
                       }), "Could not change the plugin default.")} />
                   </div>
-                  <For each={entries}>
+                  <For each={entries()} keyed={(tool) => tool.functionName}>
                     {(tool) => (
                       <div class="flex min-h-10 items-center gap-3">
                         <div class="min-w-0 flex-1">
-                          <p class="break-all text-data">{tool.functionName}</p>
-                          <p class="text-label text-ink-3">{tool.kind}</p>
+                          <p class="break-all text-data">{tool().functionName}</p>
+                          <p class="text-label text-ink-3">{tool().kind}</p>
                         </div>
                         <Button variant="ghost" disabled={busy()} onClick={() => void save(() => client.mutation(api.settings.setTool, {
-                          scope: "function", name: tool.functionName, enabled: null,
+                          scope: "function", name: tool().functionName, enabled: null,
                         }), "Could not reset this tool.")}>Reset</Button>
-                        <Switch aria-label={`Allow ${tool.functionName}`} checked={tool.enabled} disabled={busy()}
+                        <Switch aria-label={`Allow ${tool().functionName}`} checked={tool().enabled} disabled={busy()}
                           onCheckedChange={(enabled) => void save(() => client.mutation(api.settings.setTool, {
-                            scope: "function", name: tool.functionName, enabled,
+                            scope: "function", name: tool().functionName, enabled,
                           }), "Could not change this tool.")} />
                       </div>
                     )}
                   </For>
-                </div>
-              </details>
-            )}
+                </Collapsible.Panel>
+              </Collapsible.Root>;
+            }}
           </For>
-          <Show when={tools.data() && groups().length === 0}><p class="text-row text-ink-3">No matching tools.</p></Show>
+          <Show when={tools.data() && groups().size === 0}><p class="text-row text-ink-3">No matching tools.</p></Show>
         </section>
         <section data-part="recent-calls" class="flex flex-col gap-3">
           <h2 class="text-read font-semibold">Recent tool calls</h2>

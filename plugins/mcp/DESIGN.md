@@ -29,10 +29,10 @@ agents and may add an MCP availability notice to the existing turn details.
 
 ## Primitives used
 
-Button, Input, ScrollArea, StatusIcon, Switch and Textarea.
+Button, Collapsible, Input, ScrollArea, StatusIcon, Switch and Textarea.
 
 ## Open questions
 
-Registered external servers connect inside each CLI. This screen can show
-registration state and local storage errors; it does not probe third-party
-servers or claim they are online.
+Registered external servers connect inside each CLI. This screen shows registration
+state and the latest tool outcome reported by the CLI. A failed outcome gets
+a generic error; connection probes and raw CLI diagnostics are not exposed.

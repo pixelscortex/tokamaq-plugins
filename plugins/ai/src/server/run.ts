@@ -38,6 +38,7 @@ import {
 import { asking, pendingQuestion, sessionKey, settle } from "./questions";
 import { access, answer as answerValue, type stepReport } from "./schema";
 import { keepAlive } from "./keep-alive";
+import { mcpActivity, type McpCall } from "./mcp-activity";
 import { hooksFor } from "./turn-hooks";
 import { windowKey, workingOn } from "./working";
 
@@ -200,9 +201,12 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
   });
   let mcp: McpSession | undefined;
   let mcpNotice: string | undefined;
+  let external: ReturnType<typeof mcpActivity> | undefined;
   const closeMcp = async () => {
     if (!mcp) return;
-    await point(ctx, "mcpEnd", { token: mcp.token, grant: mcp.grant } as Pick<McpSession, "token" | "grant"> | null)
+    await point(ctx, "mcpEnd", {
+      token: mcp.token, grant: mcp.grant, calls: external?.values() ?? [],
+    } as (Pick<McpSession, "token" | "grant"> & { calls: McpCall[] }) | null)
       .then(() => { mcp = undefined; }, () => {});
   };
   try {
@@ -237,7 +241,14 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
           ...(launchSettings && { launchSettings }),
           ...(sessionId === undefined ? {} : { sessionId }),
         };
-        const reports = { ...writer.reports, sessionChanged: questions.sessionChanged };
+        external = mcp ? mcpActivity(mcp, provider.id) : undefined;
+        const reports = {
+          ...writer.reports, sessionChanged: questions.sessionChanged,
+          tool(tool: Parameters<Run["tool"]>[0]) {
+            external?.add(tool);
+            writer.reports.tool(tool);
+          },
+        };
         const result = await startAgent(
           provider,
           { threadId, turnId, ...input },
