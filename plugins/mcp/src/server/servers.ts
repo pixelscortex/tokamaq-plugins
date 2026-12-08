@@ -5,7 +5,7 @@ import { action } from "./functions";
 import { recoverClosed } from "./recovery";
 import { newToken } from "./token";
 import { registrations, type Registration } from "./registration-store";
-import { editServer, inspectServer, reservedNames } from "./registered-tools";
+import { editServer, inspectServer, reserved, reservedNames } from "./registered-tools";
 import { schemaHash } from "./upstream";
 
 const namePattern = /^[a-z][a-z0-9_-]{0,23}$/;
@@ -74,7 +74,7 @@ export const set = action({
   handler: async (ctx, { name, server }) => {
     await recoverClosed(ctx, internal.sessions);
     checkName(name);
-    if (reservedNames(await ctx.functions.list()).has(name))
+    if (reserved(name, reservedNames(await ctx.functions.list())))
       throw new Error("That server name is reserved for an installed plugin.");
     await registrations(ctx).update((servers) => {
       const index = servers.findIndex((entry) => entry.name === name);
@@ -168,7 +168,7 @@ export const setTool = action({
       if (server) await set(server, []);
       return;
     }
-    if (reservedNames(await ctx.functions.list()).has(name)) throw new Error("That server name is reserved.");
+    if (reserved(name, reservedNames(await ctx.functions.list()))) throw new Error("That server name is reserved.");
     await inspectServer(ctx, name, async (conn, server) => {
       const choices = conn.tools.filter(({ name }) => tool === undefined || name === tool);
       if (tool !== undefined && !choices.length) throw new Error("That tool is unavailable.");

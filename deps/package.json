@@ -5,6 +5,7 @@
   "workspaces": ["plugin-support"],
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
+    "@noble/ciphers": "2.4.0",
     "@noble/hashes": "2.0.1",
     "@tokamaq-plugin/support": "workspace:*",
     "marked": "18.2.0"

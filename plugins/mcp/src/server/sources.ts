@@ -41,12 +41,12 @@ export async function sourceCatalog(sources: readonly Source[]) {
     try {
       const tools = safeReply(await implementation.listTools(), []) as unknown as McpTool[];
       if (!Array.isArray(tools) || tools.length > 200) return [];
-      return tools.flatMap((tool) => {
-        if (typeof tool?.name !== "string" || tool.inputSchema?.type !== "object") return [];
-        const name = toolName(plugin, tool.name);
-        return name ? [{
-          name, plugin, tool, implementation, rule: ruleName(plugin, tool),
-        }] : [];
+      return tools.flatMap((item) => {
+        if (typeof item?.name !== "string" || item.inputSchema?.type !== "object") return [];
+        const { name: original, inputSchema, description } = item;
+        const tool = { name: original, inputSchema, ...(typeof description === "string" && { description }) };
+        const name = toolName(plugin, original);
+        return name ? [{ name, plugin, tool, implementation, rule: ruleName(plugin, tool) }] : [];
       });
     } catch { return []; }
   }));

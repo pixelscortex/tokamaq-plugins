@@ -2,12 +2,12 @@ import { v, type CallerActionContext } from "@tokamaq/sdk";
 import { auth } from "../../portable-client.js";
 import { internal } from "./_generated/internal";
 import { action } from "./functions";
+import { disconnectClients } from "./hub";
 import { unseal } from "./oauth-callback";
-import { authOptions, oauthProvider, oauthURL, type Remote } from "./oauth-client";
+import { authOptions, oauthFetch, oauthProvider, oauthURL, type Remote } from "./oauth-client";
 import { lifetime } from "./oauth-pending";
 import { registrations, type OAuth, type RegistrationStore } from "./registration-store";
 import { newToken, tokenHash } from "./token";
-import { boundedFetch } from "./upstream";
 
 const invalid = "This MCP connection attempt is invalid or has expired.";
 
@@ -92,7 +92,7 @@ export const finish = action({
     if (!record) throw new Error(invalid);
     try {
       if (!pasted && record.sealed) {
-        const input = JSON.parse(await unseal(pending.state, record.sealed)) as { code: string; iss: string | null };
+        const input = JSON.parse(unseal(pending.state, record.sealed)) as { code: string; iss: string | null };
         code = input.code;
         iss = input.iss ?? undefined;
       }
@@ -122,6 +122,7 @@ export const disconnect = action({
     if (!await commit(store, server, (row) => ({
       ...row, oauth: { clientId: row.oauth?.clientId }, revision: newToken(), lastError: undefined,
     }))) return;
+    disconnectClients(store, name);
     const oauth = server.oauth;
     const metadata = oauth?.discovery?.authorizationServerMetadata;
     const revocation = metadata && "revocation_endpoint" in metadata ? metadata.revocation_endpoint : undefined;
@@ -133,7 +134,7 @@ export const disconnect = action({
         body.set("client_id", oauth.client.client_id);
         if (oauth.client.client_secret) body.set("client_secret", oauth.client.client_secret);
       }
-      const response = await boundedFetch(endpoint, { method: "POST", body, signal: AbortSignal.timeout(10_000) });
+      const response = await oauthFetch(endpoint, { method: "POST", body });
       await response.body?.cancel();
     }));
   },

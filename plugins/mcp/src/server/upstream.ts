@@ -70,12 +70,13 @@ function stdio(child: RunningProcess): Transport {
             if (message) this.onmessage?.(message);
           }
         } catch (error) {
-          this.onerror?.(new UpstreamError(problem(error, problems.call)));
+          const fallback = error instanceof Error && error.message.includes("line exceeds 1 MiB") ? problems.large : problems.call;
+          this.onerror?.(new UpstreamError(problem(error, fallback)));
         } finally {
           if (!closed) await this.close();
         }
       })();
-      void (async () => { for await (const _ of child.stderr) {} })().catch(() => {});
+      void (async () => { for await (const _ of child.stderr) {} })().catch(() => this.close()).catch(() => {});
       void child.exited.catch(() => {});
     },
     async send(message) { child.write(serializeMessage(message)); },

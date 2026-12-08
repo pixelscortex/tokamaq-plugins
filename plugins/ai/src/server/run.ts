@@ -48,6 +48,7 @@ import { RELOADED, STOP_POLL_MS } from "../shared/turn-timing";
 
 const mcpApi = createApi<{
   hub: {
+    activate: FunctionReference<"action", { id: string }, boolean>;
     hold: FunctionReference<"action", { id: string }, null>;
     ready: FunctionReference<"action", { id: string }, string[] | null>;
   };
@@ -264,7 +265,8 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
             return null;
           };
           const names = await Promise.race([readiness(), wait(2_100).then(() => null)]);
-          if (names && mcp) mcp = { ...mcp, tools: [...new Set([...mcp.tools, ...names])] };
+          if (names && mcp && mcpSessionId && await ctx.runAction(mcpApi.hub.activate, { id }).catch(() => false))
+            mcp = { ...mcp, tools: [...new Set([...mcp.tools, ...names])] };
           else mcpNotice = "Registered MCP servers are unavailable for this turn. Tokamaq tools are still available.";
         }
         const input = {

@@ -1,3 +1,4 @@
+import { excludedFunction } from "./excluded-functions";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import { registrations, type Registration, type RegistrationStore } from "./registration-store";
 import { authorization } from "./oauth-client";
@@ -5,7 +6,11 @@ import type { McpTool } from "./protocol";
 import { openUpstream, problem, problems, schemaHash, toolName, type Upstream } from "./upstream";
 
 export function reservedNames(entries: Awaited<ReturnType<CallerActionContext["functions"]["list"]>>) {
-  return new Set(["tokamaq", "mcp", "ai", ...entries.map(({ name }) => name.split("/")[0])]);
+  return new Set(["tokamaq", "ai", ...entries.map(({ name }) => name.split("/")[0])]);
+}
+
+export function reserved(name: string, names: ReadonlySet<string | undefined>) {
+  return names.has(name) || excludedFunction(name, "", "");
 }
 
 export function editServer(
@@ -41,7 +46,7 @@ export async function reconcile(store: RegistrationStore, server: Registration, 
 export async function approved(ctx: CallerActionContext) {
   const store = registrations(ctx);
   const excluded = reservedNames(await ctx.functions.list());
-  return (await store.list()).filter(({ name, grants }) => !excluded.has(name) && grants && Object.keys(grants).length);
+  return (await store.list()).filter(({ name, grants }) => !reserved(name, excluded) && grants && Object.keys(grants).length);
 }
 
 export function approvedNames(servers: readonly Registration[]) {

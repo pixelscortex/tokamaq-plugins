@@ -4,13 +4,14 @@ import { action, internalAction } from "./functions";
 import { authorization } from "./oauth-client";
 import { providers, sourceArgs, sourceCatalog, sourceName, sourceRules } from "./sources";
 import type { McpTool, ToolResult } from "./protocol";
-import { approved, approvedNames, reconcile, reservedNames, serverError } from "./registered-tools";
+import { approved, approvedNames, reconcile, reserved, reservedNames, serverError } from "./registered-tools";
 import { registrations, type Registration, type RegistrationStore } from "./registration-store";
 import { openUpstream, privateValues, problem, problems, safeReply, schemaHash, toolName, type Upstream } from "./upstream";
 
 type Hub = {
   ctx: CallerActionContext;
   folder: string;
+  active: boolean;
   controller: AbortController;
   store: RegistrationStore;
   snapshot: readonly Registration[];
@@ -20,6 +21,10 @@ type Hub = {
 };
 
 const hubs = new Map<string, Hub>();
+
+export function activeHubCount() {
+  return hubs.size;
+}
 
 function ownHub(ctx: CallerActionContext, id: string) {
   const hub = hubs.get(id);
@@ -32,6 +37,14 @@ export function stopHub(ctx: CallerActionContext, id: string) {
   ownHub(ctx, id)?.controller.abort();
 }
 
+export function disconnectClients(store: RegistrationStore, server: string) {
+  for (const hub of hubs.values()) {
+    if (hub.store.key !== store.key) continue;
+    const opening = hub.clients.get(server);
+    if (opening) void opening.then((conn) => conn.close(), () => {});
+  }
+}
+
 export const hold = pluginOnly(action({
   on: "caller",
   args: { id: v.string() },
@@ -42,7 +55,7 @@ export const hold = pluginOnly(action({
     return ctx.withPrograms(async (stop, scoped) => {
       if (hubs.has(id) || ctx.signal.aborted || ctx.retiring?.aborted) return null;
       const controller = new AbortController();
-      const entry: Hub = { ctx: scoped, folder, controller, snapshot, rules, store: registrations(ctx), clients: new Map() };
+      const entry: Hub = { ctx: scoped, folder, active: false, controller, snapshot, rules, store: registrations(ctx), clients: new Map() };
       const abort = () => controller.abort();
       const ended = new Promise<void>((resolve) => {
         controller.signal.addEventListener("abort", () => {
@@ -75,6 +88,17 @@ export const ready = pluginOnly(action({
   },
 }));
 
+export const activate = pluginOnly(action({
+  on: "caller",
+  args: { id: v.string() },
+  handler: (ctx, { id }) => {
+    const hub = ownHub(ctx, id);
+    if (!hub) return false;
+    hub.active = true;
+    return true;
+  },
+}));
+
 function connect(hub: Hub, server: Registration) {
   const existing = hub.clients.get(server.name);
   if (existing) return existing;
@@ -98,7 +122,7 @@ async function currentServers(ctx: CallerActionContext, hub: Hub) {
   const current = await hub.store.list();
   return hub.snapshot.flatMap((before) => {
     const now = current.find((server) => server.name === before.name && server.revision === before.revision);
-    return now && !names.has(now.name) ? [{ before, now }] : [];
+    return now && !reserved(now.name, names) ? [{ before, now }] : [];
   });
 }
 
@@ -120,7 +144,7 @@ export const listTools = internalAction({
   args: { id: v.string() },
   async handler(ctx, { id }): Promise<McpTool[]> {
     const hub = ownHub(ctx, id);
-    if (!hub) return [];
+    if (!hub?.active) return [];
     const [servers, sources] = await Promise.all([currentServers(ctx, hub), sourceTools(ctx, hub)]);
     const groups = await Promise.all(servers.map(async ({ before, now }) => {
       if (!Object.keys(now.grants ?? {}).length) return [];
@@ -142,7 +166,8 @@ export const callTool = internalAction({
   args: { id: v.string(), name: v.string(), args: v.any() },
   async handler(ctx, { id, name, args }): Promise<ToolResult> {
     const hub = ownHub(ctx, id);
-    if (!hub) return { ok: false, error: "disabled" };
+    if (!hub?.active || !approvedNames(hub.snapshot).includes(name) &&
+        ![...hub.rules].some((rule) => sourceName(rule) === name)) return { ok: false, error: "disabled" };
     const candidates = (await currentServers(ctx, hub)).flatMap(({ before, now }) =>
       Object.keys(before.grants ?? {}).filter((tool) => toolName(now.name, tool) === name &&
         Object.hasOwn(now.grants ?? {}, tool)).map((tool) => ({ before, now, tool })));
@@ -166,7 +191,7 @@ export const callTool = internalAction({
       return { ok: true, upstream: true, value: await conn.call(tool, args as JsonObject, ctx.signal, privateValues(latest)) };
     } catch (error) {
       const reason = problem(error, problems.call);
-      await serverError(hub.store, now, reason);
+      if (!hub.controller.signal.aborted && !ctx.signal.aborted) await serverError(hub.store, now, reason);
       return { ok: false, error: "failed", reason };
     }
   },

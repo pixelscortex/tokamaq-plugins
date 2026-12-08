@@ -43,7 +43,8 @@ export const take = internalMutation({
     const row = await ctx.db.query("oauthReturns").withIndex("by_hash", (q) => q.eq("hash", hash)).first();
     if (!row || row.used || row.expiresAt <= Date.now() ||
         row.member !== ctx.auth.user.id || row.device !== ctx.auth.device.id || (!pasted && !row.sealed)) return null;
-    await ctx.db.patch(row._id, { used: true, sealed: undefined });
-    return { sealed: row.sealed ?? null };
+    const { _id, _creationTime, sealed, ...attempt } = row;
+    await ctx.db.replace(_id, { ...attempt, used: true });
+    return { sealed: sealed ?? null };
   },
 });

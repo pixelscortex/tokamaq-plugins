@@ -85,7 +85,10 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
   }
 
   createEffect(() => returned.data() && !busy() && attempt(), (flow) => {
-    if (flow) void save(() => finishOAuth(flow), "Could not finish OAuth. Start a new connection and try again.");
+    if (flow) void save(async () => {
+      try { await finishOAuth(flow); }
+      finally { setAttempt(undefined); await refresh(); }
+    }, "Could not finish OAuth. Start a new connection and try again.");
   });
   const refresh = async () => {
     const listed = await client.action(api.servers.list, {});

@@ -27,7 +27,7 @@ export const callback = httpAction({
       return page(false);
     try {
       return page(await ctx.runMutation(internal["oauth-pending"].receive, {
-        hash: tokenHash(state), sealed: await seal(state, JSON.stringify({ code, iss })),
+        hash: tokenHash(state), sealed: seal(state, JSON.stringify({ code, iss })),
       }) === true);
     } catch {
       return page(false);

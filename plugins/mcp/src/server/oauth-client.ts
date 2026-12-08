@@ -44,16 +44,26 @@ export function oauthURL(value: string) {
   return url;
 }
 
+export async function oauthFetch(input: string | URL | Request, init?: RequestInit) {
+  oauthURL(input instanceof Request ? input.url : String(input));
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), 15_000);
+  try {
+    const response = await boundedFetch(input, { ...init, signal: deadline.signal });
+    const data = response.body ? await response.arrayBuffer() : null;
+    return new Response(data, { status: response.status, headers: response.headers });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function authOptions(server: Remote, oauth: OAuth): AuthOptions {
   const url = oauthURL(server.url);
   const known = oauth.discovery?.resourceMetadataUrl;
   return {
     serverUrl: url.href,
     resourceMetadataUrl: known ? oauthURL(known) : new URL(`/.well-known/oauth-protected-resource${url.pathname === "/" ? "" : url.pathname}`, url.href),
-    fetchFn: async (input, init) => {
-      oauthURL(input instanceof Request ? input.url : String(input));
-      return boundedFetch(input, { ...init, signal: AbortSignal.timeout(15_000) });
-    },
+    fetchFn: oauthFetch,
   };
 }
 
