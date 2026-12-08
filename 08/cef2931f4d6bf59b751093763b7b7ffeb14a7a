@@ -1,0 +1,21 @@
+plugins/ai/tests/task-limits.test.ts
+  s_66efccdbd7f53c::t_113003df5a31a1 1
+tests/e2e/browser/ai-tasks.spec.ts
+  s_66efccdbd7f53c::t_97ba355aff8e5e 35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "08cef2931f4d6bf59b751093763b7b7ffeb14a7a",
+  "prompts": {},
+  "sessions": {
+    "s_66efccdbd7f53c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2560e-6144-7653-9018-4f000ea7b9bd",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
