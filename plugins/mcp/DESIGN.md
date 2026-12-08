@@ -18,7 +18,7 @@ that can show data from other threads carry a visible note. Recent calls
 show the tool, turn, time and outcome.
 
 Paper: [App 1:1 · MCP](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/p-U-0),
-“MCP settings.”
+covers tool review, stdio registration, OAuth setup, and the paste-code fallback.
 
 ## Parts it offers
 

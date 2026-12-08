@@ -52,7 +52,9 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
 
   async function changeTools(name: string, enabled: boolean, tools: readonly ServerTool[], tool?: string) {
     const reviewed = enabled ? tools.map(({ name, fingerprint }) => ({ name, fingerprint })) : undefined;
-    const result = await client.action(api.servers.setTool, { name, enabled, tool, reviewed });
+    const result = await client.action(api.servers.setTool, {
+      name, enabled, ...(tool !== undefined && { tool }), ...(reviewed !== undefined && { reviewed }),
+    });
     if (isFailure(result)) throw new Error();
     await loadTools(name);
     if (result.changed.length) setError("Some tools changed. Review the current definitions before turning them on.");
