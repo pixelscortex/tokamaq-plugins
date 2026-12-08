@@ -1,6 +1,6 @@
 import type { CallerActionContext, RunningProcess } from "@tokamaq/sdk";
 import {
-  accountIdentity, failure, firstOutput, probe, remaining, DISCOVERY_MS, spawnFailure,
+  accountIdentity, compareSemver, failure, firstOutput, probe, remaining, DISCOVERY_MS, spawnFailure,
 } from "@tokamaq-plugin/support/agent-start";
 
 export const minimumVersion = "2.1.330";
@@ -140,11 +140,7 @@ export function open(
 
 export function parseVersion(stdout: string) {
   const version = stdout.match(/(?:^|[^\w])v?(\d+\.\d+\.\d+)\b/i)?.[1];
-  if (!version) return;
-  const actual = version.split(".").map(Number);
-  const minimum = minimumVersion.split(".").map(Number);
-  const diff = actual.findIndex((part, index) => part !== minimum[index]);
-  return diff === -1 || actual[diff] > minimum[diff] ? "ready" : "old";
+  return version ? compareSemver(version, minimumVersion) : undefined;
 }
 
 export async function signedIn(ctx: CallerActionContext, path?: string, deadline?: number): Promise<{ identity?: string } | undefined> {

@@ -182,6 +182,13 @@ export async function probe(
   }
 }
 
+export function compareSemver(actual: string, minimum: string): "ready" | "old" {
+  const got = actual.split(".").map(Number);
+  const need = minimum.split(".").map(Number);
+  const diff = got.findIndex((part, i) => part !== need[i]);
+  return diff === -1 || got[diff]! > need[diff]! ? "ready" : "old";
+}
+
 export function versionCheck(
   name: Name,
   parse: (output: string) => "ready" | "old" | undefined,
@@ -361,6 +368,75 @@ export async function discoverCatalog<T extends { models: readonly unknown[] }>(
   throw failure(name, path, "model list", started, "ModelsUnavailable");
 }
 
+type AgentInfoBase = Ready & {
+  installed: boolean;
+  remembered?: true;
+  updateRequired?: string;
+  problem?: { kind: Exclude<Kind, "NotInstalled">; message: string; account?: true };
+};
+
+export function createAgentInfo<T extends AgentInfoBase>(config: {
+  name: Name;
+  unavailable: T;
+  stat: (path: string) => Promise<FileStat & Stamp>;
+  parseVersion: (output: string) => "ready" | "old" | undefined;
+  outdated: Partial<T>;
+  discover: (
+    ctx: CallerActionContext,
+    path: string | undefined,
+    end: number,
+    available: T,
+    report: (account: string | undefined, answer: T) => void,
+  ) => Promise<T>;
+}) {
+  const discovery = agentDiscovery<T>(config.name);
+  const check = versionCheck(config.name, config.parseVersion);
+  const available = { ...config.unavailable, installed: true };
+  async function read(
+    ctx: CallerActionContext,
+    opts: { setupDeadline?: number; startupDeadline?: number; preferRemembered?: boolean },
+    env?: Readonly<Record<string, string>>,
+  ): Promise<T> {
+    const deadline = opts.setupDeadline ?? opts.startupDeadline ?? Date.now() + DISCOVERY_MS;
+    const path = await locate(config.name, config.stat, env, deadline);
+    const checkVersion = async (end: number) =>
+      (await check(ctx, path, end, env, config.stat)) === "old" ? { ...available, ...config.outdated } : undefined;
+    if (env) return (await checkVersion(deadline)) ?? { ...available, signedIn: true };
+    const scope = await discoveryScope(config.name, path, config.stat, deadline);
+    if (opts.preferRemembered) {
+      const answer = discovery.remembered(scope);
+      if (answer) return { ...answer, remembered: true };
+    }
+    return discovery.read(scope, path, async (report, end) => {
+      const old = await checkVersion(end);
+      if (old) {
+        report(undefined, old);
+        return old;
+      }
+      return config.discover(ctx, path, end, available, report);
+    }, { deadline, setup: opts.setupDeadline !== undefined, signal: ctx.signal });
+  }
+  return async (
+    ctx: CallerActionContext,
+    opts: { setupDeadline?: number; startupDeadline?: number; preferRemembered?: boolean },
+    runWithLaunch?: (fn: (env: Readonly<Record<string, string>>) => Promise<T>) => Promise<T>,
+  ): Promise<T> => {
+    try {
+      return await (runWithLaunch ? runWithLaunch((env) => read(ctx, opts, env)) : read(ctx, opts));
+    } catch (error) {
+      if (!(error instanceof StartFailure) || ctx.signal?.aborted) throw error;
+      if (opts.startupDeadline !== undefined) recordStartupFailure(error);
+      if (error.kind === "NotInstalled") return config.unavailable;
+      if (opts.setupDeadline !== undefined) throw error;
+      return {
+        ...available,
+        signedIn: error.kind === "ModelsUnavailable",
+        problem: { kind: error.kind, message: error.message, ...(error.account && { account: true }) },
+      };
+    }
+  };
+}
+
 export async function interruptibleLaunch<
   Run extends { onStop(handler: () => void | Promise<void>): void },
   Result,
@@ -382,7 +458,12 @@ export async function interruptibleLaunch<
       if (stopped) void Promise.resolve(handler()).catch(() => {});
     } });
   });
-  return Promise.race([result, cancelled.then(() => ({ stopped: true as const }))]);
+  try {
+    return await Promise.race([result, cancelled.then(() => ({ stopped: true as const }))]);
+  } catch (error) {
+    recordStartupFailure(error);
+    throw error;
+  }
 }
 
 export function recordStartupFailure(cause: unknown): cause is StartFailure {

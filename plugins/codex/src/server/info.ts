@@ -1,56 +1,34 @@
 /// <reference types="node" />
 import { stat } from "node:fs/promises";
-import type { CallerActionContext } from "@tokamaq/sdk";
 import {
-  accountIdentity, agentDiscovery, discoverCatalog, discoveryScope, failure, locate, remaining,
-  DISCOVERY_MS, StartFailure, versionCheck,
+  accountIdentity, compareSemver, createAgentInfo, discoverCatalog, failure, remaining,
+  DISCOVERY_MS, StartFailure,
 } from "@tokamaq-plugin/support/agent-start";
 import type { Info } from "plugin:ai/contracts";
 import { AppServer, isRecord } from "./rpc";
 
 const MINIMUM_VERSION = "0.170.0";
-const INSTALL = "npm install -g @openai/codex";
-const SIGN_IN = "codex login";
-export const UNAVAILABLE: Info = {
-  installed: false,
-  signedIn: false,
-  install: INSTALL,
-  signIn: SIGN_IN,
-  models: [],
-  modes: [],
-  speeds: [],
-};
 
-const discovery = agentDiscovery<Info>("Codex");
-
-export async function codexInfo(
-  ctx: CallerActionContext,
-  setupDeadline?: number,
-  env?: Readonly<Record<string, string>>,
-  startupDeadline?: number,
-  preferRemembered = false,
-): Promise<Info> {
-  const deadline = setupDeadline ?? startupDeadline ?? Date.now() + DISCOVERY_MS;
-  const path = await locate("Codex", stat, env, deadline);
-  const available = { ...UNAVAILABLE, installed: true };
-  const checkVersion = async (end: number) => {
-    const version = await support(ctx, path, end, env, stat);
-    return version === "old"
-      ? { ...available, updateRequired: `Codex needs Codex CLI ${MINIMUM_VERSION} or later. Update Codex, then try again.` }
-      : undefined;
-  };
-  if (env) return await checkVersion(deadline) ?? { ...available, signedIn: true };
-  const scope = await discoveryScope("Codex", path, stat, deadline);
-  if (preferRemembered) {
-    const answer = discovery.remembered(scope);
-    if (answer) return { ...answer, remembered: true };
-  }
-  return discovery.read(scope, path, async (report, end) => {
-    const old = await checkVersion(end);
-    if (old) {
-      report(undefined, old);
-      return old;
-    }
+export const readCodexInfo = createAgentInfo<Info>({
+  name: "Codex",
+  unavailable: {
+    installed: false,
+    signedIn: false,
+    install: "npm install -g @openai/codex",
+    signIn: "codex login",
+    models: [],
+    modes: [],
+    speeds: [],
+  },
+  stat,
+  parseVersion(stdout) {
+    const version = stdout.match(/^codex-cli (\d+\.\d+\.\d+)(?:-[\w.-]+)?(?:\+[\w.-]+)?$/m)?.[1];
+    return version ? compareSemver(version, MINIMUM_VERSION) : undefined;
+  },
+  outdated: {
+    updateRequired: `Codex needs Codex CLI ${MINIMUM_VERSION} or later. Update Codex, then try again.`,
+  },
+  async discover(ctx, path, end, available, report) {
     const app = new AppServer(ctx, undefined, undefined, path, end);
     try {
       await app.initialize(remaining(DISCOVERY_MS, end));
@@ -78,8 +56,8 @@ export async function codexInfo(
     } finally {
       await app.close();
     }
-  }, { deadline, setup: setupDeadline !== undefined, signal: ctx.signal });
-}
+  },
+});
 
 type Account = { account: unknown; requiresOpenaiAuth: unknown; userId?: unknown; workspaceRouting?: unknown };
 
@@ -137,17 +115,8 @@ async function listModels(app: AppServer, deadline: number) {
   };
 }
 
-async function listModes(app: AppServer, deadline: number) {
+export async function listModes(app: AppServer, deadline: number) {
   const { data } = await app.call<{ data: { mode: string | null }[] }>("collaborationMode/list", {}, remaining(DISCOVERY_MS, deadline));
   // No selection already means Default. Keep it first when explicitly selected.
   return ["default", "plan"].filter((mode) => data.some((preset) => preset.mode === mode));
 }
-
-const support = versionCheck("Codex", (stdout) => {
-  const version = stdout.match(/^codex-cli (\d+)\.(\d+)\.(\d+)(?:-[\w.-]+)?(?:\+[\w.-]+)?$/m);
-  if (!version) return;
-  const minimum = MINIMUM_VERSION.split(".").map(Number);
-  const installed = version.slice(1).map(Number);
-  const firstDifference = installed.findIndex((part, i) => part !== minimum[i]);
-  return firstDifference === -1 || installed[firstDifference]! > minimum[firstDifference]! ? "ready" : "old";
-});
