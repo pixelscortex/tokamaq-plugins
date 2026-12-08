@@ -1,16 +1,15 @@
-import { v, type QueryContext, type ModelFromSchema } from "@tokamaq/sdk";
+import { v, type MutationContext, type QueryContext, type ModelFromSchema } from "@tokamaq/sdk";
 import { enabledTools, toCatalog } from "./catalog";
 import { publicFunctions } from "./core";
 import { internalQuery, mutation, query } from "./functions";
 import type schema from "./schema";
 
-async function rules(ctx: QueryContext<ModelFromSchema<typeof schema>>) {
+type Model = ModelFromSchema<typeof schema>;
+
+async function rules(ctx: QueryContext<Model>) {
   const rows = await ctx.db.query("rules")
     .withIndex("by_member", (q) => q.eq("member", ctx.auth.user.id)).collect();
-  return {
-    plugins: rows.filter((row) => row.scope === "plugin").map(({ name, enabled }) => [name, enabled] as const),
-    functions: rows.filter((row) => row.scope === "function").map(({ name, enabled }) => [name, enabled] as const),
-  };
+  return rows.filter((row) => row.scope === "function").map(({ name, enabled }) => [name, enabled] as const);
 }
 
 export const ownRules = internalQuery({ handler: rules });
@@ -18,31 +17,40 @@ export const ownRules = internalQuery({ handler: rules });
 export const tools = query({
   handler: async (ctx) => {
     const catalog = toCatalog(await publicFunctions(ctx));
-    const own = await rules(ctx);
-    const enabled = new Set(enabledTools(catalog, new Map(own.plugins), new Map(own.functions)).map(({ name }) => name));
-    const plugins = new Map(own.plugins);
-    return catalog.map(({ plugin, functionName, kind, name, description }) => ({
-      plugin, functionName, kind, description, enabled: enabled.has(name),
-      pluginRule: plugins.get(plugin) ?? null,
+    const enabled = new Set(enabledTools(catalog, new Map(await rules(ctx))).map(({ name }) => name));
+    return catalog.map(({ plugin, functionName, kind, name, description, crossThread }) => ({
+      plugin, functionName, kind, description, crossThread, enabled: enabled.has(name),
     }));
   },
 });
 
+async function saveRule(ctx: MutationContext<Model>, name: string, enabled: boolean) {
+  const member = ctx.auth.user.id;
+  const row = await ctx.db.query("rules").withIndex("by_rule", (q) =>
+    q.eq("member", member).eq("scope", "function").eq("name", name)).first();
+  if (!enabled) {
+    if (row) await ctx.db.delete(row._id);
+  } else if (row) {
+    if (!row.enabled) await ctx.db.patch(row._id, { enabled: true });
+  } else {
+    await ctx.db.insert("rules", { member, scope: "function", name, enabled: true });
+  }
+}
+
 export const setTool = mutation({
-  args: {
-    scope: v.union(v.literal("plugin"), v.literal("function")), name: v.string(),
-    enabled: v.union(v.boolean(), v.null()),
-  },
-  handler: async (ctx, { scope, name, enabled }) => {
+  args: { scope: v.literal("function"), name: v.string(), enabled: v.boolean() },
+  handler: async (ctx, { name, enabled }) => {
     const catalog = toCatalog(await publicFunctions(ctx));
-    if (!catalog.some((tool) => (scope === "plugin" ? tool.plugin : tool.functionName) === name))
-      throw new Error("That tool is unavailable.");
-    const member = ctx.auth.user.id;
-    const row = await ctx.db.query("rules").withIndex("by_rule", (q) =>
-      q.eq("member", member).eq("scope", scope).eq("name", name)).first();
-    if (enabled === null) {
-      if (row) await ctx.db.delete(row._id);
-    } else if (row) await ctx.db.patch(row._id, { enabled });
-    else await ctx.db.insert("rules", { member, scope, name, enabled });
+    if (!catalog.some((tool) => tool.functionName === name)) throw new Error("That tool is unavailable.");
+    await saveRule(ctx, name, enabled);
+  },
+});
+
+export const enableQueries = mutation({
+  args: { plugin: v.string() },
+  handler: async (ctx, { plugin }) => {
+    const catalog = toCatalog(await publicFunctions(ctx));
+    for (const { functionName } of catalog.filter((tool) => tool.plugin === plugin && tool.kind === "query"))
+      await saveRule(ctx, functionName, true);
   },
 });

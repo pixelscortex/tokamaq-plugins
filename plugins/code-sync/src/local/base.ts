@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { withoutRemoteCredentials } from "../remote";
 import type { CallerActionContext, Id } from "@tokamaq/sdk";
 import { readWorktree, resolveGitPath } from "./paths";
 import { api } from "../server/_generated/api";
@@ -34,7 +35,7 @@ export async function readBase(
     run(["remote", "get-url", "--", name]),
     run(["rev-parse", "--verify", "HEAD"]),
   ]);
-  const remote = url.out[0];
+  const remote = url.out[0] && withoutRemoteCredentials(url.out[0]);
   if (url.code !== 0 || !remote) throw new Error(gitError(url, "Could not read the Git remote URL."));
   const commit = head.out[0];
   if (head.code !== 0 || !commit) throw new Error(gitError(head, "Could not read the current Git commit."));

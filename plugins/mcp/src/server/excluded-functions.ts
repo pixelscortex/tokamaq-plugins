@@ -1,3 +1,6 @@
+import type { PublicFunction } from "./core";
+
+// Public function metadata does not identify sign-in providers. Add new sign-in plugins here.
 const excludedPlugins: ReadonlySet<string> = new Set([
   "auth", // Host sign-in and account operations are for the member.
   "basic-auth", // Credentials and member sign-in belong in the app.
@@ -15,17 +18,41 @@ const excludedModules: ReadonlySet<string> = new Set([
 ]);
 
 const excludedFunctions: ReadonlySet<string> = new Set([
+  "ai/choices:set", // Can change the model, agent or permission level for later turns.
   "chat/threads:remove", // Deletes a chat thread and schedules associated cleanup.
   "chat/threads:removeLocal", // Deletes a chat thread and may remove its worktree.
+  "code/worktrees:start", // Creates a worktree from a caller-selected path.
+  "code/worktrees:locate", // Adopts a worktree at a caller-selected path.
+  "code/worktrees:restore", // Recreates a worktree on the person's machine.
+  "code/worktrees:inspect", // Reads Git metadata from a caller-selected path.
   "code/worktrees:cleanupPending", // Removes worktrees waiting for cleanup.
+  "code/hooks:prune", // Removes snapshot refs and stashes from the thread repository.
+  "code/snapshots:after", // Writes a snapshot from a caller-selected path.
+  "code-sync/bases:get", // The base can disclose information about the configured Git remote.
 ]);
 
-// Core member, device and plugin administration are reserved host operations,
-// outside the plugin function catalog.
-export function excludedFunction(plugin: string, module: string, qualifiedName: string): boolean {
-  return (
-    excludedPlugins.has(plugin) ||
+const syncStatusQueries: ReadonlySet<string> = new Set([
+  "code-sync/copies:mine",
+  "code-sync/set-asides:mine",
+  "code-sync/versions:forTurn",
+  "code-sync/versions:heads",
+  "code-sync/versions:list",
+  "code-sync/versions:newest",
+]);
+
+export const crossThreadQueries: ReadonlySet<string> = new Set([
+  "chat/threads:list",
+  "chat/threads:recentFolders",
+  "ai/threads:statuses",
+  "code/worktree-data:otherLocations",
+  "code/worktree-data:pending",
+]);
+
+// Core member, device and plugin administration are outside the function catalog.
+export function excludedFunction(plugin: string, module: string, qualifiedName: string, kind?: PublicFunction["kind"]): boolean {
+  return excludedPlugins.has(plugin) ||
     excludedModules.has(`${plugin}/${module}`) ||
-    excludedFunctions.has(qualifiedName)
-  );
+    excludedFunctions.has(qualifiedName) ||
+    (plugin === "code" && module === "worktree-data" && kind === "mutation") ||
+    (plugin === "code-sync" && (kind !== "query" || !syncStatusQueries.has(qualifiedName)));
 }

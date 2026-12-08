@@ -25,7 +25,7 @@ const pending = [];
 
 async function configure(window) {
   for (const server of fixture.definitions) await window.action(mcp.servers.set, server);
-  for (const name of ["chat/threads:rename", "mcp-probe/identity:record"])
+  for (const name of ["chat/threads:rename", "chat/threads:get", "chat/messages:list", "mcp-probe/identity:record"])
     await window.mutation(mcp.settings.setTool, { scope: "function", name, enabled: true });
 }
 
@@ -74,6 +74,7 @@ try {
   const catalog = await app.plugin.catalog();
   assert.ok(catalog.plugins.some(({ plugin }) => plugin.id === "mcp"), "MCP plugin is not loaded");
   const owner = app.mcp.client;
+  assert.ok((await owner.query(mcp.settings.tools, {})).every(({ enabled }) => !enabled));
   await configure(owner);
   const listed = await owner.action(mcp.servers.list, {});
   assert.equal(listed.length, 2);
@@ -93,7 +94,15 @@ try {
   await refused({ ...a.capture, grant: "" });
 
   const args = { threadId: a.thread.threadId };
-  const read = await call(a.capture, "chat__threads__get", args);
+  const read = await call(a.capture, "chat__threads__get", {});
+  assert.ok(!list.result.tools.some(({ name }) => name === "chat__threads__list"));
+  for (const [name, params] of [
+    ["chat__messages__list", { threadId: b.thread.threadId }],
+    ["chat__threads__rename", { threadId: b.thread.threadId, title: "wrong thread" }],
+  ]) {
+    assert.equal((await call(a.capture, name, params)).result?.isError, true, name);
+  }
+  assert.notEqual((await app.getThread(b.thread)).title, "wrong thread");
   assert.equal(JSON.parse(read.result.content[0].text)._id, a.thread.threadId);
   const mutation = await call(a.capture, "mcp-probe__identity__record", args);
   const actor = JSON.parse(mutation.result.content[0].text);
@@ -109,9 +118,9 @@ try {
 
   const disabled = await call(a.capture, "chat__messages__post", { ...args, text: "disabled" });
   assert.equal(disabled.error?.code, -32602);
-  const excluded = catalog.functions?.filter(({ name }) => {
+  const excluded = catalog.functions?.filter(({ name, kind }) => {
     const [plugin, module] = name.split(/[/|:]/);
-    return excludedFunction(plugin, module, name);
+    return excludedFunction(plugin, module, name, kind);
   }) ?? [];
   assert.ok(excluded.length > 10, "Excluded functions are in the core catalog");
   for (const { name } of excluded) {

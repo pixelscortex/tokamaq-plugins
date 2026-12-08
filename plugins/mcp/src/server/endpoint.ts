@@ -3,6 +3,7 @@ import { internal } from "./_generated/internal";
 import { toCatalog } from "./catalog";
 import { callPublic, publicFunctions } from "./core";
 import { dispatchMcp } from "./protocol";
+import { bindThreadArguments } from "./thread-arguments";
 import { tokenHash } from "./token";
 
 const unauthorized = () => new Response(null, {
@@ -43,12 +44,13 @@ export const turn = httpAction({
           return { ok: false, error: "disabled" };
         }
         try {
-          const invocation = { name: target.functionName, args };
+          const bound = bindThreadArguments(target.validator, args, current.threadId);
+          const invocation = { name: target.functionName, args: bound };
           const value = await (target.kind === "query"
             ? ctx.runQuery(internal.invoke.read, invocation)
             : target.kind === "mutation"
               ? ctx.runMutation(internal.invoke.write, invocation)
-              : callPublic(ctx, target.functionName, args));
+              : callPublic(ctx, target.functionName, bound));
           if (!isFailure(value)) {
             await record(name, true);
             return { ok: true, value };

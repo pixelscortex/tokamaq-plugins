@@ -31,7 +31,7 @@ export const openTurn = pluginOnly(action({
       hash = tokenHash(token);
       const catalog = toCatalog(await publicFunctions(ctx));
       const rules = await ctx.runQuery(internal.settings.ownRules, {});
-      const tools = enabledTools(catalog, new Map(rules.plugins), new Map(rules.functions)).map(({ name, functionName, kind }) => ({
+      const tools = enabledTools(catalog, new Map(rules)).map(({ name, functionName, kind }) => ({
         name, functionName, kind,
       }));
       const registration = await registeredServers(ctx).then(

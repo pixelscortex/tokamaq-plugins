@@ -2,9 +2,8 @@
 
 Install MCP with AI, Chat and the agent plugins you use. Open **MCP** in the
 rail to choose plugin tools and register external servers on this device.
-The next turn receives the resulting tool set. Queries start enabled.
-Mutations and actions start disabled; the plugin default and individual
-function settings can change that. Sign-in, administration, turn controls
+The next turn receives the resulting tool set. All tools start off.
+You can turn on individual tools or the current queries in a plugin. Sign-in, administration, turn controls
 and destructive cleanup are excluded.
 
 Claude Code and Codex connect to the embedded Runner's MCP endpoint and to

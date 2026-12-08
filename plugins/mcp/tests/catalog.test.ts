@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { enabledTools, toCatalog } from "../src/server/catalog";
+import { bindThreadArguments } from "../src/server/thread-arguments";
 import type { PublicFunction } from "../src/server/core";
 
 function fn(
@@ -28,7 +29,7 @@ test("argument schemas preserve closed objects, optional fields, literals and un
         title: { type: "string" },
         extra: { type: "array", items: { anyOf: [{ const: true }, { type: "null" }] } },
       },
-      required: ["threadId", "title"],
+      required: ["title"],
       additionalProperties: false,
     },
   }]);
@@ -53,6 +54,12 @@ test("settings can enable writes but never reintroduce exclusions", () => {
     fn("chat/threads:remove", "mutation"),
     fn("chat/threads:removeLocal", "action"),
     fn("code/worktrees:cleanupPending", "action"),
+    fn("code/worktrees:inspect", "action"),
+    fn("code/worktree-data:begin", "mutation"),
+    fn("code/hooks:prune", "action"),
+    fn("code-sync/bases:get"),
+    fn("code-sync/versions:recover", "action"),
+    fn("ai/choices:set", "mutation"),
     fn("ai/run:turn", "action"),
     fn("ai/turns:finish", "mutation"),
     fn("ai/liveness:beat", "mutation"),
@@ -62,9 +69,33 @@ test("settings can enable writes but never reintroduce exclusions", () => {
     fn("ai-profiles/profiles:list"),
     fn("mcp/settings:addServer", "mutation"),
   ]);
-  expect(enabledTools(list, new Map(), new Map()).map(({ name }) => name)).toEqual(["chat__threads__get"]);
-  expect(enabledTools(list, new Map([["chat", true]]), new Map([
+  expect(list.map(({ name }) => name)).toEqual(["chat__threads__get", "chat__threads__rename"]);
+  expect(enabledTools(list, new Map())).toEqual([]);
+  expect(enabledTools(list, new Map([
+    ["chat/threads:rename", true],
     ["chat/threads:get", false],
     ["chat/threads:remove", true],
   ])).map(({ name }) => name)).toEqual(["chat__threads__rename"]);
+});
+
+test("bind a missing thread argument at any supplied nesting level and reject an explicit mismatch", () => {
+  const shape = fn("notes/read:items", "query", {
+    parts: { kind: "array", item: { kind: "union", members: [
+      { kind: "object", fields: {
+        kind: { kind: "literal", value: "thread" },
+        thread: { kind: "id", table: "chat.threads" },
+      } },
+      { kind: "object", fields: { kind: { kind: "literal", value: "recent" } } },
+    ] } },
+  }).args;
+  const thread = "chat/threads:mine";
+  expect(bindThreadArguments(shape, { parts: [{ kind: "thread" }, { kind: "recent" }] }, thread))
+    .toEqual({ parts: [{ kind: "thread", thread }, { kind: "recent" }] });
+  expect(() => bindThreadArguments(shape, { parts: [{ kind: "thread", thread: "chat/threads:other" }] }, thread))
+    .toThrow("another thread");
+});
+
+test("labels approved catalog queries that can see other threads", () => {
+  expect(toCatalog([fn("chat/threads:list"), fn("chat/threads:get")]).map(({ crossThread }) => crossThread))
+    .toEqual([true, false]);
 });

@@ -1,6 +1,7 @@
 import type { JsonObject } from "@tokamaq/sdk";
 import type { PublicFunction, ValidatorDescription } from "./core";
-import { excludedFunction } from "./excluded-functions";
+import { crossThreadQueries, excludedFunction } from "./excluded-functions";
+import { isThreadId } from "./thread-arguments";
 import type { McpTool } from "./protocol";
 
 const nameParts = /^([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+):([a-zA-Z0-9_-]+)$/;
@@ -11,6 +12,8 @@ export interface CatalogTool extends McpTool {
   readonly plugin: string;
   readonly functionName: string;
   readonly kind: PublicFunction["kind"];
+  readonly validator: ValidatorDescription;
+  readonly crossThread: boolean;
 }
 
 function schemaFor(shape: ValidatorDescription): JsonObject | undefined {
@@ -42,7 +45,7 @@ function schemaFor(shape: ValidatorDescription): JsonObject | undefined {
         const schema = schemaFor(optional ? field.inner : field);
         if (!schema) return;
         fields.push([name, schema]);
-        if (!optional) required.push(name);
+        if (!optional && !isThreadId(field)) required.push(name);
       }
       return {
         type: "object",
@@ -62,7 +65,7 @@ export function toCatalog(functions: readonly PublicFunction[]): CatalogTool[] {
     const parts = nameParts.exec(fn.name);
     if (!parts || fn.visibility !== "public") continue;
     const [, plugin, module, method] = parts;
-    if (!plugin || !module || !method || excludedFunction(plugin, module, fn.name)) continue;
+    if (!plugin || !module || !method || excludedFunction(plugin, module, fn.name, fn.kind)) continue;
     const name = `${plugin}__${module}__${method}`;
     if (name.length > maxToolName || fn.args.kind !== "object") continue;
     const inputSchema = schemaFor(fn.args);
@@ -78,6 +81,8 @@ export function toCatalog(functions: readonly PublicFunction[]): CatalogTool[] {
             kind: fn.kind,
             description: fn.description ?? `${fn.kind} ${fn.name}`,
             inputSchema,
+            validator: fn.args,
+            crossThread: fn.kind === "query" && crossThreadQueries.has(fn.name),
           },
     );
   }
@@ -86,10 +91,7 @@ export function toCatalog(functions: readonly PublicFunction[]): CatalogTool[] {
 
 export function enabledTools(
   catalog: readonly CatalogTool[],
-  plugins: ReadonlyMap<string, boolean>,
   functions: ReadonlyMap<string, boolean>,
 ): CatalogTool[] {
-  return catalog.filter(
-    (tool) => functions.get(tool.functionName) ?? plugins.get(tool.plugin) ?? tool.kind === "query",
-  );
+  return catalog.filter((tool) => functions.get(tool.functionName) === true);
 }
