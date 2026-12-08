@@ -21,14 +21,16 @@ const serverInput = v.union(
   v.object({ type: v.literal("stdio"), command: v.string(), args: v.array(v.string()), env: v.optional(v.array(secret)) }),
 );
 
+type Connection = "connected" | "connecting" | "not-connected" | "needs-attention" | "ready";
+
 function visible(server: Registration) {
   const info = { lastError: server.lastError ?? null };
-  const connection = server.type === "http" && server.auth === "oauth"
+  const connection: Connection = server.type === "http" && server.auth === "oauth"
     ? server.lastError ? "needs-attention" : server.oauth?.pending && server.oauth.pending.expiresAt > Date.now()
       ? "connecting" : server.oauth?.tokens ? "connected" : "not-connected"
     : "ready";
   return server.type === "http"
-    ? { ...info, name: server.name, type: server.type, url: server.url, auth: server.auth, connection,
+    ? { ...info, name: server.name, type: server.type, url: server.url, auth: server.auth, connection: connection as Connection,
         hasClientId: Boolean(server.oauth?.clientId), hasSecrets: Boolean(server.bearer) }
     : { ...info, name: server.name, type: server.type, command: server.command, args: server.args,
         hasSecrets: Object.keys(server.env).length > 0 };
