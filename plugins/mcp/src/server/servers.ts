@@ -1,80 +1,27 @@
 /// <reference types="node" />
-import { lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join } from "node:path";
-import { v, type CallerActionContext } from "@tokamaq/sdk";
+import { v } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
 import { action } from "./functions";
 import { recoverClosed } from "./recovery";
-import { tokenHash } from "./token";
-
-type Registration =
-  | { name: string; type: "http"; url: string; bearer?: string }
-  | { name: string; type: "stdio"; command: string; args: readonly string[]; env: Readonly<Record<string, string>> };
+import { newToken } from "./token";
+import { registrations, type Registration } from "./registration-store";
 
 const namePattern = /^[a-z][a-z0-9_-]{0,23}$/;
 const variablePattern = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const secretLimit = 4096;
-const storeLimit = 96 * 1024;
 const serverLimit = 16;
 
 const secret = v.object({ key: v.string(), value: v.string() });
 const serverInput = v.union(
-  v.object({ type: v.literal("http"), url: v.string(), bearer: v.optional(v.string()) }),
+  v.object({ type: v.literal("http"), url: v.string(), bearer: v.optional(v.string()),
+    auth: v.optional(v.union(v.literal("none"), v.literal("bearer"), v.literal("oauth"))),
+    clientId: v.optional(v.string()) }),
   v.object({ type: v.literal("stdio"), command: v.string(), args: v.array(v.string()), env: v.optional(v.array(secret)) }),
 );
 
-function pathFor(ctx: CallerActionContext) {
-  const root = process.env.TOKAMAQ_APP_DATA_DIR;
-  if (!root || !isAbsolute(root)) throw new Error("This device has no private storage for MCP servers.");
-  return join(root, "mcp", tokenHash(JSON.stringify([ctx.auth.user.id, ctx.auth.device.id])) + ".json");
-}
-
-async function read(path: string): Promise<Registration[]> {
-  const stat = await lstat(path).catch((cause: NodeJS.ErrnoException) => {
-    if (cause.code === "ENOENT") return null;
-    throw cause;
-  });
-  if (!stat) return [];
-  if (!stat.isFile() || stat.size > storeLimit) throw new Error("Invalid MCP registration store.");
-  return JSON.parse(await readFile(path, "utf8")) as Registration[];
-}
-
-async function save(path: string, servers: Registration[]) {
-  const value = JSON.stringify(servers);
-  if (new TextEncoder().encode(value).length > storeLimit)
-    throw new Error("The MCP registration store is full.");
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  const temp = path + "." + crypto.randomUUID();
-  await writeFile(temp, value, { mode: 0o600, flag: "wx" });
-  try {
-    await rename(temp, path);
-  } finally {
-    await unlink(temp).catch(() => {});
-  }
-}
-
-const writes = new Map<string, Promise<unknown>>();
-
-function update(ctx: CallerActionContext, edit: (servers: Registration[]) => Registration[]) {
-  const path = pathFor(ctx);
-  const next = (writes.get(path) ?? Promise.resolve()).catch(() => {}).then(async () => {
-    const servers = await read(path).catch(() => { throw new Error("Could not read the MCP registrations on this device."); });
-    const updated = edit(servers);
-    try {
-      await save(path, updated);
-    } catch {
-      throw new Error("Could not save the MCP registrations on this device.");
-    }
-  });
-  writes.set(path, next);
-  return next.finally(() => {
-    if (writes.get(path) === next) writes.delete(path);
-  });
-}
-
 function visible(server: Registration) {
   return server.type === "http"
-    ? { name: server.name, type: server.type, url: server.url, hasSecrets: Boolean(server.bearer) }
+    ? { name: server.name, type: server.type, url: server.url, auth: server.auth, hasSecrets: Boolean(server.bearer) }
     : { name: server.name, type: server.type, command: server.command, args: server.args,
         hasSecrets: Object.keys(server.env).length > 0 };
 }
@@ -106,7 +53,7 @@ export const list = action({
   handler: async (ctx) => {
     await recoverClosed(ctx, internal.sessions);
     try {
-      return (await read(pathFor(ctx))).map(visible);
+      return (await registrations(ctx).list()).map(visible);
     } catch {
       throw new Error("Could not read the MCP registrations on this device.");
     }
@@ -119,17 +66,26 @@ export const set = action({
   handler: async (ctx, { name, server }) => {
     await recoverClosed(ctx, internal.sessions);
     checkName(name);
-    await update(ctx, (servers) => {
+    await registrations(ctx).update((servers) => {
       const index = servers.findIndex((entry) => entry.name === name);
       const old = servers[index];
       if (!old && servers.length >= serverLimit) throw new Error("This device has too many registered MCP servers.");
+      const base = { name, scope: "personal" as const, revision: newToken() };
       let updated: Registration;
       if (server.type === "http") {
         const url = checkedUrl(server.url);
-        const bearer = server.bearer === undefined
-          ? (old?.type === "http" && old.url === url ? old.bearer : undefined)
-          : checkedSecret(server.bearer);
-        updated = { name, type: server.type, url, ...(bearer && { bearer }) };
+        const previous = old?.type === "http" && old.url === url ? old : undefined;
+        const auth = server.auth ?? (server.bearer !== undefined
+          ? (server.bearer ? "bearer" : "none") : previous?.auth ?? "none");
+        const bearer = auth === "bearer" ? checkedSecret(server.bearer ?? previous?.bearer ?? "") : undefined;
+        if (auth === "bearer" && !bearer) throw new Error("Enter a bearer secret.");
+        const clientId = server.clientId === undefined ? previous?.oauth?.clientId : checkedSecret(server.clientId);
+        const oauth = auth === "oauth"
+          ? (previous?.auth === "oauth" && previous.oauth?.clientId === clientId
+            ? previous.oauth
+            : { ...(clientId && { clientId }) })
+          : undefined;
+        updated = { ...base, type: server.type, url, auth, ...(bearer && { bearer }), ...(oauth && { oauth }) };
       } else {
         const command = server.command.trim();
         if (!command || command.length > 1024 || /[\u0000-\u001f\u007f]/.test(command) || server.args.length > 32 ||
@@ -143,7 +99,7 @@ export const set = action({
           throw new Error("Enter up to 16 different environment variable names.");
         const env = server.env === undefined && sameCommand ? old.env
           : Object.fromEntries(entries.map(({ key, value }) => [key, checkedSecret(value)]));
-        updated = { name, type: server.type, command, args: server.args, env };
+        updated = { ...base, type: server.type, command, args: server.args, env };
       }
       if (index >= 0) return servers.map((entry, i) => i === index ? updated : entry);
       return [...servers, updated];
@@ -156,6 +112,6 @@ export const remove = action({
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
     checkName(name);
-    await update(ctx, (servers) => servers.filter((entry) => entry.name !== name));
+    await registrations(ctx).update((servers) => servers.filter((entry) => entry.name !== name));
   },
 });
