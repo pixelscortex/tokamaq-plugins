@@ -5,6 +5,8 @@ import { action } from "./functions";
 import { recoverClosed } from "./recovery";
 import { newToken } from "./token";
 import { registrations, type Registration } from "./registration-store";
+import { editServer, inspectServer, reservedNames } from "./registered-tools";
+import { schemaHash } from "./upstream";
 
 const namePattern = /^[a-z][a-z0-9_-]{0,23}$/;
 const variablePattern = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
@@ -20,9 +22,10 @@ const serverInput = v.union(
 );
 
 function visible(server: Registration) {
+  const info = { lastError: server.lastError ?? null };
   return server.type === "http"
-    ? { name: server.name, type: server.type, url: server.url, auth: server.auth, hasSecrets: Boolean(server.bearer) }
-    : { name: server.name, type: server.type, command: server.command, args: server.args,
+    ? { ...info, name: server.name, type: server.type, url: server.url, auth: server.auth, hasSecrets: Boolean(server.bearer) }
+    : { ...info, name: server.name, type: server.type, command: server.command, args: server.args,
         hasSecrets: Object.keys(server.env).length > 0 };
 }
 
@@ -44,7 +47,7 @@ function checkedSecret(value: string) {
 }
 
 function checkName(name: string) {
-  if (!namePattern.test(name) || name === "tokamaq")
+  if (!namePattern.test(name) || name.includes("__") || name === "tokamaq")
     throw new Error("Use a server name starting with a lowercase letter, up to 24 letters, numbers, dashes or underscores.");
 }
 
@@ -66,6 +69,8 @@ export const set = action({
   handler: async (ctx, { name, server }) => {
     await recoverClosed(ctx, internal.sessions);
     checkName(name);
+    if (reservedNames(await ctx.functions.list()).has(name))
+      throw new Error("That server name is reserved for an installed plugin.");
     await registrations(ctx).update((servers) => {
       const index = servers.findIndex((entry) => entry.name === name);
       const old = servers[index];
@@ -113,5 +118,56 @@ export const remove = action({
   handler: async (ctx, { name }) => {
     checkName(name);
     await registrations(ctx).update((servers) => servers.filter((entry) => entry.name !== name));
+  },
+});
+
+export const tools = action({
+  on: "caller",
+  args: { name: v.string() },
+  async handler(ctx, { name }) {
+    let names: { name: string; enabled: boolean; changed: boolean }[] = [];
+    await inspectServer(ctx, name, async (conn) => {
+      const current = (await registrations(ctx).list()).find((row) => row.name === name);
+      names = conn.tools.map(({ name, inputSchema }) => ({
+        name,
+        enabled: current?.grants?.[name] === schemaHash(inputSchema),
+        changed: current?.changed?.includes(name) ?? false,
+      }));
+    });
+    return names;
+  },
+});
+
+export const setTool = action({
+  on: "caller",
+  args: { name: v.string(), tool: v.optional(v.string()), enabled: v.boolean() },
+  async handler(ctx, { name, tool, enabled }) {
+    const store = registrations(ctx);
+    const set = (server: Registration, entries: [string, string][]) => editServer(store, server, (row) => {
+      const grants = new Map(Object.entries(row.grants ?? {}));
+      const changed = new Set(row.changed);
+      if (enabled) {
+        for (const [name, hash] of entries) {
+          grants.set(name, hash);
+          changed.delete(name);
+        }
+      } else if (tool !== undefined) {
+        grants.delete(tool);
+      } else {
+        grants.clear();
+      }
+      return { ...row, grants: Object.fromEntries(grants), changed: [...changed] };
+    });
+    if (!enabled) {
+      const server = (await store.list()).find((row) => row.name === name);
+      if (server) await set(server, []);
+      return;
+    }
+    if (reservedNames(await ctx.functions.list()).has(name)) throw new Error("That server name is reserved.");
+    await inspectServer(ctx, name, async (conn, server) => {
+      const choices = conn.tools.filter(({ name }) => tool === undefined || name === tool);
+      if (tool !== undefined && !choices.length) throw new Error("That tool is unavailable.");
+      await set(server, choices.map(({ name, inputSchema }) => [name, schemaHash(inputSchema)]));
+    });
   },
 });

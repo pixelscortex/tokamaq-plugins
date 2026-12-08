@@ -19,6 +19,9 @@ type Base = {
   name: string;
   scope: "personal";
   revision: string;
+  grants?: Record<string, string>;
+  changed?: readonly string[];
+  lastError?: string;
 };
 
 export type Registration = Base & (

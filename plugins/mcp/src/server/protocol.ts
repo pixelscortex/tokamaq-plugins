@@ -16,8 +16,8 @@ export type McpTool = {
 };
 
 export type ToolResult =
-  | { readonly ok: true; readonly value: JsonValue }
-  | { readonly ok: false; readonly error: "disabled" | "failed" };
+  | { readonly ok: true; readonly value: JsonValue; readonly upstream?: true }
+  | { readonly ok: false; readonly error: "disabled" | "failed"; readonly reason?: string };
 
 export interface TurnTools {
   list(): Promise<readonly McpTool[]>;
@@ -137,7 +137,8 @@ export async function dispatchMcp(request: Request, tools: TurnTools): Promise<R
         if (!called.ok)
           return called.error === "disabled"
             ? error(id, -32602, "Tool is not enabled for this turn")
-            : result(id, { isError: true, content: [{ type: "text", text: "Tool call failed" }] });
+            : result(id, { isError: true, content: [{ type: "text", text: called.reason ?? "Tool call failed" }] });
+        if (called.upstream) return result(id, called.value);
         return result(id, { content: [{ type: "text", text: JSON.stringify(called.value) }] });
       }
       default:

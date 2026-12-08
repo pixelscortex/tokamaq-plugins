@@ -49,7 +49,7 @@ import { RELOADED, STOP_POLL_MS } from "../shared/turn-timing";
 const mcpApi = createApi<{
   hub: {
     hold: FunctionReference<"action", { id: string }, null>;
-    ready: FunctionReference<"action", { id: string }, boolean>;
+    ready: FunctionReference<"action", { id: string }, string[] | null>;
   };
   lifecycle: {
   openTurn: FunctionReference<"action", { threadId: string; turnId: string; folder: string; ticket: string; agentId: string },
@@ -256,14 +256,16 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
           const readiness = async () => {
             const deadline = Date.now() + 2_000;
             do {
-              if (settled || !mcpSessionId || !control.active || ctx.signal.aborted) return false;
-              if (await ctx.runAction(mcpApi.hub.ready, { id }).catch(() => false)) return true;
+              if (settled || !mcpSessionId || !control.active || ctx.signal.aborted) return null;
+              const tools = await ctx.runAction(mcpApi.hub.ready, { id }).catch(() => null);
+              if (tools) return tools;
               await wait(25);
             } while (Date.now() < deadline);
-            return false;
+            return null;
           };
-          if (!await Promise.race([readiness(), wait(2_100).then(() => false)]))
-            mcpNotice = "Registered MCP servers are unavailable for this turn. Tokamaq tools are still available.";
+          const names = await Promise.race([readiness(), wait(2_100).then(() => null)]);
+          if (names && mcp) mcp = { ...mcp, tools: [...new Set([...mcp.tools, ...names])] };
+          else mcpNotice = "Registered MCP servers are unavailable for this turn. Tokamaq tools are still available.";
         }
         const input = {
           folder,
