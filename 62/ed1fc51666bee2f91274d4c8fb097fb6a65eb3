@@ -1,0 +1,19 @@
+tests/runner/solo/proxy-gate.mjs
+  s_e9786f74e3cb55::t_49db3f6563342a 39-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "62ed1fc51666bee2f91274d4c8fb097fb6a65eb3",
+  "prompts": {},
+  "sessions": {
+    "s_e9786f74e3cb55": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a254e5-256f-7060-949b-b751897445ba",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
