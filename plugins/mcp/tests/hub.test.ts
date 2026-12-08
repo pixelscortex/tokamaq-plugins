@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AuthContext, HostBridge, Id } from "@tokamaq/sdk";
-import { CallQueue } from "../src/server/call-queue";
+import { awaitCall, CallQueue } from "../src/server/call-queue";
 import { activeHubCount, hold, ready } from "../src/server/hub";
 import { closeTurn } from "../src/server/lifecycle";
 
@@ -56,4 +56,13 @@ test("queues eligible calls in order with four per server, eight per turn and a 
   gate.resolve();
   await Promise.all([...a, ...b]);
   expect(started.slice(-2)).toEqual(["a4", "a5"]);
+});
+
+test("a call can time out waiting for a shared connection without cancelling its other callers", async () => {
+  const connecting = Promise.withResolvers<string>();
+  const near = awaitCall(connecting.promise, Date.now() + 10, []);
+  const later = awaitCall(connecting.promise, Date.now() + 1000, []);
+  await expect(near).rejects.toThrow("did not respond in time");
+  connecting.resolve("connected");
+  await expect(later).resolves.toBe("connected");
 });

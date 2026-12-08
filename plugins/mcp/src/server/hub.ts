@@ -1,7 +1,7 @@
 import { pluginOnly, v, type CallerActionContext, type JsonObject } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
 import { action, internalAction } from "./functions";
-import { CallQueue } from "./call-queue";
+import { awaitCall, CallQueue } from "./call-queue";
 import { toolDescription, toolFingerprint } from "./tool-definition";
 import { authorization } from "./oauth-client";
 import { providers, sourceArgs, sourceCatalog, sourceName, sourceRules } from "./sources";
@@ -225,10 +225,12 @@ export const callTool = internalAction({
     const { before, now, tool } = candidates[0]!;
     const revision = hub.revisions.get(now.name)!;
     try {
-      return await hub.queue.run(now.name, deadline, [ctx.signal, revision.signal], async () => {
-        const conn = await connect(hub, now);
+      const signals = [ctx.signal, revision.signal];
+      return await hub.queue.run(now.name, deadline, signals, async () => {
+        const conn = await awaitCall(connect(hub, now), deadline, signals);
         const found = conn.tools.find(({ name }) => name === tool);
-        const latest = (await hub.store.list()).find((server) => server.name === now.name && server.revision === now.revision);
+        const latest = (await awaitCall(hub.store.list(), deadline, signals))
+          .find((server) => server.name === now.name && server.revision === now.revision);
         if (!found || !latest || revision.signal.aborted || !allowed(before, latest, found)) return { ok: false, error: "disabled" };
         return { ok: true, upstream: true, value: await conn.call(found, args as JsonObject, ctx.signal, privateValues(latest), deadline) };
       });
