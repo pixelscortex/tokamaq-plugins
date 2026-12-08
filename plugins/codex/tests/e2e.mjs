@@ -338,15 +338,15 @@ try {
     const helped = await run("helpers", helperPrompt, { speed: "priority" });
     assert.equal(helped.row.speed, "priority");
     assert.deepEqual(
-      helped.reply.helpers.map(({ key, name, title, state, hasText }) => ({
-        key,
+      helped.reply.helpers.map(({ name, title, state, hasText }) => ({
         name,
         title,
         state,
         hasText,
       })),
-      [{ key: "helper-thread", name: "explorer", title: "/root/helper", state: "done", hasText: true }],
+      [{ name: "explorer", title: "/root/helper", state: "done", hasText: true }],
     );
+    assert.match(helped.reply.helpers[0].key, /^[a-f0-9]{64}$/);
     assert.equal(await helped.helper(helped.reply.helpers[0]), "HELPER-OK");
     const full = await run("full-approval", helperPrompt, { access: "full" });
     assert.equal(full.row.access, "full");
