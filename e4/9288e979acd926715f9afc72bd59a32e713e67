@@ -1,0 +1,82 @@
+plugins/mcp/src/server/_generated/internal.ts
+  s_a11d36f7b268fe::t_08b724bfaeac82 13
+  s_a11d36f7b268fe::t_213b1e389e3d5e 18,30,35
+tests/runner/solo/app.mjs
+  s_a11d36f7b268fe::t_2cdf04988bc09e 118
+plugins/mcp/src/server/recovery.ts
+  s_a11d36f7b268fe::t_213b1e389e3d5e 2-11,14,16-20,22-26
+  s_a11d36f7b268fe::t_83193d525ca95d 1,12-13,15,21
+tests/runner/solo/mcp-fake.mjs
+  s_a11d36f7b268fe::t_678508dc873025 18,62,67-70,105-110
+  s_a11d36f7b268fe::t_a5dcd782daa57e 63-66
+plugins/code-sync/src/remote.ts
+  s_a11d36f7b268fe::t_11613026f4aeb9 2-7
+plugins/mcp/src/server/lifecycle.ts
+  s_a11d36f7b268fe::t_9455de08392cfe 63-67
+  s_a11d36f7b268fe::t_678508dc873025 28,44
+  s_a11d36f7b268fe::t_213b1e389e3d5e 1,6,14-17,19,23-24,34-35,37-41,45-53
+  s_a11d36f7b268fe::t_ce50afca8496ba 13
+plugins/mcp/src/server/core.ts
+  s_a11d36f7b268fe::t_213b1e389e3d5e 8,15
+plugins/ai/src/client/ui/thread-status.tsx
+  s_a11d36f7b268fe::t_9455de08392cfe 3,46
+plugins/ai/src/client/lib/choices.ts
+  s_a11d36f7b268fe::t_a4254e28fbbc30 1,149
+tests/server/mcp-turns-driver.mjs
+  s_a11d36f7b268fe::t_a4254e28fbbc30 90
+  s_a11d36f7b268fe::t_2cdf04988bc09e 231-241
+  s_a11d36f7b268fe::t_678508dc873025 88-89,91,219-222
+plugins/ai/src/server/tsconfig.json
+  s_a11d36f7b268fe::t_9455de08392cfe 8-9
+plugins/mcp/src/server/sessions.ts
+  s_a11d36f7b268fe::t_213b1e389e3d5e 1,9-13,15-16,18-19,21,23-34,62,66-67
+plugins/mcp/tests/catalog.test.ts
+  s_a11d36f7b268fe::t_678508dc873025 54-57,115-124
+  s_a11d36f7b268fe::t_545590e67ab205 125
+plugins/mcp/src/server/catalog.ts
+  s_a11d36f7b268fe::t_678508dc873025 4,19,39,50,73
+  s_a11d36f7b268fe::t_a4254e28fbbc30 30-31
+plugins/mcp/src/server/thread-arguments.ts
+  s_a11d36f7b268fe::t_a4254e28fbbc30 4-5
+  s_a11d36f7b268fe::t_11613026f4aeb9 8-11,71-75
+  s_a11d36f7b268fe::t_a4c19347dc7317 6-7
+plugins/ai/src/client/tsconfig.json
+  s_a11d36f7b268fe::t_9455de08392cfe 9
+plugins/mcp/tests/lifecycle.test.ts
+  s_a11d36f7b268fe::t_7b6828239aaec8 1,3-86
+  s_a11d36f7b268fe::t_9deb5fe420cd11 2
+plugins/codex/src/server/agent.ts
+  s_a11d36f7b268fe::t_11613026f4aeb9 49
+plugins/ai/src/client/ui/agent-row.tsx
+  s_a11d36f7b268fe::t_a4254e28fbbc30 3,94-95
+plugins/mcp/src/server/excluded-functions.ts
+  s_a11d36f7b268fe::t_11613026f4aeb9 22-25
+plugins/claude/src/server/turn.ts
+  s_a11d36f7b268fe::t_11613026f4aeb9 17
+plugins/code-sync/tests/remote.test.ts
+  s_a11d36f7b268fe::t_678508dc873025 11-21
+plugins/ai/src/server/choices.ts
+  s_a11d36f7b268fe::t_a4254e28fbbc30 3,13,27
+  s_a11d36f7b268fe::t_fded69ce939e04 29
+plugins/mcp/src/server/servers.ts
+  s_a11d36f7b268fe::t_213b1e389e3d5e 7
+  s_a11d36f7b268fe::t_0d5b1aa8d58728 5,107,120
+tests/server/fixtures/mcp-session-probe.ts
+  s_a11d36f7b268fe::t_2cdf04988bc09e 22-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e49288e979acd926715f9afc72bd59a32e713e67",
+  "prompts": {},
+  "sessions": {
+    "s_a11d36f7b268fe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25428-0188-7911-b177-1ac1c2e41863",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
