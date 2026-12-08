@@ -2,8 +2,8 @@ import { For, Show, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { TokamaqClient } from "@tokamaq/sdk";
 import { useClient, useQuery } from "@tokamaq/sdk/client";
-import { Collapsible, Icon, StatusIcon, icons } from "@tokamaq/ui";
-import type { MessageProps } from "plugin:chat/client";
+import { Collapsible, Icon, Row, StatusIcon, icons } from "@tokamaq/ui";
+import { showThread, type MessageProps } from "plugin:chat/client";
 import { api } from "../../server/_generated/api";
 import { AgentMark } from "./agent-mark";
 import { kinds } from "../lib/kinds";
@@ -14,6 +14,7 @@ import {
   duration,
   useClock,
   useTurn,
+  usageLine,
   type Helper,
   type Step,
   type Turn,
@@ -40,6 +41,9 @@ export function ReplyWork(props: MessageProps): JSX.Element {
           <ActionsLine client={client} turn={t} />
           <For each={t().helpers} keyed={(helper) => helper._id}>
             {(helper) => <HelperRow client={client} helper={helper()} agentId={t().agent.id} />}
+          </For>
+          <For each={t().delegated} keyed={(task) => task._id}>
+            {(task) => <DelegatedRow task={task()} />}
           </For>
         </div>
       )}
@@ -208,4 +212,35 @@ function HelperRow(props: { client: TokamaqClient; helper: Helper; agentId: stri
 function HelperText(props: { client: TokamaqClient; stepId: Helper["_id"] }): JSX.Element {
   const text = useQuery(props.client, api.turns.helper, () => ({ stepId: props.stepId }));
   return <FoldedText text={text.data()} />;
+}
+
+
+function DelegatedRow(props: { task: Turn["delegated"][number] }): JSX.Element {
+  const task = () => props.task;
+  const lead = () => {
+    switch (task().state) {
+      case "starting":
+      case "running": return <StatusIcon status="running" {...(task().state === "starting" && { label: "Starting" })} />;
+      case "stopped": return <Icon path={icons.close} label="Stopped" />;
+      case "done": return <StatusIcon status="done" />;
+      case "failed": return <StatusIcon status="failed" />;
+    }
+  };
+  const usage = () => {
+    const reported = task().usage;
+    return reported && usageLine(reported);
+  };
+  const name = () => `${task().agent.name} task`;
+  return (
+    <div class="density-dense w-fit min-w-fold max-w-read rounded-sm bg-hover" data-part="delegated-task">
+      <Show when={task().childThreadId} fallback={<Row lead={lead()} trail={usage()}>{name()}</Row>}>
+        {(threadId) => (
+          <Row as="button" onClick={() => showThread(threadId())} lead={lead()} trail={usage()}
+            aria-label={`Open ${name()}, ${task().state}${usage() ? `, ${usage()}` : ""}`}>
+            <span class="text-brand-text">{name()}</span>
+          </Row>
+        )}
+      </Show>
+    </div>
+  );
 }

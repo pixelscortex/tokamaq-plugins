@@ -58,7 +58,7 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "section": [["Chat", {}, {"aria":{"label":"Chat"}}]];
   "NewThread": {};
   "OpenThread": {};
-  "div": [["NewThread", P1], ["NewThread" | "div", P1], ["OpenThread", P2], ["OpenThread" | "div" | "ScrollArea", P2], ["OpenThread" | "div" | "ScrollArea", P2, {"role":"log","aria":{"label":"Conversation"}}], ["OpenThread" | "div", P2], ["OpenThread" | "div", P2], ["ErrorLine", P4, {"role":"alert"}], ["Composer", P5], ["Composer" | "div" | "box", P5], ["Empty", P7], ["Empty" | "div", P7], ["FolderPicker", P8, {"role":"radiogroup","aria":{"label":"Folder"}}], ["FolderPicker" | "div" | "Dialog.Root" | "Dialog.Content" | "form", P8], ["Choice", P10], ["Message" | "article" | "body", P11], ["Header", P12], ["DeleteDialog" | "Dialog.Root" | "Dialog.Content", P15]];
+  "div": [["NewThread", P1], ["NewThread" | "div", P1], ["OpenThread", P2], ["OpenThread" | "div" | "ScrollArea", P2], ["OpenThread" | "div" | "ScrollArea", P2, {"role":"log","aria":{"label":"Conversation"}}], ["OpenThread" | "div", P2], ["OpenThread" | "div", P2], ["ErrorLine", P4, {"role":"alert"}], ["Composer", P5], ["Composer" | "div" | "box", P5], ["Empty", P7], ["Empty" | "div", P7], ["FolderPicker", P8, {"role":"radiogroup","aria":{"label":"Folder"}}], ["FolderPicker" | "div" | "Dialog.Root" | "Dialog.Content" | "form", P8], ["Choice", P10], ["Message" | "article" | "body", P11], ["Header", P12], ["Header" | "div", P12], ["DeleteDialog" | "Dialog.Root" | "Dialog.Content", P15]];
   "Empty": P1;
   "ErrorLine": [["NewThread" | "div", P1], ["OpenThread" | "div", P2]];
   "Composer": [["NewThread" | "div", P1], ["OpenThread" | "div", P2]];
@@ -96,6 +96,7 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "title": [["Header" | "div", P12, undefined, "div"], ["ThreadRow" | "ListboxItem" | "span", P17, undefined, "span"]];
   "h1": P12;
   "TitleInput": P12;
+  "parent": P12;
   "FolderChip": P12;
   "ThreadMenu": P12;
   "DeleteDialog": P12;
@@ -133,4 +134,4 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "TitleInput": [[never, P16]];
   "ThreadRow": [[never, P17]];
   "ThreadList": [[never, P18]];
-}, { "ThreadList":P18; "Header":P20; "NewThread":P1; "OpenThread":P2; "Empty":P8; "ErrorLine":P4; "Composer":P21; "Message":P22; "top":"div"; "box":"div"; "tools":"span"; "SendButton":P6; "icon":"span"; "heading":"h2"; "folderOptions":"div"; "FolderPicker":P8; "Choice":P10; "body":"div"; "footer":"div"; "TitleInput":P16; "FolderChip":P13; "ThreadMenu":P14; "DeleteDialog":P15; "status":"span"; "age":"span"; "detail":"span"; "ThreadRow":P23 } & A<typeof import("@tokamaq/sdk/client"), "Region.Sidebar"|"Region.Header"> & A<typeof import("@tokamaq/ui"), "ScrollArea"|"StatusIcon"|"Button"|"Icon"|"Dialog.Root"|"Dialog.Backdrop"|"Dialog.Content"|"Dialog.Title"|"Dialog.Description"|"Dialog.Close"|"Row"|"Avatar"|"Chip"|"Menu.Root"|"Menu.Trigger"|"Menu.Content"|"Menu.Item"|"Menu.Separator"|"Kbd"|"RowList.Root"|"RowList.Group"> & A<typeof import("@ui-sdk/solid/listbox"), "ListboxItem">>;
+}, { "ThreadList":P18; "Header":P20; "NewThread":P1; "OpenThread":P2; "Empty":P8; "ErrorLine":P4; "Composer":P21; "Message":P22; "top":"div"; "box":"div"; "tools":"span"; "SendButton":P6; "icon":"span"; "heading":"h2"; "folderOptions":"div"; "FolderPicker":P8; "Choice":P10; "body":"div"; "footer":"div"; "TitleInput":P16; "parent":"p"; "FolderChip":P13; "ThreadMenu":P14; "DeleteDialog":P15; "status":"span"; "age":"span"; "detail":"span"; "ThreadRow":P23 } & A<typeof import("@tokamaq/sdk/client"), "Region.Sidebar"|"Region.Header"> & A<typeof import("@tokamaq/ui"), "ScrollArea"|"StatusIcon"|"Button"|"Icon"|"Dialog.Root"|"Dialog.Backdrop"|"Dialog.Content"|"Dialog.Title"|"Dialog.Description"|"Dialog.Close"|"Row"|"Avatar"|"Chip"|"Menu.Root"|"Menu.Trigger"|"Menu.Content"|"Menu.Item"|"Menu.Separator"|"Kbd"|"RowList.Root"|"RowList.Group"> & A<typeof import("@ui-sdk/solid/listbox"), "ListboxItem">>;

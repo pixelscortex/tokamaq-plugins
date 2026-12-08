@@ -19,6 +19,11 @@ const namespace = draftNamespace() ?? draftNamespace.set(crypto.randomUUID());
 /** The error line above the composer, shared by the new thread and an open one. */
 export const error = state<string | undefined>(undefined);
 
+export function showThread(threadId: Id<"threads">) {
+  openThread.set(threadId);
+  error.set(undefined);
+}
+
 export function showNotice(message: string) {
   error.set(message);
 }

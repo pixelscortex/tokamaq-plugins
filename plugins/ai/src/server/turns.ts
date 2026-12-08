@@ -173,7 +173,12 @@ export const replies = query({
           .withIndex("by_turnId_type_n", (q) => q.eq("turnId", turn._id).eq("type", "helper"))
           .collect()
       ).map(({ text, ...helper }) => ({ ...helper, hasText: text !== undefined }));
-      const row = { ...view(turn), helpers };
+      const delegated = (await ctx.db.query("tasks").withIndex("by_parent", (q) => q.eq("parentTurnId", turn._id)).collect())
+        .map(({ _id, childThreadId, state, agent, usage }) => ({
+          _id, type: "helper" as const, state, agent,
+          ...(childThreadId && { childThreadId: childThreadId as Id<"threads"> }), ...(usage && { usage }),
+        }));
+      const row = { ...view(turn), helpers, delegated };
       remaining -= jsonBytes(row);
       if (remaining < 0) break;
       out.push(row);

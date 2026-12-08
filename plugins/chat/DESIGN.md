@@ -25,6 +25,7 @@ it; sending removes it only if its text is unchanged.
 | New thread: icon, "Start a conversation", folder choices, composer | `plugins/chat/src/client/pages/chat.tsx` (`NewThread`), `ui/empty.tsx`    | `Chat · new thread`          |
 | Choose a folder: missing desktop build | `ui/empty.tsx`, `lib/runner-failure.ts` | `Chat · choose folder, build missing` |
 | Open thread: header, messages, composer                            | `pages/chat.tsx` (`OpenThread`), `ui/message.tsx`, `ui/thread-header.tsx` | `Chat · open thread`         |
+| Child thread: “Started by” and the parent thread’s title under its own title | `pages/chat.tsx`, `ui/thread-header.tsx` | `Chat · delegated thread` |
 | Thread menu open (Rename, Delete thread)                           | `ui/thread-header.tsx` (`ThreadMenu`)                                     | `Chat · thread menu`         |
 | Thread list in the sidebar ("New thread ⌘N", then threads)         | `ui/thread-list.tsx`                                                      | shown on every chat artboard |
 
@@ -46,6 +47,10 @@ The folder dialog reports invalid paths and missing folders inline. A missing or
 “The Runner on this computer isn’t reachable. Reopen Tokamaq.” Other failures name the restriction or include its kind.
 A browser with no Runner still accepts the full path as typed. Opening a thread folder and cleaning up during deletion
 use the same Runner messages when they fail. A stored folder is opened only on the device that recorded it.
+
+A child thread’s parent line sits under the title. The branch chip and thread
+menu keep their places in the header. The child uses the ordinary timeline
+and composer and can be continued after its first turn.
 
 ## Parts it offers
 

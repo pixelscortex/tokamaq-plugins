@@ -22,6 +22,9 @@ If another member sends while a turn runs, their message joins the queue.
 
 Anyone who can see the thread can stop its active turn, even without a folder.
 The first Stop records who asked; the Runner checks for it while the turn runs.
+Delegated tasks appear with the parent reply’s work. Each dense Row shows the
+child agent and state, and usage when reported. The whole row opens the child
+thread once it exists. An unfinished child stops when its parent turn ends.
 After all before hooks succeed, optional turn hook notes add context to the
 agent's prompt without changing the chat message.
 
@@ -56,6 +59,7 @@ permission questions also show the reason when the Runner cannot act.
 | Agent picker open: one popover above the new thread's composer                                 | `ui/agent-picker.tsx`                                               | `AI · picker open`          |
 | Reply while the turn runs: work line with the step and clock, Stop, thread status              | `ui/reply-work.tsx`, `ui/turn-controls.tsx`, `ui/thread-status.tsx` | `AI · reply running`        |
 | Reply after the turn: reply header, "Worked · 5 actions", helper row, text, tasks, plan, usage | `ui/reply-header.tsx`, `ui/reply-work.tsx`, `ui/reply-cards.tsx`    | `AI · reply finished`       |
+| Parent reply with delegated tasks: one helper row per task, opening its child thread | `ui/reply-work.tsx` | `AI · delegated tasks` |
 | Thinking and the actions line opened                                                           | `ui/reply-work.tsx`                                                 | `AI · reply opened`         |
 | Reply with steers: each follow-up drawn where it arrived in the text, as the person's message  | `ui/turn-steers.tsx`, `lib/steers.ts`                               | `AI · reply steered`        |
 | Permission question on the composer (Ask first)                                                | `ui/permission-card.tsx`                                            | `AI · permission question`  |
