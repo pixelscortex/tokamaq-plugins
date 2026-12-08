@@ -1,0 +1,105 @@
+tests/server/mcp-proxy-driver.mjs
+  s_a85da59a8d1b67::t_630c3921226db1 1-32
+tests/runner/solo/main.mjs
+  s_a85da59a8d1b67::t_2b8dcd2a1cffbd 6,8,12,16,18-22,24-28,31-35,37,40-43,53,57,60,65,71-74,78-80,83,88-89,91,94-96
+tests/fake-agent/mcp-playback.mjs
+  s_a85da59a8d1b67::t_630c3921226db1 1-55,57-244
+  s_a85da59a8d1b67::t_bdcb19bd34ef18 56
+tests/runner/measure-first-text.mjs
+  s_a85da59a8d1b67::t_beff5f485e66d7 12
+tests/server/mcp-turns-driver.mjs
+  s_a85da59a8d1b67::t_630c3921226db1 7,9,17
+tests/support/runner-app.mjs
+  s_a85da59a8d1b67::t_424d6141f764fd 24,54,109,115-123,129,422-427
+  s_a85da59a8d1b67::t_beff5f485e66d7 51,172,431
+  s_a85da59a8d1b67::t_cb19edaacc5d32 112
+  s_a85da59a8d1b67::t_630c3921226db1 1-23,25-50,52-53,55-108,110-111,113-114,124-128,130-171,173-421,428-430,432-468
+tests/runner/solo/plugin-reload.mjs
+  s_a85da59a8d1b67::t_cb19edaacc5d32 5,10,18,37,47
+  s_a85da59a8d1b67::t_424d6141f764fd 2,4,7,9,11,13-17,19-29,31-36,38-46
+tests/runner/measure-linux-memory.mjs
+  s_a85da59a8d1b67::t_beff5f485e66d7 12
+tests/runner/solo/delegate-cases.mjs
+  s_a85da59a8d1b67::t_337a1eabe42d6e 64
+  s_a85da59a8d1b67::t_2b8dcd2a1cffbd 2-3,33,59-60,62,65-66,90-91,116-117,125
+tests/server/fixtures/ai-task-state.ts
+  s_a85da59a8d1b67::t_bdcb19bd34ef18 26-27,35-36
+tests/runner/agent-routing.mjs
+  s_a85da59a8d1b67::t_beff5f485e66d7 12
+tests/support/mcp-fixtures.mjs
+  s_a85da59a8d1b67::t_630c3921226db1 1-67
+tests/runner/solo/shell-audit.mjs
+  s_a85da59a8d1b67::t_cb19edaacc5d32 1-16
+tests/fake-agent/install-mcp-playback.mjs
+  s_a85da59a8d1b67::t_630c3921226db1 1-60
+tests/runner/solo/agents.mjs
+  s_a85da59a8d1b67::t_630c3921226db1 8,16,37
+  s_a85da59a8d1b67::t_beff5f485e66d7 27,110
+  s_a85da59a8d1b67::t_cb19edaacc5d32 15,18-22,38-42,46-47,49-50,53-92,94-96,99
+  s_a85da59a8d1b67::t_b2887b55a0ea3f 14,17,48
+  s_a85da59a8d1b67::t_424d6141f764fd 35
+tests/runner/solo/credentials.mjs
+  s_a85da59a8d1b67::t_09d49e9d0eacef 6,14-16
+  s_a85da59a8d1b67::t_424d6141f764fd 1-5,7-8,10-13,17-37,41
+  s_a85da59a8d1b67::t_b73b725e36814a 9
+  s_a85da59a8d1b67::t_cb19edaacc5d32 38-40
+tests/support/runner-binaries.mjs
+  s_a85da59a8d1b67::t_630c3921226db1 1-9,11-48
+  s_a85da59a8d1b67::t_ba3d85c63ee210 10
+plugins/ai/tests/agent-turn.test.ts
+  s_a85da59a8d1b67::t_637fd2a0f5897f 381-391,393-397,399-403
+  s_a85da59a8d1b67::t_bdcb19bd34ef18 392,398
+tests/e2e/browser/ai-tasks.spec.ts
+  s_a85da59a8d1b67::t_630c3921226db1 4,19
+tests/server/playback-app.mjs
+  s_a85da59a8d1b67::t_630c3921226db1 1-6,9-11
+  s_a85da59a8d1b67::t_424d6141f764fd 7-8
+tests/runner/solo/scenarios.mjs
+  s_a85da59a8d1b67::t_09d49e9d0eacef 8,94-95,108-110,137-141
+  s_a85da59a8d1b67::t_6ab88f303dc273 2-4,11-12,19-22,28-30,32-36,38-41,43,46-54,56-57,60-63,66-67,69-86,89-90,96-100,102-107,111-131,133-136,142-144,146-150,152-162,166-168
+  s_a85da59a8d1b67::t_cb19edaacc5d32 151
+  s_a85da59a8d1b67::t_b2887b55a0ea3f 101
+tests/runner/solo/app.mjs
+  s_a85da59a8d1b67::t_2b8dcd2a1cffbd 1-2,6-8,10,12,15,19,21,23,25,28-29,33
+  s_a85da59a8d1b67::t_b73b725e36814a 16-17,24,26,31
+  s_a85da59a8d1b67::t_630c3921226db1 3,9,11,13-14,35
+tests/runner/solo/proxy-gate.mjs
+  s_a85da59a8d1b67::t_424d6141f764fd 2,5,9-11,13-35,37,39-47
+  s_a85da59a8d1b67::t_cb19edaacc5d32 38,48
+tests/server/task-playback-cases.mjs
+  s_a85da59a8d1b67::t_630c3921226db1 2-7,10-18,20-35,38-69,72-74,76-178,180,182-183,187-234,236-240,242,244-347,349-365,367-419,421-443,445-507,510-516
+tests/server/ai-tasks-driver.mjs
+  s_a85da59a8d1b67::t_637fd2a0f5897f 115-130
+  s_a85da59a8d1b67::t_bdcb19bd34ef18 131-156
+  s_a85da59a8d1b67::t_630c3921226db1 8-10,16
+tests/runner/solo/wire.mjs
+  s_a85da59a8d1b67::t_b73b725e36814a 26,36,91-102
+  s_a85da59a8d1b67::t_cb19edaacc5d32 1,4,130-134
+  s_a85da59a8d1b67::t_09d49e9d0eacef 19,34,113-115
+  s_a85da59a8d1b67::t_424d6141f764fd 22,24-25,29-33,35,37-40
+tests/server/proxy-playback-cases.mjs
+  s_a85da59a8d1b67::t_630c3921226db1 1-46,48-434,436-438
+  s_a85da59a8d1b67::t_beff5f485e66d7 47,435
+package.json
+  s_a85da59a8d1b67::t_2b8dcd2a1cffbd 15
+README.md
+  s_a85da59a8d1b67::t_c6a1d45bf8ecde 124-126,129-131,134-139
+plugins/mcp/README.md
+  s_a85da59a8d1b67::t_e8219032425208 23-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "571aae30f97f4c65ef9d8bd4a37f12f20b898e60",
+  "prompts": {},
+  "sessions": {
+    "s_a85da59a8d1b67": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a257a5-b7bf-7b23-8083-a1a10df473a7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
