@@ -7,6 +7,7 @@ import { newToken } from "./token";
 import { registrations, type Registration } from "./registration-store";
 import { editServer, inspectServer, reserved, reservedNames } from "./registered-tools";
 import { schemaHash } from "./upstream";
+import { destination } from "../destinations";
 
 const namePattern = /^[a-z][a-z0-9_-]{0,23}$/;
 const variablePattern = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
@@ -38,12 +39,11 @@ function visible(server: Registration) {
 
 function checkedUrl(input: string) {
   try {
-    const url = new URL(input);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash ||
-        url.search || url.href.length > 2048) throw new Error();
+    const url = destination(input);
+    if (url.search || url.href.length > 2048) throw new Error();
     return url.href;
   } catch {
-    throw new Error("Enter an HTTP or HTTPS URL without credentials, a query string, or a fragment.");
+    throw new Error("Enter an HTTPS URL or a loopback HTTP URL without credentials, a query string, or a fragment.");
   }
 }
 

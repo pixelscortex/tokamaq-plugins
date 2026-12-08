@@ -4,7 +4,7 @@ import { internal } from "./_generated/internal";
 import { action } from "./functions";
 import { disconnectClients } from "./hub";
 import { unseal } from "./oauth-callback";
-import { authOptions, oauthFetch, oauthProvider, oauthURL, type Remote } from "./oauth-client";
+import { authOptions, oauthFetch, oauthProvider, revocationEndpoint, type Remote } from "./oauth-client";
 import { lifetime } from "./oauth-pending";
 import { registrations, type OAuth, type RegistrationStore } from "./registration-store";
 import { newToken, tokenHash } from "./token";
@@ -54,7 +54,7 @@ export const start = action({
     let authorize: string | undefined;
     let verifier: string | undefined;
     try {
-      const flow = oauthProvider(oauth, state);
+      const flow = oauthProvider(server, oauth, state);
       const result = await auth(flow.provider, { ...authOptions(server, oauth), forceReauthorization: true });
       ({ authorize, verifier } = flow.authorization());
       if (result !== "REDIRECT" || !authorize || !verifier) throw new Error();
@@ -70,6 +70,7 @@ export const start = action({
     if (!await commit(store, server, (row) => ({
       ...row, oauth, lastError: undefined, revision: newToken(),
     }))) throw new Error("The server changed while starting OAuth.");
+    disconnectClients(store, name);
     return { authorize, hash, redirect };
   },
 });
@@ -98,7 +99,7 @@ export const finish = action({
       }
       if (!code) throw new Error(invalid);
       const oauth = { ...server.oauth };
-      const { provider } = oauthProvider(oauth);
+      const { provider } = oauthProvider(server, oauth);
       if (await auth(provider, { ...authOptions(server, oauth), authorizationCode: code, iss }) !== "AUTHORIZED" ||
           !oauth.tokens) throw new Error();
       delete oauth.pending;
@@ -124,17 +125,17 @@ export const disconnect = action({
     }))) return;
     disconnectClients(store, name);
     const oauth = server.oauth;
-    const metadata = oauth?.discovery?.authorizationServerMetadata;
-    const revocation = metadata && "revocation_endpoint" in metadata ? metadata.revocation_endpoint : undefined;
-    if (typeof revocation !== "string" || !oauth?.tokens) return;
+    if (!oauth?.tokens) return;
+    let endpoint: URL | undefined;
+    try { endpoint = revocationEndpoint(server, oauth); } catch { return; }
+    if (!endpoint) return;
     await Promise.allSettled([oauth.tokens.refresh_token, oauth.tokens.access_token].filter(Boolean).map(async (token) => {
-      const endpoint = oauthURL(revocation);
       const body = new URLSearchParams({ token: token! });
       if (oauth.client) {
         body.set("client_id", oauth.client.client_id);
         if (oauth.client.client_secret) body.set("client_secret", oauth.client.client_secret);
       }
-      const response = await oauthFetch(endpoint, { method: "POST", body });
+      const response = await oauthFetch(server, oauth, endpoint!, { method: "POST", body });
       await response.body?.cancel();
     }));
   },

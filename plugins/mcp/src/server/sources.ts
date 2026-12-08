@@ -3,7 +3,8 @@ import { mcpServerSource, mcpSource, type McpSource } from "../contracts";
 import { internal } from "./_generated/internal";
 import { excludedFunction } from "./excluded-functions";
 import { action } from "./functions";
-import { safeReply, schemaHash, toolName } from "./upstream";
+import { safeReply, toolName } from "./upstream";
+import { schemaHash } from "./tool-definition";
 import type { McpTool } from "./protocol";
 
 const prefix = "mcp-source:";

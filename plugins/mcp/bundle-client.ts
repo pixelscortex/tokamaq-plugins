@@ -7,6 +7,15 @@ export async function bundleClient() {
     conditions: ["browser"],
     format: "esm",
     minify: true,
+    plugins: [{
+      name: "private-sdk-diagnostics",
+      setup(build) {
+        build.onLoad({ filter: /@modelcontextprotocol\/client\/dist\/[^/]+\.mjs$/ }, async ({ path }) => ({
+          contents: (await Bun.file(path).text()).replace(/\bconsole\.(warn|error|debug|log|info)\(/g, "void ("),
+          loader: "js",
+        }));
+      },
+    }],
   });
   if (!bundle.success) throw new AggregateError(bundle.logs);
   const artifact = bundle.outputs[0];
