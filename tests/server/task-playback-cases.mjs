@@ -457,15 +457,6 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
           (await rows(child.childThreadId))[0]?.state === "stopped" && app.livePids(pids).length === 0, 8_000 - (Date.now() - stopAt));
         assert.match(await readFile(join(child.folder, "notes.txt"), "utf8"), /^DELEGATE-OK$/m);
       });
-      await step("Finishing a parent without waiting stops unfinished children", async () => {
-        const parent = await app.startThread(folder, fakeAgents.codex);
-        const turn = await app.sendAndWait(parent, `TASK-PARENT ${JSON.stringify(taskArgs("TASK-CHILD HOLD", { wait: false }))}`, { signal });
-        assert.equal(turn.state, "done", turn.error);
-        const [task] = await taskRows(turn);
-        assert.equal(task.state, "stopped");
-        await app.poll("child stopped after parent completion", async () =>
-          (await rows(task.childThreadId))[0]?.state === "stopped", 8_000);
-      });
     }
 
     await step("Restart and verify the same task rows, both threads and their links", async () => {

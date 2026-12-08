@@ -193,6 +193,30 @@ async function queuedChildStop() {
     }
     console.log("PASS Task summary fits 8 KiB and retains 50 changed paths");
 
+    const finishing = await start("Parent finishes without waiting");
+    const { turnId: finishingId } = await begin(finishing);
+    async function childOfFinishing(text) {
+      const child = await start(text);
+      await owner.mutation(chatProbe.seedChild, {
+        parentThreadId: finishing.threadId, childThreadId: child.threadId, messageId: child.messageId,
+      });
+      const turnId = await owner.mutation(aiProbe.seedQueued, {
+        parentTurnId: finishingId, childThreadId: child.threadId, messageId: child.messageId, folder: root,
+      });
+      return { child, turnId };
+    }
+    const queued = await childOfFinishing("Still queued");
+    const running = await childOfFinishing("Already running");
+    assert.equal((await begin(running.child)).turnId, running.turnId);
+    assert.equal(await owner.mutation(ai.turns.finish, { turnId: finishingId, state: "done", finishedAt: Date.now() }), "done");
+    const [finished] = await owner.query(ai.turns.replies, { threadId: finishing.threadId });
+    assert.deepEqual(finished.delegated.map(({ state }) => state), ["stopped", "stopped"]);
+    assert.equal((await owner.query(ai.turns.list, { threadId: queued.child.threadId }))[0].state, "stopped");
+    assert.equal((await owner.query(chat.messages.list, { threadId: queued.child.threadId }))[0].status, "cancelled");
+    assert.equal(await owner.query(ai.turns.stopRequested, { turnId: running.turnId }), true);
+    assert.equal(await owner.mutation(ai.turns.finish, { turnId: running.turnId, state: "done", finishedAt: Date.now() }), "stopped");
+    console.log("PASS Finishing a parent cancels queued children and requests Stop for running children");
+
     const remember = (agentId, model, onlyIfMissing) =>
       owner.mutation(ai.choices.rememberModel, { agentId, model, ...(onlyIfMissing && { onlyIfMissing }) });
     await remember("codex", "newer", false);
