@@ -1,22 +1,26 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { useClient, useQuery, view } from "@tokamaq/sdk/client";
 import { Button, Input, ScrollArea, StatusIcon, Switch, Textarea } from "@tokamaq/ui";
-import type { ArgsOf, ResultOf } from "@tokamaq/sdk";
+import { isFailure, type ArgsOf, type ResultOf } from "@tokamaq/sdk";
 import { api } from "../server/_generated/api";
 
-type Server = ResultOf<typeof api.servers>[number];
-type Tool = ResultOf<typeof api.tools>[number];
+type Server = Extract<ResultOf<typeof api.servers.list>, readonly unknown[]>[number];
+type Tool = ResultOf<typeof api.settings.tools>[number];
 
 export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1 1v3h6V4a1 1 0 1 1 2 0v3h1a1 1 0 1 1 0 2h-1v3a5 5 0 0 1-4 4.9V20a1 1 0 1 1-2 0v-3.1A5 5 0 0 1 7 12V9H6a1 1 0 0 1 0-2h1V4a1 1 0 0 1 1-1ZM9 9v3a3 3 0 1 0 6 0V9H9Z" }, () => {
   const client = useClient();
-  const tools = useQuery(client, api.tools, () => ({}));
-  const recent = useQuery(client, api.recent, () => ({}));
+  const tools = useQuery(client, api.settings.tools, () => ({}));
+  const recent = useQuery(client, api.activity.recent, () => ({}));
   const [servers, setServers] = createSignal<Server[]>();
   const [error, setError] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
   const [editing, setEditing] = createSignal<Server | "new">();
   const [filter, setFilter] = createSignal("");
-  const refresh = async () => setServers(await client.action(api.servers, {}));
+  const refresh = async () => {
+    const listed = await client.action(api.servers.list, {});
+    if (isFailure(listed)) throw new Error("Could not read registrations.");
+    setServers(listed);
+  };
   void refresh().catch(() => setError("Could not read the registered servers on this device."));
 
   const groups = createMemo(() => {
@@ -36,7 +40,7 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
     setError(undefined);
     setBusy(true);
     try {
-      await change();
+      if (isFailure(await change())) throw new Error("MCP setting was not saved.");
     } catch {
       setError(message);
     } finally {
@@ -66,7 +70,7 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
               busy={busy()}
               cancel={() => setEditing(undefined)}
               save={(args) => void save(async () => {
-                await client.action(api.setServer, args);
+                if (isFailure(await client.action(api.servers.set, args))) throw new Error("Could not save server.");
                 setEditing(undefined);
                 await refresh();
               }, "Could not save this server. Check the name, address, command and secret fields.")}
@@ -82,7 +86,7 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
                 </div>
                 <Button variant="ghost" onClick={() => setEditing(server)} disabled={busy()}>Edit</Button>
                 <Button variant="ghost" onClick={() => void save(async () => {
-                  await client.action(api.removeServer, { name: server.name });
+                  if (isFailure(await client.action(api.servers.remove, { name: server.name }))) throw new Error("Could not remove server.");
                   setEditing(undefined);
                   await refresh();
                 }, "Could not remove this server.")} disabled={busy()}>Remove</Button>
@@ -103,13 +107,13 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
                 <div class="flex flex-col gap-2 ps-4">
                   <div class="flex min-h-10 items-center gap-3">
                     <span class="flex-1 text-label text-ink-2">Plugin default</span>
-                    <Button variant="ghost" onClick={() => void save(() => client.mutation(api.setTool, {
+                    <Button variant="ghost" onClick={() => void save(() => client.mutation(api.settings.setTool, {
                       scope: "plugin", name: plugin, enabled: null,
                     }), "Could not reset the plugin default.")} disabled={busy() || entries[0]?.pluginRule === null}>
                       Reset
                     </Button>
                     <Switch aria-label={`Allow all tools from ${plugin}`} checked={entries[0]?.pluginRule === true}
-                      disabled={busy()} onCheckedChange={(enabled) => void save(() => client.mutation(api.setTool, {
+                      disabled={busy()} onCheckedChange={(enabled) => void save(() => client.mutation(api.settings.setTool, {
                         scope: "plugin", name: plugin, enabled,
                       }), "Could not change the plugin default.")} />
                   </div>
@@ -120,11 +124,11 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
                           <p class="break-all text-data">{tool.functionName}</p>
                           <p class="text-label text-ink-3">{tool.kind}</p>
                         </div>
-                        <Button variant="ghost" disabled={busy()} onClick={() => void save(() => client.mutation(api.setTool, {
+                        <Button variant="ghost" disabled={busy()} onClick={() => void save(() => client.mutation(api.settings.setTool, {
                           scope: "function", name: tool.functionName, enabled: null,
                         }), "Could not reset this tool.")}>Reset</Button>
                         <Switch aria-label={`Allow ${tool.functionName}`} checked={tool.enabled} disabled={busy()}
-                          onCheckedChange={(enabled) => void save(() => client.mutation(api.setTool, {
+                          onCheckedChange={(enabled) => void save(() => client.mutation(api.settings.setTool, {
                             scope: "function", name: tool.functionName, enabled,
                           }), "Could not change this tool.")} />
                       </div>
@@ -163,7 +167,7 @@ function ServerForm(props: {
   server: Server | "new";
   busy: boolean;
   cancel(): void;
-  save(args: ArgsOf<typeof api.setServer>): void;
+  save(args: ArgsOf<typeof api.servers.set>): void;
 }) {
   const existing = props.server === "new" ? undefined : props.server;
   const [type, setType] = createSignal(existing?.type ?? "http");
@@ -191,7 +195,7 @@ function ServerForm(props: {
         : { type: "stdio", command: command(), args: args() ? args().split("\n") : [],
             ...((clear() || secrets().length) && { env: secrets() }) } });
     }}>
-      <Input aria-label="Server name" placeholder="Server name" required readOnly={Boolean(existing)} value={name()}
+      <Input aria-label="Server name" placeholder="Server name" required readonly={Boolean(existing)} value={name()}
         onInput={(event) => setName(event.currentTarget.value)} />
       <div class="flex items-center gap-3 text-row">
         <Switch aria-label="Use stdio transport" checked={type() === "stdio"} onCheckedChange={(on) => {
