@@ -44,7 +44,13 @@ async function serial<T>(threadId: string, operation: () => Promise<T>): Promise
 export const inspect = action({
   on: "caller",
   args: { folder: v.string() },
-  handler: (ctx, { folder }) => inspectFolder(ctx, folder),
+  async handler(ctx, { folder }) {
+    try {
+      return await inspectFolder(ctx, folder);
+    } catch (cause) {
+      return fail("GitInspectionFailed", { reason: errorText(cause) });
+    }
+  },
 });
 
 export const start = action({
@@ -73,7 +79,7 @@ async function startWorktree(
   const data = process.env.TOKAMAQ_APP_DATA_DIR;
   if (!data || !isFullLocalPath(data)) throw new Error("This device did not provide an app data folder.");
   const ref = baseRef?.trim() || repo.baseRef;
-  const commit = await baseCommit(ctx, repo.repoRoot, ref, delegated || (!baseRef?.trim() && ref === "HEAD"));
+  const commit = delegated || (!baseRef?.trim() && ref === "HEAD") ? repo.head : await baseCommit(ctx, repo.repoRoot, ref);
   const folderOrigin = folderPath(folder);
   const { threadId, messageId, row } = await ctx.runMutation(
     delegated ? internal["worktree-data"].beginTask : api["worktree-data"].begin, {

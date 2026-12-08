@@ -149,32 +149,47 @@ async function checked(git: Git, args: string[], stdin?: string): Promise<string
   return result.out;
 }
 
-/** Finds the worktree and the selected folder's path within it. Plain folders have no worktree. */
-export async function repository(
-  ctx: CallerActionContext,
-  folder: string,
-  signal = ctx.signal,
+/** Finds the worktree and the selected folder's path within it. */
+export async function inspectRepository(
+  ctx: CallerActionContext, folder: string, signal = ctx.signal,
 ): Promise<Repository | undefined> {
   const path = folderPath(folder);
-  if (!isFullLocalPath(path)) return;
+  if (!isFullLocalPath(path)) throw new Error("The folder path is not absolute.");
+  const result = await readWorktree(gitAt(ctx, path, {}, signal));
+  if (result.root) {
+    const { root } = result;
+    const prefix = folderPrefix(await realpath(root), await realpath(path));
+    return { root, prefix };
+  }
+  if (result.code === 128 && result.err.length === 1 &&
+      result.err[0] === "fatal: not a git repository (or any of the parent directories): .git") return;
+  throw new Error(`Git could not read the repository: ${result.err.join("\n") || `exit ${result.code}`}`);
+}
+
+/** Change tracking is optional on devices without Git or a working tree. */
+export async function repository(
+  ctx: CallerActionContext, folder: string, signal = ctx.signal,
+): Promise<Repository | undefined> {
+  if (!isFullLocalPath(folderPath(folder))) return;
   try {
-    const result = await readWorktree(gitAt(ctx, path, {}, signal));
-    if (result.root) {
-      const { root } = result;
-      // Compare both in their real form: Git does not follow a junction or a
-      // substituted drive the way realpath does.
-      const prefix = folderPrefix(await realpath(root).catch(() => root), await realpath(path));
-      return { root, prefix };
-    }
-    // The local process runner invokes Git through a shell on Unix; a missing
-    // executable exits 127 instead of throwing ENOENT as it does on Windows.
-    if (result.code === 127 && result.err.some((line) => line.endsWith("git: not found"))) return;
-    if (result.err.some((line) => /not a git repository|must be run in a work tree/.test(line))) return;
-    throw new Error(`Git could not read the repository: ${result.err.join("\n")}`);
+    return await inspectRepository(ctx, folder, signal);
   } catch (cause) {
-    if (isMissing(cause)) return;
+    if (isMissing(cause) || (cause instanceof Error &&
+        /git: not found|must be run in a work tree/.test(cause.message))) return;
     throw cause;
   }
+}
+
+export async function inspectHead(ctx: CallerActionContext, root: string): Promise<string | undefined> {
+  const git = gitAt(ctx, root);
+  const head = await git(["rev-parse", "--verify", "HEAD^{commit}"]);
+  if (head.code === 0 && head.out[0]) return head.out[0];
+  const [ref] = await checked(git, ["symbolic-ref", "HEAD"]);
+  if (ref?.startsWith("refs/heads/")) {
+    const found = await git(["for-each-ref", "--format=%(refname)", ref]);
+    if (found.code === 0 && !found.err.length && !found.out.includes(ref)) return;
+  }
+  throw new Error("Git could not verify the current commit.");
 }
 
 export function folderPath(folder: string): string {

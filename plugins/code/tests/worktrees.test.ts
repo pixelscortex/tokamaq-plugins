@@ -36,6 +36,11 @@ async function clear(dir: string) {
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
+test("worktree inspection does not report that a folder is non-Git when Git is unavailable", async () => {
+  const cannotRun = { ...ctx, proc: () => { throw Object.assign(new Error("git unavailable"), { code: "ENOENT" }); } };
+  await expect(inspectFolder(cannotRun, tmpdir())).rejects.toThrow("git unavailable");
+});
+
 test("worktree paths and branches are derived from the repository and first line", () => {
   const root = join(tmpdir(), "My Repo");
   const target = (text: string) => worktreeTarget(tmpdir(), root, join(root, ".git"), repositoryDigest(root), worktreeSlug(text), "1234abcd1234abcd");
