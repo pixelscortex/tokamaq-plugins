@@ -1,0 +1,113 @@
+plugins/ai/src/server/run.ts
+  s_e9786f74e3cb55::t_a75c95166e8e4c 160-172,192,287,294,302,316,323
+  s_e9786f74e3cb55::t_751e46cad5b9f0 61-63,123,125-127,130,138,174,176,190,208-262,264-265,271,273-274,318,322,327,332-334,384
+plugins/codex/tests/e2e.mjs
+  s_e9786f74e3cb55::t_751e46cad5b9f0 8-9,98-129,131,136,164-236,578,592-594,604-610,615
+plugins/claude/src/server/wire.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 2-4,110,114-122,138,141-142,150-151,153,155-156,167,169-170
+plugins/ai/src/contracts.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 3,24-25,37-38,41-46,90
+tests/runner/solo/scenarios.mjs
+  s_e9786f74e3cb55::t_751e46cad5b9f0 18-20,272,280
+plugins/codex/src/server/turn.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 1,8,25,27-28,33,36,39,43,45,61,64-67,70-73,106,127-130,134-138,140,229,238,241,243
+plugins/ai-profiles/DESIGN.md
+  s_e9786f74e3cb55::t_751e46cad5b9f0 237-241
+plugins/claude/DESIGN.md
+  s_e9786f74e3cb55::t_751e46cad5b9f0 23,29-42
+  s_e9786f74e3cb55::t_e0935e06404247 43
+tests/fake-agent/startup.mjs
+  s_e9786f74e3cb55::t_751e46cad5b9f0 1-75
+deps/plugin-support/agent-start.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 1-390
+tests/runner/solo/proxy-gate.mjs
+  s_e9786f74e3cb55::t_fbf3c89e7bbd97 279
+  s_e9786f74e3cb55::t_c768e8cba3a487 117-118,121-144,146-151,254,280-286
+  s_e9786f74e3cb55::t_1435d81a721a49 119-120,145
+plugins/ai/src/client/lib/turn.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 48-50
+tests/runner/solo/proxy-stdio.mjs
+  s_e9786f74e3cb55::t_c768e8cba3a487 20-22,28-29
+plugins/codex/src/server/agent.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 7-8,15,17-36,42-45,47-65,69
+plugins/ai/src/client/lib/agents.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 78,117,121,127,130,142-152
+plugins/ai/tests/agent-start.test.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 1-192
+plugins/ai/src/server/_generated/api.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 58,110
+plugins/claude/src/server/turn.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 2,7,55,57,62-63,87-89,117,142-148,158-163,167-168,176-178,182-189,192-200,223,226
+tests/runner/solo/main.mjs
+  s_e9786f74e3cb55::t_751e46cad5b9f0 42-43,108-110
+  s_e9786f74e3cb55::t_a75c95166e8e4c 111
+plugins/ai/src/server/turns.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 300-327
+plugins/codex/src/server/rpc.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 3-6,23-26,36-37,42-44,48-54,56,60-61,72-96,106,126-131
+plugins/ai/src/shared/turn-shared.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 10-12,14-15
+plugins/ai/tests/agent-row.test.tsx
+  s_e9786f74e3cb55::t_751e46cad5b9f0 11,198-236,241
+tests/server/ai-turns-driver.mjs
+  s_e9786f74e3cb55::t_751e46cad5b9f0 104-105
+plugins/ai/DESIGN.md
+  s_e9786f74e3cb55::t_751e46cad5b9f0 55,178-191
+plugins/ai/src/client/lib/queue.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 92-96
+plugins/codex/src/server/info.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 1-2,4-7,14,24-25,30-31,33-34,36-97,110,118,140-141,146-147,153
+tests/runner/agent-routing.mjs
+  s_e9786f74e3cb55::t_751e46cad5b9f0 264,269
+plugins/ai-profiles/src/server/turn-profile.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 6,35
+plugins/ai/src/server/agents.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 5,8,26-27,29,31,36,41,66,79-80,84,89,91,95,97,101
+plugins/ai/src/client/ui/agent-row.tsx
+  s_e9786f74e3cb55::t_751e46cad5b9f0 162-171,174-178,182
+plugins/ai/src/client/lib/choices.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 6,51,58-62,139-140
+plugins/ai-profiles/src/server/profile-info.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 1-20
+plugins/codex/DESIGN.md
+  s_e9786f74e3cb55::t_751e46cad5b9f0 29-45
+plugins/ai/src/server/controls.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 125-127
+tests/runner/solo/app.mjs
+  s_e9786f74e3cb55::t_c768e8cba3a487 125
+  s_e9786f74e3cb55::t_751e46cad5b9f0 221-224
+  s_e9786f74e3cb55::t_77126b32111633 448
+  s_e9786f74e3cb55::t_1435d81a721a49 123-124
+plugins/claude/tests/replay.mjs
+  s_e9786f74e3cb55::t_751e46cad5b9f0 30-33,98-103
+tests/server/ai-threads-driver.mjs
+  s_e9786f74e3cb55::t_751e46cad5b9f0 45,69,72,93-94,98-100
+plugins/claude/src/server/agent.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 5,8,14-15,23-24,26-31,33-51,54,57,59-79,105,109-110,118-119,157-167,169
+plugins/ai/src/server/agent-turn.ts
+  s_e9786f74e3cb55::t_751e46cad5b9f0 22,40,46
+deps/plugin-support/package.json
+  s_e9786f74e3cb55::t_751e46cad5b9f0 8-9
+tests/fake-agent/agent-turn.mjs
+  s_e9786f74e3cb55::t_751e46cad5b9f0 29,55,65-93,157,159-164,166
+plugins/claude/tests/turns.mjs
+  s_e9786f74e3cb55::t_751e46cad5b9f0 11,78-80,111-112,151,165,243-249,279-290,293,295,306
+tests/runner/solo/agents.mjs
+  s_e9786f74e3cb55::t_c768e8cba3a487 42,45-51,57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5e9f99ebb9655bcbf0bfa24f78739ce1402cb0f8",
+  "prompts": {},
+  "sessions": {
+    "s_e9786f74e3cb55": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a254e5-256f-7060-949b-b751897445ba",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
