@@ -1,0 +1,35 @@
+plugins/mcp/src/server/call-queue.ts
+  s_737b2fe78d5a97::t_b470926781f27e 1-61
+plugins/mcp/src/server/registered-tools.ts
+  s_737b2fe78d5a97::t_b470926781f27e 27
+plugins/mcp/src/server/hub.ts
+  s_737b2fe78d5a97::t_b4ed4318ac2190 51,53-54
+  s_737b2fe78d5a97::t_b470926781f27e 4,11,16,24-25,28-29,35-41,43-44,48,52,62-67,69-70,72-110,137-139,147,159,204,217-219,226,228-234,237
+  s_737b2fe78d5a97::t_d6f65e615858ce 216
+plugins/mcp/src/server/registration-store.ts
+  s_737b2fe78d5a97::t_b470926781f27e 84
+plugins/mcp/tests/hub.test.ts
+  s_737b2fe78d5a97::t_db77dea115f40c 1-59
+plugins/mcp/src/server/servers.ts
+  s_737b2fe78d5a97::t_b4ed4318ac2190 83,87,123,133-134,139
+  s_737b2fe78d5a97::t_b470926781f27e 10,82,84,132
+  s_737b2fe78d5a97::t_4f8f8c37128f36 135-138
+plugins/mcp/src/server/oauth.ts
+  s_737b2fe78d5a97::t_b4ed4318ac2190 73,126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f38d4f5f43b489668881aaa828540e50caa9a56c",
+  "prompts": {},
+  "sessions": {
+    "s_737b2fe78d5a97": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25497-bbe4-7541-a187-20f01764925a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
