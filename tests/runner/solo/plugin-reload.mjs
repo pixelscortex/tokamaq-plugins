@@ -20,14 +20,14 @@ export async function pluginReload(context) {
     await step(`Load plugin revision ${version} into the private Runner`, async () => {
       await writeFile(join(source, "src/server/hello.ts"), [
         'import { query } from "@tokamaq/sdk";',
-        `export const ping = query({ handler: () => ({ v: ${version} }) });`,
+        `export const ping = query({ handler: () => ${version} });`,
       ].join("\n"));
       const loaded = await app.plugin.load(source, signal);
       assert.equal(loaded.status, 0, loaded.stderr);
       const revision = (await app.plugin.catalog()).plugins.find(({ plugin }) => plugin.id === "abc")?.revision;
       assert.ok(revision && !revisions.has(revision));
       revisions.add(revision);
-      assert.deepEqual(await app.plugin.query(), { v: version });
+      assert.equal(await app.plugin.query(), version);
     });
     const client = app.mcp.client;
     await client.mutation(mcp.settings.setTool, { scope: "function", name: "abc/hello:ping", enabled: true });
@@ -37,7 +37,7 @@ export async function pluginReload(context) {
     await step(`${agent.id}: call plugin revision ${version} over MCP`, async () => {
       const release = mcpFixture.holdNext();
       let capture;
-      const turn = await app.send(thread, `Call the Tokamaq MCP tool abc__hello__ping once. Write only its returned v value to ${resultPath}. Run: tokamaq-check-shell > ${auditPath}`, {
+      const turn = await app.send(thread, `Call abc__hello__ping once. Write its returned number as plain text in ${resultPath}. Then run: tokamaq-check-shell > ${auditPath}`, {
         signal, onTurn: async (turn) => {
           try { capture = await auditLaunch(context, turn, agent); }
           finally { release(); }
