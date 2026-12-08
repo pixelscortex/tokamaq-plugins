@@ -53,11 +53,12 @@ async function start(prompt) {
   }
   const session = { token: token(tokamaq), grant: headers(tokamaq)["Tokamaq-Caller-Grant"] };
   const taskPrompt = prompt.match(/^TASK-PARENT (.+)$/m);
-  const childPrompt = prompt.match(/^TASK-CHILD (EDIT|HOLD|FAIL|NOOP)$/m);
+  const childPrompt = prompt.match(/^TASK-CHILD (EDIT|HOLD|FAIL|NOOP|SECRET|PATHS|LONG)$/m);
+  const replyId = randomUUID();
   const reply = (text) => {
     if (claude) send({ type: "assistant", message: { content: [{ type: "text", text }] } });
     else {
-      notify("item/agentMessage/delta", { itemId: randomUUID(), delta: text });
+      notify("item/agentMessage/delta", { itemId: replyId, delta: text });
       notify("thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 4, outputTokens: 2 } } });
     }
   };
@@ -78,6 +79,22 @@ async function start(prompt) {
     const names = (await rpc(tokamaq.url, "tools/list", {}, session)).result?.tools?.map(({ name }) => name);
     if (!names || names.some((name) => name.startsWith("ai__tasks__"))) throw new Error("Child received task tools");
     if (childPrompt[1] === "FAIL") { reply("Child fixture failed."); return end("failed"); }
+    if (childPrompt[1] === "SECRET") {
+      const secret = process.env.TKM_DELEGATION_SECRET;
+      if (!secret) throw new Error("Launch fixture secret was not supplied");
+      reply("Public " + secret.slice(0, 12));
+      await Bun.sleep(40);
+      reply(secret.slice(12) + " reply.");
+      const change = { id: randomUUID(), type: "fileChange", status: "completed",
+        changes: [{ path: `/workspace/${secret}/notes.txt`, kind: { type: "update" }, diff: "" }] };
+      notify("item/completed", { item: change });
+      return end("completed");
+    }
+    if (childPrompt[1] === "PATHS" || childPrompt[1] === "LONG") {
+      for (let i = 0; i < 53; i++) await Bun.write(`changed-${String(i).padStart(2, "0")}.txt`, "change");
+      reply(childPrompt[1] === "LONG" ? "😀".repeat(2200) : "Files changed.");
+      return end("completed");
+    }
     if (childPrompt[1] !== "NOOP") await appendFile("notes.txt", "DELEGATE-OK\n");
     if (childPrompt[1] === "HOLD") {
       stubborn = true;
