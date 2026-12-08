@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { createHash, randomBytes } from "node:crypto";
 import {
+  createApi,
   fail,
   isFailure,
   action,
@@ -8,14 +9,17 @@ import {
   v,
   type ArgsOf,
   type Id,
+  type FunctionReference,
   type Infer,
   type CallerActionContext,
 } from "@tokamaq/sdk";
+import { mcpRedactor } from "@tokamaq-plugin/support/mcp";
 import { hasLocalChannel } from "@tokamaq/sdk/agent-turn";
-import { agent, type LaunchSettings, type Run, type Usage } from "../contracts";
+import { agent, type LaunchSettings, type McpSession, type Run, type Usage } from "../contracts";
 import { errorText, hookRunnerUpdate, setupReason } from "../shared/turn-shared";
 import { controlFor, noRunningTurn, turnControl } from "./controls";
 import { api } from "./_generated/api";
+import { internal } from "./_generated/internal";
 import { offered } from "../shared/offered";
 import { infoAfterStartFailure, infoOf } from "./agents";
 import { ownedAgentLaunchArg } from "./launch-args";
@@ -41,6 +45,12 @@ import { hooksFor } from "./turn-hooks";
 import { windowKey, workingOn } from "./working";
 
 import { RELOADED, STOP_POLL_MS } from "../shared/turn-timing";
+
+const mcpApi = createApi<{ lifecycle: {
+  openTurn: FunctionReference<"action", { threadId: string; turnId: string; folder: string; ticket: string; agentId: string },
+    { id?: string; session?: McpSession; notice?: string }>;
+  closeTurn: FunctionReference<"action", { id: string }, null>;
+} }>("mcp");
 
 const turnArgs = {
   windowId: v.string(),
@@ -197,6 +207,13 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     control,
     skipAfter: hooks.skipAfter,
   });
+  let mcp: McpSession | undefined;
+  let mcpSessionId: string | undefined;
+  let mcpNotice: string | undefined;
+  const closeMcp = async () => {
+    if (!mcpSessionId) return;
+    await ctx.runAction(mcpApi.lifecycle.closeTurn, { id: mcpSessionId }).then(() => { mcpSessionId = undefined; }, () => {});
+  };
   try {
     let ending: Pick<ArgsOf<typeof api.turns.finish>, "state" | "error" | "sessionId">;
     const beforeError = lost ?? launchError ?? setupError ?? (await hooks.before());
@@ -214,8 +231,17 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
       try {
         // A write the server refused twice: stop the agent's programs now, as Force stop does.
         void writer.broke.then(() => control.forceStop()).catch(() => {});
+        const ticket = randomBytes(32).toString("hex");
+        const ticketHash = createHash("sha256").update(ticket).digest("hex");
+        const turnMcp = await ctx.runMutation(internal.mcpTicket.issue, { turnId, ticketHash }).then(() =>
+          ctx.runAction(mcpApi.lifecycle.openTurn, { threadId, turnId, folder, ticket, agentId: provider.id })
+        ).catch(() => ({ id: undefined, session: undefined, notice: undefined })).finally(() => ctx.runMutation(internal.mcpTicket.clear, { turnId }).catch(() => {}));
+        mcpSessionId = turnMcp.id;
+        mcp = turnMcp.session;
+        mcpNotice = turnMcp.notice;
         const input = {
           folder,
+          ...(mcp && { mcp }),
           prompt: [prompt, ...notes].join("\n\n"),
           ...settings,
           history,
@@ -246,6 +272,10 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
         };
       }
     }
+    const redactMcp = mcpRedactor(mcp);
+    await closeMcp();
+    if (ending.sessionId !== undefined && redactMcp(ending.sessionId) !== ending.sessionId)
+      ending = { ...ending, sessionId: undefined };
     if (lost !== undefined) ending = { ...ending, state: "interrupted", error: lost };
     // A graceful interruption can still return the session and its existing grants.
     questions.end(ending.sessionId);
@@ -258,13 +288,14 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     if (broken !== undefined && lost === undefined)
       ending = { ...ending, state: "failed", error: `Could not save the reply: ${errorText(broken)}` };
     if (ending.error !== undefined && !launchError)
-      ending.error = redactLaunchError(ending.error, launchSettings);
+      ending.error = redactMcp(redactLaunchError(ending.error, launchSettings));
     // Force stop only closes the agent's program scope. Run after hooks before releasing the queue.
     const notice =
       launchError || setupError !== undefined || (hooks.stoppedBefore && lostBefore === undefined)
         ? undefined
         : (lostBefore ?? beforeError ?? (lost === undefined ? await hooks.after() : hooks.notice()));
-    const hookNotice = notice === undefined ? undefined : redactLaunchError(notice, launchSettings);
+    const hookNotice = [mcpNotice, notice === undefined ? undefined : redactMcp(redactLaunchError(notice, launchSettings))]
+      .filter(Boolean).join("\n") || undefined;
     let state;
     try {
       const acknowledgedSteer = control.acknowledgedSteer();
@@ -292,6 +323,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
       ...(lost !== undefined && { ended: lost }),
     };
   } finally {
+    await closeMcp();
     ctx.retiring?.removeEventListener("abort", reloaded);
     stopPolling();
     control.close();

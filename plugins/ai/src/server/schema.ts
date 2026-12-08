@@ -183,6 +183,7 @@ export default defineSchema({
     sessionHome: v.optional(v.string()),
     /** Chat's capability for the reply, chosen by the sender’s Runner. Never sent to windows. */
     replyToken: v.optional(v.string()),
+    mcpTicketHash: v.optional(v.string()),
     startedAt: v.number(),
     finishedAt: v.optional(v.number()),
   })

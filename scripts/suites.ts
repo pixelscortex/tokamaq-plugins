@@ -10,6 +10,7 @@ const suites: Record<string, Suite> = {
   unit: { kind: "unit", script: "scripts/test.ts" },
   browser: { kind: "browser", script: "tests/e2e/browser.ts" },
   "chat-threads": { kind: "server", script: "tests/server/chat-threads-driver.mjs", mode: "run" },
+  "mcp-turns": { kind: "server", script: "tests/server/mcp-turns-driver.mjs", mode: "replay" },
   "ai-turns": { kind: "server", script: "tests/server/ai-turns-driver.mjs", mode: "run" },
   "ai-threads": { kind: "server", script: "tests/server/ai-threads-driver.mjs", mode: "run" },
   "ai-liveness": { kind: "server", script: "tests/server/ai-liveness-driver.mjs", mode: "run" },
@@ -60,9 +61,11 @@ function binary(key: keyof typeof binarySpecs): string {
     const packages = cloud
       ? ["--no-default-features", "-p", "server", "-p", "tokamaq-plugin-host"]
       : ["-p", crate, "--bin", name];
-    const result = spawnSync("cargo", ["build", "--locked", ...packages, "--target-dir", target], {
+    const cargo = Bun.which("cargo");
+    if (!cargo) throw new Error(`Cargo is required to build ${name}. Install it or set ${variable} to an executable.`);
+    const result = spawnSync(cargo, ["build", "--locked", "--jobs", "4", ...packages, "--target-dir", target], {
       cwd: checkout,
-      env: { ...process.env, CARGO_BUILD_JOBS: "2" },
+      env: process.env,
       stdio: "inherit",
     });
     if (result.error) throw result.error;

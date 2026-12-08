@@ -1,0 +1,69 @@
+import { pluginOnly, v } from "@tokamaq/sdk";
+import { internal } from "./_generated/internal";
+import { enabledTools, toCatalog } from "./catalog";
+import { grantLifetime, mintGrant, publicFunctions, revokeGrant, unavailable } from "./core";
+import { action } from "./functions";
+import { recoverClosed } from "./recovery";
+import { newToken, tokenHash } from "./token";
+
+export const openTurn = pluginOnly(action({
+  on: "caller",
+  args: { threadId: v.string(), turnId: v.string(), folder: v.string(), ticket: v.string(), agentId: v.string() },
+  async handler(ctx, { ticket, agentId, ...turn }) {
+    await recoverClosed(ctx, internal.sessions);
+    const id = newToken();
+    const token = newToken();
+    const hash = tokenHash(token);
+    let reserved = false;
+    let grant: string | undefined;
+    let expiresAt = Date.now() + grantLifetime;
+    try {
+      if (!ctx.call.threadId || ctx.call.threadId !== turn.threadId)
+        return { notice: "MCP unavailable: the turn has no caller thread." };
+      if (!/^[a-f0-9]{64}$/.test(ticket))
+        return { notice: "MCP unavailable: the turn did not authorize a session." };
+      if (process.platform === "win32" && agentId === "claude")
+        return { notice: "MCP unavailable: Claude requires private turn files, which are not supported on Windows." };
+      const url = await ctx.runAction(internal.sessions.endpoint, {});
+      if (!url) return { notice: "MCP unavailable: this Runner is connected to a hosted Server." };
+      const catalog = toCatalog(await publicFunctions(ctx));
+      const rules = await ctx.runQuery(internal.settings.ownRules, {});
+      const tools = enabledTools(catalog, new Map(rules)).map(({ name, functionName, kind }) => ({
+        name, functionName, kind,
+      }));
+      reserved = await ctx.runMutation(internal.sessions.reserve, {
+        id, hash, tools, ...turn, expiresAt, ticketHash: tokenHash(ticket),
+      });
+      if (!reserved) return { notice: "MCP unavailable: the turn did not authorize a session." };
+      grant = await mintGrant(ctx);
+      expiresAt = Date.now() + grantLifetime;
+      if (!await ctx.runMutation(internal.sessions.attachGrant, { id, grant, expiresAt, closing: false }))
+        throw new Error("The turn closed before its MCP session was ready");
+      return { id, session: { url, token, grant, tools: tools.map(({ name }) => name) } };
+    } catch (cause) {
+      if (reserved) await ctx.runMutation(internal.sessions.markClosed, { id }).catch(() => {});
+      if (grant) {
+        try {
+          await revokeGrant(ctx, grant);
+        } catch {
+          await ctx.runMutation(internal.sessions.attachGrant, { id, grant, expiresAt, closing: true }).catch(() => {});
+          return { notice: unavailable(cause) };
+        }
+      }
+      if (reserved) await ctx.runMutation(internal.sessions.drop, { hash }).catch(() => {});
+      return { notice: unavailable(cause) };
+    }
+  },
+}));
+
+export const closeTurn = pluginOnly(action({
+  on: "caller",
+  args: { id: v.string() },
+  async handler(ctx, { id }) {
+    try {
+      await ctx.runMutation(internal.sessions.markClosed, { id });
+    } finally {
+      await recoverClosed(ctx, internal.sessions);
+    }
+  },
+}));

@@ -1,3 +1,4 @@
+import * as mcpFiles from "./mcp-files";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import type { Run, TurnResult } from "plugin:ai/contracts";
 import { ReplyEvents } from "./events";
@@ -6,13 +7,14 @@ import { killAfter, open, parse, speeds, streamArgs, type Frame } from "./wire";
 
 class MissingSession extends Error {}
 
-function launchArgs(run: Run, resume?: string) {
+function launchArgs(run: Run, resume?: string, mcp?: Awaited<ReturnType<typeof mcpFiles.claudeMcp>>) {
   const fastMode = run.speed === speeds.fast ? true : run.speed === speeds.standard ? false : undefined;
   const settings = { env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" }, fastMode };
   // oxfmt-ignore
   return [
     ...(run.launchSettings?.args ?? []),
     ...streamArgs(),
+    ...(mcp?.args ?? []),
     "--include-partial-messages",
     "--replay-user-messages",
     "--permission-prompt-tool", "stdio",
@@ -128,16 +130,23 @@ class Turn {
     this.#pending.clear();
     this.#steerInterrupt = false;
     const run = this.#run;
-    const wire = open(this.#ctx, launchArgs(run, resume), run.folder, this.#env);
+    const mcp = run.mcp && await mcpFiles.claudeMcp(run.mcp);
+    let wire;
+    try {
+      wire = open(this.#ctx, launchArgs(run, resume, mcp), run.folder, this.#env);
+    } catch (error) {
+      await mcp?.close();
+      throw error;
+    }
     this.#wire = wire;
     const permissions = new Permissions(run, wire.send);
     this.#permissions = permissions;
     const reports = new ReplyEvents(run, permissions.stoppedTools);
     this.#reports = reports;
-    const init = wire.control("initialize");
     // A CLI that cannot initialize should fail promptly.
     const cancelKill = killAfter(wire.proc, 15_000);
     try {
+      const init = wire.control("initialize");
       for await (const line of wire.proc.stdout) {
         const frame = parse(line);
         if (!frame) continue;
@@ -159,7 +168,7 @@ class Turn {
       cancelKill();
       this.#ready = false;
       permissions.close();
-      await wire.close();
+      await wire.close().finally(() => mcp?.close());
     }
   }
 

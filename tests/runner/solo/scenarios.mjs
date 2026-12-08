@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { within } from "../../fake-agent/harness.mjs";
+import { mcpGate } from "./mcp-gate.mjs";
 import { pluginReload } from "./plugin-reload.mjs";
 
 const prompt = "Append the line SOLO-OK to notes.txt and stop.";
@@ -12,7 +13,7 @@ const modelAllowlist = {
   codex: [/^gpt-[\d.]+-nano$/i, /^gpt-[\d.]+(?:-codex)?-mini$/i, /^gpt-[\d.]+-codex-spark$/i, /^gpt-[\d.]+-luna$/i, /^gpt-[\d.]+-terra$/i, /^gpt-[\d.]+-sol$/i],
 };
 
-function realModel(id, info) {
+export function realModel(id, info) {
   assert.ok(info?.installed, `${id} is not installed or is too old`);
   assert.ok(info.signedIn, `${id} CLI did not report a signed-in account`);
   const model = modelAllowlist[id].map((pattern) => info.models.find(({ id }) => pattern.test(id))).find(Boolean);
@@ -258,6 +259,7 @@ async function gate({ app, step, root, realAgents, signal }) {
 }
 
 export const scenarios = {
+  mcp: mcpGate,
   gate,
   async "plugin-reload"(context) {
     const { app, realAgents, step } = context;

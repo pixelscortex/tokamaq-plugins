@@ -1,6 +1,6 @@
 import { Show, createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import type { TokamaqClient } from "@tokamaq/sdk";
+import type { Id, TokamaqClient } from "@tokamaq/sdk";
 import { auth, useClient, useQuery, useShortcuts } from "@tokamaq/sdk/client";
 import { holdSend, type ComposerProps } from "plugin:chat/client";
 import { errorText } from "../../shared/turn-shared";
@@ -91,8 +91,8 @@ function OpenThreadRow(props: {
     if (isLocalTurn(turn)) return "esc to stop";
     if (canRun.data() && turn.sender.id !== props.senderId()) return `Messages wait for ${turn.sender.name}'s turn`;
   };
-  const stored = useQuery(props.client, api.choices.get, () => ({ threadId: props.threadId }));
-  const creator = useQuery(props.client, api.choices.creator, () => ({ threadId: props.threadId }));
+  const stored = useQuery(props.client, api.choices.get, () => ({ threadId: props.threadId as Id<"threads"> }));
+  const creator = useQuery(props.client, api.choices.creator, () => ({ threadId: props.threadId as Id<"threads"> }));
   const canRun = useQuery(props.client, api.turns.canRun, () => ({ threadId: props.threadId }));
   onCleanup(
     onTurnDraft(

@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { withoutRemoteCredentials } from "../remote";
 import { fail, isFailure, type CallerActionContext, type Id } from "@tokamaq/sdk";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rename, rm, stat } from "node:fs/promises";
@@ -25,7 +26,7 @@ function stripRemote(remote: string) {
 }
 
 async function remoteKey(root: string, url: string) {
-  const value = url.trim();
+  const value = withoutRemoteCredentials(url.trim());
   const local = value.startsWith("file://") ? fileURLToPath(value)
     : isFullLocalPath(value) || !value.includes(":") ? resolveGitPath(root, value)
     : null;

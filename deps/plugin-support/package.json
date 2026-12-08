@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./paths": "./paths.ts"
+    "./paths": "./paths.ts",
+    "./mcp": "./mcp.ts"
   }
 }

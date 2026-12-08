@@ -8,6 +8,7 @@ import { action, provide, type CallerActionContext } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
 import { killAfter, minimumVersion, open, parse, signedIn, speeds, streamArgs, usableVersion } from "./wire";
 import { turn } from "./turn";
+import * as mcpFiles from "./mcp-files";
 // The agent's mark, vendored from LobeHub icons (MIT; see icons/LICENSE.md).
 import icon from "./icons/claude.svg" with { type: "text" };
 
@@ -20,6 +21,7 @@ async function claudeInfo(
   setupDeadline?: number,
   env?: Readonly<Record<string, string>>,
 ): Promise<ai.Info> {
+  await mcpFiles.sweep().catch(() => {});
   const remaining = () => (setupDeadline === undefined ? undefined : setupDeadline - Date.now());
   const version = await usableVersion(ctx, remaining(), env);
   if (version === undefined || (setupDeadline !== undefined && version === "old"))

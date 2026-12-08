@@ -46,6 +46,7 @@ const start = action({
           config.push(
             'model_provider="tokamaq_profile"',
             `model_providers.tokamaq_profile={ name="Tokamaq Profile", base_url=${JSON.stringify(provider.baseUrl)}, env_key=${keyEnv}, wire_api="responses", requires_openai_auth=false, supports_websockets=false }`,
+            // Only a managed turn reaches this isolated Codex home.
             `shell_environment_policy.exclude=[${keyEnv}]`,
           );
         }

@@ -1,0 +1,56 @@
+import { v, type MutationContext, type QueryContext, type ModelFromSchema } from "@tokamaq/sdk";
+import { enabledTools, toCatalog } from "./catalog";
+import { publicFunctions } from "./core";
+import { internalQuery, mutation, query } from "./functions";
+import type schema from "./schema";
+
+type Model = ModelFromSchema<typeof schema>;
+
+async function rules(ctx: QueryContext<Model>) {
+  const rows = await ctx.db.query("rules")
+    .withIndex("by_member", (q) => q.eq("member", ctx.auth.user.id)).collect();
+  return rows.filter((row) => row.scope === "function").map(({ name, enabled }) => [name, enabled] as const);
+}
+
+export const ownRules = internalQuery({ handler: rules });
+
+export const tools = query({
+  handler: async (ctx) => {
+    const catalog = toCatalog(await publicFunctions(ctx));
+    const enabled = new Set(enabledTools(catalog, new Map(await rules(ctx))).map(({ name }) => name));
+    return catalog.map(({ plugin, functionName, kind, name, description, crossThread }) => ({
+      plugin, functionName, kind, description, crossThread, enabled: enabled.has(name),
+    }));
+  },
+});
+
+async function saveRule(ctx: MutationContext<Model>, name: string, enabled: boolean) {
+  const member = ctx.auth.user.id;
+  const row = await ctx.db.query("rules").withIndex("by_rule", (q) =>
+    q.eq("member", member).eq("scope", "function").eq("name", name)).first();
+  if (!enabled) {
+    if (row) await ctx.db.delete(row._id);
+  } else if (row) {
+    if (!row.enabled) await ctx.db.patch(row._id, { enabled: true });
+  } else {
+    await ctx.db.insert("rules", { member, scope: "function", name, enabled: true });
+  }
+}
+
+export const setTool = mutation({
+  args: { scope: v.literal("function"), name: v.string(), enabled: v.boolean() },
+  handler: async (ctx, { name, enabled }) => {
+    const catalog = toCatalog(await publicFunctions(ctx));
+    if (!catalog.some((tool) => tool.functionName === name)) throw new Error("That tool is unavailable.");
+    await saveRule(ctx, name, enabled);
+  },
+});
+
+export const enableQueries = mutation({
+  args: { plugin: v.string() },
+  handler: async (ctx, { plugin }) => {
+    const catalog = toCatalog(await publicFunctions(ctx));
+    for (const { functionName } of catalog.filter((tool) => tool.plugin === plugin && tool.kind === "query"))
+      await saveRule(ctx, functionName, true);
+  },
+});

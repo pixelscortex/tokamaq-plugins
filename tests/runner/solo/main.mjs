@@ -5,34 +5,36 @@ import { parseArgs } from "node:util";
 import { cleanScratch } from "../support/scratch.mjs";
 import { soloApp } from "./app.mjs";
 import { scenarios } from "./scenarios.mjs";
+import { fixtures } from "./mcp-fixtures.mjs";
 import { redact } from "./tool-activity.mjs";
 
 function options() {
   const { positionals, values } = parseArgs({
     args: process.argv.slice(2), allowPositionals: true,
-    options: { real: { type: "string" }, keep: { type: "boolean" }, reverse: { type: "boolean" } },
+    options: { real: { type: "string" }, keep: { type: "boolean" }, reverse: { type: "boolean" }, ask: { type: "boolean" } },
   });
   const [scenario] = positionals;
   const real = values.real;
   const realGate = scenario === "gate" && real === "both";
-  const realSingle = ["smoke", "plugin-reload"].includes(scenario) && ["claude", "codex", "both"].includes(real);
+  const realSingle = ["smoke", "plugin-reload", "mcp"].includes(scenario) && ["claude", "codex", "both"].includes(real);
   if (positionals.length !== 1 || !Object.hasOwn(scenarios, scenario) ||
-      (real !== undefined && !realGate && !realSingle) || (values.reverse && !realGate)) {
-    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate|plugin-reload> [--keep]\nReal mode: smoke or plugin-reload --real claude|codex|both; gate --real both [--reverse]");
+      (real !== undefined && !realGate && !realSingle) || (values.reverse && !realGate) || (values.ask && scenario !== "mcp")) {
+    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate|plugin-reload|mcp> [--keep]\nReal mode: smoke, plugin-reload or mcp --real claude|codex|both [--ask]; gate --real both [--reverse]");
   }
   const realAgents = real === "both" ? ["codex", "claude"] : real ? [real] : [];
   if (values.reverse) realAgents.reverse();
-  return { scenario, realAgents, keep: values.keep };
+  return { scenario, realAgents, keep: values.keep, ask: values.ask };
 }
 
-async function run({ scenario, realAgents, keep }) {
+async function run({ scenario, realAgents, keep, ask }) {
   const root = await mkdtemp(join(await realpath(tmpdir()), scenario === "gate" ? "tokamaq solo gate-" : "tokamaq-solo-"));
+  const mcpFixture = scenario === "mcp" ? fixtures() : undefined;
   const logs = [];
   const steps = [];
   const app = soloApp(root, realAgents, (line) => {
     if (/^Tokamaq listening on ws:\/\/127\.0\.0\.1:\d+\/ws$/.test(line)) logs.push("Runner opened its loopback endpoint");
     if (line.startsWith("Tokamaq store busy: ")) logs.push("Runner store is busy");
-  }, { pluginReload: scenario === "plugin-reload" });
+  }, { pluginReload: scenario === "plugin-reload", mcpFixture: mcpFixture?.captureUrl });
   const folder = join(root, "fixtures", "solo-smoke");
   async function step(label, action) {
     const record = { label, status: "FAIL", start: performance.now() };
@@ -62,10 +64,11 @@ async function run({ scenario, realAgents, keep }) {
     if (scenario === "smoke" || scenario === "restart") await step("Create Git fixture", () => app.repository(folder));
     await step("Start private Runner", () => app.startApp());
     interrupted.signal.throwIfAborted();
-    evidence = await scenarios[scenario]({ app, step, folder, root, realAgents, signal: interrupted.signal });
+    evidence = await scenarios[scenario]({ app, step, folder, root, realAgents, mcpFixture, ask, signal: interrupted.signal });
   } catch (error) {
     errors.push(error);
   } finally {
+    mcpFixture?.service.stop(true);
     let stopped = false;
     try {
       await app.stopApp();
@@ -93,7 +96,7 @@ async function run({ scenario, realAgents, keep }) {
     console.error("Runner status:");
     console.error(logs.join("\n") || "(no Runner output)");
     process.exitCode = 1;
-  } else if (evidence && (scenario === "gate" || scenario === "plugin-reload")) {
+  } else if (evidence && (scenario === "gate" || scenario === "plugin-reload" || scenario === "mcp")) {
     console.log(`\nEvidence:\n${JSON.stringify(evidence, null, 2)}`);
   }
   return !interrupted.signal.aborted;
@@ -101,7 +104,7 @@ async function run({ scenario, realAgents, keep }) {
 
 async function main() {
   const config = options();
-  if (config.scenario === "plugin-reload" && config.realAgents.length === 2) {
+  if (["plugin-reload", "mcp"].includes(config.scenario) && config.realAgents.length === 2) {
     for (const id of config.realAgents) {
       if (!(await run({ ...config, realAgents: [id] }))) break;
     }

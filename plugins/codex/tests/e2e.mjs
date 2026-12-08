@@ -248,16 +248,17 @@ try {
       await recovered.thinking(),
       "**Checking unavailable state**\n\nCheck the marker before replying.\n\nReport the verified text.",
     );
+    const edits = (await recovered.steps()).filter((step) => step.kind === "edit");
     assert.deepEqual(
-      (await recovered.steps())
-        .filter((step) => step.kind === "edit")
-        .map(({ key, title, state }) => ({ key, title, state })),
+      edits.map(({ title, state }) => ({ title, state })),
       [
-        { key: "patch-1:marker.txt", title: "marker.txt", state: "done" },
-        { key: "patch-1:README.md", title: "README.md", state: "done" },
+        { title: "marker.txt", state: "done" },
+        { title: "README.md", state: "done" },
       ],
       "a patch updates one step per file in the order they started",
     );
+    assert.notEqual(edits[0].key, edits[1].key);
+    for (const { key } of edits) assert.match(key, /^[a-f0-9]{64}$/);
     assert.deepEqual(recovered.reply.tasks, [
       { text: "Create the marker", state: "done" },
       { text: "Verify it", state: "running" },
@@ -337,15 +338,15 @@ try {
     const helped = await run("helpers", helperPrompt, { speed: "priority" });
     assert.equal(helped.row.speed, "priority");
     assert.deepEqual(
-      helped.reply.helpers.map(({ key, name, title, state, hasText }) => ({
-        key,
+      helped.reply.helpers.map(({ name, title, state, hasText }) => ({
         name,
         title,
         state,
         hasText,
       })),
-      [{ key: "helper-thread", name: "explorer", title: "/root/helper", state: "done", hasText: true }],
+      [{ name: "explorer", title: "/root/helper", state: "done", hasText: true }],
     );
+    assert.match(helped.reply.helpers[0].key, /^[a-f0-9]{64}$/);
     assert.equal(await helped.helper(helped.reply.helpers[0]), "HELPER-OK");
     const full = await run("full-approval", helperPrompt, { access: "full" });
     assert.equal(full.row.access, "full");
