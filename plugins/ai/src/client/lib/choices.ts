@@ -48,8 +48,8 @@ export function newThreadChoices(catalog?: readonly AgentEntry[]): Resolved | un
 
 /**
  * This device's last picks, for the new thread or a thread with none stored.
- * When that agent cannot answer, prefer one that can. Undefined
- * without agents (none installed, or a plain browser).
+ * Keep an available plugin selected even when its CLI needs attention. When
+ * there is no selection, default to an agent that can answer.
  */
 export function deviceChoices(
   access: Access = "full",
@@ -57,8 +57,7 @@ export function deviceChoices(
 ): Resolved | undefined {
   const list = catalog ?? agents();
   const preferred = list.find((entry) => entry.id === lastAgent());
-  const agent = (preferred && !unavailable(preferred) ? preferred : undefined) ??
-    list.find((entry) => !unavailable(entry)) ?? preferred ?? list[0];
+  const agent = preferred ?? list.find((entry) => !unavailable(entry)) ?? list[0];
   return agent && resolveWith(agent, lastPicks()[agent.id] ?? {}, access);
 }
 
