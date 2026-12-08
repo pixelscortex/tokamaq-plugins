@@ -8,6 +8,7 @@ type References = {
     readonly "prompt": ReferenceFromDefinition<typeof import("../messages/messages")["prompt"]>;
     readonly "restage": ReferenceFromDefinition<typeof import("../messages/messages")["restage"]>;
     readonly "stage": ReferenceFromDefinition<typeof import("../messages/messages")["stage"]>;
+    readonly "stopTaskPrompt": ReferenceFromDefinition<typeof import("../messages/messages")["stopTaskPrompt"]>;
   };
   readonly "replies": {
     readonly "start": ReferenceFromDefinition<typeof import("../replies/replies")["start"]>;
@@ -25,6 +26,7 @@ export const plugin: References = createApi("chat", [
   "messages:prompt",
   "messages:restage",
   "messages:stage",
+  "messages:stopTaskPrompt",
   "replies:start",
   "replies:write",
   "threads:relocateFolder",

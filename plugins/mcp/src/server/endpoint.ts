@@ -4,6 +4,7 @@ import { toCatalog } from "./catalog";
 import { callPublic, publicFunctions } from "./core";
 import { dispatchMcp } from "./protocol";
 import { bindThreadArguments } from "./thread-arguments";
+import { isTaskTool } from "./task-tools";
 import { tokenHash } from "./token";
 
 const unauthorized = () => new Response(null, {
@@ -24,7 +25,10 @@ export const turn = httpAction({
     const available = async (enabled: typeof session) => {
       const current = toCatalog(await publicFunctions(ctx));
       const snapshot = new Map(enabled.tools.map((tool) => [tool.name, tool]));
+      const tasks = enabled.tools.some(({ functionName }) => isTaskTool(functionName)) &&
+        await ctx.runQuery(internal.sessions.taskSessionEnabled, { turnId: enabled.turnId });
       return current.filter(({ name, functionName, kind }) => {
+        if (!tasks && isTaskTool(functionName)) return false;
         const tool = snapshot.get(name);
         return tool?.functionName === functionName && tool.kind === kind;
       });

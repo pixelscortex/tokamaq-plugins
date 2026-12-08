@@ -81,6 +81,7 @@ async function startThread(
     role: "user",
     author: { id: auth.user.id, name: auth.user.name },
     parts: [{ type: "text", text: content }],
+    ...(parentThreadId && { taskPrompt: true as const }),
     status: parentThreadId ? "queued" : "complete",
     createdAt: now,
   });
@@ -130,7 +131,7 @@ export const recentFolders = query({
 
 /** The first line of the first message, cut to a title's length. */
 function titleFrom(text: string) {
-  const line = text.split("\n", 1)[0]!.trim();
+  const line = text.split("\n", 1)[0]!.replace(/[\p{Cc}\p{Bidi_Control}]/gu, "").trim();
   return Array.from(line).slice(0, 80).join("");
 }
 

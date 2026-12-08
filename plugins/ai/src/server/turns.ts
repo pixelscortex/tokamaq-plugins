@@ -17,8 +17,9 @@ import { ACTIVE, mutation, query, view, type Model, type Turn, activeTurnOf, isA
 import { putStep, summary } from "./_steps";
 import { save } from "./choices";
 import { folderAccess, requireFolder } from "./folder-access";
-import { append, jsonBytes, line, LINE_CHARS, PLAN_BYTES, TASKS_MAX, TEXT_BYTES } from "./limits";
+import { append, jsonBytes, line, PLAN_BYTES, TASKS_MAX, TEXT_BYTES } from "./limits";
 import { cancelQueuedTurn, markTurnStop } from "./stop-turn";
+import { boundedError } from "./task-limits";
 import { stopParentTasks, taskEnded, taskStarted } from "./task-lifecycle";
 import { access, question, stepReport, task, usage, who } from "./schema";
 
@@ -538,7 +539,8 @@ export const failQueued = mutation({
   },
 });
 
-async function settleQueuedFailure(ctx: MutationContext<Model>, turn: Turn, error: string) {
+async function settleQueuedFailure(ctx: MutationContext<Model>, turn: Turn, cause: string) {
+  const error = boundedError(cause);
   await ctx
     .use(chat)
     .deliverMessage({ messageId: turn.messageId as ArgsOf<typeof chat.writeReply>["messageId"], error });
@@ -789,7 +791,7 @@ export const finish = mutation({
   handler: async (ctx, { turnId, state, error, sessionId, sessionHome, acknowledgedSteer, finishedAt, taskPaths }) => {
     const turn = await sendersRunningTurn(ctx, turnId);
     if (turn.stoppingAt !== undefined) state = "stopped";
-    const reason = error === undefined ? undefined : line(error, LINE_CHARS * 4);
+    const reason = error === undefined ? undefined : boundedError(error);
     await ctx.use(chat).writeReply({
       messageId: turn.replyId as string as ArgsOf<typeof chat.writeReply>["messageId"],
       token: turn.replyToken,

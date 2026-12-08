@@ -117,12 +117,13 @@ export async function pick(
         )
       : { ...toStored(current), ...change };
   lastAgent.set(next.agent.id);
+  if (threadId === undefined) newAccess.set(next.access);
   if (!("agent" in change) || change.model !== undefined) {
     const { agent, access: _access, ...rest } = next;
     lastPicks.set((all) => ({ ...all, [agent.id]: rest }));
+    if (rest.model) await client.mutation(api.choices.rememberModel, { agentId: agent.id, model: rest.model });
   }
-  if (threadId === undefined) newAccess.set(next.access);
-  else await client.mutation(api.choices.set, { threadId, ...next });
+  if (threadId !== undefined) await client.mutation(api.choices.set, { threadId, ...next });
 }
 
 /**
@@ -140,6 +141,9 @@ export async function threadChoices(
   if (first) {
     const resolved = newThreadChoices(catalog);
     newAccess.set("full");
+    if (resolved?.model) await client.mutation(api.choices.rememberModel, {
+      agentId: resolved.agent.id, model: resolved.model.id,
+    });
     return resolved;
   }
   const stored = await client.query(api.choices.get, { threadId: threadId as Id<"threads"> });

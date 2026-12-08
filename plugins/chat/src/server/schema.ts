@@ -35,6 +35,7 @@ export default defineSchema({
     author: v.optional(v.object({ id: v.string(), name: v.string() })),
     askedBy: v.optional(v.object({ id: v.string(), name: v.string() })),
     parts: v.array(v.union(textPart, toolPart, planPart, permissionPart)),
+    taskPrompt: v.optional(v.literal(true)),
     status: v.union(
       v.literal("queued"),
       v.literal("streaming"),

@@ -108,6 +108,13 @@ export const taskState = v.union(
 );
 
 export default defineSchema({
+  deviceModels: defineTable({
+    member: v.string(),
+    device: v.string(),
+    agentId: v.string(),
+    model: v.string(),
+  }).index("by_agent", ["member", "device", "agentId"]),
+
   tasks: defineTable({
     owner: v.string(),
     parentThreadId: v.string(),

@@ -1,9 +1,9 @@
-import { pluginOnly, v, type ArgsOf, type DatabaseReader, type Doc, type Id, type QueryContext } from "@tokamaq/sdk";
+import { createApi, pluginOnly, v, type ArgsOf, type DatabaseReader, type Doc, type Id, type FunctionReference, type QueryContext } from "@tokamaq/sdk";
 import { api as chat } from "plugin:chat/server";
 import { isSendersDevice } from "../shared/turn-shared";
 import { activeTurnOf, isActive, internalMutation, internalQuery, query, type Model } from "./_functions";
 import { taskWorkspace, who } from "./schema";
-import { limitRefusal, taskIsOpen } from "./task-limits";
+import { boundedError, limitRefusal, taskIsOpen } from "./task-limits";
 
 import { agentSettings, queueMessage } from "./turns";
 import { isWorktreeTask, stopTask } from "./task-lifecycle";
@@ -31,6 +31,10 @@ export const isChild = pluginOnly(query({
   },
 }));
 
+const mcp = createApi<{ sessions: {
+  taskSession: FunctionReference<"query", { turnId: string }, boolean>;
+} }>("mcp");
+
 type Context = Pick<QueryContext<Model>, "auth" | "call" | "db" | "runQuery">;
 type Refusal = { error: string };
 
@@ -45,6 +49,12 @@ async function parent(ctx: Context): Promise<Refusal | { turnId: Id<"turns">; th
   if (!thread || thread.createdBy !== ctx.auth.user.id)
     return { error: "Only the person who started the parent thread can delegate from it." } as const;
   if (thread.parentThreadId) return { error: "A child thread cannot use task tools." };
+  const noSession = { error: "Task tools need an MCP session with all three delegation tools enabled." };
+  try {
+    if (!await ctx.runQuery(mcp.sessions.taskSession, { turnId: turn._id })) return noSession;
+  } catch {
+    return noSession;
+  }
   const folder = await ctx.runQuery(chat.deviceFolder, { threadId: chatThread(threadId) });
   if (!folder) return { error: "The parent thread has no folder on this device." };
   return { turnId: turn._id, threadId, access: turn.access, folder };
@@ -108,9 +118,14 @@ export const attach = internalMutation({
       throw new Error("That message is not this task's first prompt.");
     const current = await parent(ctx);
     const stopped = !taskIsOpen(task) || "error" in current || current.turnId !== task.parentTurnId;
-    const link = { childThreadId, folder, ...(branch && { branch }) };
+    const access = task.access === "full" && settings.access === "full" && !("error" in current) &&
+      current.access === "full" ? "full" as const : "ask" as const;
+    const downgraded = !stopped && task.workspace === "shared" && access !== "full";
+    if (downgraded) error = "Shared folders require Full access for the parent turn.";
+    if (error !== undefined) error = boundedError(error);
+    const link = { childThreadId, folder, access, ...(branch && { branch }) };
     if (stopped || error) {
-      await ctx.runMutation(chat.deliverMessage, { messageId: chatMessage(messageId), ...(stopped ? { stopped: true } : { error }) });
+      await ctx.runMutation(chat.deliverMessage, { messageId: chatMessage(messageId), ...(stopped || downgraded ? { stopped: true } : { error }) });
       const outcome = stopped
         ? { state: "stopped" as const, error: task.error ?? "stopped: parent ended" }
         : { state: "failed" as const, error };
@@ -120,7 +135,7 @@ export const attach = internalMutation({
     }
     await requireFolder(ctx, childThreadId);
     const { turnId: childTurnId } = await queueMessage(ctx, childThreadId, messageId, {
-      ...settings, agent: task.agent, access: task.access,
+      ...settings, agent: task.agent, access,
     }, message.createdAt);
     await ctx.db.patch(taskId, { ...link, childTurnId });
     return { ...task, ...link, childTurnId };
@@ -134,7 +149,7 @@ export const failedToCreate = internalMutation({
     if (!task || task.parentThreadId !== ctx.call.threadId || task.owner !== ctx.auth.user.id)
       throw new Error("That task does not belong to this thread.");
     if (!taskIsOpen(task)) return task;
-    const outcome = { state: "failed" as const, error, finishedAt: Date.now() };
+    const outcome = { state: "failed" as const, error: boundedError(error), finishedAt: Date.now() };
     await ctx.db.patch(taskId, outcome);
     return { ...task, ...outcome };
   },
@@ -153,6 +168,6 @@ export const cancelOwned = internalMutation({
     const task = await ctx.db.get(taskId);
     if (task?.parentTurnId !== current.turnId || task.owner !== ctx.auth.user.id)
       return { error: "That task does not belong to this turn." };
-    return { task: await stopTask(ctx, task, "stopped: parent cancelled", ctx.auth.user) };
+    return { task: await stopTask(ctx, task, current.turnId, "stopped: parent cancelled", ctx.auth.user) };
   },
 });

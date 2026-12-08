@@ -7,7 +7,7 @@ import { internal } from "./_generated/internal";
 import { infoOf } from "./agents";
 import { taskWorkspace } from "./schema";
 import type { Task } from "./task-data";
-import { promptRefusal, taskIsOpen, TASK_WAIT_MS, workspaceRefusal } from "./task-limits";
+import { promptRefusal, taskIsOpen, TASK_WAIT_MS, workspaceRefusal, taskWait } from "./task-limits";
 
 import { code } from "./task-code";
 
@@ -49,14 +49,15 @@ export const delegate = action({
     if (!provider) return refused("That agent is not installed.");
     const info = await infoOf(provider, true, undefined, Date.now() + 30_000);
     if (setupReason(provider.name, info, false)) return refused(`${provider.name} is not ready to run.`);
-    const selected = offered(info, { ...(input.model !== undefined && { model: input.model }) });
+    const preferred = input.model ?? await ctx.runQuery(internal.choices.rememberedModel, { agentId: provider.id });
+    const selected = offered(info, preferred === null ? {} : { model: preferred });
     if (input.model !== undefined && selected.model?.id !== input.model)
       return refused("That model is not offered by this agent.");
     let repo: object | null = null;
     if (input.workspace !== "shared") {
       try {
         const inspected = await ctx.runAction(code.worktrees.inspect, { folder: parent.folder });
-        if (isFailure(inspected)) return refused("The Code plugin could not inspect the parent folder.");
+        if (isFailure(inspected)) return refused(`The Code plugin could not inspect the parent folder: ${inspected.data.reason}`);
         repo = inspected;
       } catch {
         return refused("The Code plugin is needed to choose or create a worktree. Choose a shared folder explicitly when using Full access.");
@@ -104,7 +105,7 @@ export const status = action({
   on: "caller",
   description: "Read a task from your turn. Optionally wait up to four minutes for its result.",
   args: { taskId: v.id("tasks"), waitMs: v.optional(v.number()) },
-  handler: (ctx, { taskId, waitMs = 0 }) => waitForTask(ctx, taskId, Math.max(0, Math.min(TASK_WAIT_MS, waitMs))),
+  handler: (ctx, { taskId, waitMs = 0 }) => waitForTask(ctx, taskId, taskWait(waitMs)),
 });
 
 export const cancel = action({

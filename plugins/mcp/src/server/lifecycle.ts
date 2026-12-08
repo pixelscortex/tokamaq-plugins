@@ -6,9 +6,10 @@ import { action } from "./functions";
 import { recoverClosed } from "./recovery";
 import { newToken, tokenHash } from "./token";
 import { stopHub } from "./hub";
+import { hasTaskTools, isTaskTool } from "./task-tools";
 
 const ai = createApi<{ "task-data": { isChild: FunctionReference<"query", Record<string, never>, boolean> } }>("ai");
-const taskTools = new Set(["ai/tasks:delegate", "ai/tasks:status", "ai/tasks:cancel"]);
+
 
 export const openTurn = pluginOnly(action({
   on: "caller",
@@ -33,8 +34,10 @@ export const openTurn = pluginOnly(action({
       const catalog = toCatalog(await publicFunctions(ctx));
       const rules = await ctx.runQuery(internal.settings.ownRules, {});
       const child = await ctx.runQuery(ai["task-data"].isChild, {});
-      const tools = enabledTools(catalog, new Map(rules))
-        .filter(({ functionName }) => !child || !taskTools.has(functionName))
+      const enabled = enabledTools(catalog, new Map(rules));
+      const canDelegate = !child && hasTaskTools(enabled);
+      const tools = enabled
+        .filter(({ functionName }) => canDelegate || !isTaskTool(functionName))
         .map(({ name, functionName, kind }) => ({ name, functionName, kind }));
       reserved = await ctx.runMutation(internal.sessions.reserve, {
         id, hash, tools, ...turn, expiresAt, ticketHash: tokenHash(ticket),

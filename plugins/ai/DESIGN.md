@@ -28,6 +28,12 @@ thread once it exists. An unfinished child stops when its parent turn ends.
 After all before hooks succeed, optional turn hook notes add context to the
 agent's prompt without changing the chat message.
 
+All three delegation tools must be enabled for the running turn’s MCP session.
+The window cannot call these actions directly. The SDK does not identify the
+calling plugin, so another installed plugin acting for the member in that thread
+can call the actions when the turn has an enabled session. Installed plugins are
+trusted code the person chose to install.
+
 After hooks still run if Stop reaches a running agent. The reply ends with
 “Stopped · by Ari”, also when the sender stops their own turn. Cancelling
 a queued message shows just “Stopped”. The Runner gives the agent three

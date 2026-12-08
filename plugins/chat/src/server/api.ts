@@ -16,6 +16,7 @@ export {
   stage as stageMessage,
   restage as editStagedMessage,
   deliver as deliverMessage,
+  stopTaskPrompt,
   prompt as readPrompt,
 } from "./messages/messages";
 export { start as startReply, write as writeReply } from "./replies/replies";

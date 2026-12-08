@@ -7,6 +7,7 @@ type References = {
   readonly "choices": {
     readonly "creator": ReferenceFromDefinition<typeof import("../choices")["creator"]>;
     readonly "get": ReferenceFromDefinition<typeof import("../choices")["get"]>;
+    readonly "rememberModel": ReferenceFromDefinition<typeof import("../choices")["rememberModel"]>;
     readonly "set": ReferenceFromDefinition<typeof import("../choices")["set"]>;
   };
   readonly "liveness": {
@@ -72,6 +73,7 @@ export const api: References = createApi("ai", [
   "agents:list",
   "choices:creator",
   "choices:get",
+  "choices:rememberModel",
   "choices:set",
   "liveness:beat",
   "liveness:release",

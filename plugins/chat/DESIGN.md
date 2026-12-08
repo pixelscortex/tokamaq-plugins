@@ -48,7 +48,8 @@ The folder dialog reports invalid paths and missing folders inline. A missing or
 A browser with no Runner still accepts the full path as typed. Opening a thread folder and cleaning up during deletion
 use the same Runner messages when they fail. A stored folder is opened only on the device that recorded it.
 
-A child thread’s parent line sits under the title. The branch chip and thread
+A child thread’s parent line sits under the title. Titles taken from the first
+message omit control and bidirectional formatting characters. The branch chip and thread
 menu keep their places in the header. The child uses the ordinary timeline
 and composer and can be continued after its first turn.
 

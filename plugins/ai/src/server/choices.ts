@@ -1,7 +1,7 @@
-import { v, type DatabaseWriter, type ArgsOf } from "@tokamaq/sdk";
+import { v, type DatabaseWriter, type ArgsOf, type QueryContext } from "@tokamaq/sdk";
 import { api as chat } from "plugin:chat/server";
 import { requireFolder } from "./folder-access";
-import { mutation, query, type Model } from "./_functions";
+import { internalQuery, mutation, query, type Model } from "./_functions";
 import { choiceFields, type Choices } from "./schema";
 
 /**
@@ -56,3 +56,24 @@ export async function save(
   if (current) await db.replace(current._id, row);
   else await db.insert("choices", row);
 }
+
+function deviceModel(ctx: Pick<QueryContext<Model>, "db" | "auth">, agentId: string) {
+  return ctx.db.query("deviceModels").withIndex("by_agent", (q) =>
+    q.eq("member", ctx.auth.user.id).eq("device", ctx.auth.device.id).eq("agentId", agentId)).first();
+}
+
+export const rememberedModel = internalQuery({
+  args: { agentId: v.string() },
+  handler: async (ctx, { agentId }) => (await deviceModel(ctx, agentId))?.model ?? null,
+});
+
+export const rememberModel = mutation({
+  args: { agentId: v.string(), model: v.string() },
+  async handler(ctx, { agentId, model }) {
+    if (!agentId || !model || agentId.length > 256 || model.length > 1024) return null;
+    const row = await deviceModel(ctx, agentId);
+    if (!row) await ctx.db.insert("deviceModels", { member: ctx.auth.user.id, device: ctx.auth.device.id, agentId, model });
+    else if (row.model !== model) await ctx.db.patch(row._id, { model });
+    return null;
+  },
+});

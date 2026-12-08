@@ -18,6 +18,7 @@ const excludedModules: ReadonlySet<string> = new Set([
 ]);
 
 const excludedFunctions: ReadonlySet<string> = new Set([
+  "ai/choices:rememberModel",
   "ai/choices:set", // Can change the model, agent or permission level for later turns.
   "chat/folders:check", // Probes arbitrary paths on the caller's device.
   "chat/folders:resolve", // Resolves and can create a caller-selected folder.
