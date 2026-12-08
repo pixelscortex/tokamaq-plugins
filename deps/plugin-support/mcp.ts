@@ -95,7 +95,9 @@ export function mcpRedactor(session?: Session) {
   const secrets = new Set([session.token, session.grant, ...session.servers.flatMap((server) =>
     server.type === "stdio" ? Object.values(server.env) : server.bearer ? [server.bearer] : []
   )]);
-  const values = [...secrets].filter(Boolean).sort((a, b) => b.length - a.length);
+  const values = [...new Set([...secrets].filter(Boolean).flatMap((value) => [
+    value, JSON.stringify(value).slice(1, -1),
+  ]))].sort((a, b) => b.length - a.length);
   return (text: string) => {
     const found = values.filter((value) => text.includes(value));
     if (!found.length) return text;

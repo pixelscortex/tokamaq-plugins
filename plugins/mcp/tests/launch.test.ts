@@ -42,3 +42,9 @@ test("reports redact both delegated credentials and registered secrets", () => {
     "[redacted], [redacted], [redacted], [redacted]",
   );
 });
+
+test("reports redact secrets inside serialized tool details", () => {
+  const bearer = 'fixture "secret" \\ value';
+  const redact = mcpRedactor({ ...session, servers: [{ ...session.servers[0], bearer }] });
+  expect(redact(JSON.stringify({ bearer }))).toBe('{"bearer":"[redacted]"}');
+});
