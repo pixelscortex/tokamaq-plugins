@@ -38,21 +38,16 @@ const lastAgent = state<string | null>(null, { keep: "device" });
 /** This device's last model, level, speed and mode for each agent, used again on a new thread. */
 const lastPicks = state<Readonly<Record<string, Picked>>>({}, { keep: "device" });
 
-const restoredPicks = new WeakMap<TokamaqClient, Promise<unknown>>();
+const restoredPicks = new WeakSet<TokamaqClient>();
 
-async function restoreDeviceModels(client: TokamaqClient) {
-  let restoring = restoredPicks.get(client);
-  if (!restoring) {
-    restoring = Promise.all(Object.entries(lastPicks()).flatMap(([agentId, picked]) =>
-      picked.model ? [client.mutation(api.choices.rememberModel, { agentId, model: picked.model })] : []));
-    restoredPicks.set(client, restoring);
-  }
-  try {
-    await restoring;
-  } catch (error) {
-    restoredPicks.delete(client);
-    throw error;
-  }
+function restoreDeviceModels(client: TokamaqClient) {
+  if (restoredPicks.has(client)) return;
+  restoredPicks.add(client);
+  const picks = Object.entries(lastPicks());
+  void Promise.resolve().then(() => Promise.all(picks.flatMap(([agentId, picked]) =>
+    picked.model ? [client.mutation(api.choices.rememberModel, {
+      agentId, model: picked.model, onlyIfMissing: true,
+    })] : []))).catch(() => { restoredPicks.delete(client); });
 }
 
 /** The new, unsent thread's permission level. Not kept: every thread starts on Full access. */
@@ -155,13 +150,10 @@ export async function threadChoices(
 ): Promise<Resolved | undefined> {
   const scope = first ? undefined : threadId;
   const catalog = cachedCatalog(client, scope) ?? await agentCatalog(client, scope);
-  await restoreDeviceModels(client);
+  restoreDeviceModels(client);
   if (first) {
     const resolved = newThreadChoices(catalog);
     newAccess.set("full");
-    if (resolved?.model) await client.mutation(api.choices.rememberModel, {
-      agentId: resolved.agent.id, model: resolved.model.id,
-    });
     return resolved;
   }
   const stored = await client.query(api.choices.get, { threadId: threadId as Id<"threads"> });

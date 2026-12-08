@@ -68,12 +68,12 @@ export const rememberedModel = internalQuery({
 });
 
 export const rememberModel = mutation({
-  args: { agentId: v.string(), model: v.string() },
-  async handler(ctx, { agentId, model }) {
+  args: { agentId: v.string(), model: v.string(), onlyIfMissing: v.optional(v.boolean()) },
+  async handler(ctx, { agentId, model, onlyIfMissing }) {
     if (!agentId || !model || agentId.length > 256 || model.length > 1024) return null;
     const row = await deviceModel(ctx, agentId);
     if (!row) await ctx.db.insert("deviceModels", { member: ctx.auth.user.id, device: ctx.auth.device.id, agentId, model });
-    else if (row.model !== model) await ctx.db.patch(row._id, { model });
+    else if (!onlyIfMissing && row.model !== model) await ctx.db.patch(row._id, { model });
     return null;
   },
 });
