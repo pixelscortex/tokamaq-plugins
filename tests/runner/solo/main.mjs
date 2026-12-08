@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { cleanScratch } from "../support/scratch.mjs";
 import { soloApp } from "./app.mjs";
 import { scenarios } from "./scenarios.mjs";
+import { proxyFixtures } from "./proxy-fixtures.mjs";
 import { fixtures } from "./mcp-fixtures.mjs";
 import { redact } from "./tool-activity.mjs";
 
@@ -16,10 +17,10 @@ function options() {
   const [scenario] = positionals;
   const real = values.real;
   const realGate = scenario === "gate" && real === "both";
-  const realSingle = ["smoke", "plugin-reload", "mcp"].includes(scenario) && ["claude", "codex", "both"].includes(real);
+  const realSingle = ["smoke", "plugin-reload", "mcp", "mcp-proxy"].includes(scenario) && ["claude", "codex", "both"].includes(real);
   if (positionals.length !== 1 || !Object.hasOwn(scenarios, scenario) ||
       (real !== undefined && !realGate && !realSingle) || (values.reverse && !realGate) || (values.ask && scenario !== "mcp")) {
-    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate|plugin-reload|mcp> [--keep]\nReal mode: smoke, plugin-reload or mcp --real claude|codex|both [--ask]; gate --real both [--reverse]");
+    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate|plugin-reload|mcp|mcp-proxy> [--keep]\nReal mode: smoke, plugin-reload, mcp or mcp-proxy --real claude|codex|both [--ask]; gate --real both [--reverse]");
   }
   const realAgents = real === "both" ? ["codex", "claude"] : real ? [real] : [];
   if (values.reverse) realAgents.reverse();
@@ -28,15 +29,19 @@ function options() {
 
 async function run({ scenario, realAgents, keep, ask }) {
   const root = await mkdtemp(join(await realpath(tmpdir()), scenario === "gate" ? "tokamaq solo gate-" : "tokamaq-solo-"));
-  const mcpFixture = scenario === "mcp" ? fixtures() : undefined;
+  const proxy = scenario === "mcp-proxy";
+  const mcpFixture = scenario === "mcp" || proxy ? fixtures() : undefined;
+  const upstream = proxy ? proxyFixtures(join(root, "mcp-audit"), process.env.TOKAMAQ_PROXY_FAST === "1" ? 6 : 60) : undefined;
+  let logLeak = false;
   const logs = [];
   const steps = [];
   const app = soloApp(root, realAgents, (line) => {
+    try { upstream?.assertClean(line, "Runner log"); } catch { logLeak = true; }
     if (/^Tokamaq listening on ws:\/\/127\.0\.0\.1:\d+\/ws$/.test(line)) logs.push("Runner opened its loopback endpoint");
     if (line.startsWith("Tokamaq store busy: ")) logs.push("Runner store is busy");
     const startup = line.match(/\[agent startup\] (?:Codex|Claude): [^;]+; \d+ ms; program "[^"]*"; \w+/);
     if (startup) logs.push(startup[0]);
-  }, { pluginReload: scenario === "plugin-reload", mcpFixture: mcpFixture?.captureUrl });
+  }, { pluginReload: scenario === "plugin-reload", mcpFixture: mcpFixture?.captureUrl, proxy });
   const folder = join(root, "fixtures", "solo-smoke");
   async function step(label, action) {
     const record = { label, status: "FAIL", start: performance.now() };
@@ -66,10 +71,12 @@ async function run({ scenario, realAgents, keep, ask }) {
     if (scenario === "smoke" || scenario === "restart") await step("Create Git fixture", () => app.repository(folder));
     await step("Start private Runner", () => app.startApp());
     interrupted.signal.throwIfAborted();
-    evidence = await scenarios[scenario]({ app, step, folder, root, realAgents, mcpFixture, ask, signal: interrupted.signal });
+    evidence = await scenarios[scenario]({ app, step, folder, root, realAgents, mcpFixture, upstream, ask, signal: interrupted.signal });
   } catch (error) {
     errors.push(error);
   } finally {
+    if (logLeak) errors.push(new Error("An upstream credential reached the Runner log"));
+    upstream?.service.stop(true);
     mcpFixture?.service.stop(true);
     let stopped = false;
     try {
@@ -101,7 +108,7 @@ async function run({ scenario, realAgents, keep, ask }) {
   } else {
     for (const log of logs.filter((line) => line.startsWith("[agent startup]"))) console.log(log);
   }
-  if (!errors.length && evidence && (scenario === "gate" || scenario === "plugin-reload" || scenario === "mcp")) {
+  if (!errors.length && evidence && (scenario === "gate" || scenario === "plugin-reload" || scenario === "mcp" || proxy)) {
     console.log(`\nEvidence:\n${JSON.stringify(evidence, null, 2)}`);
   }
   return !interrupted.signal.aborted;

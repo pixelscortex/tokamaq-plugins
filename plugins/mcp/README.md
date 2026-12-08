@@ -7,8 +7,9 @@ You can turn on individual tools or the current queries in a plugin. Sign-in, ad
 and destructive cleanup are excluded.
 
 Tokamaq gives Claude Code and Codex only its embedded Runner endpoint for
-the turn. External servers can be registered on this device, but are not
-connected to agents yet. Registration secrets are write-only. Claude uses
+the turn. Register a Streamable HTTP or stdio server on this device and turn
+on the tools you want agents to use. HTTP supports no authentication, a
+static bearer or OAuth. Registration secrets are write-only. Claude uses
 a private per-turn configuration file on POSIX. Codex receives the turn's
 bearer and caller grant through environment variables.
 In Ask first, Claude and Codex allow the specific MCP tools enabled for the
@@ -19,5 +20,7 @@ Server, a turn continues without an MCP session and shows an availability
 notice. This build requires [Tokamaq core #380](https://github.com/pixelscortex/tokamaq/pull/380).
 
 The disposable checks are `bun run test:suite mcp-turns` and
-`bun run solo:live mcp`. Add `--ask` to check Ask first, and `--real claude`,
+`bun run solo:live mcp`. The external proxy checks are
+`bun run test:suite mcp-proxy` and `bun run solo:live mcp-proxy`.
+Add `--ask` to check Ask first, and `--real claude`,
 `--real codex` or `--real both` to check the signed-in CLIs.

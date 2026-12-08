@@ -4,9 +4,18 @@ type References = {
   readonly "activity": {
     readonly "record": ReferenceFromDefinition<typeof import("../activity")["record"]>;
   };
+  readonly "hub": {
+    readonly "callTool": ReferenceFromDefinition<typeof import("../hub")["callTool"]>;
+    readonly "listTools": ReferenceFromDefinition<typeof import("../hub")["listTools"]>;
+  };
   readonly "invoke": {
     readonly "read": ReferenceFromDefinition<typeof import("../invoke")["read"]>;
     readonly "write": ReferenceFromDefinition<typeof import("../invoke")["write"]>;
+  };
+  readonly "oauth-pending": {
+    readonly "arm": ReferenceFromDefinition<typeof import("../oauth-pending")["arm"]>;
+    readonly "receive": ReferenceFromDefinition<typeof import("../oauth-pending")["receive"]>;
+    readonly "take": ReferenceFromDefinition<typeof import("../oauth-pending")["take"]>;
   };
   readonly "sessions": {
     readonly "admit": ReferenceFromDefinition<typeof import("../sessions")["admit"]>;
@@ -14,25 +23,34 @@ type References = {
     readonly "closedForCaller": ReferenceFromDefinition<typeof import("../sessions")["closedForCaller"]>;
     readonly "drop": ReferenceFromDefinition<typeof import("../sessions")["drop"]>;
     readonly "endpoint": ReferenceFromDefinition<typeof import("../sessions")["endpoint"]>;
+    readonly "hubFolder": ReferenceFromDefinition<typeof import("../sessions")["hubFolder"]>;
     readonly "markClosed": ReferenceFromDefinition<typeof import("../sessions")["markClosed"]>;
     readonly "reserve": ReferenceFromDefinition<typeof import("../sessions")["reserve"]>;
     readonly "sweep": ReferenceFromDefinition<typeof import("../sessions")["sweep"]>;
   };
   readonly "settings": {
     readonly "ownRules": ReferenceFromDefinition<typeof import("../settings")["ownRules"]>;
+    readonly "setSource": ReferenceFromDefinition<typeof import("../settings")["setSource"]>;
   };
 };
 export const internal: References = createApi("mcp", [
   "activity:record",
+  "hub:callTool",
+  "hub:listTools",
   "invoke:read",
   "invoke:write",
+  "oauth-pending:arm",
+  "oauth-pending:receive",
+  "oauth-pending:take",
   "sessions:admit",
   "sessions:attachGrant",
   "sessions:closedForCaller",
   "sessions:drop",
   "sessions:endpoint",
+  "sessions:hubFolder",
   "sessions:markClosed",
   "sessions:reserve",
   "sessions:sweep",
   "settings:ownRules",
+  "settings:setSource",
 ]);

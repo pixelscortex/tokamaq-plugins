@@ -1,5 +1,6 @@
 import { httpAction, v } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
+import { activeHubCount } from "./hub";
 import { action, internalQuery, mutation, query } from "./functions";
 
 export const count = query({
@@ -67,3 +68,5 @@ export const fullGrants = action({
     return 64;
   },
 });
+
+export const hubs = action({ on: "caller", handler: () => activeHubCount() });

@@ -166,6 +166,7 @@ try {
 
   const fail = await begin(app.mcp.client, "MCP fail");
   assert.equal((await fail.promise).state, "failed");
+  assert.equal(await app.mcp.client.action(mcp["session-probe"].hubs, {}), 0);
   assert.equal(await app.mcp.client.query(mcp["session-probe"].count, { turnId: fail.turn.turnId }), 0);
   await refused(fail.capture);
   assert.equal(await grantStatus(fail.capture), 401);
@@ -253,7 +254,9 @@ try {
 
   const live = await begin(app.mcp.client, "MCP hold");
   assert.equal(await grantStatus(live.capture), 204);
+  assert.equal(await app.mcp.client.action(mcp["session-probe"].hubs, {}), 1);
   await app.mcp.reload();
+  assert.equal(await app.mcp.client.action(mcp["session-probe"].hubs, {}), 0);
   await refused(live.capture);
   assert.equal(await grantStatus(live.capture), 401, "The grant itself is invalid after MCP reload");
   await app.stopTurn(live.turn);

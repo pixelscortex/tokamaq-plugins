@@ -4,23 +4,45 @@ type References = {
   readonly "activity": {
     readonly "recent": ReferenceFromDefinition<typeof import("../activity")["recent"]>;
   };
+  readonly "oauth-pending": {
+    readonly "status": ReferenceFromDefinition<typeof import("../oauth-pending")["status"]>;
+  };
+  readonly "oauth": {
+    readonly "disconnect": ReferenceFromDefinition<typeof import("../oauth")["disconnect"]>;
+    readonly "finish": ReferenceFromDefinition<typeof import("../oauth")["finish"]>;
+    readonly "start": ReferenceFromDefinition<typeof import("../oauth")["start"]>;
+  };
   readonly "servers": {
     readonly "list": ReferenceFromDefinition<typeof import("../servers")["list"]>;
     readonly "remove": ReferenceFromDefinition<typeof import("../servers")["remove"]>;
     readonly "set": ReferenceFromDefinition<typeof import("../servers")["set"]>;
+    readonly "setTool": ReferenceFromDefinition<typeof import("../servers")["setTool"]>;
+    readonly "tools": ReferenceFromDefinition<typeof import("../servers")["tools"]>;
   };
   readonly "settings": {
     readonly "enableQueries": ReferenceFromDefinition<typeof import("../settings")["enableQueries"]>;
     readonly "setTool": ReferenceFromDefinition<typeof import("../settings")["setTool"]>;
     readonly "tools": ReferenceFromDefinition<typeof import("../settings")["tools"]>;
   };
+  readonly "sources": {
+    readonly "list": ReferenceFromDefinition<typeof import("../sources")["list"]>;
+    readonly "set": ReferenceFromDefinition<typeof import("../sources")["set"]>;
+  };
 };
 export const api: References = createApi("mcp", [
   "activity:recent",
+  "oauth-pending:status",
+  "oauth:disconnect",
+  "oauth:finish",
+  "oauth:start",
   "servers:list",
   "servers:remove",
   "servers:set",
+  "servers:setTool",
+  "servers:tools",
   "settings:enableQueries",
   "settings:setTool",
   "settings:tools",
+  "sources:list",
+  "sources:set",
 ]);

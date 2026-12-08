@@ -5,6 +5,7 @@ import { grantLifetime, mintGrant, publicFunctions, revokeGrant, unavailable } f
 import { action } from "./functions";
 import { recoverClosed } from "./recovery";
 import { newToken, tokenHash } from "./token";
+import { stopHub } from "./hub";
 
 export const openTurn = pluginOnly(action({
   on: "caller",
@@ -61,6 +62,7 @@ export const closeTurn = pluginOnly(action({
   args: { id: v.string() },
   async handler(ctx, { id }) {
     try {
+      stopHub(ctx, id);
       await ctx.runMutation(internal.sessions.markClosed, { id });
     } finally {
       await recoverClosed(ctx, internal.sessions);

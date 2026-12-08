@@ -1,11 +1,23 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { useClient, useQuery, view } from "@tokamaq/sdk/client";
-import { Button, Collapsible, Input, ScrollArea, StatusIcon, Switch, Textarea } from "@tokamaq/ui";
+import { Button, Collapsible, Input, ScrollArea, Select, StatusIcon, Switch, Textarea } from "@tokamaq/ui";
 import { isFailure, type ArgsOf, type ResultOf } from "@tokamaq/sdk";
+import { destination } from "../destinations";
 import { api } from "../server/_generated/api";
 
 type Server = Extract<ResultOf<typeof api.servers.list>, readonly unknown[]>[number];
 type Tool = ResultOf<typeof api.settings.tools>[number];
+type SourceTool = Extract<ResultOf<typeof api.sources.list>, readonly unknown[]>[number];
+type ServerTool = Extract<ResultOf<typeof api.servers.tools>, readonly unknown[]>[number];
+type Attempt = Extract<ResultOf<typeof api.oauth.start>, { authorize: string }> & { name: string };
+type Auth = "none" | "bearer" | "oauth";
+const authOptions: { value: Auth; label: string }[] = [
+  { value: "none", label: "None" }, { value: "bearer", label: "Bearer token" }, { value: "oauth", label: "OAuth" },
+];
+const connectionLabel = {
+  "connected": "Connected", "connecting": "Connecting", "not-connected": "Not connected",
+  "needs-attention": "Needs attention", "ready": "Ready",
+};
 
 export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1 1v3h6V4a1 1 0 1 1 2 0v3h1a1 1 0 1 1 0 2h-1v3a5 5 0 0 1-4 4.9V20a1 1 0 1 1-2 0v-3.1A5 5 0 0 1 7 12V9H6a1 1 0 0 1 0-2h1V4a1 1 0 0 1 1-1ZM9 9v3a3 3 0 1 0 6 0V9H9Z" }, () => {
   const client = useClient();
@@ -16,11 +28,90 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
   const [busy, setBusy] = createSignal(false);
   const [editing, setEditing] = createSignal<Server | "new">();
   const [filter, setFilter] = createSignal("");
+  const [sourceTools, setSourceTools] = createSignal<SourceTool[]>([]);
+  const [serverTools, setServerTools] = createSignal<Record<string, ServerTool[]>>({});
+  const [loadingTools, setLoadingTools] = createSignal<string>();
+  const [attempt, setAttempt] = createSignal<Attempt>();
+  const [pasted, setPasted] = createSignal("");
+  const returned = useQuery(client, api["oauth-pending"].status, () => ({ hash: attempt()?.hash ?? "" }));
+
+  async function loadTools(name: string) {
+    setLoadingTools(name);
+    try {
+      const tools = await client.action(api.servers.tools, { name });
+      if (isFailure(tools)) {
+        setServerTools((current) => ({ ...current, [name]: [] }));
+        throw new Error();
+      }
+      setServerTools((current) => ({ ...current, [name]: tools }));
+    } finally {
+      setLoadingTools(undefined);
+      await refresh();
+    }
+  }
+
+  async function changeTools(name: string, enabled: boolean, tools: readonly ServerTool[], tool?: string) {
+    const reviewed = enabled ? tools.map(({ name, fingerprint }) => ({ name, fingerprint })) : undefined;
+    const result = await client.action(api.servers.setTool, {
+      name, enabled, ...(tool !== undefined && { tool }), ...(reviewed !== undefined && { reviewed }),
+    });
+    if (isFailure(result)) throw new Error();
+    await loadTools(name);
+    if (result.changed.length) setError("Some tools changed. Review the current definitions before turning them on.");
+  }
+
+  async function loadSources() {
+    const tools = await client.action(api.sources.list, {});
+    if (!isFailure(tools)) setSourceTools(tools);
+  }
+
+  async function connect(server: Extract<Server, { type: "http" }>) {
+    const { name } = server;
+    const result = await client.action(api.oauth.start, { name });
+    if (isFailure(result)) throw new Error();
+    const authorize = destination(result.authorize, server.url).href;
+    setAttempt({ name, ...result, authorize });
+    setPasted("");
+    await refresh();
+    const desktop = globalThis as typeof globalThis & {
+      isTauri?: boolean;
+      __TAURI_INTERNALS__?: { invoke?: (command: string, args: { url: string }) => Promise<unknown> };
+    };
+    if (desktop.isTauri && authorize.startsWith("https:")) {
+      await desktop.__TAURI_INTERNALS__?.invoke?.("sign_in_open_browser", { url: authorize }).catch(() => {});
+    }
+  }
+
+  async function finishOAuth(flow: Attempt, value?: string) {
+    let extra: { code?: string; state?: string; iss?: string } = {};
+    if (value) {
+      if (/^https?:\/\//i.test(value)) {
+        const url = new URL(value);
+        if (url.origin + url.pathname !== flow.redirect || !url.searchParams.get("state"))
+          throw new Error("Paste the return address for this connection.");
+        extra = { code: url.searchParams.get("code") ?? "", state: url.searchParams.get("state") ?? "",
+          iss: url.searchParams.get("iss") ?? undefined };
+      } else extra = { code: value };
+    }
+    const result = await client.action(api.oauth.finish, { name: flow.name, hash: flow.hash, ...extra });
+    if (isFailure(result)) throw new Error();
+    setAttempt(undefined);
+    setPasted("");
+    await refresh();
+  }
+
+  createEffect(() => returned.data() && !busy() && attempt(), (flow) => {
+    if (flow) void save(async () => {
+      try { await finishOAuth(flow); }
+      finally { setAttempt(undefined); await refresh(); }
+    }, "Could not finish OAuth. Start a new connection and try again.");
+  });
   const refresh = async () => {
     const listed = await client.action(api.servers.list, {});
     if (isFailure(listed)) throw new Error("Could not read registrations.");
     setServers(listed);
   };
+  void loadSources().catch(() => {});
   void refresh().catch(() => setError("Could not read the registered servers on this device."));
 
   const groups = createMemo(() => {
@@ -63,7 +154,7 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
               Add server
             </Button>
           </div>
-          <p class="text-row text-ink-2">Stored on this device. Not connected to agents yet.</p>
+          <p class="text-row text-ink-2">Stored on this device. Only tools you turn on are available to agents.</p>
           <Show when={editing()} keyed>
             {(server) => <ServerForm
               server={server}
@@ -71,27 +162,99 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
               cancel={() => setEditing(undefined)}
               save={(args) => void save(async () => {
                 if (isFailure(await client.action(api.servers.set, args))) throw new Error("Could not save server.");
+                setServerTools((current) => ({ ...current, [args.name]: [] }));
+                if (attempt()?.name === args.name) setAttempt(undefined);
                 setEditing(undefined);
                 await refresh();
               }, "Could not save this server. Check the name, address, command and secret fields.")}
             />}
           </Show>
-          <For each={servers()}>
-            {(server) => (
-              <div class="flex min-h-10 items-center gap-3">
-                <StatusIcon status="done" label={`${server.name}, registered`} />
-                <div class="min-w-0 flex-1">
-                  <p class="text-row">{server.name}</p>
-                  <p class="truncate text-data text-ink-3">{server.type === "http" ? server.url : server.command}</p>
+          <For each={servers() ?? []} keyed={(server) => server.name}>
+            {(server) => {
+              const oauth = () => {
+                const row = server();
+                return row.type === "http" && row.auth === "oauth" ? row : undefined;
+              };
+              const canLoad = () => !oauth() || oauth()?.connection === "connected" || oauth()?.connection === "needs-attention";
+              return <Collapsible.Root>
+                <div class="flex flex-wrap items-center gap-2">
+                  <Collapsible.Trigger variant="quiet" class="min-w-0 flex-1">
+                    <div class="min-w-0 flex-1 text-start">
+                      <p class="text-row">{server().name}</p>
+                      <p class="truncate text-data text-ink-3">{serverAddress(server())}</p>
+                    </div>
+                  </Collapsible.Trigger>
+                  <Show when={oauth()}>
+                    {(row) => <>
+                      <span class="text-label text-ink-2">{connectionLabel[row().connection]}</span>
+                      <Show when={row().connection !== "connected"}>
+                        <Button variant="outline" disabled={busy()} onClick={() => void save(async () => {
+                          try { await connect(row()); } finally { await refresh(); }
+                        }, "Could not connect this server.")}>Connect</Button>
+                      </Show>
+                      <Show when={row().connection !== "not-connected"}>
+                        <Button variant="ghost" disabled={busy()} onClick={() => void save(async () => {
+                          if (isFailure(await client.action(api.oauth.disconnect, { name: row().name }))) throw new Error();
+                          if (attempt()?.name === row().name) setAttempt(undefined);
+                          await refresh();
+                        }, "Could not disconnect this server.")}>Disconnect</Button>
+                      </Show>
+                    </>}
+                  </Show>
+                  <Button variant="ghost" onClick={() => setEditing(server())} disabled={busy()}>Edit</Button>
+                  <Button variant="ghost" onClick={() => void save(async () => {
+                    if (isFailure(await client.action(api.servers.remove, { name: server().name }))) throw new Error();
+                    if (attempt()?.name === server().name) setAttempt(undefined);
+                    setServerTools((current) => ({ ...current, [server().name]: [] }));
+                    setEditing(undefined);
+                    await refresh();
+                  }, "Could not remove this server.")} disabled={busy()}>Remove</Button>
                 </div>
-                <Button variant="ghost" onClick={() => setEditing(server)} disabled={busy()}>Edit</Button>
-                <Button variant="ghost" onClick={() => void save(async () => {
-                  if (isFailure(await client.action(api.servers.remove, { name: server.name }))) throw new Error("Could not remove server.");
-                  setEditing(undefined);
-                  await refresh();
-                }, "Could not remove this server.")} disabled={busy()}>Remove</Button>
-              </div>
-            )}
+                <Show when={server().lastError}><p class="ps-4 text-label text-removed">{server().lastError}</p></Show>
+                <Show when={attempt()?.name === server().name && attempt()}>
+                  {(flow) => <form class="flex flex-col gap-2 py-2 ps-4" onSubmit={(event) => {
+                    event.preventDefault();
+                    void save(() => finishOAuth(flow(), pasted().trim()), "Could not finish OAuth with that code or address.");
+                  }}>
+                    <p class="text-label text-ink-2">Finish signing in in your browser. If the browser is on another device, paste the return address or the code.</p>
+                    <Button variant="ghost" render={(attrs) => <a {...attrs} href={flow().authorize} target="_blank" rel="noopener noreferrer" />}>Open sign-in page</Button>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <Input type="password" autocomplete="off" aria-label="Return address or code" placeholder="Return address or code"
+                        value={pasted()} onInput={(event) => setPasted(event.currentTarget.value)} />
+                      <Button type="submit" disabled={busy() || !pasted().trim()}>Finish connection</Button>
+                    </div>
+                  </form>}
+                </Show>
+                <Collapsible.Panel class="flex flex-col gap-2 py-2 ps-4">
+                  <div class="flex flex-wrap gap-2">
+                    <Button variant="ghost" disabled={!canLoad() || busy()} onClick={() => void save(
+                      () => loadTools(server().name), "Could not list this server’s tools.")}>
+                      {loadingTools() === server().name ? "Checking tools…" : "Refresh tools"}
+                    </Button>
+                    <Show when={serverTools()[server().name]?.length}>
+                      <Button variant="ghost" disabled={busy()} onClick={() => void save(async () => {
+                        await changeTools(server().name, true, serverTools()[server().name] ?? []);
+                      }, "Could not turn on the server’s tools.")}>Turn on all tools</Button>
+                    </Show>
+                  </div>
+                  <For each={serverTools()[server().name] ?? []} keyed={(tool) => tool.name}>
+                    {(tool) => <div class="flex min-h-10 items-center gap-3">
+                      <div class="min-w-0 flex-1">
+                        <p class="break-all text-data">{tool().name}</p>
+                        <Show when={tool().description}><p class="break-words text-label text-ink-2">{tool().description}</p></Show>
+                        <p class="break-all text-data text-ink-3"><span class="text-label">Input: </span>{tool().inputSchema}</p>
+                        <Show when={tool().changed}><p class="text-label text-ink-2">Changed. Review before turning back on.</p></Show>
+                      </div>
+                      <Switch aria-label={`Allow ${server().name}: ${tool().name}`} checked={tool().enabled} disabled={busy()}
+                        onCheckedChange={(enabled) => void save(async () => {
+                          await changeTools(server().name, enabled, [tool()], tool().name);
+                        }, "Could not change this tool.")} />
+                    </div>}
+                  </For>
+                  <p class="text-label text-ink-3">Sharing this server with plugins is unavailable on this Runner.</p>
+                </Collapsible.Panel>
+              </Collapsible.Root>;
+            }}
           </For>
           <Show when={servers()?.length === 0}><p class="text-row text-ink-3">No servers registered.</p></Show>
         </section>
@@ -136,7 +299,17 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
               </Collapsible.Root>;
             }}
           </For>
-          <Show when={tools.data() && groups().size === 0}><p class="text-row text-ink-3">No matching tools.</p></Show>
+          <For each={sourceTools().filter(({ name }) => name.toLowerCase().includes(filter().trim().toLowerCase()))} keyed={(tool) => tool.name}>
+            {(tool) => <div class="flex min-h-10 items-center gap-3">
+              <div class="min-w-0 flex-1"><p class="break-all text-data">{tool().name}</p><p class="text-label text-ink-3">{tool().description}</p></div>
+              <Switch aria-label={`Allow ${tool().name}`} checked={tool().enabled} disabled={busy()}
+                onCheckedChange={(enabled) => void save(async () => {
+                  if (isFailure(await client.action(api.sources.set, { name: tool().name, enabled }))) throw new Error();
+                  await loadSources();
+                }, "Could not change this plugin tool.")} />
+            </div>}
+          </For>
+          <Show when={tools.data() && groups().size === 0 && !sourceTools().length}><p class="text-row text-ink-3">No matching tools.</p></Show>
         </section>
         <section data-part="recent-calls" class="flex flex-col gap-3">
           <h2 class="text-read font-semibold">Recent tool calls</h2>
@@ -161,6 +334,10 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
   );
 });
 
+function serverAddress(server: Server) {
+  return server.type === "http" ? server.url : server.command;
+}
+
 function ServerForm(props: {
   server: Server | "new";
   busy: boolean;
@@ -169,6 +346,8 @@ function ServerForm(props: {
 }) {
   const existing = props.server === "new" ? undefined : props.server;
   const [type, setType] = createSignal(existing?.type ?? "http");
+  const [auth, setAuth] = createSignal<Auth>(existing?.type === "http" ? existing.auth : "none");
+  const [clientId, setClientId] = createSignal("");
   const [name, setName] = createSignal(existing?.name ?? "");
   const [url, setUrl] = createSignal(existing?.type === "http" ? existing.url : "");
   const [command, setCommand] = createSignal(existing?.type === "stdio" ? existing.command : "");
@@ -189,7 +368,9 @@ function ServerForm(props: {
       event.preventDefault();
       if (type() === "stdio") stageSecret();
       props.save({ name: name().trim(), server: type() === "http"
-        ? { type: "http", url: url().trim(), ...((clear() || value()) && { bearer: value() }) }
+        ? { type: "http", url: url().trim(), auth: auth(),
+          ...(auth() === "bearer" && value() && { bearer: value() }),
+          ...(auth() === "oauth" && (clientId() || clear()) && { clientId: clientId().trim() }) }
         : { type: "stdio", command: command(), args: args() ? args().split("\n") : [],
             ...((clear() || secrets().length) && { env: secrets() }) } });
       setValue("");
@@ -204,6 +385,7 @@ function ServerForm(props: {
       </div>
       <Show when={type() === "http"} fallback={
         <>
+          <p class="text-row text-ink-2">A command you register runs as you and can read your files, including Tokamaq’s stored connections.</p>
           <Input aria-label="Command" placeholder="Command" required value={command()}
             onInput={(event) => setCommand(event.currentTarget.value)} />
           <Textarea aria-label="Arguments, one per line" placeholder="Arguments, one per line" value={args()}
@@ -220,10 +402,27 @@ function ServerForm(props: {
       }>
         <Input aria-label="Server URL" placeholder="https://example.com/mcp" required value={url()}
           onInput={(event) => setUrl(event.currentTarget.value)} />
-        <Input type="password" autocomplete="new-password" aria-label="Bearer secret" placeholder="Bearer secret (optional)" value={value()}
-          onInput={(event) => setValue(event.currentTarget.value)} />
+        <Select.Root items={authOptions} value={auth()} onValueChange={(value) => {
+          if (value === "none" || value === "bearer" || value === "oauth") setAuth(value);
+          setValue(""); setClear(false);
+        }}>
+          <Select.Label>Authentication</Select.Label>
+          <Select.Trigger><Select.Value /></Select.Trigger>
+          <Select.Content>
+            <For each={authOptions}>{(option) => <Select.Item value={option.value}>{option.label}</Select.Item>}</For>
+          </Select.Content>
+        </Select.Root>
+        <Show when={auth() === "bearer"}>
+          <Input type="password" autocomplete="new-password" aria-label="Bearer secret" placeholder="Bearer secret" value={value()}
+            required={existing?.type !== "http" || !existing.hasSecrets} onInput={(event) => setValue(event.currentTarget.value)} />
+        </Show>
+        <Show when={auth() === "oauth"}>
+          <Input aria-label="OAuth client ID" placeholder="Client ID (if required)" value={clientId()}
+            onInput={(event) => setClientId(event.currentTarget.value)} />
+          <p class="text-label text-ink-3">The server must accept a loopback redirect.</p>
+        </Show>
       </Show>
-      <Show when={Boolean(existing?.hasSecrets)}>
+      <Show when={type() === "stdio" && Boolean(existing?.hasSecrets) || auth() === "oauth" && existing?.type === "http" && existing.hasClientId}>
         <div class="flex items-center gap-3 text-label text-ink-2">
           <Switch aria-label="Clear saved secrets" checked={clear()} onCheckedChange={setClear} />
           <span>Clear saved secrets</span>

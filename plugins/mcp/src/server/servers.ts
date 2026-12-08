@@ -1,92 +1,50 @@
 /// <reference types="node" />
-import { lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join } from "node:path";
-import { v, type CallerActionContext } from "@tokamaq/sdk";
+import { v } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
 import { action } from "./functions";
 import { recoverClosed } from "./recovery";
-import { tokenHash } from "./token";
-
-type Registration =
-  | { name: string; type: "http"; url: string; bearer?: string }
-  | { name: string; type: "stdio"; command: string; args: readonly string[]; env: Readonly<Record<string, string>> };
+import { newToken } from "./token";
+import { registrations, type Registration } from "./registration-store";
+import { editServer, inspectServer, reserved, reservedNames } from "./registered-tools";
+import { destination } from "../destinations";
+import { disconnectClients } from "./hub";
+import { toolDescription, toolFingerprint } from "./tool-definition";
 
 const namePattern = /^[a-z][a-z0-9_-]{0,23}$/;
 const variablePattern = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const secretLimit = 4096;
-const storeLimit = 96 * 1024;
 const serverLimit = 16;
 
 const secret = v.object({ key: v.string(), value: v.string() });
 const serverInput = v.union(
-  v.object({ type: v.literal("http"), url: v.string(), bearer: v.optional(v.string()) }),
+  v.object({ type: v.literal("http"), url: v.string(), bearer: v.optional(v.string()),
+    auth: v.optional(v.union(v.literal("none"), v.literal("bearer"), v.literal("oauth"))),
+    clientId: v.optional(v.string()) }),
   v.object({ type: v.literal("stdio"), command: v.string(), args: v.array(v.string()), env: v.optional(v.array(secret)) }),
 );
 
-function pathFor(ctx: CallerActionContext) {
-  const root = process.env.TOKAMAQ_APP_DATA_DIR;
-  if (!root || !isAbsolute(root)) throw new Error("This device has no private storage for MCP servers.");
-  return join(root, "mcp", tokenHash(JSON.stringify([ctx.auth.user.id, ctx.auth.device.id])) + ".json");
-}
-
-async function read(path: string): Promise<Registration[]> {
-  const stat = await lstat(path).catch((cause: NodeJS.ErrnoException) => {
-    if (cause.code === "ENOENT") return null;
-    throw cause;
-  });
-  if (!stat) return [];
-  if (!stat.isFile() || stat.size > storeLimit) throw new Error("Invalid MCP registration store.");
-  return JSON.parse(await readFile(path, "utf8")) as Registration[];
-}
-
-async function save(path: string, servers: Registration[]) {
-  const value = JSON.stringify(servers);
-  if (new TextEncoder().encode(value).length > storeLimit)
-    throw new Error("The MCP registration store is full.");
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  const temp = path + "." + crypto.randomUUID();
-  await writeFile(temp, value, { mode: 0o600, flag: "wx" });
-  try {
-    await rename(temp, path);
-  } finally {
-    await unlink(temp).catch(() => {});
-  }
-}
-
-const writes = new Map<string, Promise<unknown>>();
-
-function update(ctx: CallerActionContext, edit: (servers: Registration[]) => Registration[]) {
-  const path = pathFor(ctx);
-  const next = (writes.get(path) ?? Promise.resolve()).catch(() => {}).then(async () => {
-    const servers = await read(path).catch(() => { throw new Error("Could not read the MCP registrations on this device."); });
-    const updated = edit(servers);
-    try {
-      await save(path, updated);
-    } catch {
-      throw new Error("Could not save the MCP registrations on this device.");
-    }
-  });
-  writes.set(path, next);
-  return next.finally(() => {
-    if (writes.get(path) === next) writes.delete(path);
-  });
-}
+type Connection = "connected" | "connecting" | "not-connected" | "needs-attention" | "ready";
 
 function visible(server: Registration) {
+  const info = { lastError: server.lastError ?? null };
+  const connection: Connection = server.type === "http" && server.auth === "oauth"
+    ? server.lastError ? "needs-attention" : server.oauth?.pending && server.oauth.pending.expiresAt > Date.now()
+      ? "connecting" : server.oauth?.tokens ? "connected" : "not-connected"
+    : "ready";
   return server.type === "http"
-    ? { name: server.name, type: server.type, url: server.url, hasSecrets: Boolean(server.bearer) }
-    : { name: server.name, type: server.type, command: server.command, args: server.args,
+    ? { ...info, name: server.name, type: server.type, url: server.url, auth: server.auth, connection: connection as Connection,
+        hasClientId: Boolean(server.oauth?.clientId), hasSecrets: Boolean(server.bearer) }
+    : { ...info, name: server.name, type: server.type, command: server.command, args: server.args,
         hasSecrets: Object.keys(server.env).length > 0 };
 }
 
 function checkedUrl(input: string) {
   try {
-    const url = new URL(input);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash ||
-        url.search || url.href.length > 2048) throw new Error();
+    const url = destination(input);
+    if (url.search || url.href.length > 2048) throw new Error();
     return url.href;
   } catch {
-    throw new Error("Enter an HTTP or HTTPS URL without credentials, a query string, or a fragment.");
+    throw new Error("Enter an HTTPS URL or a loopback HTTP URL without credentials, a query string, or a fragment.");
   }
 }
 
@@ -97,7 +55,7 @@ function checkedSecret(value: string) {
 }
 
 function checkName(name: string) {
-  if (!namePattern.test(name) || name === "tokamaq")
+  if (!namePattern.test(name) || name.includes("__") || name === "tokamaq")
     throw new Error("Use a server name starting with a lowercase letter, up to 24 letters, numbers, dashes or underscores.");
 }
 
@@ -106,7 +64,7 @@ export const list = action({
   handler: async (ctx) => {
     await recoverClosed(ctx, internal.sessions);
     try {
-      return (await read(pathFor(ctx))).map(visible);
+      return (await registrations(ctx).list()).map(visible);
     } catch {
       throw new Error("Could not read the MCP registrations on this device.");
     }
@@ -119,17 +77,31 @@ export const set = action({
   handler: async (ctx, { name, server }) => {
     await recoverClosed(ctx, internal.sessions);
     checkName(name);
-    await update(ctx, (servers) => {
+    if (reserved(name, reservedNames(await ctx.functions.list())))
+      throw new Error("That server name is reserved for an installed plugin.");
+    const store = registrations(ctx);
+    let revision: string | undefined;
+    await store.update((servers) => {
       const index = servers.findIndex((entry) => entry.name === name);
       const old = servers[index];
+      revision = old?.revision;
       if (!old && servers.length >= serverLimit) throw new Error("This device has too many registered MCP servers.");
+      const base = { name, scope: "personal" as const, revision: newToken() };
       let updated: Registration;
       if (server.type === "http") {
         const url = checkedUrl(server.url);
-        const bearer = server.bearer === undefined
-          ? (old?.type === "http" && old.url === url ? old.bearer : undefined)
-          : checkedSecret(server.bearer);
-        updated = { name, type: server.type, url, ...(bearer && { bearer }) };
+        const previous = old?.type === "http" && old.url === url ? old : undefined;
+        const auth = server.auth ?? (server.bearer !== undefined
+          ? (server.bearer ? "bearer" : "none") : previous?.auth ?? "none");
+        const bearer = auth === "bearer" ? checkedSecret(server.bearer ?? previous?.bearer ?? "") : undefined;
+        if (auth === "bearer" && !bearer) throw new Error("Enter a bearer secret.");
+        const clientId = server.clientId === undefined ? previous?.oauth?.clientId : checkedSecret(server.clientId);
+        const oauth = auth === "oauth"
+          ? (previous?.auth === "oauth" && previous.oauth?.clientId === clientId
+            ? previous.oauth
+            : { ...(clientId && { clientId }) })
+          : undefined;
+        updated = { ...base, type: server.type, url, auth, ...(bearer && { bearer }), ...(oauth && { oauth }) };
       } else {
         const command = server.command.trim();
         if (!command || command.length > 1024 || /[\u0000-\u001f\u007f]/.test(command) || server.args.length > 32 ||
@@ -143,11 +115,12 @@ export const set = action({
           throw new Error("Enter up to 16 different environment variable names.");
         const env = server.env === undefined && sameCommand ? old.env
           : Object.fromEntries(entries.map(({ key, value }) => [key, checkedSecret(value)]));
-        updated = { name, type: server.type, command, args: server.args, env };
+        updated = { ...base, type: server.type, command, args: server.args, env };
       }
       if (index >= 0) return servers.map((entry, i) => i === index ? updated : entry);
       return [...servers, updated];
     });
+    if (revision) disconnectClients(store, name, revision);
   },
 });
 
@@ -156,6 +129,91 @@ export const remove = action({
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
     checkName(name);
-    await update(ctx, (servers) => servers.filter((entry) => entry.name !== name));
+    const store = registrations(ctx);
+    let revision: string | undefined;
+    await store.update((servers) => servers.filter((entry) => {
+      if (entry.name !== name) return true;
+      revision = entry.revision;
+      return false;
+    }));
+    if (revision) disconnectClients(store, name, revision);
+  },
+});
+
+export const tools = action({
+  on: "caller",
+  args: { name: v.string() },
+  async handler(ctx, { name }) {
+    const store = registrations(ctx);
+    const tools: {
+      name: string; description?: string; inputSchema: string; fingerprint: string; enabled: boolean; changed: boolean;
+    }[] = [];
+    await inspectServer(ctx, name, async (conn, server) => {
+      const current = (await store.list()).find((row) => row.name === name && row.revision === server.revision);
+      if (!current) return;
+      for (const tool of conn.tools) {
+        const fingerprint = toolFingerprint(tool);
+        tools.push({
+          name: tool.name,
+          ...(tool.description !== undefined && { description: toolDescription(tool.description) }),
+          inputSchema: JSON.stringify(tool.inputSchema),
+          fingerprint,
+          enabled: current.grants?.[tool.name] === fingerprint,
+          changed: current.changed?.includes(tool.name) ?? false,
+        });
+      }
+    });
+    return tools;
+  },
+});
+
+const reviewedTool = v.object({ name: v.string(), fingerprint: v.string() });
+
+export const setTool = action({
+  on: "caller",
+  args: {
+    name: v.string(), tool: v.optional(v.string()), enabled: v.boolean(),
+    reviewed: v.optional(v.array(reviewedTool)),
+  },
+  async handler(ctx, { name, tool, enabled, reviewed }) {
+    const store = registrations(ctx);
+    if (!enabled) {
+      const server = (await store.list()).find((row) => row.name === name);
+      if (server) await editServer(store, server, (row) => {
+        const grants = { ...row.grants };
+        if (tool !== undefined) delete grants[tool];
+        return { ...row, grants: tool === undefined ? {} : grants };
+      });
+      return { changed: [] as string[] };
+    }
+    if (!reviewed?.length || reviewed.length > 200 ||
+        new Set(reviewed.map(({ name }) => name)).size !== reviewed.length ||
+        reviewed.some(({ name, fingerprint }) => !/^[\w-]{1,64}$/.test(name) || !/^[0-9a-f]{64}$/.test(fingerprint)) ||
+        (tool !== undefined && (reviewed.length !== 1 || reviewed[0]?.name !== tool)))
+      throw new Error("Review the current tool definitions before turning them on.");
+    if (reserved(name, reservedNames(await ctx.functions.list()))) throw new Error("That server name is reserved.");
+    const changed: string[] = [];
+    await inspectServer(ctx, name, async (conn, server) => {
+      const current = new Map(conn.tools.map((tool) => [tool.name, toolFingerprint(tool)]));
+      let saved = false;
+      await editServer(store, server, (row) => {
+        const grants = new Map(Object.entries(row.grants ?? {}));
+        const stale = new Set(row.changed);
+        for (const { name, fingerprint } of reviewed) {
+          if (current.get(name) === fingerprint) {
+            grants.set(name, fingerprint);
+            stale.delete(name);
+          } else {
+            if (grants.get(name) === fingerprint) grants.delete(name);
+            stale.add(name);
+            changed.push(name);
+          }
+        }
+        saved = true;
+        return { ...row, grants: Object.fromEntries(grants), changed: [...stale] };
+      });
+      if (!saved) changed.push(...reviewed.map(({ name }) => name));
+    });
+    return { changed };
   },
 });

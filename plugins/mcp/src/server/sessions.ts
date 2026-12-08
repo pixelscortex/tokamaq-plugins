@@ -48,6 +48,15 @@ async function ownedSession(db: DatabaseReader<ModelFromSchema<typeof schema>>, 
   return row && row.member === auth.user.id && row.device === auth.device.id ? row : null;
 }
 
+export const hubFolder = internalQuery({
+  args: { id: v.string() },
+  async handler(ctx, { id }) {
+    const row = await ownedSession(ctx.db, ctx.auth, id);
+    return row && !row.closed && row.grant && row.expiresAt > Date.now() &&
+      row.threadId === ctx.call.threadId ? row.folder : null;
+  },
+});
+
 export const markClosed = internalMutation({
   args: { id: v.string() },
   async handler(ctx, { id }) {
@@ -70,6 +79,9 @@ export const sweep = internalMutation({
     const expired = await ctx.db.query("sessions").withIndex("by_expiry", (q) =>
       q.lte("expiresAt", Date.now())).take(128);
     for (const row of expired) await ctx.db.delete(row._id);
+    const returns = await ctx.db.query("oauthReturns").withIndex("by_expiry", (q) =>
+      q.lte("expiresAt", Date.now())).take(128);
+    for (const row of returns) await ctx.db.delete(row._id);
   },
 });
 
@@ -80,7 +92,7 @@ export const admit = internalQuery({
     if (!row || row.closed || !row.id || !row.grant || row.expiresAt <= Date.now() ||
         row.member !== ctx.call.user?.id || row.device !== ctx.call.device?.id ||
         row.threadId !== ctx.call.threadId) return null;
-    return { tools: row.tools, threadId: row.threadId };
+    return { id: row.id, tools: row.tools, threadId: row.threadId };
   },
 });
 

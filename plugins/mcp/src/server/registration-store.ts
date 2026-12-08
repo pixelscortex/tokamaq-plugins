@@ -1,0 +1,104 @@
+/// <reference types="node" />
+import { lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
+import type { AuthContext } from "@tokamaq/sdk";
+import type { StoredOAuthClientInformation, OAuthDiscoveryState, StoredOAuthTokens } from "../../portable-client.js";
+import { tokenHash } from "./token";
+
+export type OAuth = {
+  clientId?: string;
+  redirect?: string;
+  client?: StoredOAuthClientInformation;
+  discovery?: OAuthDiscoveryState;
+  tokens?: StoredOAuthTokens;
+  expiresAt?: number;
+  pending?: { hash: string; state: string; verifier: string; expiresAt: number };
+};
+
+type Base = {
+  name: string;
+  scope: "personal";
+  revision: string;
+  grants?: Record<string, string>;
+  changed?: readonly string[];
+  lastError?: string;
+};
+
+export type Registration = Base & (
+  | { type: "http"; url: string; auth: "none" | "bearer" | "oauth"; bearer?: string; oauth?: OAuth }
+  | { type: "stdio"; command: string; args: readonly string[]; env: Readonly<Record<string, string>> }
+);
+
+export interface RegistrationStore {
+  readonly key: string;
+  list(): Promise<Registration[]>;
+  update(edit: (servers: Registration[]) => Registration[]): Promise<void>;
+}
+
+const storeLimit = 1024 * 1024;
+
+function pathFor(ctx: { auth: AuthContext }) {
+  const root = process.env.TOKAMAQ_APP_DATA_DIR;
+  if (!root || !isAbsolute(root)) throw new Error("This device has no private storage for MCP servers.");
+  return join(root, "mcp", tokenHash(JSON.stringify([ctx.auth.user.id, ctx.auth.device.id])) + ".json");
+}
+
+async function read(path: string): Promise<Registration[]> {
+  const stat = await lstat(path).catch((cause: NodeJS.ErrnoException) => {
+    if (cause.code === "ENOENT") return null;
+    throw cause;
+  });
+  if (!stat) return [];
+  if (!stat.isFile() || stat.size > storeLimit) throw new Error("Invalid MCP registration store.");
+  if ((stat.mode & 0o077) !== 0) throw new Error("Invalid MCP registration permissions.");
+  const entries = JSON.parse(await readFile(path, "utf8")) as Registration[];
+  if (!Array.isArray(entries)) throw new Error("Invalid MCP registration store.");
+  return entries.map((entry) => ({
+    ...entry,
+    scope: "personal",
+    revision: entry.revision ?? tokenHash(JSON.stringify(entry)),
+    ...(entry.type === "http" && { auth: entry.auth ?? (entry.bearer ? "bearer" : "none") }),
+  }));
+}
+
+async function save(path: string, servers: Registration[]) {
+  const value = JSON.stringify(servers);
+  if (new TextEncoder().encode(value).length > storeLimit)
+    throw new Error("The MCP registration store is full.");
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  const temp = path + "." + crypto.randomUUID();
+  await writeFile(temp, value, { mode: 0o600, flag: "wx" });
+  try {
+    await rename(temp, path);
+  } finally {
+    await unlink(temp).catch(() => {});
+  }
+}
+
+const writes = new Map<string, Promise<unknown>>();
+
+function update(path: string, edit: (servers: Registration[]) => Registration[]) {
+  const next = (writes.get(path) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const servers = await read(path).catch(() => { throw new Error("Could not read the MCP registrations on this device."); });
+    const updated = edit(servers);
+    if (updated.length === servers.length && updated.every((server, index) => server === servers[index])) return;
+    try {
+      await save(path, updated);
+    } catch {
+      throw new Error("Could not save the MCP registrations on this device.");
+    }
+  });
+  writes.set(path, next);
+  return next.finally(() => {
+    if (writes.get(path) === next) writes.delete(path);
+  });
+}
+
+export function registrations(ctx: { auth: AuthContext }): RegistrationStore {
+  const path = pathFor(ctx);
+  return {
+    key: path,
+    list: () => read(path).catch(() => { throw new Error("Could not read the MCP registrations on this device."); }),
+    update: (edit) => update(path, edit),
+  };
+}

@@ -82,6 +82,44 @@ async function start(prompt) {
     if (claude) send({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } });
     else notify("item/completed", { item: { ...item, status: "completed" } });
   };
+  if (prompt.startsWith("MCP hub failure probe")) {
+    const found = await rpc(tokamaq.url, "tools/list", {}, session);
+    const names = found.result?.tools.map(({ name }) => name) ?? [];
+    if (!names.includes("chat__threads__get") || names.some((name) => name.startsWith("remote__")))
+      throw new Error("The hub failure did not leave only Tokamaq tools available");
+    await tool("tokamaq", "chat__threads__get", async () => {
+      const result = await rpc(tokamaq.url, "tools/call", { name: "chat__threads__get", arguments: {} }, session);
+      if (!result.result || result.result.isError) throw new Error("Read tool failed");
+    });
+    return end("completed");
+  }
+  if (prompt.startsWith("MCP proxy")) {
+    const found = await rpc(tokamaq.url, "tools/list", {}, session);
+    const names = found.result?.tools.map(({ name }) => name) ?? [];
+    const marker = /marker ([A-Za-z0-9-]+)/.exec(prompt)?.[1];
+    const invoke = async (name) => {
+      if (!names.includes(name)) throw new Error("Missing registered tool");
+      await tool("tokamaq", name, async () => {
+        const response = await rpc(tokamaq.url, "tools/call", { name, arguments: { marker } }, session);
+        if (!response.result || response.result.isError) throw new Error("Proxy tool failed");
+      });
+    };
+    if (prompt.includes("held")) return;
+    if (prompt.includes("slow")) { await invoke("stdio__slow"); return; }
+    if (prompt.includes("second")) {
+      await Promise.all(Array.from({ length: 5 }, () => invoke("remote__remote_nonce")));
+      await invoke("stdio__count");
+    } else {
+      await invoke("remote__remote_nonce");
+      await invoke("stdio__stdio_nonce");
+      await invoke("stdio__count");
+      await invoke("stdio__count");
+    }
+    const hidden = await rpc(tokamaq.url, "tools/call", { name: "remote__hidden", arguments: {} }, session);
+    if (!hidden.error) throw new Error("Hidden tool was callable");
+    await Bun.write("mcp-shell-env", JSON.stringify(process.env));
+    return end("completed");
+  }
   await tool("tokamaq", "chat__threads__get", async () => {
     const reply = await rpc(tokamaq.url, "tools/call", { name: "chat__threads__get", arguments: { threadId } }, session);
     if (!reply.result || reply.result.isError) throw new Error("Read tool failed");

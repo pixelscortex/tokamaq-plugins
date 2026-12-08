@@ -10,6 +10,7 @@ const suites: Record<string, Suite> = {
   unit: { kind: "unit", script: "scripts/test.ts" },
   browser: { kind: "browser", script: "tests/e2e/browser.ts" },
   "chat-threads": { kind: "server", script: "tests/server/chat-threads-driver.mjs", mode: "run" },
+  "mcp-proxy": { kind: "server", script: "tests/server/mcp-proxy-driver.mjs", mode: "replay" },
   "mcp-turns": { kind: "server", script: "tests/server/mcp-turns-driver.mjs", mode: "replay" },
   "ai-turns": { kind: "server", script: "tests/server/ai-turns-driver.mjs", mode: "run" },
   "ai-threads": { kind: "server", script: "tests/server/ai-threads-driver.mjs", mode: "run" },

@@ -46,7 +46,13 @@ import { windowKey, workingOn } from "./working";
 
 import { RELOADED, STOP_POLL_MS } from "../shared/turn-timing";
 
-const mcpApi = createApi<{ lifecycle: {
+const mcpApi = createApi<{
+  hub: {
+    activate: FunctionReference<"action", { id: string }, boolean>;
+    hold: FunctionReference<"action", { id: string }, null>;
+    ready: FunctionReference<"action", { id: string }, string[] | null>;
+  };
+  lifecycle: {
   openTurn: FunctionReference<"action", { threadId: string; turnId: string; folder: string; ticket: string; agentId: string },
     { id?: string; session?: McpSession; notice?: string }>;
   closeTurn: FunctionReference<"action", { id: string }, null>;
@@ -151,11 +157,25 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     session: sessionKey(owner, threadId, provider.id),
     carried: sessionId,
   });
+  let mcp: McpSession | undefined;
+  let mcpSessionId: string | undefined;
+  let mcpNotice: string | undefined;
+  let hub: Promise<null | undefined> | undefined;
+  let closingMcp: Promise<void> | undefined;
+  const closeMcp = () => {
+    if (!mcpSessionId) return closingMcp;
+    return closingMcp ??= ctx.runAction(mcpApi.lifecycle.closeTurn, { id: mcpSessionId })
+      .then(async () => {
+        mcpSessionId = undefined;
+        if (hub) await Promise.race([hub, wait(2_000)]);
+      }, () => { closingMcp = undefined; });
+  };
   // Stop answers a waiting question "cancel" first: an agent may wait for the answer before it stops.
   const discovery = new AbortController();
   const control = turnControl(turnId, owner, questions.cancel, () => {
     discovery.abort();
     hooks.stopBefore();
+    void closeMcp();
   });
   // From here until the turn is settled, the server hears from this computer (liveness.ts), and
   // quitting the app asks first (working.ts). Both are released however the turn ends.
@@ -169,6 +189,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     lost = reason;
     discovery.abort();
     hooks.cancel(reason);
+    void closeMcp();
     void control.forceStop().catch(() => {});
   };
   const alive = keepAlive(ctx, turnId, loseTurn);
@@ -183,13 +204,6 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     control,
     skipAfter: hooks.skipAfter,
   });
-  let mcp: McpSession | undefined;
-  let mcpSessionId: string | undefined;
-  let mcpNotice: string | undefined;
-  const closeMcp = async () => {
-    if (!mcpSessionId) return;
-    await ctx.runAction(mcpApi.lifecycle.closeTurn, { id: mcpSessionId }).then(() => { mcpSessionId = undefined; }, () => {});
-  };
   try {
     const startupDeadline = Date.now() + STARTUP_MS;
     let setupError: string | undefined;
@@ -270,6 +284,25 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
         mcpSessionId = turnMcp.id;
         mcp = turnMcp.session;
         mcpNotice = turnMcp.notice;
+        if (mcpSessionId && !control.stopping && lost === undefined) {
+          const id = mcpSessionId;
+          let settled = false;
+          hub = ctx.runAction(mcpApi.hub.hold, { id }).catch(() => undefined).finally(() => { settled = true; });
+          const readiness = async () => {
+            const deadline = Date.now() + 2_000;
+            do {
+              if (settled || !mcpSessionId || control.stopping || lost !== undefined || !control.active || ctx.signal.aborted) return null;
+              const tools = await ctx.runAction(mcpApi.hub.ready, { id }).catch(() => null);
+              if (tools) return tools;
+              await wait(25);
+            } while (Date.now() < deadline);
+            return null;
+          };
+          const names = await Promise.race([readiness(), wait(2_100).then(() => null)]);
+          if (names && mcp && mcpSessionId && !control.stopping && lost === undefined && await ctx.runAction(mcpApi.hub.activate, { id }).catch(() => false))
+            mcp = { ...mcp, tools: [...new Set([...mcp.tools, ...names])] };
+          else mcpNotice = "Registered MCP servers are unavailable for this turn. Tokamaq tools are still available.";
+        }
         const input = {
           folder,
           ...(mcp && { mcp }),
@@ -280,14 +313,14 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
           ...(sessionId === undefined ? {} : { sessionId }),
         };
         const reports = { ...writer.reports, sessionChanged: questions.sessionChanged };
-        const result = await startAgent(
+        const result = lost === undefined ? await startAgent(
           provider,
           { threadId, turnId, ...input, startupDeadline },
           reports,
           questions,
           control,
           true,
-        );
+        ) : undefined;
         ending = result
           ? {
               state: result.stopped ? "stopped" : "done",
@@ -364,6 +397,10 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     alive.stop();
     unregister();
   }
+}
+
+function wait(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
 function pollForStop(

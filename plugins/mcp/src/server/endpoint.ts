@@ -31,17 +31,23 @@ export const turn = httpAction({
     };
     return dispatchMcp(request, {
       async list() {
-        return (await available(session)).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+        const local = (await available(session)).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+        const proxied = await ctx.runAction(internal.hub.listTools, { id: session.id }).catch(() => []);
+        const names = new Set(local.map(({ name }) => name));
+        return [...local, ...(isFailure(proxied) ? [] : proxied.filter(({ name }) => !names.has(name)))];
       },
-      async call(name, args) {
+      async call(name, args): Promise<import("./protocol").ToolResult> {
         const current = await read();
         if (!current) return { ok: false, error: "disabled" };
         const target = (await available(current)).find((tool) => tool.name === name);
         const record = (tool: string, ok: boolean) =>
           ctx.runMutation(internal.activity.record, { hash, tool, ok }).catch(() => {});
         if (!target) {
-          await record("Unavailable tool", false);
-          return { ok: false, error: "disabled" };
+          const routed = await ctx.runAction(internal.hub.callTool, { id: current.id, name, args })
+            .catch(() => ({ ok: false, error: "disabled" } as const));
+          const result = isFailure(routed) ? { ok: false, error: "disabled" } as const : routed;
+          await record(result.ok || result.error !== "disabled" ? name : "Unavailable tool", result.ok);
+          return result;
         }
         try {
           const bound = bindThreadArguments(target.validator, args, current.threadId);

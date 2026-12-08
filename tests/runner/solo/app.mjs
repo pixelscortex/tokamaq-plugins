@@ -21,7 +21,7 @@ const ping = createApi("abc").hello.ping;
 const terminal = new Set(["done", "stopped", "failed", "interrupted"]);
 const mainIds = ["chat", "ai", "code", "claude", "codex"];
 
-export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcpFixture } = {}) {
+export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcpFixture, proxy = false } = {}) {
   const ids = mcpFixture ? [...mainIds, "mcp"] : mainIds;
   const home = join(root, "home");
   const plugins = join(root, "plugins");
@@ -115,6 +115,15 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
       await cp(join(import.meta.dirname, "../../server/fixtures/mcp-endpoint-audit.ts"), join(mcpServer, "endpoint-audit.ts"));
       await writeFile(endpoint, `import { auditEndpoint } from "./endpoint-audit";\n${source.replace(declaration, "const endpoint = httpAction(")}\nexport const turn = httpAction({ path: "/turn", handler: auditEndpoint(endpoint.handler) });\n`);
       await cp(join(import.meta.dirname, "../../server/fixtures/mcp-session-probe.ts"), join(mcpServer, "session-probe.ts"));
+      if (proxy) {
+        const hub = join(mcpServer, "hub.ts");
+        const code = await readFile(hub, "utf8");
+        const marker = "const folder = await ctx.runQuery(internal.sessions.hubFolder, { id });";
+        assert.ok(code.includes(marker), "MCP hub failure fixture could not locate startup");
+        const audit = realAgents.length ? "" : `await writeFile(${JSON.stringify(join(root, "hub-starts"))}, String(++fixtureStarts));\n      `;
+        await writeFile(hub, `import { stat, writeFile } from "node:fs/promises";\nlet fixtureStarts = 0;\n${code.replace(marker,
+          audit + 'if (await stat(process.env.TOKAMAQ_APP_DATA_DIR + "/fail-proxy-hub").catch(() => null)) throw new Error("Fixture hub startup failure");\n      ' + marker)}`);
+      }
       await appendFile(join(mcpServer, "api.ts"), '\nexport { count, endedWithoutClose, expire, fullGrants, grantOnce, sessionOwner } from "./session-probe";\n');
       for (const id of ids) buildPlugin(join(sources, id), process.execPath, env);
       const probe = join(sources, "mcp-probe");
@@ -122,6 +131,13 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
       await symlink(join(import.meta.dirname, "../../../node_modules"), join(probe, "node_modules"));
       buildPlugin(probe, process.execPath, env);
       await cp(join(probe, "dist"), join(plugins, "mcp-probe", "dist"), { recursive: true });
+      if (proxy) {
+        const source = join(sources, "mcp-source-fixture");
+        await cp(join(import.meta.dirname, "../../server/fixtures/mcp-source"), source, { recursive: true });
+        await symlink(join(import.meta.dirname, "../../../node_modules"), join(source, "node_modules"));
+        buildPlugin(source, process.execPath, env);
+        await cp(join(source, "dist"), join(plugins, "mcp-source-fixture", "dist"), { recursive: true });
+      }
     } else await buildPluginsIn(sources, ids, env);
     for (const id of ids) await cp(join(sources, id, "dist"), join(plugins, id, "dist"), { recursive: true });
     ({ launches, cliEnvNames, loadAudit } = await installCommands(root, env, realAgents, pluginReload ? binaries : undefined, mcpFixture));
@@ -429,5 +445,5 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
   return { plugin, mcp, prepare, repository, git, worktreesDir, startApp, stopApp, restartApp, removeSignInLink, startThread, sendAndWait, processesOf,
     processTree, groupsOf, livePids, sleepProcesses, requestLocalStop, resolveFolder, worktreeStatus, removeThread,
     stopTurn, poll, get running() { return Boolean(client); }, turnChange, turnSteps, messages, getThread, cliEnvNames: (id) => cliEnvNames[id],
-    agents: (agentId) => within(client.action(ai.agents.list, { windowId: "solo", agentId, preferRemembered: true }), "agent discovery", 125_000) };
+    agents: (agentId) => within(client.action(ai.agents.list, { windowId: "solo", ...(agentId !== undefined && { agentId }), preferRemembered: true }), "agent discovery", 125_000) };
 }
