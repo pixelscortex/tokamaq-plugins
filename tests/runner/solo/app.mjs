@@ -4,7 +4,7 @@ import { runnerApp } from "../../support/runner-app.mjs";
 import { installCommands } from "./agents.mjs";
 
 const retryable = /\b(?:rate[- ]limit(?:ed)?|too many requests|usage limit)\b/i;
-const explicitLimit = (message) => retryable.test(message?.split("\n", 1)[0] ?? "");
+export const explicitLimit = (message) => retryable.test(message?.split("\n", 1)[0] ?? "");
 const connection = /\b(?:bootstrap|handshake|connection|discovery|could not start|before receiving the prompt)\b/i;
 
 export function soloApp(root, agents, onLogLine, options) {

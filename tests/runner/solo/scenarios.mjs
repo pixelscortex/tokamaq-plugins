@@ -5,6 +5,7 @@ import { createApi } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
 import { within } from "../../support/harness.mjs";
 import { proxyGate } from "./proxy-gate.mjs";
 import { delegateCases } from "./delegate-cases.mjs";
+import { explicitLimit } from "./app.mjs";
 import { auditLaunch } from "./credentials.mjs";
 import { pluginReload } from "./plugin-reload.mjs";
 
@@ -121,7 +122,12 @@ async function permissions(context) {
             }), null);
             answers.add(label);
           }
-          return answers.size === 2;
+          if (answers.size === 2) return true;
+          const rows = await app.mcp.client.query(ai.turns.list, { threadId: turn.threadId });
+          const row = rows.find(({ _id }) => _id === turnId);
+          if (["done", "stopped", "failed", "interrupted"].includes(row?.state))
+            throw new Error(`${agent.id}: ${row.error ?? `turn ended ${row.state} after ${answers.size} approval requests`}`);
+          return false;
         }, 110_000);
       } });
     assert.equal(turn.state, "done", turn.error);
@@ -140,20 +146,27 @@ export async function runScenarios(context, names) {
       return model;
     }));
   }
-  const snapshots = [];
-  for (const name of names) {
+  const snapshots = [], failures = [];
+  async function check(action) {
     signal.throwIfAborted();
+    try { await action(); }
+    catch (error) {
+      if (signal.aborted || !app.running || explicitLimit(error.message) || /signed out/i.test(error.message)) throw error;
+      failures.push(error.message);
+    }
+  }
+  for (const name of names) {
     if (name === "smoke") {
-      for (const agent of agents) snapshots.push(await edit(app, step, root, agent, signal));
+      for (const agent of agents) await check(async () => snapshots.push(await edit(app, step, root, agent, signal)));
     } else if (name === "stop" || name === "permissions") {
-      for (const agent of agents) await (name === "stop" ? stop : permissions)({ ...context, agent });
+      for (const agent of agents) await check(() => (name === "stop" ? stop : permissions)({ ...context, agent }));
     } else if (name === "plugin-reload") {
-      await pluginReload({ ...context, agents });
+      await check(() => pluginReload({ ...context, agents }));
     } else if (name === "mcp-proxy") {
       const agent = agents.find(({ id }) => id === "codex") ?? agents[0];
-      await proxyGate({ ...context, agent });
+      await check(() => proxyGate({ ...context, agent }));
     } else if (name === "delegate") {
-      await delegateCases({ ...context, agents });
+      await check(() => delegateCases({ ...context, agents }));
     }
   }
   if (snapshots.length) await step("Restart Runner and restore smoke threads, messages and Code changes", async () => {
@@ -164,5 +177,5 @@ export async function runScenarios(context, names) {
       assert.deepEqual(await app.turnChange(thread, turn), change);
     }
   });
-  return names;
+  if (failures.length) throw new Error(failures.join("\n"));
 }
