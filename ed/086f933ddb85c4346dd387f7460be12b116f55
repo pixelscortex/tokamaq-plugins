@@ -1,0 +1,26 @@
+plugins/ai/src/server/agent-turn.ts
+  s_3f615f3f44b476::t_ec5fb0ab3b8b43 22,53,179-193
+deps/plugin-support/mcp.ts
+  s_3f615f3f44b476::t_ec5fb0ab3b8b43 35-37,47-48,52-53
+  s_3f615f3f44b476::t_549b2e3961c0d0 62-68,70,79
+plugins/mcp/tests/launch.test.ts
+  s_3f615f3f44b476::t_549b2e3961c0d0 73-80
+plugins/ai/src/server/run.ts
+  s_3f615f3f44b476::t_ec5fb0ab3b8b43 26,341,343,357,363,372,544
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ed086f933ddb85c4346dd387f7460be12b116f55",
+  "prompts": {},
+  "sessions": {
+    "s_3f615f3f44b476": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256b4-6696-74b3-a0e1-35b04d29ef78",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
