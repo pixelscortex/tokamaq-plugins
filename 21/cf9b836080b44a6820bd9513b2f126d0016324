@@ -1,0 +1,31 @@
+tests/server/mcp-turns-driver.mjs
+  s_a11d36f7b268fe::t_e877945a8551f5 90
+plugins/ai/src/client/ui/thread-status.tsx
+  s_a11d36f7b268fe::t_e877945a8551f5 45
+plugins/ai/src/client/ui/agent-row.tsx
+  s_a11d36f7b268fe::t_e877945a8551f5 94-95
+plugins/ai/src/client/lib/choices.ts
+  s_a11d36f7b268fe::t_e877945a8551f5 149
+plugins/ai/src/server/choices.ts
+  s_a11d36f7b268fe::t_e877945a8551f5 12,26
+plugins/ai/src/server/tsconfig.json
+  s_a11d36f7b268fe::t_e877945a8551f5 8
+plugins/mcp/src/server/thread-arguments.ts
+  s_a11d36f7b268fe::t_e877945a8551f5 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "21cf9b836080b44a6820bd9513b2f126d0016324",
+  "prompts": {},
+  "sessions": {
+    "s_a11d36f7b268fe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25428-0188-7911-b177-1ac1c2e41863",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
