@@ -11,6 +11,7 @@ import {
   type Infer,
   type CallerActionContext,
 } from "@tokamaq/sdk";
+import { mcpRedactor } from "@tokamaq-plugin/support/mcp";
 import { hasLocalChannel } from "@tokamaq/sdk/agent-turn";
 import { agent, type LaunchSettings, type McpSession, type Run, type Usage } from "../contracts";
 import { errorText, hookRunnerUpdate, setupReason } from "../shared/turn-shared";
@@ -260,6 +261,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
         };
       }
     }
+    const redactMcp = mcpRedactor(mcp);
     await closeMcp();
     if (lost !== undefined) ending = { ...ending, state: "interrupted", error: lost };
     // A graceful interruption can still return the session and its existing grants.
@@ -273,7 +275,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     if (broken !== undefined && lost === undefined)
       ending = { ...ending, state: "failed", error: `Could not save the reply: ${errorText(broken)}` };
     if (ending.error !== undefined && !launchError)
-      ending.error = redactLaunchError(ending.error, launchSettings);
+      ending.error = redactMcp(redactLaunchError(ending.error, launchSettings));
     // Force stop only closes the agent's program scope. Run after hooks before releasing the queue.
     const notice =
       launchError || setupError !== undefined || (hooks.stoppedBefore && lostBefore === undefined)

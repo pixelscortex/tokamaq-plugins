@@ -1,4 +1,5 @@
 import type { CallerActionContext } from "@tokamaq/sdk";
+import { codexMcp, mcpEnvPrefix } from "@tokamaq-plugin/support/mcp";
 import type { Run, TurnResult } from "plugin:ai/contracts";
 import { approvals } from "./approvals";
 import { turnHelpers } from "./helpers";
@@ -21,7 +22,12 @@ export async function codexTurn(
   run: Run,
   launch?: ConstructorParameters<typeof AppServer>[2],
 ): Promise<TurnResult> {
-  const app = new AppServer(ctx, run.folder, launch);
+  const mcp = run.mcp && codexMcp(run.mcp);
+  const excludes = [mcpEnvPrefix + "*", ...(run.launchSettings?.provider ? [run.launchSettings.provider.keyEnv] : [])];
+  const app = new AppServer(ctx, run.folder, mcp ? {
+    args: [...(launch?.args ?? []), ...mcp.args, "-c", `shell_environment_policy.exclude=${JSON.stringify(excludes)}`],
+    env: { ...(launch?.env ?? process.env), ...mcp.env } as Record<string, string>,
+  } : launch);
   const controls = registerTurnControls(app, run);
   let mustFlushSession = false;
   try {

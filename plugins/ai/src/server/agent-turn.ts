@@ -17,6 +17,7 @@ import type {
   TurnAnswer,
   TurnResult,
 } from "@tokamaq/sdk/agent-turn";
+import { mcpRedactor } from "@tokamaq-plugin/support/mcp";
 import type { Agent, Run } from "../contracts";
 import { FORCE_DRAIN_MS } from "../shared/turn-timing";
 import type { turnControl } from "./controls";
@@ -47,6 +48,7 @@ export function startAgent(
   if (!history) throw new Error("The prompt and launch settings do not fit in the agent turn.");
   const address: TurnAddress = { threadId, turnId };
   let accepting = true;
+  const redact = mcpRedactor(request.mcp);
   const channel = openLocalChannel(
     provider,
     "start",
@@ -57,12 +59,13 @@ export function startAgent(
         return method === "ask" ? "cancel" : null;
       switch (method) {
         case "ask":
-          return questions.ask((value as unknown as AgentTurnAsk).question);
+          const question = (value as unknown as AgentTurnAsk).question;
+          return questions.ask({ ...question, action: redact(question.action), subject: redact(question.subject) });
         case "report":
           applyReports((value as unknown as AgentTurnReport).events, reports, () =>
             control.onSteer(async (text) => {
               await channel!.send("steer", { ...address, text });
-            }),
+            }), redact,
           );
           return null;
         default:
@@ -166,27 +169,36 @@ function validateReports(events: AgentTurnReport["events"]) {
   }
 }
 
-function applyReports(events: AgentTurnReport["events"], reports: Reports, steerReady: () => void) {
+function applyReports(
+  events: AgentTurnReport["events"], reports: Reports, steerReady: () => void,
+  redact: (text: string) => string,
+) {
   validateReports(events);
   for (const event of events) {
     switch (event.kind) {
       case "text":
-        reports.text(event.value);
+        reports.text(redact(event.value));
         break;
       case "thinking":
-        reports.thinking(event.value);
+        reports.thinking(redact(event.value));
         break;
       case "plan":
-        reports.plan(event.value);
+        reports.plan(redact(event.value));
         break;
       case "tasks":
-        reports.tasks(event.value);
+        reports.tasks(event.value.map((task) => ({ ...task, text: redact(task.text) })));
         break;
       case "tool":
-        reports.tool(event.value);
+        reports.tool({
+          ...event.value, title: redact(event.value.title),
+          ...(event.value.detail !== undefined && { detail: redact(event.value.detail) }),
+        });
         break;
       case "helper":
-        reports.helper(event.value);
+        reports.helper({
+          ...event.value, name: redact(event.value.name), title: redact(event.value.title),
+          ...(event.value.text !== undefined && { text: redact(event.value.text) }),
+        });
         break;
       case "usage":
         reports.usage(event.value);

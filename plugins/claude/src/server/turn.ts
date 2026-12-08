@@ -1,4 +1,5 @@
 import type { CallerActionContext } from "@tokamaq/sdk";
+import { claudeMcp } from "@tokamaq-plugin/support/mcp";
 import type { Run, TurnResult } from "plugin:ai/contracts";
 import { ReplyEvents } from "./events";
 import { Permissions } from "./permissions";
@@ -6,13 +7,14 @@ import { killAfter, open, parse, speeds, streamArgs, type Frame } from "./wire";
 
 class MissingSession extends Error {}
 
-function launchArgs(run: Run, resume?: string) {
+function launchArgs(run: Run, resume?: string, mcp?: ReturnType<typeof claudeMcp>) {
   const fastMode = run.speed === speeds.fast ? true : run.speed === speeds.standard ? false : undefined;
   const settings = { env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" }, fastMode };
   // oxfmt-ignore
   return [
     ...(run.launchSettings?.args ?? []),
     ...streamArgs(),
+    ...(mcp?.args ?? []),
     "--include-partial-messages",
     "--replay-user-messages",
     "--permission-prompt-tool", "stdio",
@@ -128,7 +130,9 @@ class Turn {
     this.#pending.clear();
     this.#steerInterrupt = false;
     const run = this.#run;
-    const wire = open(this.#ctx, launchArgs(run, resume), run.folder, this.#env);
+    const mcp = run.mcp && claudeMcp(run.mcp);
+    const env = mcp ? { ...(this.#env ?? process.env), ...mcp.env } as Record<string, string> : this.#env;
+    const wire = open(this.#ctx, launchArgs(run, resume, mcp), run.folder, env);
     this.#wire = wire;
     const permissions = new Permissions(run, wire.send);
     this.#permissions = permissions;
