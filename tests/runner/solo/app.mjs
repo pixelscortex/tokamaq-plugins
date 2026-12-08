@@ -21,7 +21,7 @@ const ping = createApi("abc").hello.ping;
 const terminal = new Set(["done", "stopped", "failed", "interrupted"]);
 const mainIds = ["chat", "ai", "code", "claude", "codex"];
 
-export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcpFixture, proxy = false } = {}) {
+export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcpFixture, proxy = false, delegate = false } = {}) {
   const ids = mcpFixture ? [...mainIds, "mcp"] : mainIds;
   const home = join(root, "home");
   const plugins = join(root, "plugins");
@@ -124,6 +124,7 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
         await writeFile(hub, `import { stat, writeFile } from "node:fs/promises";\nlet fixtureStarts = 0;\n${code.replace(marker,
           audit + 'if (await stat(process.env.TOKAMAQ_APP_DATA_DIR + "/fail-proxy-hub").catch(() => null)) throw new Error("Fixture hub startup failure");\n      ' + marker)}`);
       }
+      if (delegate) await cp(join(import.meta.dirname, "../../server/fixtures/ai-task-probe.ts"), join(mcpServer, "task-probe.ts"));
       await appendFile(join(mcpServer, "api.ts"), '\nexport { count, endedWithoutClose, expire, fullGrants, grantOnce, sessionOwner } from "./session-probe";\n');
       for (const id of ids) buildPlugin(join(sources, id), process.execPath, env);
       const probe = join(sources, "mcp-probe");
@@ -140,7 +141,7 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
       }
     } else await buildPluginsIn(sources, ids, env);
     for (const id of ids) await cp(join(sources, id, "dist"), join(plugins, id, "dist"), { recursive: true });
-    ({ launches, cliEnvNames, loadAudit } = await installCommands(root, env, realAgents, pluginReload ? binaries : undefined, mcpFixture));
+    ({ launches, cliEnvNames, loadAudit } = await installCommands(root, env, realAgents, pluginReload ? binaries : undefined, mcpFixture, delegate));
   }
 
   const git = (folder, ...args) => execFileSync("/usr/bin/git", ["--no-optional-locks", "-C", folder, ...args], { env });

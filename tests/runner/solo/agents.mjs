@@ -4,7 +4,7 @@ import { workspace } from "../../support/paths.mjs";
 
 const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
 
-export async function installCommands(root, env, realAgents, pluginTools, mcpFixture) {
+export async function installCommands(root, env, realAgents, pluginTools, mcpFixture, delegate = false) {
   const bin = join(root, "bin");
   const launches = join(root, "agent-launches");
   const cliEnvNames = {};
@@ -55,7 +55,7 @@ exit "$status"
     else
       case "$PWD" in
         */stop-proxy-handshake) exec ${startup} stop-handshake "$PWD/startup.pid" ;;
-        ${mcpFixture ? `*/solo-mcp*) ${mcpEnv}; exec ${wire} codex ${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/mcp-fake.mjs"))} "$@" ;;` : ""}
+        ${mcpFixture ? `*/solo-mcp*${delegate ? `|${quote(join(root, "worktrees"))}/*` : ""}) ${mcpEnv}; exec ${wire} codex ${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/mcp-fake.mjs"))} "$@" ;;` : ""}
         ${quote(join(env.TOKAMAQ_APP_DATA_DIR, "worktrees"))}/*) tape=solo-gate ;;
         *) tape="\${PWD##*/}" ;;
       esac

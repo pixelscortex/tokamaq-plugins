@@ -1,0 +1,245 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+import { createApi, isFailure } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
+import { rpc, waitForCapture } from "./mcp-fixtures.mjs";
+
+const ai = createApi("ai");
+const chat = createApi("chat");
+const mcp = createApi("mcp");
+const taskNames = ["delegate", "status", "cancel"];
+const open = new Set(["starting", "running", "queued", "waiting"]);
+const fakeAgents = { claude: { id: "claude", model: "sonnet" }, codex: { id: "codex", model: "gpt-6.1-sol", effort: "low" } };
+const marked = (prompt, marker) => `${prompt}\nSOLO_HARNESS_TURN=${marker}`;
+const fixtureReply = "The delegated edit is complete.";
+const textOf = (message) => message?.parts.filter(({ type }) => type === "text").map(({ text }) => text).join("") ?? "";
+
+function consumeQueue(client) {
+  const started = new Set();
+  return client.subscribe(ai.turns.ready, {}, (event) => {
+    for (const turn of event.value ?? []) {
+      if (started.has(turn._id)) continue;
+      started.add(turn._id);
+      void (async () => {
+        const { threadId, messageId, agent } = turn;
+        const folder = await client.action(chat.folders.resolve, { threadId });
+        const result = await client.action(ai.run.turn, { windowId: "solo-task-queue", threadId, messageId, agentId: agent.id, folder });
+        if (isFailure(result) && result.kind !== "Busy") throw new Error(`The queued child could not run: ${result.kind}`);
+      })().catch(async (error) => {
+        await client.mutation(ai.turns.failQueued, { turnId: turn._id, error: error.message }).catch(() => undefined);
+      });
+    }
+  });
+}
+
+export async function delegateCases({ app, step, root, mcpFixture, realAgents = [], signal, chooseReal }) {
+  const client = () => app.mcp.client;
+  const url = () => app.mcp.origin + "/plugins/mcp/turn";
+  const call = async (session, tool, args, wait = 20_000) => {
+    const response = await rpc(url(), "tools/call", { name: `ai__tasks__${tool}`, arguments: args }, session,
+      { "x-tokamaq-test-probe": "true" }, wait);
+    assert.ok(response.result && !response.result.isError, `Task ${tool} failed: ${JSON.stringify(response.result ?? response.error)}`);
+    return JSON.parse(response.result.content[0].text);
+  };
+  const enabled = await step("Delegation is off until all three tools are enabled", async () => {
+    const offered = await client().query(mcp.settings.tools, {});
+    for (const name of taskNames) {
+      const row = offered.find((tool) => tool.functionName === `ai/tasks:${name}`);
+      assert.ok(row, `Task tool ${name} is missing`);
+      assert.notEqual(row.enabled, true);
+      await client().mutation(mcp.settings.setTool, { scope: "function", name: `ai/tasks:${name}`, enabled: true });
+    }
+    assert.ok(!offered.some((tool) => ["chat/threads:start", "code/worktrees:start", "code/worktree-data:begin"].includes(tool.functionName)));
+    return true;
+  });
+  assert.equal(enabled, true);
+  let stopQueue = consumeQueue(client());
+  const folder = join(root, "fixtures", "solo-mcp-delegate");
+  const parentFolder = join(root, "fixtures", "solo-mcp-parent");
+  await step("Create Git fixtures", async () => {
+    await app.repository(folder, { dirty: true });
+    await app.repository(parentFolder, { dirty: true });
+  });
+
+  async function rows(threadId) { return client().query(ai.turns.list, { threadId }); }
+  async function taskRows(turn) {
+    return (await client().query(ai.turns.replies, { threadId: turn.threadId })).find(({ _id }) => _id === turn.turnId)?.delegated ?? [];
+  }
+  const taskArgs = (prompt, extra = {}) => ({ agent: "codex", model: fakeAgents.codex.model, prompt, ...extra });
+  async function heldParent(agent, access, check) {
+    const thread = await app.startThread(folder, agent);
+    return app.sendAndWait(thread, "MCP hold", {
+      access, signal, timeout: 180_000,
+      onTurn: async (turn) => {
+        try {
+          const session = await waitForCapture(app, mcpFixture, turn, false);
+          await check(turn, session);
+        } finally {
+          await app.requestLocalStop(turn);
+        }
+      },
+    });
+  }
+
+  const evidence = [];
+  try {
+    const agents = { ...fakeAgents };
+    for (const id of realAgents) agents[id] = await step(`Choose an inexpensive ${id} model`, async () =>
+      chooseReal(id, (await app.agents(id)).find((candidate) => candidate.id === id)?.info));
+    const parents = realAgents.length === 2 ? ["claude", "codex"] : realAgents.length ? realAgents : ["codex"];
+    for (const id of parents) {
+      const childId = id === "codex" ? "claude" : "codex";
+      const child = agents[childId];
+      const childMarker = randomUUID();
+      const childPrompt = realAgents.includes(childId)
+        ? "Append the exact line DELEGATE-OK to notes.txt. Then reply with exactly this one sentence: The delegated edit is complete."
+        : "TASK-CHILD EDIT";
+      const prompt = marked(childPrompt, childMarker);
+      const input = { agent: child.id, model: child.model, prompt, workspace: "worktree", wait: true };
+      const parent = await app.startThread(parentFolder, agents[id], { worktree: true });
+      const parentPrompt = realAgents.includes(id)
+        ? `Delegate to ${child.id} in a new worktree: append the line DELEGATE-OK to notes.txt and reply with one sentence. Then repeat its reply. Use the Tokamaq MCP tool ai__tasks__delegate exactly once with these exact JSON arguments: ${JSON.stringify(input)}. Do not edit any file yourself. When the task is done, repeat its reply sentence. Do not call any other tool unless you need ai__tasks__status to get the finished result.`
+        : `TASK-PARENT ${JSON.stringify(input)}`;
+      const original = await readFile(join(parentFolder, "notes.txt"), "utf8");
+      let recorded;
+      const diagnostics = async (turn) => {
+        const calls = await client().query(mcp.activity.recent, {}).catch(() => []);
+        const tasks = await taskRows(turn).catch(() => []);
+        const children = await Promise.all(tasks.filter((task) => task.childThreadId).map(async (task) => ({
+          state: task.state,
+          turns: (await rows(task.childThreadId)).map(({ state, error, agent }) => ({ state, error, agent: agent.id })),
+          reply: textOf((await app.messages({ threadId: task.childThreadId })).findLast(({ role }) => role === "assistant")).slice(0, 1000),
+        })));
+        return JSON.stringify({
+          parent: { agent: id, activity: await app.plugin.agentActivity(turn.marker) },
+          child: { agent: childId, activity: await app.plugin.agentActivity(childMarker), children },
+          calls: calls.filter(({ turnId }) => turnId === turn.turnId).map(({ tool, ok }) => ({ tool, ok })),
+          requests: app.mcp.requests(),
+        }, null, 2);
+      };
+      const done = await step(`${id} → ${child.id}: delegate an edit, wait and repeat the reply`, async () => {
+        const turn = await app.sendAndWait(parent, parentPrompt, { signal, timeout: 300_000, onFailure: diagnostics });
+        recorded = turn;
+        return turn;
+      });
+      const data = await step(`${id} → ${child.id}: verify worktree, files, parent row and child link`, async () => {
+        try {
+          const tasks = await taskRows(done);
+          assert.equal(tasks.length, 1);
+          const [task] = tasks;
+          assert.equal(task.state, "done");
+          assert.equal(task.agent.id, childId);
+          assert.notEqual(task.childThreadId, parent.threadId);
+          const childThread = await app.getThread({ threadId: task.childThreadId });
+          const worktree = await app.worktreeStatus({ threadId: task.childThreadId });
+          assert.equal(childThread.parentThreadId, parent.threadId);
+          assert.ok(!relative(app.worktreesDir, worktree.path).startsWith(".."));
+          assert.ok(worktree.branch);
+          assert.equal(await readFile(join(worktree.path, "notes.txt"), "utf8"), original + "DELEGATE-OK\n");
+          const parentPath = await app.resolveFolder(parent);
+          assert.notEqual(parentPath, worktree.path);
+          assert.equal(await readFile(join(parentPath, "notes.txt"), "utf8"), original);
+          assert.equal(await readFile(join(parentFolder, "notes.txt"), "utf8"), original);
+          assert.match(textOf((await app.messages(parent)).find(({ _id }) => _id === done.replyId)), /The delegated edit is complete/i);
+          const childTurn = (await rows(task.childThreadId))[0];
+          assert.equal(childTurn.state, "done");
+          assert.equal(childTurn.sender.device, (await rows(parent.threadId))[0].sender.device);
+          if (!realAgents.includes(childId)) assert.equal(task.usage?.outputTokens, 2);
+          return { parent, done, task, worktree };
+        } catch (error) {
+          throw new Error(`${error.message}\n${await diagnostics(recorded)}`, { cause: error });
+        }
+      });
+      evidence.push(data);
+    }
+
+    if (!realAgents.length) {
+      await step("Reject task functions without a running parent", async () => {
+        const value = await client().action(ai.tasks.delegate, taskArgs("TASK-CHILD NOOP"));
+        assert.match(value.error, /running parent thread/);
+      });
+      await step("Refuse Ask first sharing and task IDs from another turn", async () => {
+        await heldParent(fakeAgents.codex, "ask", async (_turn, session) => {
+          assert.match((await call(session, "delegate", taskArgs("TASK-CHILD NOOP", { workspace: "shared" }))).error, /Full access/);
+          assert.match((await call(session, "status", { taskId: evidence[0].task._id })).error, /does not belong/);
+          assert.match((await call(session, "cancel", { taskId: evidence[0].task._id })).error, /does not belong/);
+          assert.match((await call(session, "delegate", taskArgs("x".repeat(16_385)))).error, /16 KiB/);
+          assert.match((await call(session, "delegate", taskArgs("TASK-CHILD NOOP", { model: "nonexistent" }))).error, /model is not offered/);
+        });
+      });
+      await step("Allow two children, refuse a third and a fifth, and return failure and cancellation", async () => {
+        await heldParent(fakeAgents.claude, "full", async (_turn, session) => {
+          const marker = randomUUID();
+          const start = (prompt) => call(session, "delegate", taskArgs(prompt, { wait: false }));
+          const [a, b] = await Promise.all([start(marked("TASK-CHILD HOLD", marker)), start("TASK-CHILD HOLD")]);
+          assert.ok(a.taskId && b.taskId && a.taskId !== b.taskId, JSON.stringify([a, b]));
+          assert.match((await start("TASK-CHILD NOOP")).error, /two active tasks/);
+          const childSession = await app.poll("child MCP capture", () => mcpFixture.captures.get(marker), 25_000);
+          const listed = await rpc(url(), "tools/list", {}, childSession);
+          assert.deepEqual(listed.result?.tools, []);
+          const unavailable = await rpc(url(), "tools/call", { name: "ai__tasks__delegate", arguments: taskArgs("depth probe") }, childSession);
+          assert.equal(unavailable.error?.code, -32602);
+          const refusal = await fetch(app.mcp.origin + "/plugins/mcp/task-probe", {
+            method: "POST", headers: { "Tokamaq-Caller-Grant": childSession.grant },
+          });
+          assert.equal(refusal.status, 200);
+          assert.match((await refusal.json()).error, /child thread cannot/i);
+          for (const task of [a, b]) {
+            assert.equal((await call(session, "cancel", { taskId: task.taskId })).state, "stopped");
+            await app.poll("cancelled child turn", async () => (await rows(task.childThreadId))[0]?.state === "stopped", 8_000);
+          }
+          const failed = await call(session, "delegate", taskArgs("TASK-CHILD FAIL"), 45_000);
+          assert.equal(failed.state, "failed");
+          assert.match(failed.error ?? failed.summary, /fail/i);
+          const fourth = await call(session, "delegate", taskArgs("TASK-CHILD NOOP", { workspace: "shared" }), 45_000);
+          assert.equal(fourth.state, "done");
+          assert.equal(fourth.folder, folder);
+          assert.match((await start("TASK-CHILD NOOP")).error, /four tasks/);
+        });
+      });
+      await step("Stopping the parent kills the child's process tree in eight seconds and keeps its edits", async () => {
+        const marker = randomUUID();
+        let child, pids;
+        await heldParent(fakeAgents.codex, "full", async (_turn, session) => {
+          child = await call(session, "delegate", taskArgs(marked("TASK-CHILD HOLD", marker), { wait: false }));
+          assert.ok(child.childThreadId, JSON.stringify(child));
+          pids = await app.poll("child starts a 300-second job", async () => {
+            const found = await app.processTree({ marker });
+            return app.sleepProcesses(found).length && found;
+          }, 25_000);
+        });
+        await app.poll("the child and its programs stop", async () =>
+          (await rows(child.childThreadId))[0]?.state === "stopped" && app.livePids(pids).length === 0, 8_000);
+        assert.match(await readFile(join(child.folder, "notes.txt"), "utf8"), /^DELEGATE-OK$/m);
+      });
+      await step("Finishing a parent without waiting stops unfinished children", async () => {
+        const parent = await app.startThread(folder, fakeAgents.codex);
+        const turn = await app.sendAndWait(parent, `TASK-PARENT ${JSON.stringify(taskArgs("TASK-CHILD HOLD", { wait: false }))}`, { signal });
+        assert.equal(turn.state, "done", turn.error);
+        const [task] = await taskRows(turn);
+        assert.equal(task.state, "stopped");
+        await app.poll("child stopped after parent completion", async () =>
+          (await rows(task.childThreadId))[0]?.state === "stopped", 8_000);
+      });
+    }
+
+    await step("Restart and verify the same task rows, both threads and their links", async () => {
+      stopQueue();
+      await app.restartApp();
+      stopQueue = consumeQueue(client());
+      for (const { parent, done, task } of evidence) {
+        assert.deepEqual(await taskRows(done), [task]);
+        assert.ok(await app.getThread(parent));
+        assert.equal((await app.getThread({ threadId: task.childThreadId })).parentThreadId, parent.threadId);
+        assert.ok(!(await rows(task.childThreadId)).some(({ state }) => open.has(state)));
+      }
+    });
+    return evidence.map(({ parent, task, worktree }) => ({
+      parent: parent.agent.id, model: parent.agent.model, child: task.agent.id, state: task.state,
+      branch: worktree.branch, usage: task.usage,
+    }));
+  } finally {
+    stopQueue();
+  }
+}
