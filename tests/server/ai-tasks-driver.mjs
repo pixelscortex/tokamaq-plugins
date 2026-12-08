@@ -159,8 +159,11 @@ async function queuedChildStop() {
     const [failedTurn] = await owner.query(ai.turns.list, { threadId: failureChild.threadId });
     const [failedMessage] = await owner.query(chat.messages.list, { threadId: failureChild.threadId });
     const [failureReply] = await owner.query(ai.turns.replies, { threadId: failureParent.threadId });
-    const [failedTask] = failureReply.delegated;
-    for (const row of [failedTurn, failedMessage, failedTask]) assert.equal(row.error, "e".repeat(1200) + "…");
+    const failedTask = await owner.query(aiProbe.task, { taskId: failureReply.delegated[0]._id });
+    const bounded = "e".repeat(1200) + "…";
+    assert.equal(failedTurn.error, bounded, "Turn error");
+    assert.equal(failedMessage.error, bounded, "Message error");
+    assert.equal(failedTask.error, bounded, "Task error");
     console.log("PASS Queued failure is bounded on the task, turn and message");
 
     const summaryParent = await start("Summary parent");
@@ -180,7 +183,8 @@ async function queuedChildStop() {
       await owner.mutation(ai.turns.write, { turnId: childId, text });
       await owner.mutation(ai.turns.finish, { turnId: childId, state: "done", taskPaths, finishedAt: Date.now() });
       const [reply] = await owner.query(ai.turns.replies, { threadId: summaryParent.threadId });
-      const task = reply.delegated.find(({ childThreadId }) => childThreadId === child.threadId);
+      const link = reply.delegated.find(({ childThreadId }) => childThreadId === child.threadId);
+      const task = await owner.query(aiProbe.task, { taskId: link._id });
       assert.equal(task.state, "done");
       assert.ok(Buffer.byteLength(task.summary) <= 8192);
       assert.ok(!task.summary.includes("\ufffd"));
