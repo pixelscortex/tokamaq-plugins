@@ -1,6 +1,7 @@
 import { chmod, cp, mkdir, writeFile } from "node:fs/promises";
 import { delimiter, dirname, join } from "node:path";
-import { bunPath, workspace } from "../../fake-agent/harness.mjs";
+import { bunPath } from "../../support/local.mjs";
+import { workspace } from "../../support/harness.mjs";
 
 import { buildPluginsIn } from "../../support/build-plugins.ts";
 

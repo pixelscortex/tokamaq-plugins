@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, realpath, stat, unlink, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { createApi, isFailure } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
-import { cleanScratch } from "../support/scratch.mjs";
+import { cleanScratch } from "../../support/scratch.mjs";
 import { rpc, waitForCapture } from "./mcp-fixtures.mjs";
 
 const ai = createApi("ai");

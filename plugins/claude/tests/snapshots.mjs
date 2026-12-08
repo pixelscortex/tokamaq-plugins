@@ -4,7 +4,7 @@ import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { agentTurns } from "../../../tests/fake-agent/agent-turn.mjs";
 import { editBundle, inspectHosts, reload } from "../../../tests/support/routing.mjs";
-import { build, workspace } from "../../../tests/fake-agent/harness.mjs";
+import { build, workspace } from "../../../tests/support/harness.mjs";
 
 export async function claudeSnapshots(h, hello) {
   const source = join(workspace, "plugins/code");

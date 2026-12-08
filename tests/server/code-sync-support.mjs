@@ -5,7 +5,8 @@ import { cp, mkdir, readFile, readlink, readdir, stat, writeFile } from "node:fs
 import { dirname, join } from "node:path";
 import { authCaller, createApi, isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { api as sync } from "../../plugins/code-sync/src/server/_generated/api.ts";
-import { agentHarness, build, copySource, workspace } from "../fake-agent/harness.mjs";
+import { agentHarness } from "../fake-agent/harness.mjs";
+import { build, copySource, workspace } from "../support/harness.mjs";
 
 export { sync };
 export const { audit } = createApi("code-sync", ["audit:rows", "audit:list", "audit:upload"]);

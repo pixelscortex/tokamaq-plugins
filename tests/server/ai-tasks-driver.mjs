@@ -4,12 +4,12 @@ import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
-import { connect, signInMember, startServer } from "../fake-agent/harness.mjs";
+import { connect, signInMember, startServer } from "../support/harness.mjs";
 import { soloApp } from "../runner/solo/app.mjs";
 import { delegateCases } from "../runner/solo/delegate-cases.mjs";
 import { fixtures } from "../runner/solo/mcp-fixtures.mjs";
 import { redact } from "../runner/solo/tool-activity.mjs";
-import { cleanScratch } from "../runner/support/scratch.mjs";
+import { cleanScratch } from "../support/scratch.mjs";
 
 const root = await mkdtemp(join(process.env.TOKAMAQ_TEST_TEMP ?? tmpdir(), "ai-tasks-"));
 const fixture = fixtures();

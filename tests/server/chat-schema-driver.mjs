@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createApi } from "@tokamaq/sdk";
-import { connect, startServer, within } from "../fake-agent/harness.mjs";
+import { connect, startServer, within } from "../support/harness.mjs";
 import { buildPlugin, buildPluginsIn } from "../support/build-plugins.ts";
 import { testModules, testTemp, workspace } from "../support/paths.mjs";
 

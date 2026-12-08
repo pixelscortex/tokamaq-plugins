@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { within } from "../../../tests/fake-agent/harness.mjs";
+import { within } from "../../../tests/support/harness.mjs";
 
 /** Intercept only the reply from the real server; other calls and writes keep flowing. */
 export function turnWire() {

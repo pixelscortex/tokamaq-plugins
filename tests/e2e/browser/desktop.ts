@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { BrowserContext, Page } from "@playwright/test";
-import { installFakeAgent, startRunner } from "../../fake-agent/local.mjs";
+import { installFakeAgent } from "../../fake-agent/local.mjs";
+import { startRunner } from "../../support/local.mjs";
 
 /** What the test desktop adds to the page. */
 interface DesktopWindow {

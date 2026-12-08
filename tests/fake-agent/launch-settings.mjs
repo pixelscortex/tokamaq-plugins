@@ -5,7 +5,7 @@ import { cp, mkdir, readFile, symlink, unlink, writeFile } from "node:fs/promise
 import { join } from "node:path";
 import { editBundle } from "../support/routing.mjs";
 import { agentTurns } from "./agent-turn.mjs";
-import { build, workspace } from "./harness.mjs";
+import { build, workspace } from "../support/harness.mjs";
 
 export const LAUNCH_VALUE = "tokamaq-replay-launch-value";
 

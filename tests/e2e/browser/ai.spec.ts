@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { createApi, type FunctionReference } from "../../../node_modules/@tokamaq/sdk/src/index";
 import type { TurnView } from "../../../plugins/ai/src/server/_functions";
-import { connect } from "../../fake-agent/harness.mjs";
+import { connect } from "../../support/harness.mjs";
 import { agentChip, expectAgentOptions, pickAgentOption } from "./agent-picker";
 import { manualStopPrompt } from "../../support/routing.mjs";
 import { asDesktop } from "./desktop";

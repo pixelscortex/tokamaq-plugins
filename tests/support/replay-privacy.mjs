@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { scanReplays, scanRepository } from "../fake-agent/replay-privacy.mjs";
+import { scanReplays, scanRepository } from "./privacy.mjs";
 import { workspace } from "./paths.mjs";
 
 for (const agent of ["claude", "codex"]) await scanReplays(agent);

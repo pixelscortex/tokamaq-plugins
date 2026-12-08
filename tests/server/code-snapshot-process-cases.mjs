@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmod, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { editBundle, inspectHosts, reload, until } from "../support/routing.mjs";
-import { within } from "../fake-agent/harness.mjs";
+import { within } from "../support/harness.mjs";
 import { runLocalTurn } from "../../plugins/ai/src/client/lib/local-turn.ts";
 import { RELOADED } from "../../plugins/ai/src/shared/turn-timing.ts";
 import { alive, gitPids, stall } from "./code-snapshot-review-cases.mjs";

@@ -30,7 +30,8 @@ import {
   unavailableProviders,
 } from "./code-snapshot-process-cases.mjs";
 import { snapshotReviewCases } from "./code-snapshot-review-cases.mjs";
-import { agentHarness, build, copySource, within, workspace } from "../fake-agent/harness.mjs";
+import { agentHarness } from "../fake-agent/harness.mjs";
+import { build, copySource, within, workspace } from "../support/harness.mjs";
 
 const h = await agentHarness({ binary: process.argv[2], name: "code-snapshots" });
 const { ai, chat } = h.api;

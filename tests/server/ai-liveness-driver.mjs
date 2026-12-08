@@ -14,8 +14,9 @@ import { isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { BEAT_MS, RELOADED, SILENCE_MS, STOP_GRACE_MS } from "../../plugins/ai/src/shared/turn-timing.ts";
 import { cp, readFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
-import { agentHarness, connect, watchQuery } from "../fake-agent/harness.mjs";
-import { startRunner } from "../fake-agent/start-runner.ts";
+import { agentHarness } from "../fake-agent/harness.mjs";
+import { connect, watchQuery } from "../support/harness.mjs";
+import { startRunner } from "../support/start-runner.ts";
 import { editBundle, inspectHosts } from "../support/routing.mjs";
 
 import { runLocalTurn } from "../../plugins/ai/src/client/lib/local-turn.ts";

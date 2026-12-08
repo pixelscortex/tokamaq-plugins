@@ -2,7 +2,7 @@ import { cp } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
-import { build, copySource } from "../fake-agent/harness.mjs";
+import { build, copySource } from "../support/harness.mjs";
 import { testModules } from "../support/paths.mjs";
 
 const id = "member-folder-probe";

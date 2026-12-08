@@ -7,17 +7,8 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
-import {
-  build,
-  connect as connectWindow,
-  copySource,
-  startRunner,
-  startServer,
-  installBasicAuth,
-  signInMember,
-  watchQuery,
-  workspace,
-} from "../fake-agent/harness.mjs";
+import { build, connect as connectWindow, copySource, startServer, installBasicAuth, signInMember, watchQuery, workspace } from "../support/harness.mjs";
+import { startRunner } from "../support/local.mjs";
 
 const binary = process.argv[2];
 assert.ok(binary, "Expected the path to the tokamaq-server binary");

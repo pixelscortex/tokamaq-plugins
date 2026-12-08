@@ -2,7 +2,7 @@ import { mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { cleanScratch } from "../support/scratch.mjs";
+import { cleanScratch } from "../../support/scratch.mjs";
 import { soloApp } from "./app.mjs";
 import { scenarios } from "./scenarios.mjs";
 import { proxyFixtures } from "./proxy-fixtures.mjs";

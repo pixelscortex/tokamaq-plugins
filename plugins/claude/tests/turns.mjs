@@ -10,15 +10,17 @@ import { overlappingHello, resistantTurns } from "./overlap.mjs";
 import { turnWire } from "./turn-wire.mjs";
 import { agentTurns, stopBeforePrompt } from "../../../tests/fake-agent/agent-turn.mjs";
 import { fileURLToPath } from "node:url";
-import { agentHarness, build, bunPath, connect } from "../../../tests/fake-agent/harness.mjs";
+import { agentHarness } from "../../../tests/fake-agent/harness.mjs";
+import { build, connect } from "../../../tests/support/harness.mjs";
+import { bunPath } from "../../../tests/support/local.mjs";
 import {
   CLAUDE_PERSONAL_ENV,
   inheritPersonalEnv,
   installLaunchHook,
   LAUNCH_VALUE,
 } from "../../../tests/fake-agent/launch-settings.mjs";
-import { startRunner } from "../../../tests/fake-agent/local.mjs";
-import { scanReplays } from "../../../tests/fake-agent/replay-privacy.mjs";
+import { startRunner } from "../../../tests/support/local.mjs";
+import { scanReplays } from "../../../tests/support/privacy.mjs";
 
 const [binary, mode] = process.argv.slice(2);
 const live = mode === "--live";

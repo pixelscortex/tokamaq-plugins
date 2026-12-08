@@ -1,6 +1,6 @@
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { bunPath } from "../../fake-agent/local.mjs";
+import { bunPath } from "../../support/local.mjs";
 import { workspace } from "../../support/paths.mjs";
 
 const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";

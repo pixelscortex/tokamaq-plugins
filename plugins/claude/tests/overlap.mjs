@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { within } from "../../../tests/fake-agent/harness.mjs";
+import { within } from "../../../tests/support/harness.mjs";
 
 function alive(pid) {
   const stat = Bun.spawnSync(["ps", "-ww", "-o", "stat=", "-p", String(pid)])

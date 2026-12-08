@@ -202,4 +202,5 @@ for (const [name, suite] of runnable) {
   if (!(await run(name, suite, extra))) failed.push(name);
 }
 console.log(`\nSuites: ${runnable.length - failed.length} passed, ${failed.length} failed${runnable.length !== selected.length ? `, ${selected.length - runnable.length} not run` : ""}${failed.length ? ` (${failed.join(", ")})` : ""}.`);
+if (selection === "all") console.log("Live checks not run. Run bun run test:live to test the installed CLIs.");
 process.exitCode = failed.length ? 1 : 0;
