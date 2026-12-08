@@ -19,8 +19,8 @@ async function start(prompt) {
   if (!url || !session.token || !session.grant) throw new Error("No MCP environment at CLI startup");
   if (prompt.includes("MCP hold")) return;
   if (prompt.includes("MCP fail")) return end("failed");
-  const marker = /marker ([a-f0-9-]+)/.exec(prompt)?.[1];
-  const threadId = /thread (chat\/threads:[\w-]+)/.exec(prompt)?.[1];
+  const marker = /"marker":"([a-f0-9-]+)"|marker ([a-f0-9-]+)/.exec(prompt)?.slice(1).find(Boolean);
+  const threadId = /"threadId":"(chat\/threads:[\w-]+)"|thread (chat\/threads:[\w-]+)/.exec(prompt)?.slice(1).find(Boolean);
   const tool = async (server, name, call) => {
     const id = randomUUID();
     const item = { id, type: "mcpToolCall", server, tool: name, status: "inProgress" };

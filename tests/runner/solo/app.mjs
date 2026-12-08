@@ -366,8 +366,8 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
       const { id, ...event } = JSON.parse(line);
       tools.set(id, { ...tools.get(id), ...event });
     }
-    return [...tools.values()].map(({ name, command, cwd, outcome, exitCode, lastLines }) => ({
-      name, command, cwd, outcome, ...(command && { exitCode: exitCode ?? "not reported", lastLines }),
+    return [...tools.values()].map(({ name, command, cwd, outcome, exitCode, lastLines, renameArgs }) => ({
+      name, command, cwd, outcome, ...(renameArgs && { renameArgs }), ...(command && { exitCode: exitCode ?? "not reported", lastLines }),
     }));
   }
 

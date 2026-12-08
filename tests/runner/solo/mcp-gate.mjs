@@ -36,7 +36,7 @@ export async function mcpGate({ app, step, root, realAgents, mcpFixture: fixture
   let reference;
   const release = fixture.hold(marker);
   let bearer;
-  const prompt = `Use MCP tools only, no shell. Call the HTTP tool http_nonce and the stdio tool stdio_nonce with marker ${marker}. Then call the Tokamaq chat__threads__rename tool for thread ${thread.threadId} with title ${expected}. After those three calls, reply with the two nonces, then stop.`;
+  const prompt = `Use MCP tools only, no shell. Call the HTTP tool http_nonce and the stdio tool stdio_nonce, each with ${JSON.stringify({ marker })}. Then call the Tokamaq chat__threads__rename tool with these exact arguments: ${JSON.stringify({ threadId: thread.threadId, title: expected })}. Copy the full threadId including its prefix. Wait for all three calls to succeed before replying with the two nonces.`;
   try {
     const turn = await step(`${agent.id} (${agent.model}): call two external tools and rename the thread`, async () => {
       const result = await app.sendAndWait(thread, prompt, {
@@ -59,7 +59,7 @@ export async function mcpGate({ app, step, root, realAgents, mcpFixture: fixture
     await step("Verify both fixture calls and the thread title", async () => {
       assert.ok(fixture.httpCalls.includes(marker), "HTTP fixture did not record the marker");
       assert.ok((await fixture.stdioCalls()).includes(marker), "Stdio fixture did not record the marker");
-      assert.equal((await app.getThread(thread)).title, expected, "Rename did not run as the thread creator");
+      assert.equal((await app.getThread(thread)).title, expected, "Thread did not have the requested title after the turn");
       const calls = await window.query(mcp.activity.recent, {});
       assert.ok(calls.some((call) => call.turnId === turn.turnId && call.tool === "chat__threads__rename" && call.ok),
         "The endpoint did not record a successful rename for this turn");
@@ -75,7 +75,7 @@ export async function mcpGate({ app, step, root, realAgents, mcpFixture: fixture
     return { agent: agent.id, model: agent.model, tools: ["http_nonce", "stdio_nonce", "chat__threads__rename"], title: expected };
   } catch (error) {
     const tools = await app.plugin.agentActivity(reference?.marker).catch(() => []);
-    throw new Error(`${error.message}\nTool outcomes: ${JSON.stringify(tools.map(({ name, outcome }) => ({ name, outcome })))}`);
+    throw new Error(`${error.message}\nTool outcomes: ${JSON.stringify(tools.map(({ name, outcome, renameArgs }) => ({ name, outcome, renameArgs })))}`);
   } finally {
     release();
   }

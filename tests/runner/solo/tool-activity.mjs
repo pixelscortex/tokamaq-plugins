@@ -30,6 +30,13 @@ function safeName(value) {
   return typeof value === "string" && /^[\w.:-]{1,80}$/.test(value) ? redact(value) : "tool";
 }
 
+function renameArgs(input) {
+  return {
+    threadIdHasPrefix: typeof input?.threadId === "string" && /^chat\/threads:[\w-]+$/.test(input.threadId),
+    titleMatches: /^MCP-OK-(?:claude|codex)$/.test(typeof input?.title === "string" ? input.title : ""),
+  };
+}
+
 export function toolActivity(agent, report) {
   return (line) => {
     let frame;
@@ -42,6 +49,7 @@ export function toolActivity(agent, report) {
       const outcome = status ? safeName(status) : frame.method === "item/completed" ? "done" : "running";
       report({
         id, name: safeName(tool ?? type), outcome,
+        ...(tool === "chat__threads__rename" && item.arguments && { renameArgs: renameArgs(item.arguments) }),
         ...(type === "commandExecution" && {
           command: commandText(command),
           cwd: commandText(cwd),
@@ -55,6 +63,7 @@ export function toolActivity(agent, report) {
     for (const part of frame.message.content) {
       if (part?.type === "tool_use" && typeof part.id === "string") {
         report({ id: part.id, name: safeName(part.name), outcome: "running",
+          ...(part.name === "mcp__tokamaq__chat__threads__rename" && { renameArgs: renameArgs(part.input) }),
           ...(part.name === "Bash" && { command: commandText(part.input?.command) }) });
       } else if (part?.type === "tool_result" && typeof part.tool_use_id === "string") {
         const result = frame.tool_use_result;
