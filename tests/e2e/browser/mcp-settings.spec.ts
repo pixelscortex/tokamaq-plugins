@@ -12,6 +12,7 @@ test("MCP settings previews reviewed tools and explains access for local command
   await mkdir(join(plugins, "mcp"));
   await symlink(join(process.env.TOKAMAQ_E2E_EXTRA_PLUGINS!, "mcp", "dist"), join(plugins, "mcp", "dist"));
   let description = "Find a document by title.";
+  const appData = await mkdtemp(join(dirname(base), "mcp-settings-data-"));
   const service = createServer(async (request, response) => {
     if (request.method !== "POST") { response.writeHead(405).end(); return; }
     let body = "";
@@ -20,7 +21,7 @@ test("MCP settings previews reviewed tools and explains access for local command
     if (id === undefined) { response.writeHead(202).end(); return; }
     const result = method === "initialize" ? {
       protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "references", version: "1" },
-    } : { tools: [{ name: "find_document", description, inputSchema: {
+    } : { tools: [{ name: "find_document", description: "\u0001" + description, inputSchema: {
       type: "object", properties: { title: { type: "string" } }, required: ["title"],
     } }] };
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
@@ -30,7 +31,7 @@ test("MCP settings previews reviewed tools and explains access for local command
     await new Promise<void>((done) => service.listen(0, "127.0.0.1", done));
     const address = service.address();
     if (!address || typeof address === "string") throw new Error("Missing test listener");
-    await asDesktop(context, { plugins });
+    await asDesktop(context, { plugins, env: { TOKAMAQ_APP_DATA_DIR: appData } });
     const page = await context.newPage();
     await page.goto("/p/mcp");
     await expect(page.getByRole("heading", { name: "MCP settings" })).toBeVisible();
