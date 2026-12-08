@@ -32,10 +32,9 @@ export function codexMcp(session: Session & { readonly tools: readonly string[] 
   };
 }
 
-function secretForms(session?: Session) {
-  if (!session) return [];
-  const secrets = [session.token, session.grant];
-  return [...new Set([...secrets].filter(Boolean).flatMap((value) => [
+function secretForms(session?: Session, extra: readonly string[] = []) {
+  const secrets = session ? [session.token, session.grant, ...extra] : extra;
+  return [...new Set(secrets.filter(Boolean).flatMap((value) => [
     value, JSON.stringify(value).slice(1, -1),
   ]))].sort((a, b) => b.length - a.length);
 }
@@ -45,13 +44,13 @@ function patternFor(values: string[]) {
   return new RegExp(values.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
 }
 
-export function mcpRedactor(session?: Session) {
-  const pattern = patternFor(secretForms(session));
+export function mcpRedactor(session?: Session, extra?: readonly string[]) {
+  const pattern = patternFor(secretForms(session, extra));
   return (text: string) => pattern ? text.replace(pattern, "[redacted]") : text;
 }
 
-export function mcpStreamRedactor(session?: Session) {
-  const forms = secretForms(session);
+export function mcpStreamRedactor(session?: Session, extra?: readonly string[]) {
+  const forms = secretForms(session, extra);
   const pattern = patternFor(forms);
   const longest = forms[0]?.length ?? 0;
   let pending = "";
@@ -60,12 +59,15 @@ export function mcpStreamRedactor(session?: Session) {
       if (!pattern) return piece;
       const text = pending + piece;
       pending = "";
-      let safeEnd = 0;
-      for (const match of text.matchAll(pattern)) safeEnd = match.index! + match[0].length;
-      // Keep at most a secret's proper prefix, and only after the last complete match.
-      for (let i = Math.max(safeEnd, text.length - longest + 1); i < text.length; i++) {
+      let last: RegExpMatchArray | undefined;
+      for (const match of text.matchAll(pattern)) last = match;
+      const safeEnd = last ? last.index! + last[0].length : 0;
+      const firstPossible = Math.max(0, text.length - longest + 1);
+      const start = last && last.index! >= firstPossible ? last.index! : Math.max(safeEnd, firstPossible);
+      for (let i = start; i < text.length; i++) {
+        if (last && i > last.index! && i < safeEnd) continue;
         const suffix = text.slice(i);
-        if (!forms.some((secret) => secret.startsWith(suffix))) continue;
+        if (!forms.some((secret) => secret.length > suffix.length && secret.startsWith(suffix))) continue;
         pending = suffix;
         return text.slice(0, i).replace(pattern, "[redacted]");
       }
@@ -74,7 +76,7 @@ export function mcpStreamRedactor(session?: Session) {
     finish() {
       const remaining = pending;
       pending = "";
-      return remaining;
+      return pattern ? remaining.replace(pattern, "[redacted]") : remaining;
     },
   };
 }

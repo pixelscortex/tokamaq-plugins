@@ -70,3 +70,11 @@ test("reports redact secrets inside serialized tool details", () => {
   const redact = mcpRedactor({ ...session, token });
   expect(redact(JSON.stringify({ token }))).toBe('{"token":"[redacted]"}');
 });
+
+test("streaming redaction waits when a complete value prefixes a longer value", () => {
+  const redact = mcpStreamRedactor(undefined, ["launch-key", "launch-key-extension"]);
+  expect(redact.push("value: launch-key")).toBe("value: ");
+  expect(redact.push("-extension!")).toBe("[redacted]!");
+  expect(redact.push("launch-key")).toBe("");
+  expect(redact.finish()).toBe("[redacted]");
+});

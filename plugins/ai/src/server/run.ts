@@ -23,7 +23,7 @@ import { internal } from "./_generated/internal";
 import { offered } from "../shared/offered";
 import { infoAfterStartFailure, infoOf } from "./agents";
 import { ownedAgentLaunchArg } from "./launch-args";
-import { startAgent } from "./agent-turn";
+import { launchSecrets, startAgent } from "./agent-turn";
 import {
   append,
   check,
@@ -338,9 +338,9 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
         };
       }
     }
-    const redactMcp = mcpRedactor(mcp);
+    const redact = mcpRedactor(mcp, launchSecrets(launchSettings));
     await closeMcp();
-    if (ending.sessionId !== undefined && redactMcp(ending.sessionId) !== ending.sessionId)
+    if (ending.sessionId !== undefined && redact(ending.sessionId) !== ending.sessionId)
       ending = { ...ending, sessionId: undefined };
     if (lost !== undefined) ending = { ...ending, state: "interrupted", error: lost };
     // A graceful interruption can still return the session and its existing grants.
@@ -354,13 +354,13 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     if (broken !== undefined && lost === undefined)
       ending = { ...ending, state: "failed", error: `Could not save the reply: ${errorText(broken)}` };
     if (ending.error !== undefined && !launchError)
-      ending.error = redactMcp(redactLaunchError(ending.error, launchSettings));
+      ending.error = redact(ending.error);
     // Force stop only closes the agent's program scope. Run after hooks before releasing the queue.
     const notice =
       launchError || setupError !== undefined || (hooks.stoppedBefore && lostBefore === undefined)
         ? undefined
         : (lostBefore ?? beforeError ?? (lost === undefined ? await hooks.after() : hooks.notice()));
-    const hookNotice = [mcpNotice, notice === undefined ? undefined : redactMcp(redactLaunchError(notice, launchSettings))]
+    const hookNotice = [mcpNotice, notice === undefined ? undefined : redact(notice)]
       .filter(Boolean).join("\n") || undefined;
     let state;
     try {
@@ -369,7 +369,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
         .then((yes) => yes ? ctx.runAction(code.changes.taskPaths, { turnId }) : null)
         .catch(() => null);
       const taskPaths = Array.isArray(paths)
-        ? paths.map((path) => redactMcp(redactLaunchError(path, launchSettings)))
+        ? paths.map((path) => redact(path))
         : undefined;
       state = await ctx.runMutation(api.turns.finish, {
         turnId,
@@ -540,20 +540,8 @@ async function resolveLaunch(
   }
 }
 
-/** Match literal values longest first; do not scan the replacement text. */
 function redactLaunchError(message: string, settings?: LaunchSettings): string {
-  if (!settings) return message;
-  const argValues = settings.args.flatMap((arg) => {
-    const equals = arg.indexOf("=");
-    return equals < 0 ? [arg] : [arg, arg.slice(equals + 1)];
-  });
-  const providerValues = settings.provider ? [settings.provider.key, settings.provider.baseUrl] : [];
-  const values = [...new Set([...Object.values(settings.env), ...argValues, ...providerValues])]
-    .filter((value) => value && message.includes(value))
-    .sort((a, b) => b.length - a.length);
-  if (!values.length) return message;
-  const literals = values.map((value) => value.replace(/[.*+?${}()|[\]\\]/g, "\\$&"));
-  return message.replace(new RegExp(literals.join("|"), "g"), "[redacted]");
+  return mcpRedactor(undefined, launchSecrets(settings))(message);
 }
 
 /** Steers on the sender's window, and records the text only once the agent can receive it. */

@@ -19,7 +19,7 @@ import type {
   TurnAnswer,
 } from "@tokamaq/sdk/agent-turn";
 import { mcpRedactor, mcpStreamRedactor } from "@tokamaq-plugin/support/mcp";
-import type { Agent, Run, TurnResult } from "../contracts";
+import type { Agent, LaunchSettings, Run, TurnResult } from "../contracts";
 import { FORCE_DRAIN_MS } from "../shared/turn-timing";
 import type { turnControl } from "./controls";
 
@@ -50,7 +50,7 @@ export function startAgent(
   if (!history) throw new Error("The prompt and launch settings do not fit in the agent turn.");
   const address: TurnAddress = { threadId, turnId };
   let accepting = true;
-  const outputs = privateReports(reports, request.mcp);
+  const outputs = privateReports(reports, request.mcp, request.launchSettings);
   const channel = openLocalChannel(
     provider,
     "start",
@@ -176,10 +176,21 @@ function validateReports(events: AgentTurnReport["events"]) {
   }
 }
 
-function privateReports(reports: Reports, mcp: Run["mcp"]) {
-  const redact = mcpRedactor(mcp);
-  const text = mcpStreamRedactor(mcp);
-  const thinking = mcpStreamRedactor(mcp);
+export function launchSecrets(settings?: LaunchSettings): string[] {
+  if (!settings) return [];
+  const argValues = settings.args.flatMap((arg) => {
+    const equals = arg.indexOf("=");
+    return equals < 0 ? [arg] : [arg, arg.slice(equals + 1)];
+  });
+  const providerValues = settings.provider ? [settings.provider.key, settings.provider.baseUrl] : [];
+  return [...Object.values(settings.env), ...argValues, ...providerValues];
+}
+
+function privateReports(reports: Reports, mcp: Run["mcp"], settings?: LaunchSettings) {
+  const values = launchSecrets(settings);
+  const redact = mcpRedactor(mcp, values);
+  const text = mcpStreamRedactor(mcp, values);
+  const thinking = mcpStreamRedactor(mcp, values);
   const key = randomBytes(32);
   const opaque = (id: string) => createHmac("sha256", key).update(id).digest("hex");
   function emit(write: (value: string) => void, value: string) {
