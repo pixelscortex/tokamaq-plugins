@@ -1,0 +1,19 @@
+plugins/codex/tests/e2e.mjs
+  s_98943b01aa9467::t_daa06a7a2fad29 341,347,349
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4e9a01c8b002d22524d28317ff9120c6da7ae657",
+  "prompts": {},
+  "sessions": {
+    "s_98943b01aa9467": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253d5-c3b9-7302-b8b6-86ef21662aa4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
