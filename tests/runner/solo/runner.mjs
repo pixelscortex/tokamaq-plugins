@@ -14,16 +14,16 @@ export async function runnerBinaries({ pluginReload }) {
   const host = resolve(runner, "../tokamaq-plugin-host");
   const server = join(target, "debug/tokamaq-server");
   const executable = (paths) => Promise.all(paths.map((path) => access(path, constants.X_OK)));
-  const packages = [];
-  if (pluginReload && !(await executable([server]).then(() => true, () => false))) packages.push("-p", "server");
-  try {
-    await executable([runner, host]);
-  } catch {
-    if (override) throw new Error("TOKAMAQ_RUNNER_BIN and its sibling tokamaq-plugin-host must be executable.");
-    packages.push("-p", "tokamaq-runner", "-p", "tokamaq-plugin-host");
+  // Cargo decides what is stale: an old binary would silently test old code.
+  const packages = override ? [] : ["-p", "tokamaq-runner", "-p", "tokamaq-plugin-host"];
+  if (override) {
+    await executable([runner, host]).catch(() => {
+      throw new Error("TOKAMAQ_RUNNER_BIN and its sibling tokamaq-plugin-host must be executable.");
+    });
   }
+  if (pluginReload) packages.push("-p", "server");
   if (packages.length) {
-    console.log(`Building solo binaries into ${target}`);
+    console.log(`Building solo binaries into ${target} (quick when they are current)`);
     const result = spawnSync("cargo", [
       "build", "--locked", "--jobs", "4", ...packages, "--target-dir", target,
     ], { cwd: checkout, stdio: "inherit", env: { ...process.env, CARGO_TARGET_DIR: target } });
