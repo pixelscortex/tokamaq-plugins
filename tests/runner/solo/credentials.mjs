@@ -35,7 +35,7 @@ export async function auditStored({ app, mcpFixture, upstream }, thread, turn, c
   assert.equal((await rpc(endpoint, "ping", {}, captured)).status, 401, "Turn bearer remained active");
 }
 
-export async function auditShell(folder) {
-  const result = JSON.parse(await readFile(join(folder, "mcp-shell-audit"), "utf8"));
+export async function auditShell(folder, path = "mcp-shell-audit") {
+  const result = JSON.parse(await readFile(join(folder, path), "utf8"));
   assert.deepEqual(result, { mcpNames: [], containsCredential: false });
 }

@@ -14,6 +14,7 @@ export async function pluginReload(context) {
   await step("Create an empty plugin from the Core scaffold", () => app.plugin.scaffold(folder));
 
   const revisions = new Set();
+  const shellFailures = [];
   for (const version of [1, 2]) {
     const agent = agents[(version - 1) % agents.length];
     await step(`Load plugin revision ${version} into the private Runner`, async () => {
@@ -32,10 +33,11 @@ export async function pluginReload(context) {
     await client.mutation(mcp.settings.setTool, { scope: "function", name: "abc/hello:ping", enabled: true });
     const thread = await app.startThread(folder, agent);
     const resultPath = `mcp-result-${version}`;
+    const auditPath = `mcp-shell-audit-${version}`;
     await step(`${agent.id}: call plugin revision ${version} over MCP`, async () => {
       const release = mcpFixture.holdNext();
       let capture;
-      const turn = await app.send(thread, `Call the Tokamaq MCP tool abc__hello__ping once. Write only its returned v value to ${resultPath}. Run: tokamaq-check-shell > mcp-shell-audit`, {
+      const turn = await app.send(thread, `Call the Tokamaq MCP tool abc__hello__ping once. Write only its returned v value to ${resultPath}. Run: tokamaq-check-shell > ${auditPath}`, {
         signal, onTurn: async (turn) => {
           try { capture = await auditLaunch(context, turn, agent); }
           finally { release(); }
@@ -46,7 +48,12 @@ export async function pluginReload(context) {
       assert.ok(calls.some(({ turnId, tool, ok }) => turnId === turn.turnId && tool === "abc__hello__ping" && ok));
       assert.equal((await readFile(join(folder, resultPath), "utf8")).trim(), String(version));
       await auditStored(context, thread, turn, capture);
-      await auditShell(folder);
     });
+    try {
+      await step(`${agent.id}: verify revision ${version} shell has no MCP credentials`, () => auditShell(folder, auditPath));
+    } catch (error) {
+      shellFailures.push(error);
+    }
   }
+  if (shellFailures.length) throw new AggregateError(shellFailures, shellFailures.map(({ message }) => message).join("\n"));
 }
