@@ -74,8 +74,11 @@ esac`,
         const personalConfig = process.env.CODEX_HOME || join(personalHome, ".codex");
         cliEnv.CODEX_HOME = env.CODEX_HOME;
         await symlink(join(personalConfig, "auth.json"), join(cliEnv.CODEX_HOME, "auth.json"));
-      } else if (process.env.CLAUDE_CONFIG_DIR !== undefined) {
-        cliEnv.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
+      } else {
+        cliEnv.CLAUDE_CODE_TMPDIR = tmp;
+        cliEnv.CLAUDE_CODE_SHELL = "/bin/zsh";
+        cliEnv.ZDOTDIR = state;
+        if (process.env.CLAUDE_CONFIG_DIR !== undefined) cliEnv.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
       }
       cliEnvNames[agent] = Object.keys(cliEnv).sort();
       const assignments = Object.entries(cliEnv).map(([name, value]) => quote(`${name}=${value}`)).join(" ");
