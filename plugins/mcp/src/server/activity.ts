@@ -6,7 +6,7 @@ const limit = 50;
 export const recent = query({
   handler: async (ctx) => {
     const rows = await ctx.db.query("calls")
-      .withIndex("by_member", (q) => q.eq("member", ctx.auth.user.id)).order("desc").take(limit);
+      .withIndex("by_member_sequence", (q) => q.eq("member", ctx.auth.user.id)).order("desc").take(limit);
     return rows.map(({ turnId, tool, ok, _creationTime: at }) => ({ turnId, tool, ok, at }));
   },
 });
@@ -17,9 +17,10 @@ export const record = internalMutation({
     const row = await ctx.db.query("sessions").withIndex("by_hash", (q) => q.eq("hash", hash)).first();
     if (!row || row.member !== ctx.call.user?.id || row.device !== ctx.call.device?.id ||
         row.threadId !== ctx.call.threadId) return;
-    const calls = await ctx.db.query("calls").withIndex("by_member", (q) =>
+    const calls = await ctx.db.query("calls").withIndex("by_member_sequence", (q) =>
       q.eq("member", row.member)).order("desc").take(limit);
+    const sequence = (calls[0]?.sequence ?? 0) + 1;
     for (const old of calls.slice(limit - 1)) await ctx.db.delete(old._id);
-    await ctx.db.insert("calls", { ...call, member: row.member, turnId: row.turnId });
+    await ctx.db.insert("calls", { ...call, member: row.member, turnId: row.turnId, sequence });
   },
 });

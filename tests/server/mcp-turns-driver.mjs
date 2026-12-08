@@ -10,6 +10,7 @@ import { fixtures, rpc } from "../runner/solo/mcp-fixtures.mjs";
 
 const mcp = createApi("mcp");
 const chat = createApi("chat");
+const ai = createApi("ai");
 const root = process.env.TOKAMAQ_TEST_TEMP;
 const fixture = fixtures();
 const diagnostics = [];
@@ -141,6 +142,8 @@ try {
     const formatted = name.replaceAll(/[/|:]/g, "__");
     assert.equal((await call(a.capture, formatted, {})).error?.code, -32602, name);
   }
+  for (let i = excluded.length; i < 50; i++)
+    assert.equal((await call(a.capture, "chat__messages__post", {})).error?.code, -32602);
   assert.ok(toCatalog(catalog.functions ?? []).every(({ functionName }) => !excluded.some(({ name }) => functionName === name)));
   console.log("ok     disabled mutation and excluded installed functions are refused");
 
@@ -171,8 +174,10 @@ try {
   const used = await app.mcp.client.action(mcp.servers.list, {});
   fixture.assertNoSecrets(JSON.stringify(used));
   const recent = await app.mcp.client.query(mcp.activity.recent, {});
-  for (const tool of ["chat__threads__get", "chat__threads__rename"])
-    assert.ok(recent.some((call) => call.turnId === done.turn.turnId && call.tool === tool && call.ok), `Missing successful call: ${tool}`);
+  assert.equal(recent.length, 50, "Activity should retain a bounded history");
+  assert.deepEqual(recent.slice(0, 2).map(({ turnId, tool, ok }) => ({ turnId, tool, ok })),
+    ["chat__threads__rename", "chat__threads__get"].map((tool) => ({ turnId: done.turn.turnId, tool, ok: true })),
+    "New successful calls should stay first even when activity is full");
 
   const { steps } = await app.turnSteps(done.turn);
   assert.ok(steps.some((item) => item.title.includes("/[redacted]/notes.txt") &&
@@ -190,6 +195,31 @@ try {
   assert.equal((await app.getThread(claude.thread)).title, "MCP-OK-claude");
   assert.equal(await grantStatus(claude.capture), 401);
   console.log("ok     fake Claude and Codex both get private sessions");
+
+  for (const chosen of [agent, { id: "claude", model: "haiku", effort: "low" }]) {
+    const thread = await app.startThread(folders, chosen);
+    thread.threadId = (await app.mcp.client.mutation(chat.threads.start, { text: "MCP approval fixture", folder: { kind: "chosen", path: folders } })).threadId;
+    const topic = `MCP approval probe for thread ${thread.threadId}${chosen.id === "claude" ? ". MCP disabled approval probe." : ""}`;
+    const answerShell = async ({ turnId }) => {
+      let answered;
+      const decline = async (action, subject) => {
+        const question = await app.poll(`${chosen.id} ${action} approval`, async () =>
+          (await app.mcp.client.query(ai.turns.questions, {})).find((q) => q.turnId === turnId && q.id !== answered), 10_000);
+        assert.equal(question.action, action);
+        assert.match(question.subject, subject);
+        assert.equal(await app.mcp.client.action(ai.run.answer, {
+          windowId: "solo", turnId, questionId: question.id, answer: "decline",
+        }), null);
+        answered = question.id;
+      };
+      if (chosen.id === "claude") await decline("use", /^mcp__tokamaq__chat__messages__post$/);
+      await decline("run", /tokamaq-approval/);
+    };
+    const result = await app.sendAndWait(thread, topic, { access: "ask", signal: abort.signal, onTurn: answerShell });
+    assert.equal(result.state, "done", result.error);
+    assert.equal((await app.getThread(thread)).title, `MCP-OK-${chosen.id}`);
+    console.log(`ok     fake ${chosen.id} runs enabled MCP tools in Ask first and asks about the shell`);
+  }
 
   const expired = await begin(app.mcp.client, "MCP hold");
   await app.mcp.client.mutation(mcp["session-probe"].expire, { turnId: expired.turn.turnId });

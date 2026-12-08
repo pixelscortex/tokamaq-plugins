@@ -25,7 +25,19 @@ if (shell.exitCode !== 0 || shellNames.some((name) => name.startsWith("TOKAMAQ_M
 const send = (frame) => process.stdout.write(JSON.stringify(frame) + "\n");
 const thread = randomUUID(), turn = randomUUID();
 const notify = (method, params) => send({ method, params: { threadId: thread, turnId: turn, ...params } });
-let stopping, work, answerApproval;
+let stopping, work, approvalPolicy;
+const approvals = new Map();
+const approve = (id, frame) => {
+  const { promise, resolve } = Promise.withResolvers();
+  approvals.set(id, resolve);
+  send(frame);
+  return promise;
+};
+const claudePermission = (name, input = {}) => {
+  const requestId = randomUUID();
+  return approve(requestId, { type: "control_request", request_id: requestId,
+    request: { subtype: "can_use_tool", tool_name: name, input } });
+};
 const end = (status) => claude
   ? send({ type: "result", subtype: status === "completed" ? "success" : "error", session_id: thread,
       is_error: status === "failed", terminal_reason: status === "interrupted" ? "aborted_tools" : "end_turn", result: "Fixture finished" })
@@ -42,12 +54,24 @@ async function start(prompt) {
   const session = { token: token(tokamaq), grant: headers(tokamaq)["Tokamaq-Caller-Grant"] };
   if (prompt.includes("MCP hold")) return;
   if (prompt.includes("MCP fail")) return end("failed");
+  const ask = prompt.includes("MCP approval probe");
+  if (ask && claude && args[args.indexOf("--permission-mode") + 1] !== "manual")
+    throw new Error("Claude Ask first must use the permission prompt");
+  if (ask && !claude && approvalPolicy !== "untrusted")
+    throw new Error("Codex Ask first must retain shell approval");
+  if (ask && !claude && overrides.some((arg) => arg.includes(".default_tools_approval_mode=") ||
+      arg.startsWith("mcp_servers.tokamaq.tools.chat__messages__post.")))
+    throw new Error("Codex approved a tool outside the enabled set");
   const threadId = /"threadId":"(chat\/threads:[\w-]+)"|thread (chat\/threads:[\w-]+)/.exec(prompt)?.slice(1).find(Boolean);
   const tool = async (server, name, call) => {
     const id = randomUUID();
     const item = { id, type: "mcpToolCall", server, tool: name, status: "inProgress" };
     if (claude) send({ type: "assistant", message: { content: [{ type: "tool_use", id, name: `mcp__${server}__${name}`, input: {} }] } });
     else notify("item/started", { item });
+    if (ask && claude && (await claudePermission(`mcp__${server}__${name}`))?.behavior !== "allow")
+      throw new Error("Claude asked about an enabled tool");
+    if (ask && !claude && !overrides.includes(`mcp_servers.tokamaq.tools.${name}.approval_mode="approve"`))
+      throw new Error("Codex did not pre-approve the enabled tool");
     await call();
     if (claude) send({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } });
     else notify("item/completed", { item: { ...item, status: "completed" } });
@@ -69,18 +93,31 @@ async function start(prompt) {
       changes: [{ path: `/workspace/${secret}/notes.txt`, kind: { type: "update" }, diff: "" }] };
     notify("item/completed", { item: change });
   }
-  if (!claude && prompt.includes("MCP approval probe")) {
-    const decision = new Promise((resolve) => { answerApproval = resolve; });
-    send({ id: "shell-approval", method: "item/commandExecution/requestApproval",
-      params: { command: "printf tokamaq-approval", threadId: thread, turnId: turn } });
-    if ((await decision)?.decision !== "decline") throw new Error("Shell approval was not declined");
+  if (ask) {
+    const command = "touch tokamaq-approval";
+    if (claude) {
+      if (prompt.includes("MCP disabled approval probe") &&
+          (await claudePermission("mcp__tokamaq__chat__messages__post"))?.behavior !== "deny")
+        throw new Error("Claude approved a disabled Tokamaq tool");
+      if ((await claudePermission("Bash", { command }))?.behavior !== "deny")
+        throw new Error("Shell approval was not declined");
+    } else {
+      const id = "shell-approval";
+      const decision = await approve(id, { id, method: "item/commandExecution/requestApproval",
+        params: { command, threadId: thread, turnId: turn } });
+      if (decision?.decision !== "decline") throw new Error("Shell approval was not declined");
+    }
   }
   if (!stopping) end("completed");
 }
 for await (const line of createInterface({ input: process.stdin })) {
   const frame = JSON.parse(line);
   if (claude) {
-    if (frame.type === "control_request") {
+    if (frame.type === "control_response") {
+      const { request_id, response } = frame.response;
+      approvals.get(request_id)?.(response);
+      approvals.delete(request_id);
+    } else if (frame.type === "control_request") {
       send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response: {} } });
       if (frame.request.subtype === "interrupt") { stopping = true; end("interrupted"); }
     } else if (frame.type === "user") {
@@ -89,13 +126,18 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     continue;
   }
-  if (frame.id === "shell-approval" && !frame.method) { answerApproval?.(frame.result); continue; }
+  if (!frame.method && approvals.has(frame.id)) {
+    approvals.get(frame.id)(frame.result);
+    approvals.delete(frame.id);
+    continue;
+  }
   const answer = (result) => send({ id: frame.id, result });
   switch (frame.method) {
     case "initialize":
     case "thread/inject_items": answer({}); break;
     case "thread/start":
     case "thread/resume":
+      approvalPolicy = frame.params.approvalPolicy;
       answer({ thread: { id: thread }, model: "gpt-6.1-sol", reasoningEffort: "low" });
       break;
     case "turn/start":

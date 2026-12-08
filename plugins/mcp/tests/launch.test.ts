@@ -10,6 +10,7 @@ const session = {
   url: "http://127.0.0.1:5000/plugins/mcp/turn",
   token: "fixture bearer",
   grant: "fixture grant",
+  tools: ["chat__threads__get", "chat__threads__rename"],
 };
 
 test.skipIf(process.platform === "win32")("Claude gets one endpoint in a private file and abandoned files are swept", async () => {
@@ -41,7 +42,10 @@ test("Codex only configures Tokamaq and sources both credentials from the enviro
   const { args, env } = codexMcp(session);
   expect(args.filter((arg) => arg !== "-c").map((arg) => arg.split("=")[0])).toEqual([
     "mcp_servers.tokamaq.url", "mcp_servers.tokamaq.bearer_token_env_var", "mcp_servers.tokamaq.env_http_headers",
+    "mcp_servers.tokamaq.required", "mcp_servers.tokamaq.startup_timeout_sec", "mcp_servers.tokamaq.enabled_tools",
+    "mcp_servers.tokamaq.tools.chat__threads__get.approval_mode", "mcp_servers.tokamaq.tools.chat__threads__rename.approval_mode",
   ]);
+  expect(args).toContain('mcp_servers.tokamaq.tools.chat__threads__rename.approval_mode="approve"');
   expect(args.join(" ")).not.toContain("fixture");
   expect(env).toEqual({ TOKAMAQ_MCP_BEARER: session.token, TOKAMAQ_MCP_GRANT: session.grant });
 });

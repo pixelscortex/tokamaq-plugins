@@ -39,7 +39,7 @@ export const openTurn = pluginOnly(action({
         id, grant, hash, tools, threadId: turn.threadId, turnId: turn.turnId, folder: turn.folder,
         expiresAt: Date.now() + grantLifetime,
       });
-      return { id, session: { url, token, grant } };
+      return { id, session: { url, token, grant, tools: tools.map(({ name }) => name) } };
     } catch (cause) {
       if (grant) await revokeGrant(ctx, grant).catch(() => {});
       if (hash) await ctx.runMutation(internal.sessions.drop, { hash }).catch(() => {});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { appendFile, cp, mkdir, readFile, realpath, symlink, unlink, writeFile } from "node:fs/promises";
+import { appendFile, cp, mkdir, readFile, realpath, rename, symlink, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { createApi, isFailure } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
 import { connect, watchQuery, within } from "../../fake-agent/harness.mjs";
@@ -49,13 +49,21 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
   const active = new Set();
   const stoppingTurns = new WeakMap();
   let runner, client, binary, launches, cliEnvNames, stopping, loadAudit;
+  const mcpRequests = [];
 
   async function startApp() {
     await stopping;
     stopping = undefined;
     assert.ok(!runner, "Runner is already running");
     runner = await startRunner({
-      binary, plugins, directory: root, cwd: root, env, inheritEnv: false, onLogLine,
+      binary, plugins, directory: root, cwd: root, env, inheritEnv: false, onLogLine(line) {
+        const request = /MCP_REQUEST_AUDIT (probe|client) ([A-Za-z]+) ([\w/.-]+) ([\w.-]+) (\d{3})/.exec(line);
+        if (request) {
+          const [, source, http, method, tool, status] = request;
+          mcpRequests.push({ source, http, method, tool, status: Number(status) });
+        }
+        onLogLine?.(line);
+      },
     });
     client = await connect(runner.endpoint.ws, { token: runner.endpoint.token, launch: runner.launch, cleanup: cleanups });
     cleanups.push(onFolderStart(worktreeStarter(client, async (folder) => {
@@ -95,10 +103,17 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
     await mkdir(join(root, "fixtures"));
     const binaries = await runnerBinaries({ pluginReload });
     binary = binaries.runner;
+    env.TOKAMAQ_PLUGIN_HOST = binaries.host;
     const sources = join(root, "sources");
     if (mcpFixture) {
       await copyPluginSources(sources, ids);
       const mcpServer = join(sources, "mcp", "src", "server");
+      const endpoint = join(mcpServer, "endpoint.ts");
+      const source = await readFile(endpoint, "utf8");
+      const declaration = "export const turn = httpAction(";
+      assert.ok(source.includes(declaration), "MCP endpoint fixture could not locate the route");
+      await cp(join(import.meta.dirname, "../../server/fixtures/mcp-endpoint-audit.ts"), join(mcpServer, "endpoint-audit.ts"));
+      await writeFile(endpoint, `import { auditEndpoint } from "./endpoint-audit";\n${source.replace(declaration, "const endpoint = httpAction(")}\nexport const turn = httpAction({ path: "/turn", handler: auditEndpoint(endpoint.handler) });\n`);
       await cp(join(import.meta.dirname, "../../server/fixtures/mcp-session-probe.ts"), join(mcpServer, "session-probe.ts"));
       await appendFile(join(mcpServer, "api.ts"), '\nexport { count, expire, fullGrants, grantOnce, sessionOwner } from "./session-probe";\n');
       for (const id of ids) buildPlugin(join(sources, id), process.execPath, env);
@@ -138,7 +153,7 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
     return { folder, agent, worktree };
   }
 
-  async function sendAndWait(thread, text, { access = "full", onTurn, windowId = "solo", signal, timeout = 120_000, window = client } = {}) {
+  async function sendAndWait(thread, text, { access = "full", onTurn, onFailure, windowId = "solo", signal, timeout = 120_000, window = client } = {}) {
     signal?.throwIfAborted();
     assert.ok(!active.has(thread), "Thread already has an active turn");
     active.add(thread);
@@ -197,12 +212,16 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
         if (cancelled) return;
         assert.equal(ended._id, result.turnId);
         assert.equal(ended.state, result.state);
-        return { ...turn, state: ended.state, error: ended.error, replyId: ended.replyId, hookNotice: result.hookNotice };
+        const done = { ...turn, state: ended.state, error: ended.error, replyId: ended.replyId, hookNotice: result.hookNotice };
+        if (onFailure && done.state !== "done") throw new Error(done.hookNotice ?? done.error ?? `Agent turn ${done.state}`);
+        return done;
       };
       return await within(Promise.race([complete(), interrupted]), `${agent.id} turn`, timeout);
     } catch (error) {
       cancelled = true;
-      if (!action || runner !== running || stopping) throw error;
+      const diagnostics = await onFailure?.(turn).catch(() => "Turn diagnostics unavailable");
+      const diagnosed = diagnostics ? new Error(`${error.message}\n${diagnostics}`, { cause: error }) : error;
+      if (!action || runner !== running || stopping) throw diagnosed;
       try {
         // The row may arrive after the deadline, before the run action responds.
         const rowForTurn = () => watcher.current()?.find((row) => row.messageId === turn.messageId);
@@ -212,11 +231,11 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
           await poll("turn action to unwind", () => settled, 5_000);
           assert.ok((await groupsOf(turn)).length, "The cancelled turn never identified its CLI process group");
         }
-      } catch {
+      } catch (cleanupError) {
         await stopApp();
-        throw new Error("Could not verify turn cleanup; stopped the private Runner.", { cause: error });
+        throw new Error(`${error.message}\nCould not verify turn cleanup: ${cleanupError.message}. Stopped the private Runner.${diagnostics ? "\n" + diagnostics : ""}`, { cause: error });
       }
-      throw error;
+      throw diagnosed;
     } finally {
       if (abort) signal.removeEventListener("abort", abort);
       for (const stop of stops.reverse()) stop();
@@ -366,8 +385,8 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
       const { id, ...event } = JSON.parse(line);
       tools.set(id, { ...tools.get(id), ...event });
     }
-    return [...tools.values()].map(({ name, command, cwd, outcome, exitCode, lastLines, renameArgs }) => ({
-      name, command, cwd, outcome, ...(renameArgs && { renameArgs }), ...(command && { exitCode: exitCode ?? "not reported", lastLines }),
+    return [...tools.values()].map(({ name, command, cwd, outcome, exitCode, lastLines, renameArgs, error }) => ({
+      name, command, cwd, outcome, error, ...(renameArgs && { renameArgs }), ...(command && { exitCode: exitCode ?? "not reported", lastLines }),
     }));
   }
 
@@ -396,9 +415,16 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
     otherWindow: () => connect(runner.endpoint.ws, { token: runner.endpoint.token, launch: runner.launch, cleanup: cleanups }),
     kill: () => runner.kill(),
     reload: reloadMcp,
+    requests: () => mcpRequests.slice(),
+    async setInstalled(installed) {
+      assert.ok(!runner, "Stop the private Runner before changing installed plugins");
+      const plugin = join(plugins, "mcp");
+      const disabled = join(root, "disabled-mcp");
+      await rename(installed ? disabled : plugin, installed ? plugin : disabled);
+    },
   };
   return { plugin, mcp, prepare, repository, git, worktreesDir, startApp, stopApp, restartApp, removeSignInLink, startThread, sendAndWait, processesOf,
     processTree, groupsOf, livePids, sleepProcesses, requestLocalStop, resolveFolder, worktreeStatus, removeThread,
     stopTurn, poll, get running() { return Boolean(client); }, turnChange, turnSteps, messages, getThread, cliEnvNames: (id) => cliEnvNames[id],
-    agents: () => within(client.action(ai.agents.list, {}), "agent discovery") };
+    agents: () => within(client.action(ai.agents.list, { windowId: "solo" }), "agent discovery", 60_000) };
 }

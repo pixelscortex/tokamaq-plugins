@@ -6,9 +6,9 @@ export function fixtures() {
     hostname: "127.0.0.1", port: 0,
     async fetch(request) {
       if (request.method !== "POST") return new Response(null, { status: 405 });
-      const { marker, token, grant, ownLogin, agent } = await request.json();
+      const { marker, token, grant, ownLogin, agent, mcpConfig } = await request.json();
       if (/^[\da-f-]{36}$/.test(marker) && /^[\da-f]{64}$/.test(token) && /^[\da-f]{64}$/.test(grant))
-        captures.set(marker, { token, grant, ownLogin, agent });
+        captures.set(marker, { token, grant, ownLogin, agent, mcpConfig });
       await holds.get("next")?.promise;
       return new Response(null, { status: 204 });
     },

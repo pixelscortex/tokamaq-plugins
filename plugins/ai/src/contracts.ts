@@ -19,6 +19,7 @@ export interface McpSession {
   readonly url: string;
   readonly token: string;
   readonly grant: string;
+  readonly tools: readonly string[];
 }
 
 export type Run = CoreRun & { readonly mcp?: McpSession };

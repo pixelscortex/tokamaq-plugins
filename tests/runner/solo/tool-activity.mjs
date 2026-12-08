@@ -26,6 +26,14 @@ function outputTail(value) {
   });
 }
 
+function errorText(value) {
+  if (typeof value !== "string") return;
+  return value.split(/\r?\n/).slice(0, 3).map((line) => {
+    const text = redact(line).slice(0, 300);
+    return sensitive.test(text) ? "[diagnostic hidden]" : text;
+  }).join("\n");
+}
+
 function safeName(value) {
   return typeof value === "string" && /^[\w.:-]{1,80}$/.test(value) ? redact(value) : "tool";
 }
@@ -42,6 +50,14 @@ export function toolActivity(agent, report) {
     let frame;
     try { frame = JSON.parse(line); } catch { return; }
     if (agent === "codex") {
+      if (frame.id !== undefined && /^(?:item\/\w+\/requestApproval|mcpServer\/elicitation\/request)$/.test(frame.method ?? "")) {
+        report({ id: `approval:${frame.id}`, name: frame.method, command: commandText(frame.params?.command), outcome: "requested" });
+        return;
+      }
+      if (frame.method === "mcpServer/startupStatus/updated" || frame.method === "error") {
+        report({ id: frame.method, name: frame.method, outcome: safeName(frame.params?.status), error: errorText(frame.params?.error?.message ?? frame.params?.error) });
+        return;
+      }
       const item = frame?.params?.item;
       if (!item || typeof item.id !== "string" || !["item/started", "item/completed"].includes(frame.method)) return;
       const { id, type, status, exitCode, command, cwd, aggregatedOutput, tool } = item;
@@ -49,6 +65,7 @@ export function toolActivity(agent, report) {
       const outcome = status ? safeName(status) : frame.method === "item/completed" ? "done" : "running";
       report({
         id, name: safeName(tool ?? type), outcome,
+        ...(status === "failed" && { error: errorText(item.error?.message ?? item.error ?? aggregatedOutput) }),
         ...(tool === "chat__threads__rename" && item.arguments && { renameArgs: renameArgs(item.arguments) }),
         ...(type === "commandExecution" && {
           command: commandText(command),
@@ -57,6 +74,10 @@ export function toolActivity(agent, report) {
           lastLines: outputTail(aggregatedOutput),
         }),
       });
+      return;
+    }
+    if (frame?.type === "control_request" && frame.request?.subtype === "can_use_tool") {
+      report({ id: `approval:${frame.request_id}`, name: safeName(frame.request.tool_name), outcome: "requested", command: commandText(frame.request.input?.command) });
       return;
     }
     if (!["assistant", "user"].includes(frame?.type) || !Array.isArray(frame.message?.content)) return;
@@ -71,7 +92,7 @@ export function toolActivity(agent, report) {
           ? part.content.filter((block) => block?.type === "text").map(({ text }) => text).join("\n")
           : part.content;
         const exit = result?.exitCode ?? (typeof output === "string" ? output : "").match(/(?:^|\n)Exit code (\d+)/)?.[1] ?? (!part.is_error ? 0 : undefined);
-        report({ id: part.tool_use_id, outcome: part.is_error ? "failed" : "done",
+        report({ id: part.tool_use_id, outcome: part.is_error ? "failed" : "done", error: part.is_error ? errorText(output) : undefined,
           exitCode: exit === undefined ? undefined : Number(exit), lastLines: outputTail(output) });
       }
     }

@@ -122,7 +122,11 @@ esac` : "exit 127",
       const flags = agent === "codex" ? '"$1" = app-server' : '"$1" = -p';
       // Excluding the user settings source also breaks the signed-in Claude CLI.
       const quiet = agent === "claude"
-        ? `if [ "$1" = -p ]; then set -- "$@" ${mcpFixture ? "" : "--strict-mcp-config"} --no-session-persistence --settings '{"disableAllHooks":true}'; fi`
+        ? `if [ "$1" = -p ]; then
+  for arg do [ "$arg" != --strict-mcp-config ] || strict=yes; done
+  if [ "$strict" != yes ]; then set -- "$@" --strict-mcp-config; fi
+  set -- "$@" --no-session-persistence --settings '{"disableAllHooks":true}'
+fi`
         : "";
       const isolated = (inheritMcp = false) => `/usr/bin/sandbox-exec -D "FIXTURE=$fixture" -D ${quote(`CLI_STATE=${state}`)} -f ${quote(policy)} /usr/bin/env ${inheritMcp ? "" : "-i"} ${assignments} ${quote(command)} "$@"`;
       commands[agent] = `fixture=${quote(tmp)}

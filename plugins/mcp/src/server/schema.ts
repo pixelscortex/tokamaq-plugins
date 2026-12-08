@@ -29,8 +29,9 @@ export default defineSchema({
   }).index("by_member", ["member"]).index("by_rule", ["member", "scope", "name"]),
   calls: defineTable({
     member: v.string(),
+    sequence: v.optional(v.number()),
     turnId: v.string(),
     tool: v.string(),
     ok: v.boolean(),
-  }).index("by_member", ["member"]),
+  }).index("by_member_sequence", ["member", "sequence"]),
 });

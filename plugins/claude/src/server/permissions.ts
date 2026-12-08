@@ -126,7 +126,7 @@ export class Permissions {
     // AskUserQuestion needs real text input. The contract only offers
     // permission answers, so decline it rather than invent a user's answer.
     if (request.tool_name === "AskUserQuestion") return "decline";
-    if (this.#run.mcp && request.tool_name.startsWith("mcp__tokamaq__")) return "approve";
+    if (this.#run.mcp?.tools.some((name) => request.tool_name === `mcp__tokamaq__${name}`)) return "approve";
     if (this.#run.access === "full") return request.tool_name === "ExitPlanMode" ? "approve" : "decline";
 
     const tool = describeTool(request.tool_name, request.input);

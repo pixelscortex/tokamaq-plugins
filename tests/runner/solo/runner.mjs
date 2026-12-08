@@ -8,6 +8,17 @@ export async function runnerBinaries({ pluginReload }) {
   const linked = resolve(await realpath(join(testModules, "@tokamaq/sdk")), "../..");
   const checkout = process.env.TOKAMAQ_DIR ? await realpath(resolve(process.env.TOKAMAQ_DIR)) : linked;
   if (linked !== checkout) throw new Error("Run ./setup.sh with the same TOKAMAQ_DIR before running solo:live.");
+  if (process.env.TOKAMAQ_TEST_RUNNER_BIN) {
+    const runner = process.env.TOKAMAQ_TEST_RUNNER_BIN;
+    const server = process.env.TOKAMAQ_TEST_SERVER_BIN;
+    const host = process.env.TOKAMAQ_TEST_PLUGIN_HOST;
+    const required = [runner, host, ...(pluginReload ? [server] : [])];
+    for (const path of required) {
+      if (!path) throw new Error("Suite launcher did not supply all required Tokamaq binaries.");
+      await access(path, constants.X_OK).catch(() => { throw new Error(`Suite binary is not executable: ${path}`); });
+    }
+    return { runner, server, host, checkout };
+  }
   const target = join(checkout, "target");
   const override = process.env.TOKAMAQ_RUNNER_BIN;
   const runner = override ? resolve(workspace, override) : join(target, "debug/tokamaq-runner");
@@ -33,5 +44,5 @@ export async function runnerBinaries({ pluginReload }) {
     if (result.status !== 0) throw new Error(`Cargo build failed: ${result.signal ?? result.status}`);
     await executable(pluginReload ? [runner, host, server] : [runner, host]);
   }
-  return { runner, server, checkout };
+  return { runner, server, host, checkout };
 }
