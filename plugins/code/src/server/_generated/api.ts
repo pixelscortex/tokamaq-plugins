@@ -15,6 +15,25 @@ type References = {
   readonly "snapshots": {
     readonly "after": ReferenceFromDefinition<typeof import("../snapshots")["after"]>;
   };
+  readonly "worktree-data": {
+    readonly "begin": ReferenceFromDefinition<typeof import("../worktree-data")["begin"]>;
+    readonly "finishRecovery": ReferenceFromDefinition<typeof import("../worktree-data")["finishRecovery"]>;
+    readonly "forget": ReferenceFromDefinition<typeof import("../worktree-data")["forget"]>;
+    readonly "get": ReferenceFromDefinition<typeof import("../worktree-data")["get"]>;
+    readonly "otherLocations": ReferenceFromDefinition<typeof import("../worktree-data")["otherLocations"]>;
+    readonly "pending": ReferenceFromDefinition<typeof import("../worktree-data")["pending"]>;
+    readonly "reserveRecovery": ReferenceFromDefinition<typeof import("../worktree-data")["reserveRecovery"]>;
+    readonly "retry": ReferenceFromDefinition<typeof import("../worktree-data")["retry"]>;
+    readonly "update": ReferenceFromDefinition<typeof import("../worktree-data")["update"]>;
+  };
+  readonly "worktrees": {
+    readonly "cleanupPending": ReferenceFromDefinition<typeof import("../worktrees")["cleanupPending"]>;
+    readonly "inspect": ReferenceFromDefinition<typeof import("../worktrees")["inspect"]>;
+    readonly "locate": ReferenceFromDefinition<typeof import("../worktrees")["locate"]>;
+    readonly "restore": ReferenceFromDefinition<typeof import("../worktrees")["restore"]>;
+    readonly "start": ReferenceFromDefinition<typeof import("../worktrees")["start"]>;
+    readonly "status": ReferenceFromDefinition<typeof import("../worktrees")["status"]>;
+  };
 };
 export const api: References = createApi("code", [
   "changes:branch",
@@ -23,4 +42,19 @@ export const api: References = createApi("code", [
   "hooks:prune",
   "notices:forTurn",
   "snapshots:after",
+  "worktree-data:begin",
+  "worktree-data:finishRecovery",
+  "worktree-data:forget",
+  "worktree-data:get",
+  "worktree-data:otherLocations",
+  "worktree-data:pending",
+  "worktree-data:reserveRecovery",
+  "worktree-data:retry",
+  "worktree-data:update",
+  "worktrees:cleanupPending",
+  "worktrees:inspect",
+  "worktrees:locate",
+  "worktrees:restore",
+  "worktrees:start",
+  "worktrees:status",
 ]);

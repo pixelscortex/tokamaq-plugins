@@ -22,6 +22,7 @@ export default defineSchema({
     // chose, or ("No folder") an empty folder of its own under the app's data.
     // An own folder's path is known once the creator's Runner has made it.
     folder: v.optional(folder),
+    folderOrigin: v.optional(v.string()),
     // Older rows have no device provenance.
     folderDevice: v.optional(v.string()),
     createdAt: v.number(),

@@ -8,6 +8,7 @@ import { api, type Folder } from "../lib/api";
 import { createFollow } from "../lib/follow";
 import { chatIcon } from "../lib/icons";
 import { createSend } from "../lib/send";
+import { startWithFolder } from "../lib/sent";
 import { NEW_THREAD, createChatState, error, errorText, openThread, type ChatState } from "../lib/state";
 import { Composer, focusComposer } from "../ui/composer";
 import { Empty } from "../ui/empty";
@@ -117,7 +118,9 @@ function NewThread(props: { client: TokamaqClient; drafts: ChatState }): JSX.Ele
     drafts: props.drafts,
     draftKey: () => NEW_THREAD,
     async store(text) {
-      const started = await props.client.mutation(api.threads.start, { text, folder: props.drafts.newFolder() });
+      const folder = props.drafts.newFolder();
+      const prepared = folder.kind === "chosen" ? await startWithFolder(text, folder.path) : null;
+      const started = prepared ?? await props.client.mutation(api.threads.start, { text, folder });
       openThread.set(started.threadId);
       return { ...started, first: true };
     },

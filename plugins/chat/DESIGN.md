@@ -32,6 +32,15 @@ Not drawn yet: the composer with text in it (Send filled), the delete dialog, a 
 stopped reply line ("Stopped · by Ari", "Failed · …"), and a queued message
 (dashed box). Cancelling a queued message shows "Stopped" without a name.
 
+On desktop, “Choose a folder…” uses the native folder picker when available.
+Cancelling keeps the current choice. “Type a path…” opens the same dialog
+used on browsers and older desktop builds. Both paths use the same check.
+Picking a recent folder or “No folder” clears a previous picker error. Recent
+folders show the exact folder selected for a worktree thread, including a
+repository subfolder. If deletion keeps the worktree, the composer notice gives
+the folder and branch. For a deletion from another device, the notice appears
+when the owning Runner processes it.
+
 The folder dialog reports invalid paths and missing folders inline. A missing or mismatched local build says
 “This computer doesn’t have this server’s Chat build. Install it in Settings → Plugins.” An offline or lost Runner says
 “The Runner on this computer isn’t reachable. Reopen Tokamaq.” Other failures name the restriction or include its kind.
@@ -49,6 +58,7 @@ These are the searches used by the starter add-ons:
 | `chat.find("top")`                     | `ui/composer.tsx`      | Permission card inside the top lane.                                                             |
 | `chat.find("box")`                     | `ui/composer.tsx`      | Agent row after the prompt box.                                                                  |
 | `chat.find("SendButton")`              | `ui/composer.tsx`      | Stop and, when available, Stop and send in place of Send.                                                                           |
+| `chat.find("folderOptions")` | `ui/empty.tsx` | Code’s worktree, base branch and dirty repository choices below the folder picker. |
 | `chat.find("heading")`                 | `ui/empty.tsx`         | Agent heading when an agent is available; chat supplies the default.                             |
 | `chat.find("header")`                  | `ui/message.tsx`       | Agent reply header in place of the author line.                                                  |
 | `chat.find("body")`                    | `ui/message.tsx`       | Work lines and cards for replies, steered text when needed, and actions and an editor for the author of a queued message. |
@@ -63,7 +73,8 @@ panel mount to the `Header` render function. Their lifetimes follow those
 instances even if a placement changes an element inside them.
 
 Other hooks (not drawn): `holdSend` turns Send off in a composer, `onSent`
-announces each Send, `onDraftSubmit` handles a draft before Send.
+announces each Send, `onDraftSubmit` handles a draft before Send, and
+`onFolderStart` can start a thread in a prepared folder before that announcement.
 
 Chat's server exposes `stageMessage`, `editStagedMessage`, and
 `deliverMessage` to plugins. Editing replaces only the text of a message
@@ -111,6 +122,10 @@ Chat fills the shell's `Region.Sidebar` (thread list) and `Region.Header`
 - The header layout (`gap-2`, chip after the title, `flex-1` before the menu):
   `code` branch chip (`ms-2`) and layout control. If the `Header` render
   function changes, check the review panel mount in the shell's panel region.
+- The empty folder choices: check [Code](../code/DESIGN.md) below the choices
+  for new worktree and direct folder modes; keep the agent heading above both.
+  Check that picking a recent folder or “No folder” clears the picker error and
+  that a kept worktree is reported in the composer.
 - The empty state heading style (`text-read font-semibold`): `ai`
   changes the text through `Original` and inherits the heading markup and style.
 - Removing or renaming any part: every action on it in `ai` and `code`

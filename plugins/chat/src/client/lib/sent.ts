@@ -63,3 +63,27 @@ export async function submitDraft(draft: DraftSubmission): Promise<boolean> {
   for (const submit of submitters) if (await submit(draft)) return true;
   return false;
 }
+
+
+export interface StartedThread {
+  readonly threadId: Id<"threads">;
+  readonly messageId: Id<"messages">;
+  readonly warning?: string;
+}
+type FolderStart = StartedThread & { readonly folder: string; readonly folderOrigin: string };
+type StartFolder = (draft: { readonly text: string; readonly folder: string }) => Promise<FolderStart | null>;
+const starters = new Set<StartFolder>();
+
+/** A provider may start the thread with a prepared folder in place of the chosen one. */
+export function onFolderStart(listener: StartFolder): () => void {
+  starters.add(listener);
+  return () => starters.delete(listener);
+}
+
+export async function startWithFolder(text: string, folder: string): Promise<StartedThread | null> {
+  for (const start of starters) {
+    const started = await start({ text, folder });
+    if (started) return started;
+  }
+  return null;
+}

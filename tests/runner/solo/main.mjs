@@ -9,15 +9,19 @@ import { scenarios } from "./scenarios.mjs";
 function options() {
   const { positionals, values } = parseArgs({
     args: process.argv.slice(2), allowPositionals: true,
-    options: { real: { type: "string" }, keep: { type: "boolean" } },
+    options: { real: { type: "string" }, keep: { type: "boolean" }, reverse: { type: "boolean" } },
   });
   const [scenario] = positionals;
   const real = values.real;
+  const realGate = scenario === "gate" && real === "both";
+  const realSmoke = scenario === "smoke" && ["claude", "codex", "both"].includes(real);
   if (positionals.length !== 1 || !Object.hasOwn(scenarios, scenario) ||
-      (real !== undefined && (!["claude", "codex", "both"].includes(real) || scenario !== "smoke"))) {
-    throw new Error("Usage: bun run solo:live <smoke|restart|stop> [--real claude|codex|both] [--keep] (restart and stop use the fake agent)");
+      (real !== undefined && !realGate && !realSmoke) || (values.reverse && !realGate)) {
+    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate> [--keep]\nReal mode: smoke --real claude|codex|both; gate --real both [--reverse]");
   }
-  return { scenario, realAgents: real === "both" ? ["codex", "claude"] : real ? [real] : [], keep: values.keep };
+  const realAgents = real === "both" ? ["codex", "claude"] : real ? [real] : [];
+  if (values.reverse) realAgents.reverse();
+  return { scenario, realAgents, keep: values.keep };
 }
 
 function redact(value) {
@@ -29,7 +33,7 @@ function redact(value) {
 
 async function main() {
   const { scenario, realAgents, keep } = options();
-  const root = await mkdtemp(join(await realpath(tmpdir()), "tokamaq-solo-"));
+  const root = await mkdtemp(join(await realpath(tmpdir()), scenario === "gate" ? "tokamaq solo gate-" : "tokamaq-solo-"));
   const logs = [];
   const steps = [];
   const app = soloApp(root, realAgents, (line) => {
@@ -50,6 +54,7 @@ async function main() {
   }
 
   const errors = [];
+  let evidence;
   const interrupted = new AbortController();
   const interrupt = () => {
     if (!interrupted.signal.aborted) {
@@ -61,10 +66,10 @@ async function main() {
   try {
     await step("Build and install plugins", () => app.prepare());
     interrupted.signal.throwIfAborted();
-    if (scenario !== "stop") await step("Create Git fixture", () => app.repository(folder));
+    if (scenario === "smoke" || scenario === "restart") await step("Create Git fixture", () => app.repository(folder));
     await step("Start private Runner", () => app.startApp());
     interrupted.signal.throwIfAborted();
-    await scenarios[scenario]({ app, step, folder, root, realAgents, signal: interrupted.signal });
+    evidence = await scenarios[scenario]({ app, step, folder, root, realAgents, signal: interrupted.signal });
   } catch (error) {
     errors.push(error);
   } finally {
@@ -95,6 +100,8 @@ async function main() {
     console.error("Runner status:");
     console.error(logs.join("\n") || "(no Runner output)");
     process.exitCode = 1;
+  } else if (scenario === "gate") {
+    console.log(`\nEvidence:\n${JSON.stringify(evidence, null, 2)}`);
   }
 }
 

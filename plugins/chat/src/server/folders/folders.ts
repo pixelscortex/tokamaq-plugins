@@ -63,7 +63,12 @@ export const resolve = action({
       return supplied === null ? null : expand(supplied);
     }
     const folder = thread.folder;
-    if (folder?.kind === "chosen") return expand(folder.path);
+    if (folder?.kind === "chosen") {
+      const path = expand(folder.path);
+      if (thread.folderOrigin && (!path || !(await stat(path).catch(() => undefined))?.isDirectory()))
+        throw new Error("This thread’s folder is missing or has moved. Restore or locate it in the thread header.");
+      return path;
+    }
     if (folder?.path !== undefined) {
       const path = expand(folder.path);
       if (path === null) return null;

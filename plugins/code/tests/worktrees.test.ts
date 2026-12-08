@@ -1,0 +1,142 @@
+import { spawn, execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rmdir, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import type { CallerActionContext } from "@tokamaq/sdk";
+import { expect, test } from "vitest";
+import { addWorktree, baseCommit, existingAncestor, inspectFolder, locateWorktree, matchesWorktree, removeWorktree, repairWorktree, repositoryDigest, restoreWorktree } from "../src/local/worktrees";
+import { worktreeSlug, worktreeTarget } from "../src/shared/worktree-path";
+
+const ctx = {
+  signal: new AbortController().signal,
+  proc(args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }) {
+    const child = spawn(args[0]!, args.slice(1), options);
+    const exited = new Promise((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", resolve);
+    });
+    return {
+      stdout: createInterface({ input: child.stdout }),
+      stderr: createInterface({ input: child.stderr }),
+      exited,
+      closeInput: () => child.stdin.end(),
+    };
+  },
+} as unknown as CallerActionContext;
+
+async function clear(dir: string) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) await clear(path);
+    else await unlink(path);
+  }
+  await rmdir(dir);
+}
+
+const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+
+test("worktree paths and branches are derived from the repository and first line", () => {
+  const root = join(tmpdir(), "My Repo");
+  const target = (text: string) => worktreeTarget(tmpdir(), root, join(root, ".git"), repositoryDigest(root), worktreeSlug(text), "1234abcd1234abcd");
+  expect(target("  A Feature: With punctuation!\nOther").path).toMatch(/worktrees[/\\]My Repo-[a-f0-9]{8}[/\\]1234abcd1234abcd$/);
+  expect(target("  A Feature: With punctuation!\nOther").branch).toBe("tokamaq/a-feature-with-punctuation-1234abcd1234");
+  expect(target("✨").branch).toBe("tokamaq/thread-1234abcd1234");
+  expect(target("a".repeat(40)).branch).toBe(`tokamaq/${"a".repeat(32)}-1234abcd1234`);
+});
+
+test("worktree retries adopt matching Git identity, restore committed code and never remove a dirty folder", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "worktree unit ")));
+  const repo = join(root, "repo");
+  try {
+    await mkdir(repo);
+    git(repo, "init", "-b", "main");
+    expect(await inspectFolder(ctx, repo)).toBeNull();
+    await writeFile(join(repo, "file"), "first");
+    git(repo, "add", "file");
+    git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "first");
+    await writeFile(join(repo, "file"), "parent only");
+    const inspected = (await inspectFolder(ctx, repo))!;
+    expect(inspected.dirty).toBe(1);
+    const base = await baseCommit(ctx, repo, "main");
+    await expect(baseCommit(ctx, repo, "main~0")).rejects.toThrow("No local branch");
+    const target = worktreeTarget(root, repo, inspected.gitCommonDir, repositoryDigest(repo), "first", "1234abcd1234abcd");
+    const row = { ...inspected, baseCommit: base, ...target, reservedPath: target.path };
+    await addWorktree(ctx, row);
+    await addWorktree(ctx, row);
+    expect(await matchesWorktree(ctx, row.path, row)).toBe(true);
+    await expect(addWorktree(ctx, { ...row, branch: "unrelated" })).rejects.toThrow("does not match");
+    await expect(addWorktree(ctx, { ...row, gitDir: row.gitDir + "-different" })).rejects.toThrow("does not match");
+    expect(git(row.path, "status", "--porcelain")).toBe("");
+    await writeFile(join(row.path, "file"), "worktree only");
+    expect(await removeWorktree(ctx, row, [])).toBe(false);
+    git(row.path, "add", "file");
+    git(row.path, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "second");
+    const moved = join(root, "moved");
+    await rename(row.path, moved);
+    await expect(locateWorktree(ctx, row, repo)).rejects.toThrow("worktree root");
+    expect(await locateWorktree(ctx, row, moved)).toBe(await realpath(moved));
+    await repairWorktree(ctx, row, moved);
+    await clear(moved);
+    const relocated = { ...row, path: moved };
+    const recovery = worktreeTarget(root, repo, inspected.gitCommonDir, repositoryDigest(repo), "first", "4321abcd4321abcd");
+    await restoreWorktree(ctx, relocated, recovery);
+    expect(git(moved, "show", "HEAD:file")).toBe("worktree only");
+    expect(await removeWorktree(ctx, { ...relocated, gitDir: recovery.gitDir }, [])).toBe(true);
+    expect(git(repo, "branch", "--list", row.branch)).toContain(row.branch);
+    expect(git(repo, "status", "--porcelain")).toBe("M file");
+  } finally {
+    await clear(root);
+  }
+});
+
+test("close keeps ignored bytes, in-progress Git operations and worktrees Git refuses to remove", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "worktree close ")));
+  const repo = join(root, "repo");
+  try {
+    await mkdir(repo);
+    git(repo, "init", "-b", "main");
+    await writeFile(join(repo, ".gitignore"), ".env\n");
+    git(repo, "add", ".gitignore");
+    git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "first");
+    const inspected = (await inspectFolder(ctx, repo))!;
+    const base = await baseCommit(ctx, repo, "main");
+    const target = worktreeTarget(root, repo, inspected.gitCommonDir, repositoryDigest(repo), "close", "1234abcd1234abcd");
+    const row = { ...inspected, baseCommit: base, ...target, reservedPath: target.path };
+    await addWorktree(ctx, row);
+    const ignored = join(row.path, ".env");
+    const bytes = Buffer.from([0, 0xff, 10, 0x42]);
+    await writeFile(ignored, bytes);
+    expect(await removeWorktree(ctx, row, [])).toBe(false);
+    expect(await readFile(ignored)).toEqual(bytes);
+    await unlink(ignored);
+
+    const other = git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+      "commit-tree", "HEAD^{tree}", "-p", base, "-m", "same tree");
+    git(row.path, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "merge", "--no-ff", "--no-commit", other);
+    expect(git(row.path, "status", "--porcelain", "--untracked-files=all", "--ignored")).toBe("");
+    expect(await removeWorktree(ctx, row, [])).toBe(false);
+    expect(git(row.path, "rev-parse", "MERGE_HEAD")).toBe(other);
+    git(row.path, "merge", "--abort");
+
+    git(repo, "worktree", "lock", row.path);
+    expect(await removeWorktree(ctx, row, [])).toBe(false);
+    expect(git(row.path, "rev-parse", "HEAD")).toBe(base);
+    git(repo, "worktree", "unlock", row.path);
+    expect(await removeWorktree(ctx, row, [])).toBe(true);
+  } finally {
+    await clear(root);
+  }
+});
+
+test("finding a worktree parent stops after the filesystem root", async () => {
+  const root = join(tmpdir(), "absent", "app-data");
+  const checked: string[] = [];
+  await expect(existingAncestor(root, async (path) => {
+    checked.push(path);
+    if (checked.length > 30) throw new Error("walk repeated");
+    return false;
+  })).rejects.toThrow("filesystem root is unavailable");
+  expect(new Set(checked).size).toBe(checked.length);
+  expect(checked.at(-1)).toMatch(/^(?:[a-z]:)?[/\\]$/i);
+});

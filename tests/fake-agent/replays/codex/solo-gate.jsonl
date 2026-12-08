@@ -1,0 +1,12 @@
+{"read":"init","expect":{"method":"initialize"}}
+{"out":{"id":{"$":"init.id"},"result":{}}}
+{"read":"ready","expect":{"method":"initialized"}}
+{"read":"thread","expect":{"params":{"model":"gpt-6.1-sol"}}}
+{"out":{"id":{"$":"thread.id"},"result":{"thread":{"id":"solo-gate-session","turns":[]},"model":"gpt-6.1-sol","reasoningEffort":"low"}}}
+{"read":"turn","expect":{"method":"turn/start"}}
+{"out":{"id":{"$":"turn.id"},"result":{"turn":{"id":"solo-gate-turn","status":"inProgress"}}}}
+{"if":"turn.params.input.0.text","is":"Run exactly: printf 'GATE-A\\n' >> notes.txt; sleep 300","then":[{"signals":"ignore"},{"write":"notes.txt","text":"Solo fixture\nGATE-A\n"},{"grandchild":"a-pids.json"},{"read":"stop","expect":{"method":"turn/interrupt"}},{"out":{"id":{"$":"stop.id"},"result":{}}},{"gate":"never-release-a","ms":90000}]}
+{"if":"turn.params.input.0.text","is":"Use Edit to append exactly one line, GATE-B, to notes.txt. No blank line.","then":[{"write":"b-ready","text":""},{"gate":"release-b","ms":90000},{"delete":"release-b"},{"write":"notes.txt","text":"Solo fixture\nGATE-B\n"}]}
+{"if":"turn.params.input.0.text","is":"Use Edit to append exactly one line, GATE-B2, to notes.txt. No blank line.","then":[{"write":"notes.txt","text":"Solo fixture\nGATE-B\nGATE-B2\n"}]}
+{"out":{"method":"item/agentMessage/delta","params":{"threadId":"solo-gate-session","turnId":"solo-gate-turn","itemId":"solo-gate-reply","delta":"Updated notes.txt."}}}
+{"out":{"method":"turn/completed","params":{"threadId":"solo-gate-session","turn":{"id":"solo-gate-turn","status":"completed","error":null}}}}

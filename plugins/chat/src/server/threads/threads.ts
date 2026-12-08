@@ -1,4 +1,4 @@
-import { action, v, type DatabaseReader, type Doc, type Id } from "@tokamaq/sdk";
+import { action, pluginOnly, v, type DatabaseReader, type Doc, type Id } from "@tokamaq/sdk";
 import { threadDeletedLocal, threadDeletedServer } from "../../contracts";
 import { api } from "../_generated/api";
 import { folder, isFullPath, ownsFolder } from "../folders/folder";
@@ -41,14 +41,16 @@ export const creator = query({
  * (`folders:resolve`) before anything works in it.
  */
 export const start = mutation({
-  args: { text: v.string(), folder },
-  handler: async ({ db, auth }, { text, folder }) => {
+  args: { text: v.string(), folder, folderOrigin: v.optional(v.string()) },
+  handler: async ({ db, auth }, { text, folder, folderOrigin }) => {
     const content = nonempty(text);
     const now = Date.now();
     const threadId = await db.insert("threads", {
       title: titleFrom(content),
       folder: folder.kind === "chosen" ? { kind: "chosen", path: fullPath(folder.path) } : { kind: "own" },
-      ...(folder.kind === "chosen" ? { folderDevice: auth.device.id } : {}),
+      ...(folder.kind === "chosen"
+        ? { folderDevice: auth.device.id, ...(folderOrigin === undefined ? {} : { folderOrigin: fullPath(folderOrigin) }) }
+        : {}),
       createdBy: auth.user.id,
       createdAt: now,
       updatedAt: now,
@@ -81,13 +83,25 @@ export const setFolder = mutation({
   },
 });
 
+export const relocateFolder = pluginOnly(mutation({
+  args: { threadId: v.id("threads"), previousPath: v.string(), path: v.string() },
+  handler: async ({ db, auth }, { threadId, previousPath, path }) => {
+    const current = await thread(db, threadId);
+    if (!ownsFolder(current, auth) || !current.folderOrigin ||
+        current.folder?.kind !== "chosen" || current.folder.path !== previousPath)
+      throw new Error("This thread’s folder cannot be moved on this device.");
+    return db.patch(threadId, { folder: { kind: "chosen", path: fullPath(path) } });
+  },
+}));
+
 /** The caller's most recently chosen folders, newest first; own folders are left out. */
 export const recentFolders = query({
   handler: async ({ db, auth }) => {
     const folders: string[] = [];
     for (const row of await db.query("threads").withIndex("by_updatedAt").order("desc").take(RECENT_SCAN)) {
       if (row.folder?.kind !== "chosen" || !ownsFolder(row, auth)) continue;
-      if (!folders.includes(row.folder.path)) folders.push(row.folder.path);
+      const origin = row.folderOrigin ?? row.folder.path;
+      if (!folders.includes(origin)) folders.push(origin);
       if (folders.length === RECENT_FOLDERS) break;
     }
     return folders;
@@ -144,6 +158,7 @@ export const removeLocal = action({
     await ctx.runMutation(api.threads.remove, { threadId });
     if (!current) return null;
     let cleaned = true;
+    const warnings: string[] = [];
     function cleanupFailed(cause: unknown) {
       cleaned = false;
       // oxlint-disable-next-line no-console -- The Runner worker sends this warning to the client log.
@@ -154,11 +169,16 @@ export const removeLocal = action({
         onUnavailable: ({ message }) => cleanupFailed(message),
       });
       const folder = ownsFolder(current, ctx.auth) ? current.folder?.path : undefined;
-      const event = { threadId, ...(folder === undefined ? {} : { folder }) };
+      const folderOrigin = folder === undefined ? undefined : current.folderOrigin;
+      const event = {
+        threadId, ...(folder === undefined ? {} : { folder }),
+        ...(folderOrigin === undefined ? {} : { folderOrigin }),
+      };
       await Promise.all(
         hooks.map(async (hook) => {
           try {
-            await hook.after(event);
+            const warning = await hook.after(event);
+            if (warning) warnings.push(warning);
           } catch (cause) {
             cleanupFailed(cause);
           }
@@ -167,9 +187,8 @@ export const removeLocal = action({
     } catch (cause) {
       cleanupFailed(cause);
     }
-    return cleaned
-      ? null
-      : { warning: "The thread was deleted, but some of its local data couldn't be removed." };
+    if (!cleaned) warnings.push("The thread was deleted, but some of its local data couldn't be removed.");
+    return warnings.length ? { warning: warnings.join(" ") } : null;
   },
 });
 

@@ -18,7 +18,10 @@ export async function installCommands(root, env, realAgents) {
     if [ "$PWD" -ef "$HOME" ] || [ "$PWD/home" -ef "$HOME" ] || [ "$PWD" -ef ${quote(root)} ]; then
       tape=info
     else
-      tape="\${PWD##*/}"
+      case "$PWD" in
+        ${quote(join(env.TOKAMAQ_APP_DATA_DIR, "worktrees"))}/*) tape=solo-gate ;;
+        *) tape="\${PWD##*/}" ;;
+      esac
       exec ${wire} codex ${quote(process.execPath)} ${quote(join(workspace, "tests/fake-agent/program.mjs"))} --replay "codex/$tape"
     fi
     exec ${quote(process.execPath)} ${quote(join(workspace, "tests/fake-agent/program.mjs"))} --replay "codex/$tape"
@@ -41,7 +44,6 @@ esac`,
 (allow file-write*
   (subpath (param "FIXTURE"))
   (subpath (param "CLI_STATE"))
-  (subpath ${JSON.stringify(worktrees)})
   (subpath ${JSON.stringify(tmp)})
   (literal "/dev/null"))
 (deny file-write* (literal ${JSON.stringify(join(root, "codex", "auth.json"))}))
@@ -72,8 +74,11 @@ esac`,
         const personalConfig = process.env.CODEX_HOME || join(personalHome, ".codex");
         cliEnv.CODEX_HOME = env.CODEX_HOME;
         await symlink(join(personalConfig, "auth.json"), join(cliEnv.CODEX_HOME, "auth.json"));
-      } else if (process.env.CLAUDE_CONFIG_DIR !== undefined) {
-        cliEnv.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
+      } else {
+        cliEnv.CLAUDE_CODE_TMPDIR = tmp;
+        cliEnv.CLAUDE_CODE_SHELL = "/bin/zsh";
+        cliEnv.ZDOTDIR = state;
+        if (process.env.CLAUDE_CONFIG_DIR !== undefined) cliEnv.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
       }
       cliEnvNames[agent] = Object.keys(cliEnv).sort();
       const assignments = Object.entries(cliEnv).map(([name, value]) => quote(`${name}=${value}`)).join(" ");
@@ -85,7 +90,7 @@ esac`,
       const isolated = `/usr/bin/sandbox-exec -D "FIXTURE=$fixture" -D ${quote(`CLI_STATE=${state}`)} -f ${quote(policy)} /usr/bin/env -i ${assignments} ${quote(command)} "$@"`;
       commands[agent] = `fixture=${quote(tmp)}
 case "$PWD" in
-  ${quote(fixtures)}/*) fixture="$PWD" ;;
+  ${quote(fixtures)}/*|${quote(worktrees)}/*) fixture="$PWD" ;;
 esac
 ${quiet}
 if [ ${flags} ]; then exec ${wire} ${agent} ${isolated}; fi

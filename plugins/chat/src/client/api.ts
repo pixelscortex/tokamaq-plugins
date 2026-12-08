@@ -9,9 +9,12 @@ export { Empty, type EmptyProps } from "./ui/empty";
 export { Header, type HeaderProps } from "./ui/thread-header";
 export { Message, messageText, type MessageProps } from "./ui/message";
 export { ThreadRow, type ThreadRowProps } from "./ui/thread-list";
-export { onDraftSubmit, onSent, type DraftIntent, type DraftSubmission, type Sent } from "./lib/sent";
+export { onDraftSubmit, onFolderStart, onSent, type DraftIntent, type DraftSubmission, type Sent } from "./lib/sent";
 export { resolveFolder } from "./lib/send";
 export { holdSend, type Hold } from "./lib/hold";
 export type { Folder, MessageDoc, Thread } from "./lib/api";
 
 export { isDesktopWindow, runnerFailureMessage } from "./lib/runner-failure";
+export { projectFolderPicker } from "./lib/folder-picker";
+
+export { showNotice } from "./lib/state";

@@ -2,7 +2,7 @@ import { isDesktopWindow, runnerFailureMessage } from "./runner-failure";
 import { createSignal } from "solid-js";
 import { isFailure, type Id, type TokamaqClient } from "@tokamaq/sdk";
 import { api } from "./api";
-import { announceSent, submitDraft, type DraftIntent } from "./sent";
+import { announceSent, submitDraft, type DraftIntent, type StartedThread } from "./sent";
 import { error, errorText, type ChatState } from "./state";
 
 /**
@@ -16,7 +16,7 @@ export function createSend(
     drafts: Pick<ChatState, "draftOf" | "clearSent">;
     draftKey: () => string;
     threadId?: () => Id<"threads">;
-    store: (text: string) => Promise<{ threadId: Id<"threads">; messageId: Id<"messages">; first: boolean }>;
+    store: (text: string) => Promise<StartedThread & { first: boolean }>;
   },
 ) {
   const [sending, setSending] = createSignal(false, { ownedWrite: true });
@@ -35,6 +35,10 @@ export function createSend(
       }
       const stored = await options.store(text);
       options.drafts.clearSent(key, draft);
+      if (stored.warning) {
+        error.set(stored.warning);
+        return;
+      }
       let folder: string | undefined;
       try {
         folder = await resolveFolder(client, stored.threadId);

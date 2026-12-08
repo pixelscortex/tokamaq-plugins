@@ -13,6 +13,9 @@ type References = {
     readonly "start": ReferenceFromDefinition<typeof import("../replies/replies")["start"]>;
     readonly "write": ReferenceFromDefinition<typeof import("../replies/replies")["write"]>;
   };
+  readonly "threads": {
+    readonly "relocateFolder": ReferenceFromDefinition<typeof import("../threads/threads")["relocateFolder"]>;
+  };
 };
 export const plugin: References = createApi("chat", [
   "messages:canResumeAfter",
@@ -23,4 +26,5 @@ export const plugin: References = createApi("chat", [
   "messages:stage",
   "replies:start",
   "replies:write",
+  "threads:relocateFolder",
 ]);

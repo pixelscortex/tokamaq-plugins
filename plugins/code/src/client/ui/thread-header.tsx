@@ -7,6 +7,7 @@ import { branchOf, followBranch, openReview, review } from "../lib/changes";
 import { rememberClient } from "../lib/runner";
 import { branchIcon, singleLayoutIcon, splitLayoutIcon } from "../lib/icons";
 import { ReviewPanel } from "./review-panel";
+import { WorktreeRecovery } from "./worktree-recovery";
 
 /** The thread's branch after the title (Paper "Branch chip"), kept current while the thread is open. */
 export function BranchChip(props: HeaderProps): JSX.Element {
@@ -17,14 +18,19 @@ export function BranchChip(props: HeaderProps): JSX.Element {
     (threadId) => followBranch(client, threadId),
   );
   return (
-    <Show when={branchOf(props.thread._id)}>
-      {(branch) => (
-        // The chip keeps the whole name; the title beside it truncates instead.
-        <Chip mono icon={branchIcon} label={`Branch ${branch()}`} class="ms-2 shrink-0">
-          {branch()}
-        </Chip>
-      )}
-    </Show>
+    <>
+      <Show when={branchOf(props.thread._id)}>
+        {(branch) => (
+          // The chip keeps the whole name; the title beside it truncates instead.
+          <Chip mono icon={branchIcon} label={`Branch ${branch()}`} class="ms-2 shrink-0">
+            {branch()}
+          </Chip>
+        )}
+      </Show>
+      <Show keyed when={props.thread.folderOrigin ? props.thread._id : undefined}>
+        {(threadId) => <WorktreeRecovery threadId={threadId} />}
+      </Show>
+    </>
   );
 }
 

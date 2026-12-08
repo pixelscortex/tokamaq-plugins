@@ -72,7 +72,7 @@ function gitAt(
   return async (args: string[], input?: string) => {
     if (signal.aborted) throw new Error("Snapshot cancelled");
     // An interrupted ref transaction can leave a lock in the user's repository.
-    const writesRefs = args[0] === "update-ref";
+    const writesRefs = args[0] === "update-ref" || args[0] === "worktree";
     const program = startGit(ctx, cwd, args, override, writesRefs);
     const stop = () => program.stop("SIGKILL");
     if (!writesRefs) signal.addEventListener("abort", stop, { once: true });
@@ -94,6 +94,19 @@ function gitAt(
 /** Runs a read-only Git command in `root` and resolves its output lines; fails on a non-zero exit. */
 export async function readGit(ctx: CallerActionContext, root: string, args: string[]): Promise<string[]> {
   return checked(gitAt(ctx, root), args);
+}
+
+/** Completes a worktree operation even if the caller disconnects during it. */
+export async function writeWorktree(
+  ctx: CallerActionContext, root: string, operation: "add" | "remove" | "move" | "repair", ...args: string[]
+): Promise<void> {
+  const result = await gitAt(ctx, root)(["worktree", operation, ...args]);
+  if (result.code !== 0) throw new Error(`Git could not ${operation} the worktree: ${result.err.join("\n")}`);
+}
+
+/** Delete only the exact tip inspected by the caller. */
+export async function deleteBranchAt(ctx: CallerActionContext, root: string, branch: string, tip: string) {
+  await checked(gitAt(ctx, root), ["update-ref", "--no-deref", "-d", `refs/heads/${branch}`, tip]);
 }
 
 /**

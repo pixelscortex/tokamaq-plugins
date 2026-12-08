@@ -16,12 +16,13 @@ export interface DeletedThread {
   readonly threadId: Id<"threads">;
   /** The stored path, if this thread had a folder. */
   readonly folder?: string;
+  readonly folderOrigin?: string;
 }
 
 export interface ThreadDeletedLocal {
   /** Distinguishes multiple cleanup providers from the same plugin. */
   readonly id?: string;
-  after(thread: DeletedThread): Promise<void>;
+  after(thread: DeletedThread): Promise<void | string>;
 }
 
 /** Deletes related server data in the same mutation as the thread. */

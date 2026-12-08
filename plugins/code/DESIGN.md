@@ -3,17 +3,31 @@
 Saves the Git worktree before and after each agent turn on the client that
 runs it, and shows what changed. It has no screen of its own: it adds to
 chat's header and messages and fills the shell's panel. Everything is read
-from the caller’s Git through caller actions. Without a Runner, the change
+from the caller’s Git through caller actions. New coding threads can use a
+separate worktree and branch; Code records them for the creator’s device. Without a Runner, the change
 cards, branch chip and review controls stay hidden.
 Paper page: `App 1:1 · Code plugin`: chat's open thread as the base, then the
 screen as the app draws it with every plugin on. Nothing is drawn on top of
 the artboards; the table under "What it adds to others" says which artboard
 shows each part.
 
+Choosing a subfolder starts the thread in that same subfolder inside the new
+worktree. The branch chip follows the current branch or detached commit; both
+can run turns. Restore acts only on this thread’s registration. Locate accepts
+a moved worktree root on its original branch, including a path starting with
+`~/`. Retry picks a fresh name if Git already has the reserved branch.
+
+Closing keeps folders with ignored files, other local changes, a Git operation
+in progress, or any refusal from Git. The notice gives the folder and branch.
+A close from elsewhere waits for the owning Runner and shows its notice in
+Chat when that Runner next processes the cleanup.
+
 ## Screens
 
 | Screen                                                                                                                                                               | Source                                                                                      | Paper artboard              |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------- |
+| New thread with a Git folder: worktree choice, base branch and dirty repository notice | `ui/worktree-choice.tsx` | `Code · new worktree` |
+| Open thread with a missing worktree: Restore and Locate, with recovery dialogs | `ui/worktree-recovery.tsx` | `Code · worktree missing` |
 | Base: chat's open thread without this plugin (a copy of `Chat · open thread`)                                                                                        | `plugins/chat`                                                                              | `Base · Chat · open thread` |
 | The review panel open beside the thread ("Turn 2", files, plain diffs), with the change cards under the replies and the branch chip and layout control in the header | `plugins/code/src/client/ui/review-panel.tsx`, `ui/change-card.tsx`, `ui/thread-header.tsx` | `Code · review panel`       |
 | The review panel when this computer is missing the server’s Code build | `ui/review-panel.tsx` | `Code · review build missing` |
@@ -38,7 +52,8 @@ All actions are in `plugins/code/src/client/api.tsx`.
 
 | Target                                 | Action                                          | What is drawn                                                                 | File                                                               | Paper artboard                                                                         |
 | -------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `chat.find("title", { in: "Header" })` | after                                           | Branch chip (mono, branch icon), read every 3 s while visible                 | `ui/thread-header.tsx` (`BranchChip`)                              | `Code · review panel`; also every `AI · reply` artboard                                |
+| `chat.find("folderOptions")` | append | Worktree mode and base branch for a new Git thread | `ui/worktree-choice.tsx` | `Code · new worktree` |
+| `chat.find("title", { in: "Header" })` | after                                           | Branch chip (mono, branch icon), read every 3 s while visible; missing worktrees offer recovery                 | `ui/thread-header.tsx` (`BranchChip`)                              | `Code · review panel`; also every `AI · reply` artboard                                |
 | `chat.find("ThreadMenu")`              | before                                          | Layout control: "Thread only" / "Review panel" on a tray, pressed half lifted | `ui/thread-header.tsx` (`ReviewToggle`)                            | `Code · review panel` ("Review panel" pressed); `AI · reply` artboards ("Thread only") |
 | `chat.find("Header")`                  | attach                                          | Mounts the review panel into the shell's `Region.Panel`                       | `ui/thread-header.tsx` (`ReviewPanelMount`), `ui/review-panel.tsx` | `Code · review panel`, `Shell · frame`                                                 |
 | `chat.find("footer")`                  | append, last reply of a turn that changed files | Change card: file icon, "1 file" / "3 files", +7 −11, "open in review ›"      | `ui/change-card.tsx`                                               | `Code · review panel`, `AI · reply finished`                                           |
@@ -55,9 +70,15 @@ and number a reply's turn ("Turn 2").
   plain `h-8 px-2` box): chat's
   `chat.find("footer")` gap (8) and message column (760); ai's cards above it
   are narrower (`max-w-read`).
+- The worktree choice follows the folder rows in [Chat](../chat/DESIGN.md). Check
+  direct and worktree modes, the singular dirty notice, a selected subfolder,
+  and the empty heading added by AI.
 - The branch chip (`ms-2` after the title) or the layout control: chat's
   header (`gap-2`, the title truncates, the folder chip follows the title).
   Chat's own folder chip uses the same `Chip mono` look; keep them alike.
+  With a switched branch or detached HEAD, check that the chip still leaves room
+  for the title. In the missing state check space for Restore and Locate alongside
+  [Code Sync](../code-sync/DESIGN.md)’s version chip.
 - The review panel's header (`h-12`, `ps-4 pe-2`): the shell's page header
   is also `h-12 ps-4 pe-2`, so the two lines sit level.
 - Diff colours (`added`, `removed`, `diff-added`, `diff-removed`) and
@@ -72,7 +93,7 @@ and number a reply's turn ("Turn 2").
 
 ## Primitives used
 
-`Button`, `Chip`, `FileName`, `Icon`, `Row` (`as="button" variant="card"` for the change card), `ScrollArea`; `Region.Panel` from the SDK.
+`Button`, `Chip`, `Dialog`, `Input`, `FileName`, `Icon`, `Row` (`as="button" variant="card"` for the change card), `ScrollArea`; `Region.Panel` from the SDK.
 
 ## Open questions
 

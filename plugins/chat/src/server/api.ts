@@ -4,6 +4,7 @@ export {
   get as getThread,
   creator as threadCreator,
   rename,
+  relocateFolder,
   remove,
 } from "./threads/threads";
 export {
