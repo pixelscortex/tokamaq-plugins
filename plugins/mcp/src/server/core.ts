@@ -1,10 +1,10 @@
-import type { PublicFunction, ValidatorDescription } from "@tokamaq/sdk";
+import type {
+  ActionContext, CallerActionContext, CallerGrant, HttpActionContext, JsonValue,
+  PublicFunction, ValidatorDescription,
+} from "@tokamaq/sdk";
 
 export type { PublicFunction, ValidatorDescription };
 
-import type { ActionContext, CallerActionContext, CallerGrant, HttpActionContext, JsonValue } from "@tokamaq/sdk";
-
-export const grantHeader = "Tokamaq-Caller-Grant";
 export const grantLifetime = 6 * 60 * 60 * 1_000;
 
 export function mintGrant(ctx: CallerActionContext) {

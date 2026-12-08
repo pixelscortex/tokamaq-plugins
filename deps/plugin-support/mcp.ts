@@ -52,8 +52,10 @@ function array(values: readonly string[]) {
 export function codexMcp(session: Session) {
   const env: Record<string, string> = { [tokenEnv]: session.token, [grantEnv]: session.grant };
   const args: string[] = [];
-  const option = (name: string, field: string, value: string) =>
-    args.push("-c", `mcp_servers.${toml(name)}.${field}=${value}`);
+  const option = (name: string, field: string, value: string) => {
+    if (!/^[a-z][a-z0-9_-]*$/.test(name)) throw new Error("Invalid MCP server name");
+    args.push("-c", `mcp_servers.${name}.${field}=${value}`);
+  };
   option("tokamaq", "url", toml(session.url));
   option("tokamaq", "bearer_token_env_var", toml(tokenEnv));
   option("tokamaq", "env_http_headers", `{ ${toml(grantHeader)} = ${toml(grantEnv)} }`);

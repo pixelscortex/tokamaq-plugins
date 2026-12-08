@@ -52,13 +52,13 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
     <ScrollArea class="min-h-0 flex-1">
       <main data-part="mcp-settings" class="mx-auto flex max-w-thread flex-col gap-8 px-8 py-8">
         <header class="flex flex-col gap-2">
-          <h1 class="text-head font-semibold text-ink">MCP settings</h1>
+          <h1 class="text-read font-semibold text-ink">MCP settings</h1>
           <p class="text-read text-ink-2">Choose the tools agents receive when a turn starts.</p>
         </header>
         <Show when={error()}>{(message) => <p role="alert" class="text-row text-removed">{message()}</p>}</Show>
         <section data-part="external-servers" class="flex flex-col gap-3">
           <div class="flex items-center justify-between gap-3">
-            <h2 class="text-head font-semibold">Registered servers</h2>
+            <h2 class="text-read font-semibold">Registered servers</h2>
             <Button variant="primary" onClick={() => setEditing("new")} disabled={busy() || Boolean(editing())}>
               Add server
             </Button>
@@ -96,7 +96,7 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
           <Show when={servers()?.length === 0}><p class="text-row text-ink-3">No servers registered.</p></Show>
         </section>
         <section data-part="plugin-tools" class="flex flex-col gap-3">
-          <h2 class="text-head font-semibold">Plugin tools</h2>
+          <h2 class="text-read font-semibold">Plugin tools</h2>
           <p class="text-row text-ink-2">Queries start enabled. Mutations and actions start disabled.</p>
           <Input aria-label="Filter plugin tools" placeholder="Find a tool" value={filter()}
             onInput={(event) => setFilter(event.currentTarget.value)} />
@@ -141,7 +141,7 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
           <Show when={tools.data() && groups().length === 0}><p class="text-row text-ink-3">No matching tools.</p></Show>
         </section>
         <section data-part="recent-calls" class="flex flex-col gap-3">
-          <h2 class="text-head font-semibold">Recent tool calls</h2>
+          <h2 class="text-read font-semibold">Recent tool calls</h2>
           <Show when={recent.data()?.length === 0}><p class="text-row text-ink-3">No tool calls yet.</p></Show>
           <For each={recent.data()}>
             {(call) => (
