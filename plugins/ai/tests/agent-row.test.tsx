@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/dom";
+import { screen, waitFor, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { render } from "@solidjs/web";
 import { afterEach, expect, test } from "vitest";
@@ -31,6 +31,8 @@ let installed: { id: string; name: string; info: Info }[] = [];
 let stored: JsonValue = null;
 let scoped: typeof installed | undefined;
 let scopedWait: Promise<void> | undefined;
+let fresh: typeof installed | undefined;
+let freshWait: Promise<void> | undefined;
 let requestedScope: JsonValue;
 let creator: JsonValue = { id: "local", name: "Sam" };
 let canRun = true;
@@ -60,7 +62,7 @@ function client(): TokamaqClient {
       return () => {};
     },
     query: async (name: string) => (name === "ai/turns:pending" ? active : answer(name)),
-    action: async (name: string, args: { threadId?: string; draft?: boolean; messageId?: string }) => {
+    action: async (name: string, args: { threadId?: string; draft?: boolean; messageId?: string; preferRemembered?: boolean }) => {
       actions.push(name);
       if (name === "chat/folders:resolve") return "/fixture";
       if (!hasMachine) return fail("noMachine", null);
@@ -74,6 +76,10 @@ function client(): TokamaqClient {
       if (args.threadId || args.draft) {
         requestedScope = args.threadId ?? "draft";
         await scopedWait;
+        if (args.preferRemembered === false) {
+          await freshWait;
+          if (fresh) return structuredClone(fresh) as unknown as JsonValue;
+        }
       }
       return structuredClone(
         (args.threadId || args.draft) && scoped ? scoped : installed,
@@ -146,6 +152,8 @@ afterEach(() => {
   stored = null;
   scoped = undefined;
   scopedWait = undefined;
+  fresh = undefined;
+  freshWait = undefined;
   requestedScope = null;
   creator = { id: "local", name: "Sam" };
   canRun = true;
@@ -176,6 +184,42 @@ test("with one agent, signed out, the agent picker still opens and asks again", 
   expect(isHeld(composer(undefined))).toBe(false);
   // The open popover hides the rest of the window from screen readers.
   expect(screen.getByRole("button", { name: chip("Solo · opus 5.5"), hidden: true })).toBeTruthy();
+});
+
+test("a fresh check replaces a remembered draft agent's readiness without switching agents", async () => {
+  const preferred = { id: "fixture-picker", name: "Fixture", info: ready };
+  const alternative = { id: "fixture-alternative", name: "Alternative", info: ready };
+  installed = [alternative, preferred];
+  mount(undefined);
+  await user.click(await screen.findByRole("button", { name: chip("Alternative · opus 5.5") }));
+  await user.click(within(await screen.findByRole("group", { name: "Fixture" })).getByRole("menuitemradio"));
+  await user.keyboard("{Escape}");
+  await screen.findByRole("button", { name: chip("Fixture · opus 5.5") });
+
+  for (const [result, message] of [
+    [{ ...ready, signedIn: false, models: [] }, "Fixture is signed out. Sign in, then come back."],
+    [{ ...ready, installed: false, signedIn: false, models: [] }, "Fixture isn't installed. Install it, then try again."],
+    [{ ...ready, problem: { kind: "CannotRun", message: "Fixture couldn't run." }, models: [] }, "Fixture couldn't run."],
+  ] as const) {
+    let finish!: () => void;
+    freshWait = new Promise((resolve) => (finish = resolve));
+    scoped = [alternative, { ...preferred, info: { ...ready, remembered: true } }];
+    fresh = [alternative, { ...preferred, info: result }];
+    await user.click(screen.getByRole("button", { name: chip("Fixture · opus 5.5") }));
+    await user.keyboard("{Escape}");
+    expect(isHeld(composer(undefined))).toBe(false);
+    finish();
+    await screen.findByText(message);
+    expect(isHeld(composer(undefined))).toBe(true);
+    expect(screen.getByRole("button", { name: chip("Fixture") })).toBeTruthy();
+
+    scoped = installed;
+    fresh = installed;
+    await user.click(screen.getByRole("button", { name: chip("Fixture") }));
+    await user.keyboard("{Escape}");
+    await screen.findByRole("button", { name: chip("Fixture · opus 5.5") });
+    expect(isHeld(composer(undefined))).toBe(false);
+  }
 });
 
 test("an open thread waits for its profile's agent status before showing a local sign-out", async () => {

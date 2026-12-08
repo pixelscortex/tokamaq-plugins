@@ -1,8 +1,9 @@
+import { setupReason } from "../../ai/src/shared/turn-shared.ts";
 import { isRunner } from "../../../tests/support/paths.mjs";
 // Drive the installed Codex provider through chat and ai on a real server.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { homedir } from "node:os";
 import { agentTurns, stopBeforePrompt } from "../../../tests/fake-agent/agent-turn.mjs";
@@ -75,8 +76,8 @@ try {
         CODEX_HOME: process.env.CODEX_HOME || join(homedir(), ".codex"),
       })
     : replayClient;
-  const info = async (client) => {
-    const codex = (await client.action(ai.agents.list, {})).find((agent) => agent.id === "codex");
+  const info = async (client, args = {}) => {
+    const codex = (await client.action(ai.agents.list, args)).find((agent) => agent.id === "codex");
     assert.equal(codex?.name, "Codex");
     assert.match(codex.info.install, /@openai\/codex/);
     assert.equal(codex.info.signIn, "codex login");
@@ -120,12 +121,41 @@ try {
     assert.equal(noModels.problem?.message, "Could not load Codex models. Try again.");
     const keychain = join(codexHome, "keychain");
     await writeFile(status, "models-account\n");
-    await writeFile(keychain, "first");
-    assert.deepEqual((await info(replayClient)).models.map(({ id }) => id), ["fixture-model"]);
+    const warm = () => info(replayClient, { preferRemembered: true });
+    const check = () => info(replayClient);
+    const seed = async () => {
+      await writeFile(keychain, "first");
+      assert.deepEqual((await check()).models.map(({ id }) => id), ["fixture-model"]);
+      assert.equal((await warm()).remembered, true);
+    };
+    await seed();
+    await writeFile(keychain, "signed-out");
+    assert.equal(setupReason("Codex", await check(), false), "Codex is signed out. Sign in, then come back.");
+    assert.equal((await warm()).signedIn, false, "logout invalidates the remembered sign-in");
+
+    await seed();
+    await writeFile(keychain, "cannot-run");
+    assert.equal((await check()).problem?.kind, "CannotRun");
+    assert.equal((await warm()).problem?.kind, "CannotRun", "a definite launch failure invalidates the catalog");
+
+    await seed();
+    const executable = join(path, "codex");
+    await rename(executable, `${executable}.parked`);
+    try {
+      const shim = join(missingPath, "codex");
+      if (existsSync(shim)) await cp(shim, executable);
+      assert.equal(setupReason("Codex", await check(), false), "Codex isn't installed. Install it, then try again.");
+      assert.deepEqual((await warm()).models, []);
+    } finally {
+      await rename(`${executable}.parked`, executable);
+    }
+    await seed();
+    console.log("Codex discovery replay: fresh sign-out, launch failure and missing CLI replace remembered readiness.");
+
     await writeFile(keychain, "first-empty");
-    assert.deepEqual((await info(replayClient)).models.map(({ id }) => id), ["fixture-model"]);
+    assert.deepEqual((await check()).models.map(({ id }) => id), ["fixture-model"]);
     await writeFile(keychain, "second-empty");
-    assert.equal((await info(replayClient)).problem?.kind, "ModelsUnavailable");
+    assert.equal((await check()).problem?.kind, "ModelsUnavailable");
     passed("model fallback follows the CLI account even when the credential file is unchanged");
     await writeFile(status, "old\n");
     assert.match((await info(replayClient)).updateRequired, /Codex needs Codex CLI/);
@@ -189,6 +219,10 @@ try {
     await within((async () => {
       while ((await discovered()).split("account/read").length < 3) await Bun.sleep(20);
     })(), "background account/read", 5_000);
+    const remembered = await info(agentClient, { preferRemembered: true });
+    assert.equal(remembered.remembered, true);
+    assert.deepEqual(remembered.models.map(({ id }) => id), [model]);
+    assert.equal(setupReason("Codex", remembered, false), undefined);
     const warmStart = Date.now();
     assert.equal((await start("warm")).row.state, "done");
     const warmMs = Date.now() - warmStart;
@@ -589,6 +623,7 @@ fi
 case "$1" in
   --version)
     case "$status" in
+      models-account) [ "$(cat "$CODEX_HOME/keychain")" != cannot-run ] || exit 126; echo 'codex-cli 0.170.0' ;;
       version-error) printf '%s\\n' 'Codex test executable failed' 'second line' >&2; exit 42 ;;
       models-slow|models-over-budget) exec ${shellQuote(bunPath())} -e 'await Bun.sleep(9000); console.log("codex-cli 0.170.0")' ;;
       stop-discovery) exec ${shellQuote(bunPath())} ${shellQuote(startup)} codex version-wait "$CODEX_HOME/startup.pid" ;;

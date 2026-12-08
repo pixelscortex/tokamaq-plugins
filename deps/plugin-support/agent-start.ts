@@ -319,6 +319,8 @@ export function agentDiscovery<T extends Ready>(name: Name) {
           return answer;
         }).catch((cause) => {
           reject(cause);
+          if (cause instanceof StartFailure && (cause.kind === "NotInstalled" || cause.kind === "CannotRun"))
+            good.delete(key);
           if (!signal?.aborted && snapshot && Date.now() - snapshot.at < CATALOG_MAX_AGE_MS &&
             (cause instanceof StartFailure && (
               cause.kind === "ModelsUnavailable" && snapshot.account === account ||

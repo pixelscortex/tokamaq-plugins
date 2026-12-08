@@ -185,8 +185,11 @@ budget across discovery and opening the CLI. First use waits inside that
 budget in the existing starting state. A known account's sign-in and model
 choices can be reused for 24 hours while discovery refreshes in the
 background. The picker and turns share discovery for each agent and CLI
-home; a known credential change invalidates the remembered choices. A
-failed background refresh does not end a running turn. Startup diagnostics
+home. Opening the picker requests a fresh check and keeps showing its last
+answer while waiting. A definite sign-out, missing CLI, or CLI that cannot
+run replaces that answer and holds Send without switching the selected agent.
+A known credential change invalidates the remembered choices. A failed
+background refresh does not end a running turn. Startup diagnostics
 are for the selected agent and contain the step, elapsed milliseconds, and
 the program path with the home prefix and email components obscured.
 
