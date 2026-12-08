@@ -10,6 +10,7 @@ type References = {
   };
   readonly "task-data": {
     readonly "attach": ReferenceFromDefinition<typeof import("../task-data")["attach"]>;
+    readonly "cancelOwned": ReferenceFromDefinition<typeof import("../task-data")["cancelOwned"]>;
     readonly "failedToCreate": ReferenceFromDefinition<typeof import("../task-data")["failedToCreate"]>;
     readonly "hasWorktree": ReferenceFromDefinition<typeof import("../task-data")["hasWorktree"]>;
     readonly "readOwned": ReferenceFromDefinition<typeof import("../task-data")["readOwned"]>;
@@ -22,6 +23,7 @@ export const internal: References = createApi("ai", [
   "mcpTicket:clear",
   "mcpTicket:issue",
   "task-data:attach",
+  "task-data:cancelOwned",
   "task-data:failedToCreate",
   "task-data:hasWorktree",
   "task-data:readOwned",

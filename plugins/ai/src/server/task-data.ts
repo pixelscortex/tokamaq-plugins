@@ -6,7 +6,7 @@ import { taskWorkspace, who } from "./schema";
 import { limitRefusal, taskIsOpen } from "./task-limits";
 
 import { agentSettings, queueMessage } from "./turns";
-import { isWorktreeTask } from "./task-lifecycle";
+import { isWorktreeTask, stopTask } from "./task-lifecycle";
 import { requireFolder } from "./folder-access";
 
 export type Task = Doc<Model, "tasks">;
@@ -130,4 +130,16 @@ export const failedToCreate = internalMutation({
 export const hasWorktree = internalQuery({
   args: { turnId: v.id("turns") },
   handler: ({ db }, { turnId }) => isWorktreeTask(db, turnId),
+});
+
+export const cancelOwned = internalMutation({
+  args: { taskId: v.id("tasks") },
+  async handler(ctx, { taskId }): Promise<Refusal | { task: Task }> {
+    const current = await parent(ctx);
+    if ("error" in current) return current;
+    const task = await ctx.db.get(taskId);
+    if (task?.parentTurnId !== current.turnId || task.owner !== ctx.auth.user.id)
+      return { error: "That task does not belong to this turn." };
+    return { task: await stopTask(ctx, task, "stopped: parent cancelled", ctx.auth.user) };
+  },
 });

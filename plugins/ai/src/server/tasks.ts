@@ -3,7 +3,6 @@ import { api as chat } from "plugin:chat/server";
 import { agent } from "../contracts";
 import { offered } from "../shared/offered";
 import { setupReason } from "../shared/turn-shared";
-import { api } from "./_generated/api";
 import { internal } from "./_generated/internal";
 import { infoOf } from "./agents";
 import { taskWorkspace } from "./schema";
@@ -113,16 +112,7 @@ export const cancel = action({
   description: "Stop a child task started by your turn. Its thread and files are kept.",
   args: { taskId: v.id("tasks") },
   async handler(ctx, { taskId }) {
-    const current = await ctx.runQuery(internal["task-data"].readOwned, { taskId });
-    if ("error" in current) return refused(current.error);
-    if (current.task.childTurnId && taskIsOpen(current.task)) {
-      const turnId = current.task.childTurnId;
-      try {
-        await ctx.runMutation(api.turns.requestStop, { turnId });
-      } catch {
-        await ctx.runMutation(api.turns.cancelQueued, { turnId }).catch(() => undefined);
-      }
-    }
-    return result(current.task);
+    const current = await ctx.runMutation(internal["task-data"].cancelOwned, { taskId });
+    return "error" in current ? refused(current.error) : result(current.task);
   },
 });

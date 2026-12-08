@@ -18,7 +18,8 @@ import { putStep, summary } from "./_steps";
 import { save } from "./choices";
 import { folderAccess, requireFolder } from "./folder-access";
 import { append, jsonBytes, line, LINE_CHARS, PLAN_BYTES, TASKS_MAX, TEXT_BYTES } from "./limits";
-import { taskEnded, taskStarted } from "./task-lifecycle";
+import { cancelQueuedTurn, markTurnStop } from "./stop-turn";
+import { stopParentTasks, taskEnded, taskStarted } from "./task-lifecycle";
 import { access, question, stepReport, task, usage, who } from "./schema";
 
 /**
@@ -498,11 +499,7 @@ export const stopQueued = mutation({
 });
 
 async function cancelStaged(ctx: MutationContext<Model>, turn: Turn) {
-  await ctx.use(chat).deliverMessage({
-    messageId: turn.messageId as ArgsOf<typeof chat.deliverMessage>["messageId"],
-    stopped: true,
-  });
-  await ctx.db.patch(turn._id, { state: "stopped", finishedAt: Date.now() });
+  await cancelQueuedTurn(ctx, turn);
   await taskEnded(ctx.db, turn, "stopped");
 }
 
@@ -742,10 +739,10 @@ export const stop = mutation({
   },
 });
 
-async function markStop({ db, auth }: MutationContext<Model>, turn: Turn) {
-  if (turn.stoppingAt !== undefined) return;
-  const { id, name } = auth.user;
-  await db.patch(turn._id, { stoppingAt: Date.now(), stoppedBy: { id, name } });
+async function markStop(ctx: MutationContext<Model>, turn: Turn) {
+  const { id, name } = ctx.auth.user;
+  await markTurnStop(ctx, turn, { id, name });
+  await stopParentTasks(ctx, turn, "stopped", { id, name });
 }
 
 /** The sender's Runner checks for a stop requested from another window or device. */
@@ -828,6 +825,7 @@ export const finish = mutation({
         ? {}
         : { sessionId: line(sessionId), ...(sessionHome && { sessionHome: line(sessionHome) }) }),
     });
+    await stopParentTasks(ctx, turn, state);
     await taskEnded(ctx.db, turn, state, reason, taskPaths);
     return state;
   },
