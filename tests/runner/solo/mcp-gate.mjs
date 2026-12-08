@@ -10,7 +10,7 @@ const chat = createApi("chat");
 const ai = createApi("ai");
 const tools = ["chat__threads__get", "chat__threads__rename"];
 
-async function configMetadata(agent) {
+export async function configMetadata(agent) {
   const personal = process.env.HOME;
   if (!personal) throw new Error("HOME is required to verify CLI configuration metadata");
   const claude = process.env.CLAUDE_CONFIG_DIR || join(personal, ".claude");

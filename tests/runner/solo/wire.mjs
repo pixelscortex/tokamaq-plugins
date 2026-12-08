@@ -16,7 +16,16 @@ const env = passToReal
   : process.env;
 const child = spawn(command, args, { env, stdio: ["pipe", activity ? "pipe" : "inherit", "inherit"] });
 let marker, flushActivity;
-let mcpConfig;
+let mcpConfig, config;
+const scan = process.env.SOLO_MCP_SCAN;
+const scanLaunch = () => {
+  if (!scan) return undefined;
+  const secrets = JSON.parse(readFileSync(scan, "utf8"));
+  const string = JSON.stringify({ args, env, config });
+  const names = config ? Object.keys(config.mcpServers ?? {})
+    : [...new Set(args.flatMap((arg) => /^mcp_servers\.([^.]+)/.exec(arg)?.[1] ?? []))];
+  return { names, clean: !secrets.some((value) => string.includes(value)) };
+};
 let turnHeaders = agent === "codex" && process.env.TOKAMAQ_MCP_BEARER
   ? { Authorization: "Bearer " + process.env.TOKAMAQ_MCP_BEARER,
       "Tokamaq-Caller-Grant": process.env.TOKAMAQ_MCP_GRANT } : undefined;
@@ -27,7 +36,8 @@ if (capture && agent === "claude") {
     mcpConfig = root && relative(root, args[index + 1]);
     if (!/^mcp-turns\/turn-\d+-[A-Za-z0-9]+\/claude\.json$/.test(mcpConfig ?? ""))
       throw new Error("Claude MCP configuration is outside its private turn directory");
-    turnHeaders = JSON.parse(readFileSync(args[index + 1], "utf8")).mcpServers.tokamaq.headers;
+    config = JSON.parse(readFileSync(args[index + 1], "utf8"));
+    turnHeaders = config.mcpServers.tokamaq.headers;
   }
 }
 if (activity) {
@@ -80,7 +90,7 @@ async function identify(line) {
         captured = fetch(capture, {
           method: "POST",
           body: JSON.stringify({ marker, token: turnHeaders.Authorization.replace(/^Bearer /, ""), grant: turnHeaders["Tokamaq-Caller-Grant"],
-            mcpConfig, ownLogin: (agent === "codex" ? process.env.CODEX_HOME?.endsWith("/codex")
+            mcpConfig, launch: scanLaunch(), ownLogin: (agent === "codex" ? process.env.CODEX_HOME?.endsWith("/codex")
               : process.env.CLAUDE_CONFIG_DIR?.endsWith("/claude")) ?? false, agent }),
         }).catch(() => {});
       }

@@ -37,7 +37,7 @@ exit "$status"
   await mkdir(bin, { mode: 0o755 });
   await writeFile(launches, "", { mode: 0o600 });
   const mcpEnv = mcpFixture
-    ? `export SOLO_MCP_CAPTURE=${quote(mcpFixture)} SOLO_TOOL_ACTIVITY=${quote(join(root, "tool-activity"))}`
+    ? `export SOLO_MCP_CAPTURE=${quote(mcpFixture)} SOLO_TOOL_ACTIVITY=${quote(join(root, "tool-activity"))}\n[ ! -f ${quote(join(root, "mcp-audit"))} ] || export SOLO_MCP_SCAN=${quote(join(root, "mcp-audit"))}`
     : "";
   const commands = {
     codex: `case "$1" in

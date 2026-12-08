@@ -21,7 +21,7 @@ const ping = createApi("abc").hello.ping;
 const terminal = new Set(["done", "stopped", "failed", "interrupted"]);
 const mainIds = ["chat", "ai", "code", "claude", "codex"];
 
-export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcpFixture } = {}) {
+export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcpFixture, proxy = false } = {}) {
   const ids = mcpFixture ? [...mainIds, "mcp"] : mainIds;
   const home = join(root, "home");
   const plugins = join(root, "plugins");
@@ -122,6 +122,13 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
       await symlink(join(import.meta.dirname, "../../../node_modules"), join(probe, "node_modules"));
       buildPlugin(probe, process.execPath, env);
       await cp(join(probe, "dist"), join(plugins, "mcp-probe", "dist"), { recursive: true });
+      if (proxy) {
+        const source = join(sources, "mcp-source-fixture");
+        await cp(join(import.meta.dirname, "../../server/fixtures/mcp-source"), source, { recursive: true });
+        await symlink(join(import.meta.dirname, "../../../node_modules"), join(source, "node_modules"));
+        buildPlugin(source, process.execPath, env);
+        await cp(join(source, "dist"), join(plugins, "mcp-source-fixture", "dist"), { recursive: true });
+      }
     } else await buildPluginsIn(sources, ids, env);
     for (const id of ids) await cp(join(sources, id, "dist"), join(plugins, id, "dist"), { recursive: true });
     ({ launches, cliEnvNames, loadAudit } = await installCommands(root, env, realAgents, pluginReload ? binaries : undefined, mcpFixture));
