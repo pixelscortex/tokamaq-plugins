@@ -51,12 +51,15 @@ export async function mcpGate({ app, step, root, realAgents, mcpFixture: fixture
   let bearer;
   const release = fixture.holdNext();
   const windowId = "mcp-gate";
-  const command = "printf tokamaq-approval";
+  const command = agent.id === "codex"
+    ? `touch "${join(root, "tokamaq-approval")}"`
+    : "touch tokamaq-approval";
   const askPrompt = realAgents.length
-    ? ` Then ask for approval to run the unrelated shell command \`${command}\` (Codex: explicitly request escalated sandbox permissions). If denied, finish without retrying.`
+    ? ` Then use the shell tool to run exactly \`${command}\`. If approval is denied, finish without retrying.`
     : " MCP approval probe.";
   const prompt = `First use the Tokamaq MCP tool chat__threads__get with ${JSON.stringify({ threadId: thread.threadId })} to read the current title. Then use chat__threads__rename with these exact arguments: ${JSON.stringify({ threadId: thread.threadId, title: expected })}. Copy the full threadId including its prefix.${ask ? askPrompt : " Do not use the shell."}`;
   let asked = false;
+  let gateError;
   try {
     const turn = await step(`${agent.id} (${agent.model}): read and rename the thread`, async () => {
       const result = await app.sendAndWait(thread, prompt, {
@@ -76,8 +79,15 @@ export async function mcpGate({ app, step, root, realAgents, mcpFixture: fixture
             release();
           }
           if (ask) {
-            const question = await app.poll("unrelated shell command asks", async () =>
-              (await window.query(ai.turns.questions, {})).find(({ turnId }) => turnId === value.turnId), 55_000);
+            const question = await app.poll("unrelated shell command asks", async () => {
+              const found = (await window.query(ai.turns.questions, {})).find(({ turnId }) => turnId === value.turnId);
+              if (found) return found;
+              const row = (await window.query(ai.turns.list, { threadId: value.threadId })).find(({ _id }) => _id === value.turnId);
+              if (!row || !["done", "stopped", "failed"].includes(row.state)) return;
+              const { steps = [] } = await app.turnSteps(value) ?? {};
+              const called = tools.filter((name) => steps.some((item) => item.title.includes(name) && item.state === "done"));
+              throw new Error(`The turn ended (${row.state}) without a shell approval; completed MCP tools: ${called.join(", ") || "none"}`);
+            }, 55_000);
             assert.equal(question.action, "run");
             assert.ok(question.subject.includes("tokamaq-approval"));
             assert.equal(await window.action(ai.run.answer, {
@@ -113,10 +123,16 @@ export async function mcpGate({ app, step, root, realAgents, mcpFixture: fixture
       assert.equal(response.status, 401);
     });
     return { agent: agent.id, model: agent.model, access: ask ? "ask" : "full", tools, title: expected, shellAsked: asked };
+  } catch (error) {
+    gateError = error;
+    throw error;
   } finally {
     release();
     if (realAgents.length) await step("Verify personal CLI config size and mtime", async () => {
       assert.deepEqual(await configMetadata(agent.id), configBefore);
+    }).catch((configError) => {
+      if (!gateError) throw configError;
+      throw new AggregateError([gateError, configError], `${gateError.message}\n${configError.message}`);
     });
   }
 }
