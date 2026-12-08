@@ -6,7 +6,8 @@ import type { CallerActionContext } from "@tokamaq/sdk";
 import { deleteBranchAt, folderPath, readGit, readGitUntil, repository, writeWorktree } from "./git";
 import { ancestors, isFullLocalPath, join, pathKey, resolveGitPath, samePath } from "./paths";
 
-export type WorktreeLocation = { path: string; reservedPath: string; recovery?: { path: string } | null };
+type Registration = { path: string; gitDir: string };
+export type WorktreeLocation = Registration & { reservedPath: string; recovery?: Registration | null };
 
 type Identity = { gitCommonDir: string; gitDir: string };
 export type Worktree = Identity & { repoRoot: string; path: string; reservedPath: string; branch: string; baseCommit: string; prefix: string };
@@ -121,13 +122,27 @@ export async function checkWorktreeLocation(path: string, repoRoot: string, othe
   const found = await canonicalPath(path);
   if (inside(found, repoRoot) || inside(found, await canonicalPath(repoRoot)))
     throw new Error("A thread’s worktree cannot be inside the original Git repository.");
+  const nested = "A thread’s worktree cannot be inside or contain another thread’s worktree.";
+  const gitDirs = new Set<string>();
   for (const other of others) {
+    gitDirs.add(pathKey(other.gitDir));
+    if (other.recovery) gitDirs.add(pathKey(other.recovery.gitDir));
     for (const location of [other.path, other.reservedPath, other.recovery?.path]) {
       if (!location) continue;
       const canonical = await canonicalPath(location);
       if ([location, canonical].some((root) => inside(found, root) || inside(root, found)))
-        throw new Error("A thread’s worktree cannot be inside or contain another thread’s worktree.");
+        throw new Error(nested);
     }
+  }
+  if (!gitDirs.size) return;
+  for (const root of [found, ...ancestors(found)]) {
+    const link = join(root, ".git");
+    const stat = await lstat(link).catch(() => undefined);
+    if (!stat?.isFile() || stat.size > 128 * 1024) continue;
+    const target = /^gitdir: (.+)\r?\n?$/.exec(await readFile(link, "utf8"))?.[1];
+    if (!target) continue;
+    const gitDir = await realpath(resolveGitPath(root, target)).catch(() => undefined);
+    if (gitDir && gitDirs.has(pathKey(gitDir))) throw new Error(nested);
   }
 }
 

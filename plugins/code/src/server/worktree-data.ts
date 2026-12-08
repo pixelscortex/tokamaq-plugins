@@ -132,7 +132,7 @@ export const otherLocations = query({
   handler: async ({ db, auth }, { threadId }) =>
     (await deviceRows(db, auth.device.id).collect())
       .filter((row) => row.userId === auth.user.id && row.threadId !== threadId)
-      .map(({ path, reservedPath, recovery }) => ({ path, reservedPath, recovery: recovery ?? null })),
+      .map(({ path, gitDir, reservedPath, recovery }) => ({ path, gitDir, reservedPath, recovery: recovery ?? null })),
 });
 
 function within(path: string, root: string) {

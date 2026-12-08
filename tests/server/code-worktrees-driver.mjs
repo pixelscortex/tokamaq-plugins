@@ -285,7 +285,7 @@ async function rejectsNestedWorktrees(desk) {
   await writeFile(join(parent, "agent.txt"), "base\n");
   commit(parent, "Initial");
   const other = await start(desk, parent, "Other thread");
-  for (const container of [parent, other.folder]) {
+  async function rejectInside(container) {
     const thread = await start(desk, parent, prompt("Moved thread", "must not run\n"));
     const args = { threadId: thread.threadId };
     const { branch } = await desk.action(code.worktrees.status, args);
@@ -302,6 +302,11 @@ async function rejectsNestedWorktrees(desk) {
     assert.equal(await readFile(join(dest, "agent.txt"), "utf8"), "base\n");
     assert.ok(git(parent, "branch", "--list", branch).includes(branch));
   }
+  await rejectInside(parent);
+  await rejectInside(other.folder);
+  const movedOther = join(h.home, "another thread moved outside the app");
+  await rename(other.folder, movedOther);
+  await rejectInside(movedOther);
   const kept = await desk.action(chat.threads.removeLocal, { threadId: other.threadId });
   assert.ok(kept?.warning?.includes(other.folder));
   console.log("worktrees: Locate, turns and Close protected the picked repository and other worktrees");
