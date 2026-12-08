@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { createApi } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
-import { rpc } from "./mcp-fixtures.mjs";
+import { rpc, waitForCapture } from "./mcp-fixtures.mjs";
 import { realModel } from "./scenarios.mjs";
 
 const mcp = createApi("mcp");
@@ -125,7 +125,7 @@ export async function mcpGate({ app, step, root, realAgents, mcpFixture: fixture
   thread.threadId = (await makeThread()).threadId;
   const other = (await makeThread()).threadId;
   const expected = `MCP-OK-${agent.id}`;
-  let bearer;
+  let bearer, captureMs;
   const release = fixture.holdNext();
   const windowId = "mcp-gate";
   const askPrompt = realAgents.length
@@ -141,14 +141,11 @@ export async function mcpGate({ app, step, root, realAgents, mcpFixture: fixture
   try {
     turn = await step(`${agent.id} (${agent.model}): read and rename the thread`, async () => {
       const result = await app.sendAndWait(thread, prompt, {
-        signal, windowId, access, timeout: 90_000, onFailure: diagnostics, onTurn: async (value) => {
+        signal, windowId, access, onFailure: diagnostics, onTurn: async (value) => {
           try {
-            bearer = await app.poll("observed CLI bearer", async () => {
-              const capture = fixture.captures.get(value.marker);
-              if (capture) return capture;
-              const row = await rowOf(window, value);
-              if (terminal(row?.state)) throw new Error(`The turn ended (${row.state}) before CLI received MCP: ${row.error ?? "no agent error"}`);
-            }, 35_000);
+            const waiting = performance.now();
+            bearer = await waitForCapture(app, fixture, value, realAgents.length > 0);
+            captureMs = Math.round(performance.now() - waiting);
             configFiles.during = await privateConfigs(root);
             assert.deepEqual(configFiles.during, agent.id === "claude" ? [bearer.mcpConfig] : []);
             const listed = await probe("tools/list", {}, bearer);
@@ -204,7 +201,7 @@ export async function mcpGate({ app, step, root, realAgents, mcpFixture: fixture
       configFiles.after = await privateConfigs(root);
       assert.deepEqual(configFiles.after, []);
     });
-    return { agent: agent.id, model: agent.model, access: ask ? "ask" : "full", tools, title: expected, shellAsked: asked, configFiles, maintained };
+    return { agent: agent.id, model: agent.model, access: ask ? "ask" : "full", tools, title: expected, shellAsked: asked, captureMs, configFiles, maintained };
   } catch (error) {
     gateError = turn ? new Error(`${error.message}\n${await diagnostics(turn)}`, { cause: error }) : error;
     throw gateError;

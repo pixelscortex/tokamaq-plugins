@@ -15,7 +15,7 @@ const env = passToReal
     ["TOKAMAQ_MCP_BEARER", "TOKAMAQ_MCP_GRANT"].includes(name)))
   : process.env;
 const child = spawn(command, args, { env, stdio: ["pipe", activity ? "pipe" : "inherit", "inherit"] });
-let marker, flushActivity;
+let marker, flushActivity, reportActivity, turnRequest;
 let mcpConfig, config;
 const scan = process.env.SOLO_MCP_SCAN;
 const scanLaunch = () => {
@@ -42,15 +42,25 @@ if (capture && agent === "claude") {
 }
 if (activity) {
   const pending = [];
-  const observe = toolActivity(agent, (tool) => {
+  reportActivity = (tool) => {
     if (marker) appendFileSync(`${activity}-${marker}.jsonl`, JSON.stringify(tool) + "\n", { mode: 0o600 });
     else if (pending.length < 50) pending.push(tool);
-  });
+  };
+  const observe = toolActivity(agent, reportActivity);
   flushActivity = () => {
     for (const tool of pending.splice(0)) appendFileSync(`${activity}-${marker}.jsonl`, JSON.stringify(tool) + "\n", { mode: 0o600 });
   };
   const output = createInterface({ input: child.stdout });
   output.on("line", (line) => {
+    if (capture && marker) {
+      let frame;
+      try { frame = JSON.parse(line); } catch {}
+      const accepted = agent === "codex"
+        ? (frame?.method === "turn/started" ||
+          (turnRequest !== undefined && frame?.id === turnRequest && frame.result?.turn?.id))
+        : frame?.type === "system" && frame.subtype === "init";
+      if (accepted) reportActivity({ id: "turn-accepted", name: "turn accepted", outcome: "running" });
+    }
     observe(line);
     process.stdout.write(line + "\n");
   });
@@ -78,6 +88,7 @@ async function identify(line) {
   // Retain the turn-to-group association without recording any request contents.
   if (!line.includes("SOLO_HARNESS_TURN=")) return line;
   const frame = JSON.parse(line);
+  if (agent === "codex" && frame.method === "turn/start") turnRequest = frame.id;
   const fields = agent === "codex" && frame.method === "turn/start" ? frame.params.input
     : agent === "claude" && frame.type === "user" ? frame.message.content : [];
   let captured;
@@ -86,13 +97,17 @@ async function identify(line) {
       marker = value;
       appendFileSync(launches, `${marker}\t${group}\n`);
       flushActivity?.();
+      if (capture && !turnHeaders)
+        reportActivity?.({ id: "capture", name: "MCP launch credentials", outcome: "missing" });
       if (capture && turnHeaders) {
         captured = fetch(capture, {
           method: "POST",
           body: JSON.stringify({ marker, token: turnHeaders.Authorization.replace(/^Bearer /, ""), grant: turnHeaders["Tokamaq-Caller-Grant"],
             mcpConfig, launch: scanLaunch(), ownLogin: (agent === "codex" ? process.env.CODEX_HOME?.endsWith("/codex")
               : process.env.CLAUDE_CONFIG_DIR?.endsWith("/claude")) ?? false, agent }),
-        }).catch(() => {});
+        }).then((response) => {
+          if (!response.ok) reportActivity?.({ id: "capture", name: "MCP fixture capture", outcome: `HTTP ${response.status}` });
+        }, () => reportActivity?.({ id: "capture", name: "MCP fixture capture", outcome: "unreachable" }));
       }
       return "";
     });

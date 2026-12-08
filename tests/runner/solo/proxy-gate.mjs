@@ -4,7 +4,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createApi, isFailure } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
 import { configMetadata } from "./mcp-gate.mjs";
-import { rpc } from "./mcp-fixtures.mjs";
+import { rpc, waitForCapture } from "./mcp-fixtures.mjs";
 import { realModel } from "./scenarios.mjs";
 
 const mcp = createApi("mcp");
@@ -36,24 +36,13 @@ export async function proxyGate({ app, step, root, realAgents, mcpFixture, upstr
   const target = () => app.mcp.origin + "/plugins/mcp/turn";
   const probe = (method, params, session) => rpc(target(), method, params, session, { "x-tokamaq-test-probe": "true" });
   const call = (name, args, session) => probe("tools/call", { name, arguments: args }, session);
-  const capture = (turn) => {
-    let checkedAt = 0;
-    return app.poll("CLI receives the turn endpoint", async () => {
-      const session = mcpFixture.captures.get(turn.marker);
-      if (session) return session;
-      const now = Date.now();
-      if (now - checkedAt < 500) return;
-      checkedAt = now;
-      const rows = await window().query(ai.turns.list, { threadId: turn.threadId });
-      const row = rows.find(({ _id }) => _id === turn.turnId);
-      if (row && ["done", "stopped", "failed", "interrupted"].includes(row.state))
-        throw new Error(`The turn ended (${row.state}) before CLI received MCP: ${row.error ?? "no agent error"}`);
-    }, realAgents.length ? 65_000 : 25_000);
-  };
+  const capture = (turn) => waitForCapture(app, mcpFixture, turn, realAgents.length > 0);
   const diag = async (turn) => {
     const activities = await app.plugin.agentActivity(turn.marker);
-    upstream.assertClean(activities, "agent diagnostics");
+    const bootstrap = activities.length ? [] : await app.plugin.agentActivity("bootstrap");
+    upstream.assertClean([activities, bootstrap], "agent diagnostics");
     return "Agent tools: " + JSON.stringify(activities.map(({ name, outcome, exitCode }) => ({ name, outcome, exitCode }))) +
+      (bootstrap.length ? "\nCLI startup: " + JSON.stringify(bootstrap) : "") +
       "\nEndpoint requests: " + JSON.stringify(app.mcp.requests());
   };
   await mkdir(folder);
@@ -247,21 +236,39 @@ export async function proxyGate({ app, step, root, realAgents, mcpFixture, upstr
 
   await step("Stop a slow call and kill the stdio process tree", async () => {
     const from = (await getEvents()).length;
-    const thread = await app.startThread(folder, fake);
-    const agent = realAgents.length ? agents[0] : fake;
-    thread.agent = agent;
-    let session;
-    const turn = await app.sendAndWait(thread, realAgents.length
-      ? 'Call the tool stdio__slow now. Do not run any other command.'
-      : "MCP proxy slow marker stopped", {
-      signal, onTurn: async (turn) => {
-        session = await capture(turn);
-        await app.poll("slow call started", async () => (await getEvents()).slice(from).some(({ tool }) => tool === "slow"), 35_000);
-        await app.requestLocalStop(turn);
-      },
-    });
-    assert.equal(turn.state, "stopped");
-    await after(turn, session, from);
+    const real = realAgents.length > 0;
+    const thread = await app.startThread(folder, real ? agents[0] : fake);
+    const marker = "stopped";
+    let session, current, pending, settled = false;
+    try {
+      const turn = await app.sendAndWait(thread, real
+        ? "Write a detailed explanation of how a sundial works. Do not use any tools."
+        : `MCP proxy slow marker ${marker}`, {
+        signal, onTurn: async (turn) => {
+          current = turn;
+          session = await capture(turn);
+          if (real) {
+            await app.poll("real CLI starts the turn", async () =>
+              (await app.plugin.agentActivity(turn.marker)).some(({ name }) => name === "turn accepted"), 15_000);
+            pending = call("stdio__slow", { marker }, session).finally(() => { settled = true; });
+            void pending.catch(() => {});
+          }
+          await app.poll("fixture receives the slow call", async () =>
+            (await getEvents()).slice(from).some((entry) => entry.tool === "slow" && entry.marker === marker), 5_000);
+          assert.equal(settled, false, "The slow call ended before Stop");
+          assert.equal(await app.requestLocalStop(turn), null);
+        },
+      });
+      assert.equal(turn.state, "stopped");
+      if (pending) {
+        const { status, result, error } = await pending;
+        assert.equal(result?.isError, true, `The slow call did not return a tool error on Stop (HTTP ${status}, RPC ${error?.code ?? "none"})`);
+      }
+      await after(turn, session, from);
+    } catch (error) {
+      const events = (await getEvents()).slice(from).map(({ tool, spawned, pid }) => ({ tool, spawned, pid }));
+      throw new Error(`${error.message}\nStdio events: ${JSON.stringify(events)}\n${await diag(current ?? {})}`, { cause: error });
+    }
   });
 
   if (!realAgents.length) await step("Forward unvalidated replies without replacing either hub; edits stop both", async () => {
