@@ -1,0 +1,126 @@
+plugins/mcp/src/server/servers.ts
+  s_98943b01aa9467::t_64440de96c526a 8-10,75,77,122
+  s_f36e6430de3a08::t_d5ec566fb87e6c 92-93
+plugins/mcp/src/client/api.tsx
+  s_98943b01aa9467::t_64440de96c526a 66,82
+plugins/claude/src/server/mcp-files.ts
+  s_98943b01aa9467::t_64440de96c526a 1
+  s_98943b01aa9467::t_37813c666abd66 52-64
+  s_98943b01aa9467::t_efbc4687fd3818 2-51,65-67
+tests/runner/solo/mcp-gate.mjs
+  s_98943b01aa9467::t_8911686cb8623a 2,10-11,13-27,31-32,36-37,46,48-49,52-59,61,63,65-72,74,78-87,93-97,100-102,104-105,107,109-113,115,118-120
+plugins/code-sync/tests/remote.test.ts
+  s_98943b01aa9467::t_4ed3e900d59c31 1
+plugins/mcp/tests/launch.test.ts
+  s_f36e6430de3a08::t_0a2e3d2c0ac7eb 4,18-20,32-33,47-50,54
+  s_98943b01aa9467::t_177c8a2481bfd5 2-3,5-6,13,15-17,21-31,34-36,38-46,51-53,65-67
+plugins/mcp/tests/catalog.test.ts
+  s_98943b01aa9467::t_0e6fa0a5b17120 56-59,63-67
+tests/runner/solo/app.mjs
+  s_98943b01aa9467::t_86abb35aca9ab2 103
+  s_f36e6430de3a08::t_0ad39203ddfdf3 384-392,398
+  s_98943b01aa9467::t_36c22d950c066c 148,294,297,312
+  s_98943b01aa9467::t_df610c6a8fab51 141,168
+plugins/claude/src/server/permissions.ts
+  s_98943b01aa9467::t_e0a280f112308d 129
+tests/server/ai-turns-driver.mjs
+  s_98943b01aa9467::t_b79c98ae71fd8a 207,209,265,267-270,272,275-277
+plugins/claude/src/server/turn.ts
+  s_98943b01aa9467::t_64440de96c526a 134-140
+  s_f36e6430de3a08::t_653c5700912d4b 171
+  s_98943b01aa9467::t_d4ffcfc2222413 149
+  s_98943b01aa9467::t_8ebd96f1e778f4 1,10,17,133
+plugins/codex/src/server/turn.ts
+  s_98943b01aa9467::t_64440de96c526a 2,27
+tests/runner/solo/mcp-fake.mjs
+  s_98943b01aa9467::t_648308df737e4a 19-20
+  s_98943b01aa9467::t_968c16678a5f1e 9-18,22-24,28-35,37-42,49-50,52-53,55-57,60,63-77,82-92
+  s_98943b01aa9467::t_d19bd13552c689 3,6-8,21,98-100
+tests/runner/solo/mcp-fixtures.mjs
+  s_98943b01aa9467::t_8911686cb8623a 4,12,20-23
+  s_98943b01aa9467::t_968c16678a5f1e 1,3,9-11,13,16-17,19,25-29,31
+plugins/mcp/src/server/activity.ts
+  s_98943b01aa9467::t_37813c666abd66 1,16-24
+deps/plugin-support/mcp.ts
+  s_f36e6430de3a08::t_653c5700912d4b 9-10,29-30,32,35-72
+  s_98943b01aa9467::t_64440de96c526a 13,15-16,19-25,31
+tests/runner/solo/main.mjs
+  s_f36e6430de3a08::t_0ad39203ddfdf3 14,21-22,26,29,67
+  s_98943b01aa9467::t_968c16678a5f1e 31
+tests/runner/solo/runner.mjs
+  s_98943b01aa9467::t_d5d18afcf8492a 15-16,25-26
+plugins/mcp/src/server/lifecycle.ts
+  s_98943b01aa9467::t_64440de96c526a 42,62-63
+  s_f36e6430de3a08::t_d5ec566fb87e6c 14-15,25-26
+tests/runner/solo/wire.mjs
+  s_f36e6430de3a08::t_38d759745e5563 2,21-24,59,62-64
+  s_98943b01aa9467::t_8911686cb8623a 37-41,48,54,60,72
+  s_98943b01aa9467::t_968c16678a5f1e 13-14,18-20
+plugins/mcp/src/server/excluded-functions.ts
+  s_98943b01aa9467::t_0e6fa0a5b17120 26,50
+tests/runner/solo/agents.mjs
+  s_f36e6430de3a08::t_38d759745e5563 60-69
+plugins/ai/src/server/run.ts
+  s_f36e6430de3a08::t_d5ec566fb87e6c 50,237
+  s_98943b01aa9467::t_64440de96c526a 52,251
+  s_98943b01aa9467::t_de141dc2ccc6b9 215,297
+  s_98943b01aa9467::t_b79c98ae71fd8a 238
+  s_f36e6430de3a08::t_86f89acc1e4dd4 277-278
+tests/server/fixtures/mcp-session-probe.ts
+  s_f36e6430de3a08::t_0ad39203ddfdf3 3,21-29,42-60
+  s_98943b01aa9467::t_86abb35aca9ab2 30-41
+tests/server/mcp-turns-driver.mjs
+  s_f36e6430de3a08::t_0ad39203ddfdf3 32-33,80,165,176-178,180,183-184,187-191,193-223
+  s_98943b01aa9467::t_968c16678a5f1e 14,174,182
+  s_98943b01aa9467::t_86abb35aca9ab2 119-132
+  s_98943b01aa9467::t_c57ee48912023f 175,179,181,185-186,192
+plugins/codex/tests/e2e.mjs
+  s_98943b01aa9467::t_b79c98ae71fd8a 251,253,255-256,260-261
+plugins/ai/src/server/agent-turn.ts
+  s_98943b01aa9467::t_de141dc2ccc6b9 65-69
+  s_f36e6430de3a08::t_86f89acc1e4dd4 1-2,22,53,71,74,106,179-213,217-225
+plugins/claude/src/server/agent.ts
+  s_98943b01aa9467::t_928111bfd3fe21 11,24
+plugins/mcp/DESIGN.md
+  s_98943b01aa9467::t_60df980a9fbbbb 6,36,38
+plugins/mcp/README.md
+  s_98943b01aa9467::t_c52b111e54b533 9-13
+plugins/mcp/plugin.ts
+  s_98943b01aa9467::t_91e4de100d870a 7
+plugins/mcp/src/client/_generated/components.d.ts
+  s_d014ec9d8e54ad::t_b63b5766df8f5a 5,7,20,24,32,36
+plugins/mcp/src/server/_generated/api.ts
+  s_d014ec9d8e54ad::t_7fc91619f07df6 13,23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "83d73511f922a32b8736489f496a7202be3458c5",
+  "prompts": {},
+  "sessions": {
+    "s_98943b01aa9467": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253d5-c3b9-7302-b8b6-86ef21662aa4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    },
+    "s_d014ec9d8e54ad": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253ac-dcbb-7fa1-a8dc-707379ca5eb1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    },
+    "s_f36e6430de3a08": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253b2-7dfd-7e32-98d0-79f977f32973",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
