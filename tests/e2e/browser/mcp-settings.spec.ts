@@ -78,6 +78,7 @@ test("MCP settings reviews tools, warns about local commands, and accepts a past
     await page.getByRole("button", { name: "Turn on all tools" }).click();
     await expect(page.getByText("Changed. Review before turning back on.")).toBeVisible();
     await expect(allow).not.toBeChecked();
+    await expect(allow).toBeEnabled();
     await allow.press("Space");
     await expect(allow).toBeChecked();
     await page.getByRole("button", { name: /^references/ }).click();
