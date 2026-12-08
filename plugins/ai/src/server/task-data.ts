@@ -116,8 +116,15 @@ export const attach = internalMutation({
     if (child?.parentThreadId !== task.parentThreadId || child.createdBy !== task.owner ||
         message?.threadId !== childThreadId || message.authorId !== task.owner || message.status !== "queued")
       throw new Error("That message is not this task's first prompt.");
+    if (!taskIsOpen(task)) {
+      await ctx.runMutation(chat.deliverMessage, { messageId: chatMessage(messageId), stopped: true });
+      const link = { childThreadId, folder, ...(branch && { branch }) };
+      await ctx.db.patch(taskId, link);
+      return { ...task, ...link };
+    }
+
     const current = await parent(ctx);
-    const stopped = !taskIsOpen(task) || "error" in current || current.turnId !== task.parentTurnId;
+    const stopped = "error" in current || current.turnId !== task.parentTurnId;
     const access = task.access === "full" && settings.access === "full" && !("error" in current) &&
       current.access === "full" ? "full" as const : "ask" as const;
     const downgraded = !stopped && task.workspace === "shared" && access !== "full";

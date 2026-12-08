@@ -101,13 +101,21 @@ export async function stopParentTasks(ctx: Context, parent: Turn, state: Turn["s
   for (const task of tasks) await stopTask(ctx, task, parent._id, stopReason(state), by);
 }
 
+const ATTACH_TIMEOUT_MS = 120_000;
+
 export async function reconcileTasks(ctx: Context) {
+  const now = Date.now();
   for (const state of ["starting", "running"] as const) {
     const tasks = await ctx.db.query("tasks").withIndex("by_state", (q) => q.eq("state", state)).collect();
     for (const task of tasks) {
       const parent = await ctx.db.get(task.parentTurnId);
       if (parent && isActive(parent) && parent.stoppingAt === undefined) {
-        if (task.state === "starting" && !task.childThreadId && !task.childTurnId) continue;
+        if (task.state === "starting" && !task.childThreadId && !task.childTurnId) {
+          if (now - task.createdAt >= ATTACH_TIMEOUT_MS) {
+            await ctx.db.patch(task._id, { state: "failed", error: "Could not start the child.", finishedAt: now });
+          }
+          continue;
+        }
         const child = task.childTurnId ? await ctx.db.get(task.childTurnId) : null;
         if (!child || child.threadId !== task.childThreadId || child.sender.id !== task.owner) await settleStopped(ctx.db, task, "stopped: child turn no longer exists");
         else if (child.state === "done" || child.state === "failed" || child.state === "interrupted" || child.state === "stopped")
