@@ -169,7 +169,8 @@ export async function inspectRepository(ctx: CallerActionContext, folder: string
   if (!isFullLocalPath(path)) throw new Error("The folder path is not absolute.");
   const found = await lookupRepository(ctx, path, ctx.signal);
   if (found) return found;
-  for (const dir of [path, ...ancestors(path)]) {
+  const resolved = await realpath(path);
+  for (const dir of [resolved, ...ancestors(resolved)]) {
     const marker = await lstat(join(dir, ".git")).catch((cause) => {
       if (!isMissing(cause)) throw cause;
     });

@@ -1,5 +1,5 @@
 import { spawn, execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rmdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -46,6 +46,21 @@ test("a broken Git directory is not a confirmed plain folder", async () => {
   try {
     await mkdir(join(root, ".git"));
     await expect(inspectFolder(ctx, root)).rejects.toThrow("Git metadata exists");
+  } finally {
+    await clear(root);
+  }
+});
+
+test("a link into a damaged repository is not a confirmed plain folder", async () => {
+  const root = await mkdtemp(join(tmpdir(), "worktree-damaged-link-"));
+  const repo = join(root, "repo");
+  const subfolder = join(repo, "sub");
+  const link = join(root, "link");
+  try {
+    await mkdir(join(repo, ".git"), { recursive: true });
+    await mkdir(subfolder);
+    await symlink(subfolder, link, "junction");
+    await expect(inspectFolder(ctx, link)).rejects.toThrow("Git metadata exists");
   } finally {
     await clear(root);
   }
