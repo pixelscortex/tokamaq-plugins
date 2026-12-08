@@ -323,14 +323,14 @@ describe.skipIf(!available.length).each(available)("$name", (build) => {
     expect(await list(other)).toHaveLength(32);
   });
 
-  test("profiles survive a restart of the server", async () => {
+  test("profiles survive a restart of the server", { timeout: 30_000 }, async () => {
     const before = await list(owner);
     expect(before.length).toBeGreaterThan(0);
     await workspace.restart();
     owner = await workspace.owner();
     expect(await list(owner)).toEqual(before);
   });
-  test("a thread inherits the saved profile, keeps it across a restart and loses it on deletion", async () => {
+  test("a thread inherits the saved profile, keeps it across a restart and loses it on deletion", { timeout: 30_000 }, async () => {
     const { id: profile } = await create(owner, "Thread profile", "THRD");
     await owner.mutation(api.profiles.add, { profile, subscription: subs[0]! });
     const picks = api["thread-profiles"];

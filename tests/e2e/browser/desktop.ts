@@ -19,7 +19,12 @@ interface DesktopWindow {
  */
 export async function asDesktop(
   context: BrowserContext,
-  options: { plugins?: string; beforeConfirm?: (page: Page) => Promise<void>; env?: NodeJS.ProcessEnv } = {},
+  options: {
+    plugins?: string;
+    beforeConfirm?: (page: Page) => Promise<void>;
+    env?: NodeJS.ProcessEnv;
+    chooseProjectFolder?: () => string | null;
+  } = {},
 ): Promise<{
   home: string;
   bin: string;
@@ -61,10 +66,22 @@ export async function asDesktop(
 
   await context.exposeBinding(
     "__tokamaqDesktop",
-    async ({ page }, command: string, args: { events: number; url?: string }) => {
+    async ({ page }, command: string, args: {
+      events: number;
+      url?: string;
+      revision: number;
+      remote: Parameters<typeof runner.setRemote>[0];
+    }) => {
       switch (command) {
         case "tokamaq_endpoint":
           return runner.endpoint;
+        case "tokamaq_set_remote_runner":
+          return runner.setRemote(args.remote);
+        case "tokamaq_wait_remote_runner":
+          return runner.waitRemote(args.revision);
+        case "choose_project_folder":
+          if (options.chooseProjectFolder) return options.chooseProjectFolder();
+          throw new Error("The test desktop has no choose_project_folder");
         case "quit_listen": {
           let index = 0;
           quitChannel = (message) =>
@@ -108,11 +125,13 @@ export async function asDesktop(
     },
   );
 
-  await context.addInitScript(() => {
+  await context.addInitScript(({ hasFolderPicker }) => {
     const callbacks = new Map<number, (payload: unknown) => void>();
     let id = 0;
     const scope = window as unknown as DesktopWindow;
     scope.isTauri = true;
+    // Keep the typed fallback unless this test supplies the native command.
+    if (!hasFolderPicker) Object.defineProperty(window, "tokamaqChooseProjectFolder", { value: undefined });
     // Desktop tests open their target view directly instead of going through the welcome page.
     localStorage.setItem("tokamaq.welcomed", "1");
     scope.__tokamaqDesktopEvent = (channel: number, payload: unknown) => callbacks.get(channel)?.(payload);
@@ -137,7 +156,7 @@ export async function asDesktop(
         return scope.__tokamaqDesktop(command, plain);
       },
     };
-  });
+  }, { hasFolderPicker: options.chooseProjectFolder !== undefined });
   return {
     home,
     bin,

@@ -71,6 +71,12 @@ async function pickAgentAndFolder(page: Page, folder: string, model: string) {
   await page.getByRole("button", { name: "Use folder" }).click();
 }
 
+async function useFolderDirectly(page: Page) {
+  const direct = page.getByRole("button", { name: "Use this folder directly" });
+  await direct.click();
+  await expect(direct).toHaveAttribute("aria-pressed", "true");
+}
+
 async function pickModel(page: Page, model: string) {
   await pickAgentOption(page, "Fake agent", model);
 }
@@ -225,6 +231,7 @@ test("a turn's change card opens the review panel and the branch chip follows th
     await page.getByRole("button", { name: `Open ${address}`, exact: true }).click();
     await expect(page.getByRole("status", { name: "Connection status" })).toHaveText(address);
     await pickAgentAndFolder(page, folder, "edit");
+    await useFolderDirectly(page);
     await expect(page.getByRole("img", { name: "Branch main" })).toHaveCount(0);
     const title = `Add a CSV export ${crypto.randomUUID().slice(0, 8)}`;
     await send(page, title);
@@ -361,6 +368,7 @@ test("a thread in Git from the start never says Started tracking, even after a f
     await writeFile(blocker, "");
 
     const page = await desktopThread(context, folder, "edit");
+    await useFolderDirectly(page);
     await send(page, "Blocked first turn");
     await expect(replies(page).first()).toContainText("Couldn't save the code before this turn");
     await unlink(blocker);
