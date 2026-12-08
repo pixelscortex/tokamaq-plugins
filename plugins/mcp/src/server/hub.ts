@@ -2,10 +2,11 @@ import { pluginOnly, v, type CallerActionContext, type JsonObject } from "@tokam
 import { internal } from "./_generated/internal";
 import { action, internalAction } from "./functions";
 import { authorization } from "./oauth-client";
+import { providers, sourceArgs, sourceCatalog, sourceName, sourceRules } from "./sources";
 import type { McpTool, ToolResult } from "./protocol";
 import { approved, approvedNames, reconcile, reservedNames, serverError } from "./registered-tools";
 import { registrations, type Registration, type RegistrationStore } from "./registration-store";
-import { openUpstream, privateValues, problem, problems, schemaHash, toolName, type Upstream } from "./upstream";
+import { openUpstream, privateValues, problem, problems, safeReply, schemaHash, toolName, type Upstream } from "./upstream";
 
 type Hub = {
   ctx: CallerActionContext;
@@ -13,6 +14,8 @@ type Hub = {
   controller: AbortController;
   store: RegistrationStore;
   snapshot: readonly Registration[];
+  rules: ReadonlySet<string>;
+  contributions?: ReturnType<typeof sourceCatalog>;
   clients: Map<string, Promise<Upstream>>;
 };
 
@@ -35,11 +38,11 @@ export const hold = pluginOnly(action({
   async handler(ctx, { id }) {
     const folder = await ctx.runQuery(internal.sessions.hubFolder, { id });
     if (!folder || hubs.has(id) || ctx.signal.aborted || ctx.retiring?.aborted) return null;
-    const snapshot = await approved(ctx);
+    const [snapshot, rules] = await Promise.all([approved(ctx), sourceRules(ctx)]);
     return ctx.withPrograms(async (stop, scoped) => {
       if (hubs.has(id) || ctx.signal.aborted || ctx.retiring?.aborted) return null;
       const controller = new AbortController();
-      const entry: Hub = { ctx: scoped, folder, controller, snapshot, store: registrations(ctx), clients: new Map() };
+      const entry: Hub = { ctx: scoped, folder, controller, snapshot, rules, store: registrations(ctx), clients: new Map() };
       const abort = () => controller.abort();
       const ended = new Promise<void>((resolve) => {
         controller.signal.addEventListener("abort", () => {
@@ -68,7 +71,7 @@ export const ready = pluginOnly(action({
   args: { id: v.string() },
   handler: (ctx, { id }) => {
     const hub = ownHub(ctx, id);
-    return hub ? approvedNames(hub.snapshot) : null;
+    return hub ? [...approvedNames(hub.snapshot), ...[...hub.rules].flatMap((rule) => sourceName(rule) ?? [])] : null;
   },
 }));
 
@@ -105,13 +108,20 @@ function allowed(before: Registration, now: Registration, tool: McpTool) {
     Object.hasOwn(now.grants ?? {}, tool.name) && now.grants?.[tool.name] === hash;
 }
 
+async function sourceTools(ctx: CallerActionContext, hub: Hub) {
+  if (!hub.rules.size) return [];
+  const rules = await sourceRules(ctx);
+  if (!hub.contributions) hub.contributions = providers(hub.ctx).then(sourceCatalog);
+  return (await hub.contributions).filter(({ rule }) => hub.rules.has(rule) && rules.has(rule));
+}
+
 export const listTools = internalAction({
   on: "caller",
   args: { id: v.string() },
   async handler(ctx, { id }): Promise<McpTool[]> {
     const hub = ownHub(ctx, id);
     if (!hub) return [];
-    const servers = await currentServers(ctx, hub);
+    const [servers, sources] = await Promise.all([currentServers(ctx, hub), sourceTools(ctx, hub)]);
     const groups = await Promise.all(servers.map(async ({ before, now }) => {
       if (!Object.keys(now.grants ?? {}).length) return [];
       const conn = await connect(hub, now).catch(() => null);
@@ -120,7 +130,10 @@ export const listTools = internalAction({
         return name && allowed(before, now, tool) ? [{ ...tool, name }] : [];
       }) ?? [];
     }));
-    return hub.controller.signal.aborted ? [] : groups.flat();
+    const tools = [...groups.flat(), ...sources.map(({ name, tool }) => ({ ...tool, name }))];
+    const counts = new Map<string, number>();
+    for (const { name } of tools) counts.set(name, (counts.get(name) ?? 0) + 1);
+    return hub.controller.signal.aborted ? [] : tools.filter(({ name }) => counts.get(name) === 1);
   },
 });
 
@@ -133,7 +146,17 @@ export const callTool = internalAction({
     const candidates = (await currentServers(ctx, hub)).flatMap(({ before, now }) =>
       Object.keys(before.grants ?? {}).filter((tool) => toolName(now.name, tool) === name &&
         Object.hasOwn(now.grants ?? {}, tool)).map((tool) => ({ before, now, tool })));
-    if (candidates.length !== 1) return { ok: false, error: "disabled" };
+    const sources = (await sourceTools(ctx, hub)).filter((row) => row.name === name);
+    if (sources.length === 1 && !candidates.length && !hub.controller.signal.aborted && ctx.call.threadId) {
+      const source = sources[0]!;
+      try {
+        const bound = sourceArgs(args as JsonObject, source.tool.inputSchema, ctx.call.threadId);
+        return { ok: true, value: safeReply(await source.implementation.callTool({ name: source.tool.name, args: bound }), []) };
+      } catch {
+        return { ok: false, error: "failed" };
+      }
+    }
+    if (candidates.length !== 1 || sources.length) return { ok: false, error: "disabled" };
     const { before, now, tool } = candidates[0]!;
     try {
       const conn = await connect(hub, now);

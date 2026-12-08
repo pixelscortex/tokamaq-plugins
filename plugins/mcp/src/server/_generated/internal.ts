@@ -30,6 +30,7 @@ type References = {
   };
   readonly "settings": {
     readonly "ownRules": ReferenceFromDefinition<typeof import("../settings")["ownRules"]>;
+    readonly "setSource": ReferenceFromDefinition<typeof import("../settings")["setSource"]>;
   };
 };
 export const internal: References = createApi("mcp", [
@@ -51,4 +52,5 @@ export const internal: References = createApi("mcp", [
   "sessions:reserve",
   "sessions:sweep",
   "settings:ownRules",
+  "settings:setSource",
 ]);

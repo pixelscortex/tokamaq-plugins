@@ -1,7 +1,7 @@
 import { v, type MutationContext, type QueryContext, type ModelFromSchema } from "@tokamaq/sdk";
 import { enabledTools, toCatalog } from "./catalog";
 import { publicFunctions } from "./core";
-import { internalQuery, mutation, query } from "./functions";
+import { internalMutation, internalQuery, mutation, query } from "./functions";
 import type schema from "./schema";
 
 type Model = ModelFromSchema<typeof schema>;
@@ -53,4 +53,9 @@ export const enableQueries = mutation({
     for (const { functionName } of catalog.filter((tool) => tool.plugin === plugin && tool.kind === "query"))
       await saveRule(ctx, functionName, true);
   },
+});
+
+export const setSource = internalMutation({
+  args: { rule: v.string(), enabled: v.boolean() },
+  handler: (ctx, { rule, enabled }) => saveRule(ctx, rule, enabled),
 });
