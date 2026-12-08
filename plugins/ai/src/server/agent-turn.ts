@@ -37,7 +37,7 @@ function channelEnded(error: unknown): boolean {
 /** A linked start owns every message of one turn, even across an agent reload. */
 export function startAgent(
   provider: Agent,
-  request: AgentTurnStart & Pick<Run, "mcp" | "startupDeadline">,
+  request: AgentTurnStart & Pick<Run, "mcp" | "startupDeadline"> & { launchSettings?: PrivateLaunchSettings },
   reports: Reports,
   questions: Questions,
   control: Control,
@@ -176,17 +176,17 @@ function validateReports(events: AgentTurnReport["events"]) {
   }
 }
 
-export function launchSecrets(settings?: LaunchSettings): string[] {
+export type PrivateLaunchSettings = LaunchSettings & { readonly secretEnv?: readonly string[] };
+
+export function launchSecrets(settings?: PrivateLaunchSettings): string[] {
   if (!settings) return [];
-  const argValues = settings.args.flatMap((arg) => {
-    const equals = arg.indexOf("=");
-    return equals < 0 ? [arg] : [arg, arg.slice(equals + 1)];
-  });
-  const providerValues = settings.provider ? [settings.provider.key, settings.provider.baseUrl] : [];
-  return [...Object.values(settings.env), ...argValues, ...providerValues];
+  return [
+    settings.provider?.key,
+    ...(settings.secretEnv ?? []).map((name) => Object.hasOwn(settings.env, name) ? settings.env[name] : undefined),
+  ].filter((value): value is string => value !== undefined && [...value].length >= 16);
 }
 
-function privateReports(reports: Reports, mcp: Run["mcp"], settings?: LaunchSettings) {
+export function privateReports(reports: Reports, mcp: Run["mcp"], settings?: PrivateLaunchSettings) {
   const values = launchSecrets(settings);
   const redact = mcpRedactor(mcp, values);
   const text = mcpStreamRedactor(mcp, values);

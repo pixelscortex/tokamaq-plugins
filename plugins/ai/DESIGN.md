@@ -122,7 +122,10 @@ An out-of-date model, level, speed or mode falls back to the first offered one
 (`shared/offered.ts`). With launch settings the CLI validates the choices;
 AI does not use the ordinary personal catalog for the launch probe.
 
-A launch hook can supply environment variables and CLI arguments. It can also
+A launch hook can supply environment variables and CLI arguments. List credential
+variable names in `secretEnv` to redact their values from reports. Provider keys
+are redacted automatically. Redaction uses credential values of at least 16
+characters. A hook can also
 supply one OpenAI-compatible Responses provider as `provider: { baseUrl, keyEnv,
 key }`. Codex builds the provider arguments and keeps the key out of command
 environments. If two plugins set the same variable or both set a provider, the
@@ -138,7 +141,7 @@ a fresh launch id, and the requested model when one was chosen. Calling
 `point(ctx, "ended", { launchId })` in a finalizer gives additions the same
 launch id on completion, setup failure, or stop without exposing credentials.
 Deleting the thread from the Runner removes its local homes. The same setup
-messages cover missing or outdated CLIs, and turn errors hide launch values.
+messages cover missing or outdated CLIs, and turn errors hide launch credentials.
 An older desktop or Runner that cannot run turn hooks gets an update message
 in the thread. These states use the existing error surfaces and are not drawn on
 the Paper page.

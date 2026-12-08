@@ -85,6 +85,7 @@ export const launchProfile = hook(ai.turn.points.launch, {
       return {
         ...launch,
         identity: selected.id,
+        secretEnv: [...(launch.secretEnv ?? []), "ANTHROPIC_AUTH_TOKEN"],
         env: { ...launch.env, ANTHROPIC_BASE_URL: reply.address, ANTHROPIC_AUTH_TOKEN: reply.key },
       };
     } catch (cause) {

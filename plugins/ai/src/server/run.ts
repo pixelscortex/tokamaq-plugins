@@ -23,7 +23,7 @@ import { internal } from "./_generated/internal";
 import { offered } from "../shared/offered";
 import { infoAfterStartFailure, infoOf } from "./agents";
 import { ownedAgentLaunchArg } from "./launch-args";
-import { launchSecrets, startAgent } from "./agent-turn";
+import { launchSecrets, startAgent, type PrivateLaunchSettings } from "./agent-turn";
 import {
   append,
   check,
@@ -441,7 +441,7 @@ async function resolveLaunch(
   ctx: CallerActionContext,
   threadId: string,
   request: { agentId: string; launchId: string; model?: string },
-): Promise<{ settings?: LaunchSettings; error?: string }> {
+): Promise<{ settings?: PrivateLaunchSettings; error?: string }> {
   const { agentId } = request;
   try {
     const contributions = await point(
@@ -450,6 +450,7 @@ async function resolveLaunch(
       { env: {}, args: [], request } as {
         env: Record<string, string>;
         args: string[];
+        secretEnv?: string[];
         request?: { agentId: string; launchId: string; model?: string };
         blocked?: string;
         identity?: string;
@@ -458,6 +459,7 @@ async function resolveLaunch(
       { collect: true },
     );
     const env = new Map<string, { plugin: string; name: string; value: string }>();
+    const secretEnv: string[] = [];
     const args: string[] = [];
     const contributors = new Map<string, string>();
     let provider: { plugin: string; value: NonNullable<LaunchSettings["provider"]> } | undefined;
@@ -502,6 +504,7 @@ async function resolveLaunch(
           };
         }
         env.set(name, { plugin, name, value: setting });
+        if (value.secretEnv?.includes(name)) secretEnv.push(name);
       }
       for (const arg of value.args) args.push(arg);
     }
@@ -531,6 +534,7 @@ async function resolveLaunch(
           .digest("hex"),
         env: Object.fromEntries([...env.values()].map(({ name, value }) => [name, value])),
         args,
+        ...(secretEnv.length && { secretEnv }),
         ...(provider && { provider: provider.value }),
       },
     };
@@ -540,7 +544,7 @@ async function resolveLaunch(
   }
 }
 
-function redactLaunchError(message: string, settings?: LaunchSettings): string {
+function redactLaunchError(message: string, settings?: PrivateLaunchSettings): string {
   return mcpRedactor(undefined, launchSecrets(settings))(message);
 }
 

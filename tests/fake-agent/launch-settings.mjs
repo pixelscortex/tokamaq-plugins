@@ -52,6 +52,7 @@ export const launch = hook(api.turn.points.launch, {
       ...initial,
       env: { ...initial.env, ...value.env },
       args: [...initial.args, ...value.args],
+      ...(value.secretEnv && { secretEnv: value.secretEnv }),
       ...(value.provider && { provider: value.provider }),
     };
   },
@@ -59,8 +60,8 @@ export const launch = hook(api.turn.points.launch, {
 `,
   );
   return {
-    set: (env, args = [], provider) =>
-      writeFile(join(h.home, `${id}.json`), JSON.stringify({ env, args, provider })),
+    set: (env, args = [], provider, secretEnv) =>
+      writeFile(join(h.home, `${id}.json`), JSON.stringify({ env, args, provider, secretEnv })),
     throws: (error) => writeFile(join(h.home, `${id}.json`), JSON.stringify({ error })),
     clear: () => unlink(join(h.home, `${id}.json`)),
   };
@@ -194,11 +195,10 @@ export async function checkLaunchSettings(h) {
   assert.ok(!JSON.stringify(badHook).includes(LAUNCH_VALUE));
   await second.clear();
 
-  await first.set({ TKM_ONE: LAUNCH_VALUE }, ["private-argument"]);
+  await first.set({ TKM_ONE: LAUNCH_VALUE }, ["ordinary-argument"], undefined, ["TKM_ONE"]);
   const badAgent = await run("launch-bad-agent", "agent failure", { state: "failed" });
   assert.ok(!JSON.stringify(badAgent).includes(LAUNCH_VALUE));
-  assert.ok(!JSON.stringify(badAgent).includes("private-argument"));
-  assert.match(badAgent.error, /Proxy refused \[redacted\] with \[redacted\]/);
+  assert.match(badAgent.error, /Proxy refused \[redacted\] with ordinary-argument/);
   await first.clear();
   const personal = await run("launch-personal", "personal", { threadId: single.threadId });
   assert.equal(await received(personal), null);

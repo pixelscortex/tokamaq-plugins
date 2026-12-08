@@ -296,7 +296,7 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
       });
       await step("Redact split launch values from the reply, summary, steps and Runner log", async () => {
         const secret = "launch-fixture-value-" + randomUUID();
-        await app.mcp.delegationLaunch.set({ TKM_DELEGATION_SECRET: secret });
+        await app.mcp.delegationLaunch.set({ TKM_DELEGATION_SECRET: secret }, [], undefined, ["TKM_DELEGATION_SECRET"]);
         try {
           await heldParent(fakeAgents.codex, "full", async (_turn, session) => {
             const task = await call(session, "delegate", taskArgs("TASK-CHILD SECRET"));
