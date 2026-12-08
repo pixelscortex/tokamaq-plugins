@@ -1,0 +1,41 @@
+tests/fake-agent/launch-settings.mjs
+  s_c5aa1d7e0087c9::t_c8d801f50529e8 55,63-64,198,201
+plugins/ai/src/server/agent-turn.ts
+  s_c5aa1d7e0087c9::t_c8d801f50529e8 40,179-181,183-186,189
+plugins/ai/DESIGN.md
+  s_c5aa1d7e0087c9::t_c8d801f50529e8 125-128,144
+plugins/ai-profiles/src/server/turn-profile.ts
+  s_c5aa1d7e0087c9::t_c8d801f50529e8 88
+tests/runner/solo/delegate-cases.mjs
+  s_c5aa1d7e0087c9::t_c8d801f50529e8 299
+plugins/ai/tests/agent-turn.test.ts
+  s_c5aa1d7e0087c9::t_674a7ba43586af 5,355-379
+  s_c5aa1d7e0087c9::t_1efb53faf94e0f 380
+deps/plugin-support/mcp.ts
+  s_c5aa1d7e0087c9::t_3b0914093cf3a1 64-67
+  s_c5aa1d7e0087c9::t_ecd89ec9fe436d 42,44,55,78-79,81
+  s_c5aa1d7e0087c9::t_c8d801f50529e8 60-63,68-77,80,82-85,87-88
+plugins/ai/src/server/run.ts
+  s_c5aa1d7e0087c9::t_c8d801f50529e8 26,444,453,462,507,537,547
+plugins/mcp/tests/launch.test.ts
+  s_c5aa1d7e0087c9::t_674a7ba43586af 81-101,107
+  s_c5aa1d7e0087c9::t_3b0914093cf3a1 102-106
+plugins/ai/src/server/_generated/api.ts
+  s_c5aa1d7e0087c9::t_72e21c36546e06 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0f145becbba3bf0589d48b808fd69efa62be7708",
+  "prompts": {},
+  "sessions": {
+    "s_c5aa1d7e0087c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256f9-57db-7b80-b1a8-7044f56436d5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
