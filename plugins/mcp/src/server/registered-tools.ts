@@ -1,5 +1,6 @@
 import type { CallerActionContext } from "@tokamaq/sdk";
 import { registrations, type Registration, type RegistrationStore } from "./registration-store";
+import { authorization } from "./oauth-client";
 import type { McpTool } from "./protocol";
 import { openUpstream, problem, problems, schemaHash, toolName, type Upstream } from "./upstream";
 
@@ -56,7 +57,8 @@ export async function inspectServer(ctx: CallerActionContext, name: string, use:
   if (!server) throw new Error("That server is unavailable.");
   await ctx.withPrograms(async (stop, scoped) => {
     try {
-      const conn = await openUpstream(scoped, server, undefined, scoped.signal);
+      const conn = await openUpstream(scoped, server, undefined, scoped.signal,
+        server.type === "http" ? authorization(store, server) : undefined);
       try {
         await reconcile(store, server, conn.tools);
         await use(conn, server);

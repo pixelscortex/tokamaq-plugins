@@ -12,6 +12,11 @@ type References = {
     readonly "read": ReferenceFromDefinition<typeof import("../invoke")["read"]>;
     readonly "write": ReferenceFromDefinition<typeof import("../invoke")["write"]>;
   };
+  readonly "oauth-pending": {
+    readonly "arm": ReferenceFromDefinition<typeof import("../oauth-pending")["arm"]>;
+    readonly "receive": ReferenceFromDefinition<typeof import("../oauth-pending")["receive"]>;
+    readonly "take": ReferenceFromDefinition<typeof import("../oauth-pending")["take"]>;
+  };
   readonly "sessions": {
     readonly "admit": ReferenceFromDefinition<typeof import("../sessions")["admit"]>;
     readonly "attachGrant": ReferenceFromDefinition<typeof import("../sessions")["attachGrant"]>;
@@ -33,6 +38,9 @@ export const internal: References = createApi("mcp", [
   "hub:listTools",
   "invoke:read",
   "invoke:write",
+  "oauth-pending:arm",
+  "oauth-pending:receive",
+  "oauth-pending:take",
   "sessions:admit",
   "sessions:attachGrant",
   "sessions:closedForCaller",

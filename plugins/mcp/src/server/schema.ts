@@ -7,6 +7,14 @@ export const tool = v.object({
 });
 
 export default defineSchema({
+  oauthReturns: defineTable({
+    hash: v.string(),
+    member: v.string(),
+    device: v.string(),
+    expiresAt: v.number(),
+    sealed: v.optional(v.string()),
+    used: v.optional(v.boolean()),
+  }).index("by_hash", ["hash"]).index("by_owner", ["member", "device"]).index("by_expiry", ["expiresAt"]),
   sessions: defineTable({
     hash: v.string(),
     id: v.optional(v.string()),

@@ -2,15 +2,15 @@
 import { lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import type { AuthContext } from "@tokamaq/sdk";
-import type { OAuthClientInformationMixed, OAuthDiscoveryState, OAuthTokens } from "../../portable-client.js";
+import type { StoredOAuthClientInformation, OAuthDiscoveryState, StoredOAuthTokens } from "../../portable-client.js";
 import { tokenHash } from "./token";
 
 export type OAuth = {
   clientId?: string;
   redirect?: string;
-  client?: OAuthClientInformationMixed;
+  client?: StoredOAuthClientInformation;
   discovery?: OAuthDiscoveryState;
-  tokens?: OAuthTokens;
+  tokens?: StoredOAuthTokens;
   expiresAt?: number;
   pending?: { hash: string; state: string; verifier: string; expiresAt: number };
 };

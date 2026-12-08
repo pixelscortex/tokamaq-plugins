@@ -1,6 +1,7 @@
 import { pluginOnly, v, type CallerActionContext, type JsonObject } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
 import { action, internalAction } from "./functions";
+import { authorization } from "./oauth-client";
 import type { McpTool, ToolResult } from "./protocol";
 import { approved, approvedNames, reconcile, reservedNames, serverError } from "./registered-tools";
 import { registrations, type Registration, type RegistrationStore } from "./registration-store";
@@ -74,7 +75,8 @@ export const ready = pluginOnly(action({
 function connect(hub: Hub, server: Registration) {
   const existing = hub.clients.get(server.name);
   if (existing) return existing;
-  const opening = openUpstream(hub.ctx, server, hub.folder, hub.controller.signal)
+  const opening = openUpstream(hub.ctx, server, hub.folder, hub.controller.signal,
+    server.type === "http" ? authorization(hub.store, server) : undefined)
     .then(async (conn) => {
       await reconcile(hub.store, server, conn.tools);
       await serverError(hub.store, server, undefined);

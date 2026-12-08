@@ -23,8 +23,13 @@ const serverInput = v.union(
 
 function visible(server: Registration) {
   const info = { lastError: server.lastError ?? null };
+  const connection = server.type === "http" && server.auth === "oauth"
+    ? server.lastError ? "needs-attention" : server.oauth?.pending && server.oauth.pending.expiresAt > Date.now()
+      ? "connecting" : server.oauth?.tokens ? "connected" : "not-connected"
+    : "ready";
   return server.type === "http"
-    ? { ...info, name: server.name, type: server.type, url: server.url, auth: server.auth, hasSecrets: Boolean(server.bearer) }
+    ? { ...info, name: server.name, type: server.type, url: server.url, auth: server.auth, connection,
+        hasClientId: Boolean(server.oauth?.clientId), hasSecrets: Boolean(server.bearer) }
     : { ...info, name: server.name, type: server.type, command: server.command, args: server.args,
         hasSecrets: Object.keys(server.env).length > 0 };
 }

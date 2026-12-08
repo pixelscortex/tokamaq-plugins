@@ -79,6 +79,9 @@ export const sweep = internalMutation({
     const expired = await ctx.db.query("sessions").withIndex("by_expiry", (q) =>
       q.lte("expiresAt", Date.now())).take(128);
     for (const row of expired) await ctx.db.delete(row._id);
+    const returns = await ctx.db.query("oauthReturns").withIndex("by_expiry", (q) =>
+      q.lte("expiresAt", Date.now())).take(128);
+    for (const row of returns) await ctx.db.delete(row._id);
   },
 });
 
