@@ -18,6 +18,7 @@ export default defineSchema({
       }),
     ),
     title: v.string(),
+    parentThreadId: v.optional(v.id("threads")),
     // Where work for this thread happens on its creator's computer: a folder they
     // chose, or ("No folder") an empty folder of its own under the app's data.
     // An own folder's path is known once the creator's Runner has made it.

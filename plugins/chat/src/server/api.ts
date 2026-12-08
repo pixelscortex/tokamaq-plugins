@@ -1,6 +1,7 @@
 export {
   list as listThreads,
   start as startThread,
+  startTask,
   get as getThread,
   creator as threadCreator,
   rename,

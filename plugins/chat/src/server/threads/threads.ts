@@ -1,4 +1,4 @@
-import { action, pluginOnly, v, type DatabaseReader, type Doc, type Id } from "@tokamaq/sdk";
+import { action, pluginOnly, v, type DatabaseReader, type Doc, type Id, type MutationContext } from "@tokamaq/sdk";
 import { threadDeletedLocal, threadDeletedServer } from "../../contracts";
 import { api } from "../_generated/api";
 import { folder, isFullPath, ownsFolder } from "../folders/folder";
@@ -40,32 +40,52 @@ export const creator = query({
  * `{ kind: "own" }` is "No folder": the creator's Runner makes that folder
  * (`folders:resolve`) before anything works in it.
  */
+const startArgs = { text: v.string(), folder, folderOrigin: v.optional(v.string()) };
+
 export const start = mutation({
-  args: { text: v.string(), folder, folderOrigin: v.optional(v.string()) },
-  handler: async ({ db, auth }, { text, folder, folderOrigin }) => {
-    const content = nonempty(text);
-    const now = Date.now();
-    const threadId = await db.insert("threads", {
-      title: titleFrom(content),
-      folder: folder.kind === "chosen" ? { kind: "chosen", path: fullPath(folder.path) } : { kind: "own" },
-      ...(folder.kind === "chosen"
-        ? { folderDevice: auth.device.id, ...(folderOrigin === undefined ? {} : { folderOrigin: fullPath(folderOrigin) }) }
-        : {}),
-      createdBy: auth.user.id,
-      createdAt: now,
-      updatedAt: now,
-    });
-    const messageId = await db.insert("messages", {
-      threadId,
-      role: "user",
-      author: { id: auth.user.id, name: auth.user.name },
-      parts: [{ type: "text", text: content }],
-      status: "complete",
-      createdAt: now,
-    });
-    return { threadId, messageId };
-  },
+  args: startArgs,
+  handler: (ctx, input) => startThread(ctx, input),
 });
+
+export const startTask = pluginOnly(mutation({
+  args: startArgs,
+  async handler(ctx, input) {
+    const parentId = ctx.call.threadId;
+    if (!parentId) throw new Error("A task needs a parent thread");
+    const parent = await creatorsThread(ctx.db, parentId, ctx.auth.user.id, "delegate from it");
+    if (parent.parentThreadId) throw new Error("A child thread cannot delegate");
+    return startThread(ctx, input, parentId);
+  },
+}));
+
+async function startThread(
+  { db, auth }: MutationContext<Model>,
+  { text, folder, folderOrigin }: { text: string; folder: { kind: "chosen"; path: string } | { kind: "own" }; folderOrigin?: string },
+  parentThreadId?: Id<"threads">,
+) {
+  const content = nonempty(text);
+  const now = Date.now();
+  const threadId = await db.insert("threads", {
+    title: titleFrom(content),
+    ...(parentThreadId && { parentThreadId }),
+    folder: folder.kind === "chosen" ? { kind: "chosen", path: fullPath(folder.path) } : { kind: "own" },
+    ...(folder.kind === "chosen"
+      ? { folderDevice: auth.device.id, ...(folderOrigin === undefined ? {} : { folderOrigin: fullPath(folderOrigin) }) }
+      : {}),
+    createdBy: auth.user.id,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const messageId = await db.insert("messages", {
+    threadId,
+    role: "user",
+    author: { id: auth.user.id, name: auth.user.name },
+    parts: [{ type: "text", text: content }],
+    status: parentThreadId ? "queued" : "complete",
+    createdAt: now,
+  });
+  return { threadId, messageId };
+}
 
 /**
  * Stores the path of a "No folder" thread's own folder, once, made by its
@@ -193,7 +213,7 @@ export const removeLocal = action({
 });
 
 /** What the creator alone may do to a thread, as the refusal says it ("rename it"). */
-type CreatorAction = "set its folder" | "rename it" | "delete it";
+type CreatorAction = "delegate from it" | "set its folder" | "rename it" | "delete it";
 
 /** The thread, if `userId` started it; otherwise refuses `action`. */
 async function creatorsThread(

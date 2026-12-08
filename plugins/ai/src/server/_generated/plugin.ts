@@ -4,7 +4,11 @@ type References = {
   readonly "mcpTicket": {
     readonly "consume": ReferenceFromDefinition<typeof import("../mcpTicket")["consume"]>;
   };
+  readonly "task-data": {
+    readonly "isChild": ReferenceFromDefinition<typeof import("../task-data")["isChild"]>;
+  };
 };
 export const plugin: References = createApi("ai", [
   "mcpTicket:consume",
+  "task-data:isChild",
 ]);

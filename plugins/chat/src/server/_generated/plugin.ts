@@ -15,6 +15,7 @@ type References = {
   };
   readonly "threads": {
     readonly "relocateFolder": ReferenceFromDefinition<typeof import("../threads/threads")["relocateFolder"]>;
+    readonly "startTask": ReferenceFromDefinition<typeof import("../threads/threads")["startTask"]>;
   };
 };
 export const plugin: References = createApi("chat", [
@@ -27,4 +28,5 @@ export const plugin: References = createApi("chat", [
   "replies:start",
   "replies:write",
   "threads:relocateFolder",
+  "threads:startTask",
 ]);

@@ -1,9 +1,13 @@
-import { v, type DatabaseReader, type Doc, type Id, type QueryContext } from "@tokamaq/sdk";
+import { pluginOnly, v, type DatabaseReader, type Doc, type Id, type QueryContext } from "@tokamaq/sdk";
 import { api as chat } from "plugin:chat/server";
 import { isSendersDevice } from "../shared/turn-shared";
-import { activeTurnOf, internalMutation, internalQuery, type Model } from "./_functions";
+import { activeTurnOf, internalMutation, internalQuery, query, type Model } from "./_functions";
 import { taskWorkspace, who } from "./schema";
-import { limitRefusal } from "./task-limits";
+import { limitRefusal, taskIsOpen } from "./task-limits";
+
+import { agentSettings, queueMessage } from "./turns";
+import { isWorktreeTask } from "./task-lifecycle";
+import { requireFolder } from "./folder-access";
 
 export type Task = Doc<Model, "tasks">;
 
@@ -11,15 +15,18 @@ async function taskInThread(db: DatabaseReader<Model>, threadId: string) {
   return db.query("tasks").withIndex("by_child", (q) => q.eq("childThreadId", threadId)).first();
 }
 
-export const childThread = internalQuery({
-  args: { threadId: v.string() },
-  handler: async ({ db }, { threadId }) => !!await taskInThread(db, threadId),
-});
+export const isChild = pluginOnly(query({
+  async handler(ctx) {
+    const threadId = ctx.call.threadId;
+    if (!threadId) return false;
+    return !!(await ctx.runQuery(chat.getThread, { threadId }))?.parentThreadId;
+  },
+}));
 
 type Context = Pick<QueryContext<Model>, "auth" | "call" | "db" | "runQuery">;
 type Refusal = { error: string };
 
-async function parent(ctx: Context): Promise<Refusal | { turnId: Id<"turns">; threadId: Id<"threads">; access: "ask" | "full" }> {
+async function parent(ctx: Context): Promise<Refusal | { turnId: Id<"turns">; threadId: Id<"threads">; access: "ask" | "full"; folder: string }> {
   const threadId = ctx.call.threadId;
   if (!threadId) return { error: "Task tools need a running parent thread." } as const;
   if (await taskInThread(ctx.db, threadId)) return { error: "A child thread cannot use task tools." } as const;
@@ -29,7 +36,10 @@ async function parent(ctx: Context): Promise<Refusal | { turnId: Id<"turns">; th
   const thread = await ctx.runQuery(chat.getThread, { threadId });
   if (!thread || thread.createdBy !== ctx.auth.user.id)
     return { error: "Only the person who started the parent thread can delegate from it." } as const;
-  return { turnId: turn._id, threadId, access: turn.access } as const;
+  if (thread.parentThreadId) return { error: "A child thread cannot use task tools." };
+  const folder = await ctx.runQuery(chat.deviceFolder, { threadId });
+  if (!folder) return { error: "The parent thread has no folder on this device." };
+  return { turnId: turn._id, threadId, access: turn.access, folder };
 }
 
 export const readParent = internalQuery({
@@ -49,7 +59,7 @@ export const readOwned = internalQuery({
 
 export const reserve = internalMutation({
   args: {
-    parentTurnId: v.id("turns"), agent: who, model: v.optional(v.string()), workspace: taskWorkspace, folder: v.string(),
+    parentTurnId: v.id("turns"), agent: who, model: v.optional(v.string()), workspace: taskWorkspace,
   },
   async handler(ctx, { parentTurnId, ...input }): Promise<Refusal | { taskId: Id<"tasks"> }> {
     const current = await parent(ctx);
@@ -61,9 +71,63 @@ export const reserve = internalMutation({
     const error = limitRefusal(tasks);
     if (error) return { error };
     const taskId = await ctx.db.insert("tasks", {
-      ...input, owner: ctx.auth.user.id, parentThreadId: current.threadId, parentTurnId, access: current.access,
+      ...input, folder: current.folder, owner: ctx.auth.user.id, parentThreadId: current.threadId, parentTurnId, access: current.access,
       depth: 1, state: "starting", createdAt: Date.now(),
     });
     return { taskId };
   },
+});
+
+
+export const attach = internalMutation({
+  args: {
+    taskId: v.id("tasks"), childThreadId: v.id("threads"), messageId: v.id("messages"),
+    folder: v.string(), branch: v.optional(v.string()), error: v.optional(v.string()), ...agentSettings,
+  },
+  async handler(ctx, { taskId, childThreadId, messageId, folder, branch, error, ...settings }) {
+    const task = await ctx.db.get(taskId);
+    if (!task || task.owner !== ctx.auth.user.id || task.parentThreadId !== ctx.call.threadId || task.childThreadId)
+      throw new Error("Cannot attach a child to this task.");
+    const child = await ctx.runQuery(chat.getThread, { threadId: childThreadId });
+    const message = await ctx.runQuery(chat.readPrompt, { messageId });
+    if (child?.parentThreadId !== task.parentThreadId || child.createdBy !== task.owner ||
+        message?.threadId !== childThreadId || message.authorId !== task.owner || message.status !== "queued")
+      throw new Error("That message is not this task's first prompt.");
+    const current = await parent(ctx);
+    const stopped = !taskIsOpen(task) || "error" in current || current.turnId !== task.parentTurnId;
+    const link = { childThreadId, folder, ...(branch && { branch }) };
+    if (stopped || error) {
+      await ctx.runMutation(chat.deliverMessage, { messageId, ...(stopped ? { stopped: true } : { error }) });
+      const outcome = stopped
+        ? { state: "stopped" as const, error: task.error ?? "stopped: parent ended" }
+        : { state: "failed" as const, error };
+      const finishedAt = task.finishedAt ?? Date.now();
+      await ctx.db.patch(taskId, { ...link, ...outcome, finishedAt });
+      return { ...task, ...link, ...outcome, finishedAt };
+    }
+    await requireFolder(ctx, childThreadId);
+    const { turnId: childTurnId } = await queueMessage(ctx, childThreadId, messageId, {
+      ...settings, agent: task.agent, access: task.access,
+    }, message.createdAt);
+    await ctx.db.patch(taskId, { ...link, childTurnId });
+    return { ...task, ...link, childTurnId };
+  },
+});
+
+export const failedToCreate = internalMutation({
+  args: { taskId: v.id("tasks"), error: v.string() },
+  async handler(ctx, { taskId, error }) {
+    const task = await ctx.db.get(taskId);
+    if (!task || task.parentThreadId !== ctx.call.threadId || task.owner !== ctx.auth.user.id)
+      throw new Error("That task does not belong to this thread.");
+    if (!taskIsOpen(task)) return task;
+    const outcome = { state: "failed" as const, error, finishedAt: Date.now() };
+    await ctx.db.patch(taskId, outcome);
+    return { ...task, ...outcome };
+  },
+});
+
+export const hasWorktree = internalQuery({
+  args: { turnId: v.id("turns") },
+  handler: ({ db }, { turnId }) => isWorktreeTask(db, turnId),
 });

@@ -139,6 +139,7 @@ export const prompt = pluginOnly(
             createdAt: message.createdAt,
             authorId: message.author?.id ?? "",
             text: textOf(message),
+            status: message.status,
           }
         : null;
     },

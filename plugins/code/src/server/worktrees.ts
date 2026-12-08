@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { realpath } from "node:fs/promises";
-import { action, fail, type CallerActionContext, type Id, v } from "@tokamaq/sdk";
+import { action, fail, pluginOnly, type CallerActionContext, type Id, v } from "@tokamaq/sdk";
 import { api as chat } from "plugin:chat/server";
 import { currentBranch } from "../local/changes";
 import { deleteSnapshots, folderPath, repository } from "../local/git";
@@ -50,28 +50,49 @@ export const inspect = action({
 export const start = action({
   on: "caller",
   args: { folder: v.string(), text: v.string(), baseRef: v.optional(v.string()) },
-  handler: async (ctx, { folder, text, baseRef }) => {
-    const repo = await inspectFolder(ctx, folder);
-    if (!repo) return null;
-    const data = process.env.TOKAMAQ_APP_DATA_DIR;
-    if (!data || !isFullLocalPath(data)) throw new Error("This device did not provide an app data folder.");
-    const ref = baseRef?.trim() || repo.baseRef;
-    const commit = await baseCommit(ctx, repo.repoRoot, ref, !baseRef?.trim() && ref === "HEAD");
-    const folderOrigin = folderPath(folder);
-    const { threadId, messageId, row } = await ctx.runMutation(api["worktree-data"].begin, {
+  handler: (ctx, input) => startWorktree(ctx, input),
+});
+
+export const startTask = pluginOnly(action({
+  on: "caller",
+  args: { text: v.string() },
+  async handler(ctx, { text }) {
+    const threadId = ctx.call.threadId;
+    const folder = threadId && await ctx.runQuery(chat.deviceFolder, { threadId });
+    if (!folder) throw new Error("The parent thread has no folder on this device.");
+    return startWorktree(ctx, { folder, text }, true);
+  },
+}));
+
+async function startWorktree(
+  ctx: CallerActionContext, { folder, text, baseRef }: { folder: string; text: string; baseRef?: string },
+  delegated = false,
+) {
+  const repo = await inspectFolder(ctx, folder);
+  if (!repo) return null;
+  const data = process.env.TOKAMAQ_APP_DATA_DIR;
+  if (!data || !isFullLocalPath(data)) throw new Error("This device did not provide an app data folder.");
+  const ref = baseRef?.trim() || repo.baseRef;
+  const commit = await baseCommit(ctx, repo.repoRoot, ref, delegated || (!baseRef?.trim() && ref === "HEAD"));
+  const folderOrigin = folderPath(folder);
+  const { threadId, messageId, row } = await ctx.runMutation(
+    delegated ? internal["worktree-data"].beginTask : api["worktree-data"].begin, {
       text, folderOrigin, dataRoot: folderPath(data), repoRoot: repo.repoRoot, gitCommonDir: repo.gitCommonDir,
       digest: repositoryDigest(repo.repoRoot), prefix: repo.prefix, baseRef: ref, baseCommit: commit,
-    });
-    let reserved: Row | typeof row = row;
-    let warning: string | undefined;
-    try {
-      await serial(threadId, () => provision(ctx, row, (next) => { reserved = next; }));
-    } catch (cause) {
-      warning = `Couldn't create the worktree: ${errorText(cause)}`;
-    }
-    return { threadId, messageId, folder: join(reserved.path, reserved.prefix), folderOrigin, ...(warning ? { warning } : {}) };
-  },
-});
+    },
+  );
+  let reserved: Row | typeof row = row;
+  let warning: string | undefined;
+  try {
+    await serial(threadId, () => provision(ctx, row, (next) => { reserved = next; }));
+  } catch (cause) {
+    warning = `Couldn't create the worktree: ${errorText(cause)}`;
+  }
+  return {
+    threadId, messageId, folder: join(reserved.path, reserved.prefix), folderOrigin, branch: reserved.branch,
+    ...(warning ? { warning } : {}),
+  };
+}
 
 function errorText(cause: unknown) {
   return cause instanceof Error ? cause.message : String(cause);

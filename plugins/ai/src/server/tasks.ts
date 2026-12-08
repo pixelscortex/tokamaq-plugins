@@ -1,4 +1,5 @@
-import { action, v, type CallerActionContext, type Id } from "@tokamaq/sdk";
+import { action, isFailure, v, type CallerActionContext, type Id } from "@tokamaq/sdk";
+import { api as chat } from "plugin:chat/server";
 import { agent } from "../contracts";
 import { offered } from "../shared/offered";
 import { setupReason } from "../shared/turn-shared";
@@ -7,7 +8,9 @@ import { internal } from "./_generated/internal";
 import { infoOf } from "./agents";
 import { taskWorkspace } from "./schema";
 import type { Task } from "./task-data";
-import { promptRefusal, taskIsOpen, TASK_WAIT_MS } from "./task-limits";
+import { promptRefusal, taskIsOpen, TASK_WAIT_MS, workspaceRefusal } from "./task-limits";
+
+import { code } from "./task-code";
 
 function result(task: Task) {
   const { _id: taskId, childThreadId, state, summary, error, folder, branch } = task;
@@ -50,7 +53,51 @@ export const delegate = action({
     const selected = offered(info, { ...(input.model !== undefined && { model: input.model }) });
     if (input.model !== undefined && selected.model?.id !== input.model)
       return refused("That model is not offered by this agent.");
-    return refused("Child turn launch is unavailable.");
+    let repo: object | null = null;
+    if (input.workspace !== "shared") {
+      try {
+        const inspected = await ctx.runAction(code.worktrees.inspect, { folder: parent.folder });
+        if (isFailure(inspected)) return refused("The Code plugin could not inspect the parent folder.");
+        repo = inspected;
+      } catch {
+        return refused("The Code plugin is needed to choose or create a worktree. Choose a shared folder explicitly when using Full access.");
+      }
+    }
+    const workspace = input.workspace ?? (repo ? "worktree" : "shared");
+    const refusedWorkspace = workspaceRefusal(workspace, parent.access, repo !== null);
+    if (refusedWorkspace) return refused(refusedWorkspace);
+    const model = selected.model?.id ?? "default";
+    const childAgent = { id: provider.id, name: provider.name };
+    const reservation = await ctx.runMutation(internal["task-data"].reserve, {
+      parentTurnId: parent.turnId, agent: childAgent, model, workspace,
+    });
+    if ("error" in reservation) return refused(reservation.error);
+    const taskId = reservation.taskId;
+    const text = input.prompt;
+    let task;
+    try {
+      const child = workspace === "worktree"
+        ? await ctx.runAction(code.worktrees.startTask, { text })
+        : { ...await ctx.runMutation(chat.startTask, { text, folder: { kind: "chosen", path: parent.folder } }),
+          folder: parent.folder };
+      if (isFailure(child) || !child) throw new Error("The child's worktree could not be created.");
+      const { threadId: childThreadId, messageId, folder } = child;
+      task = await ctx.runMutation(internal["task-data"].attach, {
+        taskId, childThreadId, messageId, folder,
+        ...("branch" in child && { branch: child.branch }),
+        ...("warning" in child && child.warning && { error: "Couldn't create the child's worktree." }),
+        agent: childAgent, access: parent.access, model,
+        ...(selected.model && { modelName: selected.model.name }),
+        ...(selected.effort && { effort: selected.effort }),
+        ...(selected.speed && { speed: selected.speed }),
+        ...(selected.mode && { mode: selected.mode }),
+      });
+    } catch {
+      task = await ctx.runMutation(internal["task-data"].failedToCreate, {
+        taskId, error: "Couldn't create the child thread and its first turn.",
+      });
+    }
+    return input.wait === false || !taskIsOpen(task) ? result(task) : waitForTask(ctx, taskId, TASK_WAIT_MS);
   },
 });
 

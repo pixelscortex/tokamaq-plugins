@@ -1,4 +1,4 @@
-import { createFunctions, provide, v, type AuthContext, type DatabaseReader, type Id, type ModelFromSchema } from "@tokamaq/sdk";
+import { createFunctions, provide, v, type AuthContext, type DatabaseReader, type Id, type ModelFromSchema, type MutationContext, type Infer } from "@tokamaq/sdk";
 import { threadDeletedServer } from "plugin:chat/contracts";
 import { api as chat } from "plugin:chat/server";
 import { absoluteWorktreePath, joinWorktreePath, worktreePathKey, worktreeSlug, worktreeTarget } from "../shared/worktree-path";
@@ -45,35 +45,46 @@ async function reserve(db: DatabaseReader<Model>, deviceId: string, seed: Seed) 
   throw new Error("Couldn’t reserve a unique worktree. Try again.");
 }
 
-export const begin = mutation({
-  args: {
+const beginArgs = {
     text: v.string(), folderOrigin: v.string(), dataRoot: v.string(), repoRoot: v.string(),
     gitCommonDir: v.string(), digest: v.string(), prefix: v.string(), baseRef: v.string(), baseCommit: v.string(),
-  },
-  handler: async (ctx, { text, folderOrigin, ...seed }) => {
-    if (![seed.dataRoot, seed.repoRoot, seed.gitCommonDir].every(absoluteWorktreePath) ||
-        !/^[a-f0-9]{8}$/.test(seed.digest) || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(seed.baseCommit) ||
-        /[\0\r\n]/.test(seed.prefix) ||
-        (seed.prefix !== "" && seed.prefix.split("/").some((part) => !part || part === "." || part === "..")) ||
-        (/^[a-z]:|^[/\\]{2}/i.test(seed.dataRoot) && seed.prefix.includes("\\")))
-      throw new Error("Invalid worktree location or base commit.");
-    const slug = worktreeSlug(text);
-    const target = await reserve(ctx.db, ctx.auth.device.id, { ...seed, slug });
-    const started = await ctx.runMutation(chat.startThread, {
-      text, folderOrigin, folder: { kind: "chosen", path: joinWorktreePath(target.path, seed.prefix) },
-    });
-    const row = {
-      ...seed, ...target, slug,
-      threadId: started.threadId,
-      userId: ctx.auth.user.id,
-      deviceId: ctx.auth.device.id,
-      state: "provisioning" as const,
-      createdAt: Date.now(),
-    };
-    await ctx.db.insert("worktrees", row);
-    return { ...started, row };
-  },
+};
+
+export const begin = mutation({
+  args: beginArgs,
+  handler: (ctx, input) => beginWorktree(ctx, input),
 });
+
+export const beginTask = internalMutation({
+  args: beginArgs,
+  handler: (ctx, input) => beginWorktree(ctx, input, true),
+});
+
+const beginInput = v.object(beginArgs);
+
+async function beginWorktree(ctx: MutationContext<Model>, { text, folderOrigin, ...seed }: Infer<typeof beginInput>, delegated = false) {
+  if (![seed.dataRoot, seed.repoRoot, seed.gitCommonDir].every(absoluteWorktreePath) ||
+      !/^[a-f0-9]{8}$/.test(seed.digest) || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(seed.baseCommit) ||
+      /[\0\r\n]/.test(seed.prefix) ||
+      (seed.prefix !== "" && seed.prefix.split("/").some((part) => !part || part === "." || part === "..")) ||
+      (/^[a-z]:|^[/\\]{2}/i.test(seed.dataRoot) && seed.prefix.includes("\\")))
+    throw new Error("Invalid worktree location or base commit.");
+  const slug = worktreeSlug(text);
+  const target = await reserve(ctx.db, ctx.auth.device.id, { ...seed, slug });
+  const started = await ctx.runMutation(delegated ? chat.startTask : chat.startThread, {
+    text, folderOrigin, folder: { kind: "chosen", path: joinWorktreePath(target.path, seed.prefix) },
+  });
+  const row = {
+    ...seed, ...target, slug,
+    threadId: started.threadId,
+    userId: ctx.auth.user.id,
+    deviceId: ctx.auth.device.id,
+    state: "provisioning" as const,
+    createdAt: Date.now(),
+  };
+  await ctx.db.insert("worktrees", row);
+  return { ...started, row };
+}
 
 async function activeRow(db: DatabaseReader<Model>, auth: AuthContext, threadId: Id<"threads">, previousPath: string) {
   const row = await callerRow(db, auth, threadId);

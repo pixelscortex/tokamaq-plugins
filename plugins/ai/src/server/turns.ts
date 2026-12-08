@@ -18,6 +18,7 @@ import { putStep, summary } from "./_steps";
 import { save } from "./choices";
 import { folderAccess, requireFolder } from "./folder-access";
 import { append, jsonBytes, line, LINE_CHARS, PLAN_BYTES, TASKS_MAX, TEXT_BYTES } from "./limits";
+import { taskEnded, taskStarted } from "./task-lifecycle";
 import { access, question, stepReport, task, usage, who } from "./schema";
 
 /**
@@ -51,7 +52,7 @@ export const canRun = query({
   handler: async (ctx, { threadId }) => (await folderAccess(ctx, threadId)) !== null,
 });
 
-const agentSettings = {
+export const agentSettings = {
   agent: who,
   model: v.string(),
   /** The model as the agent names it for people ("Opus 5.5"); the reply's header shows it. */
@@ -115,7 +116,6 @@ export const ready = query({
 export const enqueue = mutation({
   args: { threadId: v.string(), text: v.string(), ahead: v.optional(v.boolean()), ...agentSettings },
   handler: async (ctx, { threadId, text, ahead, ...settings }) => {
-    const { user, device } = ctx.auth;
     // Check folder access first, even when the thread is busy.
     await requireFolder(ctx, threadId);
     const running = ahead ? await activeTurn(ctx.db, threadId) : null;
@@ -124,18 +124,25 @@ export const enqueue = mutation({
     const { messageId, createdAt } = await ctx
       .use(chat)
       .stageMessage({ threadId: threadId as ArgsOf<typeof chat.getThread>["threadId"], text });
-    const turnId = await ctx.db.insert("turns", {
-      threadId,
-      messageId,
-      sender: { id: user.id, name: user.name, device: device.id },
-      ...settings,
-      state: "queued",
-      // The queue index sorts by startedAt. Promotion resets it and re-dates the chat message.
-      startedAt: head ? Math.min(createdAt, head.startedAt - 1) : createdAt,
-    });
-    return { turnId, messageId };
+    return queueMessage(ctx, threadId, messageId, settings, head ? Math.min(createdAt, head.startedAt - 1) : createdAt);
   },
 });
+
+export async function queueMessage(
+  { db, auth }: MutationContext<Model>,
+  threadId: string,
+  messageId: string,
+  settings: Pick<Turn, "agent" | "access" | "model" | "modelName" | "effort" | "speed" | "mode">,
+  startedAt: number,
+) {
+  const { user, device } = auth;
+  const turnId = await db.insert("turns", {
+    threadId, messageId, ...settings,
+    sender: { id: user.id, name: user.name, device: device.id },
+    state: "queued", startedAt,
+  });
+  return { turnId, messageId };
+}
 
 /**
  * Everything the replies of a thread draw without being opened, in one live
@@ -425,6 +432,7 @@ async function promoteQueued(ctx: MutationContext<Model>, turn: Turn, replyToken
     .use(chat)
     .deliverMessage({ messageId: turn.messageId as ArgsOf<typeof chat.writeReply>["messageId"] });
   await ctx.db.patch(turn._id, await openReply(ctx, turn.threadId, turn.agent, replyToken));
+  await taskStarted(ctx.db, turn);
 }
 
 /** The Runner reads the queued snapshot before choosing which provider to start. */
@@ -495,6 +503,7 @@ async function cancelStaged(ctx: MutationContext<Model>, turn: Turn) {
     stopped: true,
   });
   await ctx.db.patch(turn._id, { state: "stopped", finishedAt: Date.now() });
+  await taskEnded(ctx.db, turn, "stopped");
 }
 
 // Reads every queued turn and keeps this device's: there is no index on state and
@@ -533,6 +542,7 @@ async function settleQueuedFailure(ctx: MutationContext<Model>, turn: Turn, erro
     .deliverMessage({ messageId: turn.messageId as ArgsOf<typeof chat.writeReply>["messageId"], error });
   const now = Date.now();
   await ctx.db.patch(turn._id, { state: "failed", error, startedAt: now, finishedAt: now });
+  await taskEnded(ctx.db, turn, "failed", error);
 }
 
 const activeTurn = activeTurnOf;
@@ -771,9 +781,10 @@ export const finish = mutation({
     sessionId: v.optional(v.string()),
     sessionHome: v.optional(v.string()),
     acknowledgedSteer: v.optional(v.string()),
+    taskPaths: v.optional(v.array(v.string())),
     finishedAt: v.number(),
   },
-  handler: async (ctx, { turnId, state, error, sessionId, sessionHome, acknowledgedSteer, finishedAt }) => {
+  handler: async (ctx, { turnId, state, error, sessionId, sessionHome, acknowledgedSteer, finishedAt, taskPaths }) => {
     const turn = await sendersRunningTurn(ctx, turnId);
     if (turn.stoppingAt !== undefined) state = "stopped";
     const reason = error === undefined ? undefined : line(error, LINE_CHARS * 4);
@@ -817,6 +828,7 @@ export const finish = mutation({
         ? {}
         : { sessionId: line(sessionId), ...(sessionHome && { sessionHome: line(sessionHome) }) }),
     });
+    await taskEnded(ctx.db, turn, state, reason, taskPaths);
     return state;
   },
 });

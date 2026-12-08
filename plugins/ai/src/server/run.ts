@@ -42,6 +42,7 @@ import { asking, pendingQuestion, sessionKey, settle } from "./questions";
 import { access, answer as answerValue, type stepReport } from "./schema";
 import { keepAlive } from "./keep-alive";
 import { hooksFor } from "./turn-hooks";
+import { code } from "./task-code";
 import { windowKey, workingOn } from "./working";
 
 import { RELOADED, STOP_POLL_MS } from "../shared/turn-timing";
@@ -364,9 +365,16 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     let state;
     try {
       const acknowledgedSteer = control.acknowledgedSteer();
+      const paths = await ctx.runQuery(internal["task-data"].hasWorktree, { turnId })
+        .then((yes) => yes ? ctx.runAction(code.changes.taskPaths, { turnId }) : null)
+        .catch(() => null);
+      const taskPaths = Array.isArray(paths)
+        ? paths.map((path) => redactMcp(redactLaunchError(path, launchSettings)))
+        : undefined;
       state = await ctx.runMutation(api.turns.finish, {
         turnId,
         ...ending,
+        ...(taskPaths && { taskPaths }),
         ...(ending.sessionId !== undefined && sessionHome && { sessionHome }),
         finishedAt: Date.now(),
         ...(acknowledgedSteer === undefined ? {} : { acknowledgedSteer }),
