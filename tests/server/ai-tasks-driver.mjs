@@ -5,15 +5,15 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { connect, signInMember, startServer } from "../support/harness.mjs";
-import { soloApp } from "../runner/solo/app.mjs";
-import { delegateCases } from "../runner/solo/delegate-cases.mjs";
-import { fixtures } from "../runner/solo/mcp-fixtures.mjs";
+import { playbackApp } from "./playback-app.mjs";
+import { delegateCases } from "./task-playback-cases.mjs";
+import { fixtures } from "../support/mcp-fixtures.mjs";
 import { redact } from "../runner/solo/tool-activity.mjs";
 import { cleanScratch } from "../support/scratch.mjs";
 
 const root = await mkdtemp(join(process.env.TOKAMAQ_TEST_TEMP ?? tmpdir(), "ai-tasks-"));
 const fixture = fixtures();
-const app = soloApp(root, [], () => {}, { mcpFixture: fixture.captureUrl, delegate: true, sharedTaskFixture: true });
+const app = playbackApp(root, () => {}, { mcpFixture: fixture.captureUrl, delegate: true, sharedTaskFixture: true });
 try {
   await app.prepare();
   await queuedChildStop();
@@ -111,6 +111,48 @@ async function queuedChildStop() {
     assert.equal((await owner.query(chat.messages.list, { threadId: late.threadId }))[0].status, "cancelled");
     assert.deepEqual(await owner.query(ai.turns.list, { threadId: late.threadId }), []);
     console.log("PASS Stale reservations fail while the parent runs and late prompts are cancelled");
+
+    const failureParent = await start("Queued failure parent"), failureChild = await start("Queued failure child");
+    const { turnId: failureParentId } = await begin(failureParent);
+    await owner.mutation(chatProbe.seedChild, {
+      parentThreadId: failureParent.threadId, childThreadId: failureChild.threadId, messageId: failureChild.messageId,
+    });
+    const failureChildId = await owner.mutation(aiProbe.seedQueued, {
+      parentTurnId: failureParentId, childThreadId: failureChild.threadId, messageId: failureChild.messageId, folder: root,
+    });
+    await owner.mutation(ai.turns.failQueued, { turnId: failureChildId, error: "e".repeat(3000) + "\nignored" });
+    const [failedTurn] = await owner.query(ai.turns.list, { threadId: failureChild.threadId });
+    const [failedMessage] = await owner.query(chat.messages.list, { threadId: failureChild.threadId });
+    const [failureReply] = await owner.query(ai.turns.replies, { threadId: failureParent.threadId });
+    const [failedTask] = failureReply.delegated;
+    for (const row of [failedTurn, failedMessage, failedTask]) assert.equal(row.error, "e".repeat(1200) + "…");
+    console.log("PASS Queued failure is bounded on the task, turn and message");
+
+    const summaryParent = await start("Summary parent");
+    const { turnId: summaryParentId } = await begin(summaryParent);
+    const taskPaths = Array.from({ length: 53 }, (_, i) => `changed-${String(i).padStart(2, "0")}.txt`);
+    for (const text of ["Files changed.", "😀".repeat(2200)]) {
+      const child = await start("Summary child");
+      await owner.mutation(chatProbe.seedChild, {
+        parentThreadId: summaryParent.threadId, childThreadId: child.threadId, messageId: child.messageId,
+      });
+      const childId = await owner.mutation(aiProbe.seedQueued, {
+        parentTurnId: summaryParentId, childThreadId: child.threadId, messageId: child.messageId, folder: root,
+        branch: "summary-branch",
+      });
+      const promoted = await begin(child);
+      assert.equal(promoted.turnId, childId);
+      await owner.mutation(ai.turns.write, { turnId: childId, text });
+      await owner.mutation(ai.turns.finish, { turnId: childId, state: "done", taskPaths, finishedAt: Date.now() });
+      const [reply] = await owner.query(ai.turns.replies, { threadId: summaryParent.threadId });
+      const task = reply.delegated.find(({ childThreadId }) => childThreadId === child.threadId);
+      assert.equal(task.state, "done");
+      assert.ok(Buffer.byteLength(task.summary) <= 8192);
+      assert.ok(!task.summary.includes("\ufffd"));
+      assert.ok(task.summary.includes("summary-branch"));
+      assert.deepEqual(task.summary.split("Changed files:\n")[1]?.split("\n"), taskPaths.slice(0, 50).map((path) => JSON.stringify(path)));
+    }
+    console.log("PASS Task summary fits 8 KiB and retains 50 changed paths");
 
     const remember = (agentId, model, onlyIfMissing) =>
       owner.mutation(ai.choices.rememberModel, { agentId, model, ...(onlyIfMissing && { onlyIfMissing }) });

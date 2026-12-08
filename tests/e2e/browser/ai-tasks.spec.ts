@@ -1,7 +1,7 @@
 import { cp, mkdir, mkdtemp } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { installCommands } from "../../runner/solo/agents.mjs";
+import { installPlayback } from "../../fake-agent/install-mcp-playback.mjs";
 import { pickAgentOption } from "./agent-picker";
 import { asDesktop } from "./desktop";
 import { out, screen, shot } from "./screen-capture";
@@ -16,7 +16,7 @@ test("the parent window starts the delegated turn and opens its child from the w
   const folder = join(root, "solo-mcp-desktop");
   await mkdir(folder);
   const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", TOKAMAQ_APP_DATA_DIR: root };
-  await installCommands(root, env, [], undefined, "http://127.0.0.1:1/", true);
+  await installPlayback(root, env, "http://127.0.0.1:1/", true);
 
   const context = await browser.newContext(screen);
   try {

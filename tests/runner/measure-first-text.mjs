@@ -9,7 +9,7 @@ import { connect, watchQuery } from "../support/harness.mjs";
 import { startRunner } from "../support/start-runner.ts";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { prepareReplayAgents } from "./support/agents.mjs";
-import { cleanScratch } from "./support/scratch.mjs";
+import { cleanScratch } from "../support/scratch.mjs";
 
 const [path, mode] = process.argv.slice(2);
 assert.ok(path && (mode === undefined || mode === "--real"), "Pass a Runner path and optionally --real");

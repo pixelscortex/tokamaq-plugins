@@ -9,7 +9,7 @@ import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { channelFixtures, checkSkew, exerciseChannels } from "./support/agent-channel.mjs";
 import { prepareReplayAgents } from "./support/agents.mjs";
 import { editBundle, inspectHosts, reload, until } from "../support/routing.mjs";
-import { cleanScratch } from "./support/scratch.mjs";
+import { cleanScratch } from "../support/scratch.mjs";
 
 const scratch = await mkdtemp(join(testTemp, "agent-routing-"));
 const helloClaude = "Remember the code word TIDAL. Reply only: Hello Tokamaq.";

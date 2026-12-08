@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
-import { relative } from "node:path";
+import { join, relative } from "node:path";
 import { createInterface } from "node:readline";
 import { toolActivity } from "./tool-activity.mjs";
 
@@ -15,16 +16,28 @@ const env = passToReal
     ["TOKAMAQ_MCP_BEARER", "TOKAMAQ_MCP_GRANT"].includes(name)))
   : process.env;
 const child = spawn(command, args, { env, stdio: ["pipe", activity ? "pipe" : "inherit", "inherit"] });
-let marker, flushActivity, reportActivity, turnRequest;
+let marker, flushActivity, reportActivity, turnRequest, approvalPolicy;
 let mcpConfig, config;
 const scan = process.env.SOLO_MCP_SCAN;
+const live = process.env.SOLO_LIVE === "1";
 const scanLaunch = () => {
-  if (!scan) return undefined;
-  const secrets = JSON.parse(readFileSync(scan, "utf8"));
-  const string = JSON.stringify({ args, env, config });
+  if (!scan && !live) return undefined;
+  const secrets = scan ? JSON.parse(readFileSync(scan, "utf8")) : [];
+  const string = JSON.stringify({ args, env, config, ...(live && { receivedEnv: process.env }) });
   const names = config ? Object.keys(config.mcpServers ?? {})
     : [...new Set(args.flatMap((arg) => /^mcp_servers\.([^.]+)/.exec(arg)?.[1] ?? []))];
-  return { names, clean: !secrets.some((value) => string.includes(value)) };
+  return {
+    names, clean: !secrets.some((value) => string.includes(value)),
+    ...(live && {
+      strictClaudeMcp: agent === "claude" && args.includes("--strict-mcp-config"),
+      altersShellPolicy: args.some((arg) => arg.includes("shell_environment_policy")),
+      permissionMode: agent === "claude" ? args[args.indexOf("--permission-mode") + 1] : approvalPolicy,
+      privateConfig: agent !== "claude" || Boolean(mcpConfig),
+      mcpEnvNames: Object.keys(process.env).filter((name) => name.startsWith("TOKAMAQ_MCP_")).sort(),
+      enabledTools: JSON.parse(args.find((arg) => arg.startsWith("mcp_servers.tokamaq.enabled_tools="))?.split("=").slice(1).join("=") ?? "[]"),
+      preapproved: args.flatMap((arg) => /^mcp_servers\.tokamaq\.tools\.([\w-]+)\.approval_mode="approve"$/.exec(arg)?.[1] ?? []).sort(),
+    }),
+  };
 };
 let turnHeaders = agent === "codex" && process.env.TOKAMAQ_MCP_BEARER
   ? { Authorization: "Bearer " + process.env.TOKAMAQ_MCP_BEARER,
@@ -75,7 +88,18 @@ const input = createInterface({ input: process.stdin });
 child.stdin.on("error", () => {});
 let writing = Promise.resolve();
 input.on("line", (line) => {
-  writing = writing.then(async () => { child.stdin.write(await identify(line) + "\n"); });
+  writing = writing.then(async () => {
+    const previous = marker;
+    const message = await identify(line);
+    if (!live || marker === previous) {
+      child.stdin.write(message + "\n");
+    } else {
+      await new Promise((resolve) => child.stdin.write(message + "\n", (error) => {
+        if (!error) appendFileSync(join(process.env.TOKAMAQ_APP_DATA_DIR, "prompts-sent"), marker + "\n", { mode: 0o600 });
+        resolve();
+      }));
+    }
+  });
 });
 input.on("close", () => void writing.then(() => child.stdin.end()));
 child.once("error", () => process.exit(1));
@@ -86,6 +110,9 @@ child.once(activity ? "close" : "exit", (status) => {
 
 async function identify(line) {
   // Retain the turn-to-group association without recording any request contents.
+  if (live && agent === "codex" && /"method"\s*:\s*"thread\/(start|resume)"/.test(line)) {
+    approvalPolicy = JSON.parse(line).params?.approvalPolicy;
+  }
   if (!line.includes("SOLO_HARNESS_TURN=")) return line;
   const frame = JSON.parse(line);
   if (agent === "codex" && frame.method === "turn/start") turnRequest = frame.id;
@@ -100,6 +127,11 @@ async function identify(line) {
       if (capture && !turnHeaders)
         reportActivity?.({ id: "capture", name: "MCP launch credentials", outcome: "missing" });
       if (capture && turnHeaders) {
+        if (live) {
+          const values = [turnHeaders.Authorization.replace(/^Bearer /, ""), turnHeaders["Tokamaq-Caller-Grant"]];
+          const hashes = values.map((value) => createHash("sha256").update(value).digest("hex"));
+          appendFileSync(join(process.env.TOKAMAQ_APP_DATA_DIR, "mcp-launch-hashes"), hashes.join("\n") + "\n", { mode: 0o600 });
+        }
         captured = fetch(capture, {
           method: "POST",
           body: JSON.stringify({ marker, token: turnHeaders.Authorization.replace(/^Bearer /, ""), grant: turnHeaders["Tokamaq-Caller-Grant"],

@@ -9,7 +9,7 @@ import { connect } from "../support/harness.mjs";
 import { startRunner } from "../support/start-runner.ts";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { prepareReplayAgents } from "./support/agents.mjs";
-import { cleanScratch } from "./support/scratch.mjs";
+import { cleanScratch } from "../support/scratch.mjs";
 
 // See the Runner README for the release build and measurement procedure.
 assert.equal(process.platform, "linux", "This benchmark uses Linux smaps_rollup");

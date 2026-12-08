@@ -20,7 +20,7 @@ Server, a turn continues without an MCP session and shows an availability
 notice. This build requires [Tokamaq core #380](https://github.com/pixelscortex/tokamaq/pull/380).
 
 The disposable checks are `bun run test:suite mcp-turns` and
-`bun run solo:live mcp`. The external proxy checks are
-`bun run test:suite mcp-proxy` and `bun run solo:live mcp-proxy`.
+`bun run test:live plugin-reload`. The external proxy checks are
+`bun run test:suite mcp-proxy` and `bun run test:live mcp-proxy`.
 Add `--ask` to check Ask first, and `--real claude`,
 `--real codex` or `--real both` to check the signed-in CLIs.
