@@ -139,12 +139,18 @@ function connect(hub: Hub, server: Registration) {
   const opening = openUpstream(hub.ctx, server, hub.folder, revision.signal,
     server.type === "http" ? authorization(hub.store, server) : undefined)
     .then(async (conn) => {
-      await reconcile(hub.store, server, conn.tools);
-      await serverError(hub.store, server, undefined);
-      return conn;
+      try {
+        await reconcile(hub.store, server, conn.tools);
+        await serverError(hub.store, server, undefined);
+        return conn;
+      } catch (error) {
+        await conn.close();
+        throw error;
+      }
     })
     .catch(async (error: unknown) => {
       if (!revision.signal.aborted) await serverError(hub.store, server, problem(error, problems.list));
+      if (hub.clients.get(server.name) === opening) hub.clients.delete(server.name);
       throw error;
     });
   hub.clients.set(server.name, opening);

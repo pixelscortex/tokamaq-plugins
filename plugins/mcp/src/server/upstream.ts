@@ -56,16 +56,18 @@ function stopWhen(signal: Cancellation, ms: number, parent?: Cancellation) {
   };
 }
 
-function stdio(child: RunningProcess): Transport {
+function stdio(child: RunningProcess, listBytes: (size: number) => void): Transport {
   const parser = new ReadBuffer();
   let closed = false;
+  let listId: string | number | undefined;
   return {
     async start() {
       void (async () => {
         try {
           for await (const line of child.stdout) {
             if (closed) break;
-            if (bytes.encode(line).length > limit) throw new UpstreamError(problems.large);
+            const size = bytes.encode(line).length;
+            if (size > limit) throw new UpstreamError(problems.large);
             const buffer = Buffer.from(line + "\n");
             Object.defineProperty(buffer, "indexOf", {
               value: (needle: string) => Uint8Array.prototype.indexOf.call(buffer, needle.charCodeAt(0)),
@@ -73,7 +75,13 @@ function stdio(child: RunningProcess): Transport {
             parser.clear();
             parser.append(buffer);
             const message = parser.readMessage();
-            if (message) this.onmessage?.(message);
+            if (message) {
+              if (listId !== undefined && "id" in message && message.id === listId && !("method" in message)) {
+                listId = undefined;
+                if ("result" in message) listBytes(size + 1);
+              }
+              this.onmessage?.(message);
+            }
           }
         } catch (error) {
           const fallback = error instanceof Error && error.message.includes("line exceeds 1 MiB") ? problems.large : problems.call;
@@ -85,7 +93,10 @@ function stdio(child: RunningProcess): Transport {
       void (async () => { for await (const _ of child.stderr) {} })().catch(() => this.close()).catch(() => {});
       void child.exited.catch(() => {});
     },
-    async send(message) { child.write(serializeMessage(message)); },
+    async send(message) {
+      if ("method" in message && message.method === "tools/list" && "id" in message) listId = message.id;
+      child.write(serializeMessage(message));
+    },
     async close() {
       if (closed) return;
       closed = true;
@@ -96,7 +107,9 @@ function stdio(child: RunningProcess): Transport {
   };
 }
 
-export async function boundedFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+export async function boundedFetch(
+  input: string | URL | Request, init?: RequestInit, received?: (size: number) => void,
+): Promise<Response> {
   const response = await fetch(input, { ...init, redirect: "manual" });
   if (response.status >= 300 && response.status < 400) {
     await response.body?.cancel().catch(() => {});
@@ -114,11 +127,13 @@ export async function boundedFetch(input: string | URL | Request, init?: Request
       const chunk = await reader.read();
       if (chunk.done) return controller.close();
       size += chunk.value.byteLength;
-      if (size > limit) {
-        controller.error(new UpstreamError(problems.large));
-        await reader.cancel().catch(() => {});
-      } else {
+      try {
+        if (response.ok) received?.(chunk.value.byteLength);
+        if (size > limit) throw new UpstreamError(problems.large);
         controller.enqueue(chunk.value);
+      } catch (error) {
+        controller.error(error);
+        await reader.cancel().catch(() => {});
       }
     },
     cancel: () => reader.cancel(),
@@ -203,6 +218,20 @@ export async function openUpstream(
   const client = new Client({ name: "tokamaq", version: "0.1.0" });
 
   let transport: Transport | undefined;
+  let closing: Promise<void> | undefined;
+  const close = () => {
+    signal.removeEventListener("abort", abort);
+    return closing ??= (client.transport ? client.close() : transport?.close() ?? Promise.resolve()).catch(() => {});
+  };
+  const abort = () => { void close(); };
+  let listing = false;
+  let total = 0;
+  const listBytes = (size: number) => {
+    total += size;
+    if (total <= limit) return;
+    abort();
+    throw new UpstreamError(problems.listSize);
+  };
   try {
     if (signal.aborted) throw new UpstreamError(problems.timeout);
     if (server.type === "stdio") {
@@ -211,7 +240,7 @@ export async function openUpstream(
         const value = process.env[key];
         if (value !== undefined) env[key] = value;
       }
-      transport = stdio(ctx.proc([server.command, ...server.args], { cwd: folder, env: { ...env, ...server.env } }));
+      transport = stdio(ctx.proc([server.command, ...server.args], { cwd: folder, env: { ...env, ...server.env } }), listBytes);
     } else {
       const registered = destination(server.url);
       transport = new StreamableHTTPClientTransport(registered, {
@@ -219,17 +248,19 @@ export async function openUpstream(
           const address = input instanceof Request ? input.url : String(input);
           if (destination(address, server.url).origin !== registered.origin) throw new UpstreamError(problems.redirect);
           const secret = await bearer();
+          const method = typeof init?.body === "string" ? JSON.parse(init.body).method : undefined;
           const send = (token?: string) => {
             const headers = new Headers(init?.headers);
             if (token) {
               seen.add(token);
               headers.set("authorization", `Bearer ${token}`);
             }
-            return boundedFetch(input, { ...init, headers });
+            const received = method === "tools/list" ? listBytes :
+              init?.method === "GET" ? (size: number) => { if (listing) listBytes(size); } : undefined;
+            return boundedFetch(input, { ...init, headers }, received);
           };
           const response = await send(secret);
           if (response.status !== 401 || !secret || server.auth !== "oauth" || init?.method !== "POST") return response;
-          const method = typeof init.body === "string" ? JSON.parse(init.body).method : undefined;
           await response.body?.cancel().catch(() => {});
           const refreshed = await bearer(secret);
           if (method === "tools/list") return send(refreshed);
@@ -237,34 +268,35 @@ export async function openUpstream(
         },
       });
     }
+    signal.addEventListener("abort", abort, { once: true });
+    running.signal.addEventListener("abort", abort, { once: true });
+    if (running.signal.aborted) throw new UpstreamError(problems.timeout);
     const options = { timeout: connectMs, signal: running.signal };
     await client.connect(transport, options);
+    if (running.signal.aborted) throw new UpstreamError(problems.timeout);
     const tools: McpTool[] = [];
     type Definition = NonNullable<Parameters<Client["callTool"]>[1]>["toolDefinition"];
     const definitions = new Map<string, NonNullable<Definition>>();
     const cursors = new Set<string>();
     let cursor: string | undefined;
     let count = 0;
-    let total = 0;
-    if (client.getServerCapabilities()?.tools) do {
+    listing = Boolean(client.getServerCapabilities()?.tools);
+    if (listing) do {
       // listTools() aggregates and caches all pages when called without a cursor.
       const page = await client.request({ method: "tools/list", ...(cursor !== undefined && { params: { cursor } }) }, options);
       count += page.tools.length;
       if (count > 200) throw new UpstreamError(problems.count);
-      total += page.tools.length + bytes.encode(JSON.stringify(page.nextCursor ?? "")).length;
-      if (total > limit) throw new UpstreamError(problems.listSize);
       for (const [index, definition] of page.tools.entries()) {
         if (index && index % 16 === 0) await pause();
         if (running.signal.aborted) throw new UpstreamError(problems.timeout);
         const { name, description, inputSchema } = definition;
         const budget = definitionBudget(definition);
         if (budget.problem) throw new UpstreamError(budget.problem);
-        total += budget.size;
-        if (total > limit) throw new UpstreamError(problems.listSize);
         if (!toolName(server.name, name)) continue;
         const tool = { name, ...(description !== undefined && { description }), inputSchema };
         tools.push(safeReply(tool, [...seen]) as unknown as McpTool);
-        definitions.set(name, definition);
+        // The override prevents the SDK from refetching and resending a call.
+        definitions.set(name, { name, inputSchema: { type: "object" } });
       }
       cursor = page.nextCursor;
       if (cursor !== undefined) {
@@ -273,19 +305,15 @@ export async function openUpstream(
       }
       if (cursor !== undefined) await pause();
     } while (cursor !== undefined);
+    listing = false;
+    if (running.signal.aborted) throw new UpstreamError(problems.timeout);
+    if (total > limit) throw new UpstreamError(problems.listSize);
     const counts = new Map<string, number>();
     for (const { name } of tools) counts.set(name, (counts.get(name) ?? 0) + 1);
     for (const [name, count] of counts) if (count !== 1) definitions.delete(name);
-    const close = () => client.close().catch(() => {});
-    const abort = () => { void close(); };
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) abort();
     return {
       tools: tools.filter(({ name }) => counts.get(name) === 1),
-      async close() {
-        signal.removeEventListener("abort", abort);
-        await close();
-      },
+      close,
       async call(tool: McpTool, args: JsonObject, request: Cancellation, secrets: readonly string[], deadline = Date.now() + callMs) {
         const remaining = deadline - Date.now();
         if (remaining <= 0 || request.aborted) throw new UpstreamError(problems.timeout);
@@ -308,10 +336,11 @@ export async function openUpstream(
       },
     };
   } catch (error) {
-    await client.close().catch(() => {});
-    await transport?.close().catch(() => {});
+    await close();
+    if (total > limit) throw new UpstreamError(problems.listSize);
     throw new UpstreamError(problem(error, running.signal.aborted ? problems.timeout : problems.list));
   } finally {
+    running.signal.removeEventListener("abort", abort);
     running.done();
   }
 }

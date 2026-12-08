@@ -147,7 +147,9 @@ export async function proxyGate({ app, step, root, realAgents, mcpFixture, upstr
         if (second) {
           const simultaneous = await Promise.all([1, 2].map((index) =>
             call("remote__remote_nonce", { marker: `refresh-probe-${index}` }, session)));
-          assert.ok(simultaneous.every(({ result }) => result && !result.isError));
+          assert.deepEqual(simultaneous.map(({ result }) => result?.structuredContent?.marker),
+            ["refresh-probe-1", "refresh-probe-2"]);
+          assert.equal(await hubCount(), 1, "Forwarding structured replies closed the caller hub");
         }
         const tools = await probe("tools/list", {}, session);
         assert.ok(!tools.result?.tools.some(({ name }) => name.endsWith("__hidden")));

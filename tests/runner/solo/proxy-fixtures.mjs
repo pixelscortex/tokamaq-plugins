@@ -110,7 +110,9 @@ export function proxyFixtures(audit, ttl = 60) {
         }
         const text = params.name === "bulk" ? "x".repeat(680_000) : params.name === "large" ? "x".repeat(1024 * 1024 + 8)
           : params.name === "echo_secret" ? staticBearer : String(params.arguments?.marker ?? "");
-        result = { content: [{ type: "text", text }] };
+        result = { content: [{ type: "text", text }],
+          ...(params.name === "remote_nonce" && { structuredContent: { marker: text } }),
+        };
       }
       const reply = { jsonrpc: "2.0", id, result };
       if (method === "tools/call" && path === "/oauth")

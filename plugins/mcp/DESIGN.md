@@ -59,8 +59,10 @@ registration stops its clients and children.
 
 The proxy checks approved tool definitions, keeps sessions scoped to a turn,
 does not resend tool calls, and bounds tool catalogs, concurrent calls and
-replies. Its reply filter protects against accidental disclosure of known
-secrets and full command paths. A hostile server can transform or encode
+replies. The catalog limit includes all pages and their metadata. The proxy
+forwards bounded replies without applying upstream output schemas; the
+agent's MCP client can validate the result. Its reply filter protects against
+accidental disclosure of known secrets and full command paths. A hostile server can transform or encode
 anything it knows; the filter cannot guarantee secrecy from it.
 
 Registered HTTP addresses and OAuth metadata destinations are checked by
@@ -70,8 +72,12 @@ loopback registrations, and link-local and unspecified addresses are
 refused. HTTPS is required except for loopback registrations. Network
 redirects from upstream requests are refused. OAuth token, registration and
 revocation requests bind to the authorization server; revocation checks the
-stored issuer on both the tokens and the client. The sign-in page opens in
-the system browser, which controls any subsequent navigation.
+stored issuer on both the tokens and the client. Without authorization server
+metadata, dynamic registration uses the issuer's default `/register` endpoint.
+OAuth error replies are sanitized even if the server responds with a success
+status. If the server rejects an OAuth token during initialization, the next
+request can open a fresh connection with the refreshed token. The sign-in page
+opens in the system browser, which controls any subsequent navigation.
 
 Follow-up: add a resolve-time check. The Runner cannot check what address
 an arbitrary DNS name will resolve to today.

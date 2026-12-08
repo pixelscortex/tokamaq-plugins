@@ -60,7 +60,10 @@ test("the accidental disclosure filter allows bare executable names", () => {
   expect(() => safeReply({ text: "secret-example" }, privateValues(server))).toThrow("private");
 });
 
-function fixture(mcp: (method: string, params: Record<string, unknown>, id: number) => unknown | Promise<unknown>) {
+function fixture(
+  mcp: (method: string, params: Record<string, unknown>, id: number) => unknown | Promise<unknown>,
+  notification?: (method: string) => Promise<Response>,
+) {
   const service = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -68,7 +71,10 @@ function fixture(mcp: (method: string, params: Record<string, unknown>, id: numb
     async fetch(request) {
       if (request.method !== "POST") return new Response(null, { status: 405 });
       const { id, method, params } = await request.json();
-      if (id === undefined) return new Response(null, { status: 202 });
+      if (id === undefined) {
+        const reply = await notification?.(method);
+        return reply instanceof Response ? reply : new Response(null, { status: 202 });
+      }
       if (method === "initialize") return Response.json({ jsonrpc: "2.0", id, result: {
         protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" },
       } });
@@ -92,6 +98,7 @@ test("header mismatch cannot resend an approved invocation", async () => {
   let calls = 0;
   const server = fixture((method, _params, id) => {
     if (method === "tools/list") return { tools: [definition()] };
+    if (method !== "tools/call") return;
     calls++;
     return Response.json({ jsonrpc: "2.0", id, error: { code: -32020, message: "Header mismatch" } });
   });
@@ -116,6 +123,11 @@ test.each([
     x: Array.from({ length: 35 }).reduce((item) => [item], "x"),
   } })] }), "schema exceeded"],
   ["nodes", () => ({ tools: [definition("broad", { type: "object", enum: Array(2100).fill(0) })] }), "schema exceeded"],
+  ["page metadata", (_method: string, params: Record<string, unknown>, id: number) => _method === "tools/list" ?
+    new Response(JSON.stringify({ jsonrpc: "2.0", id, result: {
+      tools: [], _meta: { "fixture/padding": "é".repeat(240_000) },
+      ...(params.cursor === undefined && { nextCursor: "page-two" }),
+    } }) + " ".repeat(50_000), { headers: { "content-type": "application/json" } }) : undefined, "list exceeded 1 MiB"],
   ["bytes", (_method: string, params: Record<string, unknown>) => ({
     tools: Array.from({ length: 40 }, (_, index) => definition(`tool${index}`,
       { type: "object", title: "x".repeat(14_000) })),
@@ -127,21 +139,42 @@ test.each([
   finally { server.stop(); }
 });
 
-test("a server that never answers times out without an external cancellation", async () => {
+test.each(["timeout", "revision abort"])("closes a silent initialized notification on %s", async (stop) => {
+  const notified = Promise.withResolvers<void>();
   const release = Promise.withResolvers<Response>();
-  const server = fixture(() => release.promise);
+  const server = fixture(() => ({ tools: [] }), async (method) => {
+    expect(method).toBe("notifications/initialized");
+    notified.resolve();
+    return release.promise;
+  });
+  const revision = new AbortController();
+  const opening = server.open(revision.signal);
   try {
-    await expect(server.open()).rejects.toThrow("did not respond in time");
-  } finally { release.resolve(new Response(null, { status: 504 })); server.stop(); }
+    await notified.promise;
+    if (stop === "revision abort") revision.abort();
+    await expect(Promise.race([
+      opening,
+      Bun.sleep(stop === "timeout" ? 16_000 : 500).then(() => "still opening"),
+    ])).rejects.toThrow("did not respond in time");
+  } finally {
+    release.resolve(new Response(null, { status: 504 }));
+    await opening.catch(() => {});
+    server.stop();
+  }
 }, 20_000);
 
-test("the approved definition still validates structured output", async () => {
+test("forwards structured output without applying the upstream schema", async () => {
   const server = fixture((method) => method === "tools/list" ? {
     tools: [{ ...definition(), outputSchema: { type: "object", properties: { count: { type: "integer" } }, required: ["count"] } }],
   } : { content: [], structuredContent: { count: "not-an-integer" } });
   const controller = new AbortController();
   try {
     const client = await server.open(controller.signal);
-    await expect(client.call(client.tools[0]!, {}, controller.signal, [])).rejects.toThrow("could not complete");
+    const started = performance.now();
+    const call = () => client.call(client.tools[0]!, {}, controller.signal, []);
+    const reply = { content: [], structuredContent: { count: "not-an-integer" } };
+    await expect(call()).resolves.toEqual(reply);
+    await expect(call()).resolves.toEqual(reply);
+    expect(performance.now() - started).toBeLessThan(1000);
   } finally { controller.abort(); server.stop(); }
 });

@@ -103,13 +103,16 @@ export async function oauthFetch(server: Remote, oauth: OAuth, input: string | U
   const timer = setTimeout(() => deadline.abort(), 15_000);
   try {
     const response = await boundedFetch(url.href, { ...init, signal: deadline.signal });
-    if (!response.ok) {
-      const parsed = await response.json().catch(() => undefined);
-      return Response.json(cleanError(parsed, [
-        oauth.tokens?.access_token, oauth.tokens?.refresh_token, oauth.client?.client_secret, oauth.pending?.verifier,
-      ]), { status: response.status });
-    }
     const data = response.body ? await response.arrayBuffer() : null;
+    if (!response.ok || init?.method?.toUpperCase() === "POST") {
+      let parsed: unknown;
+      try { if (data) parsed = JSON.parse(new TextDecoder().decode(data)); } catch {}
+      if (!response.ok || parsed && typeof parsed === "object" && Object.hasOwn(parsed, "error")) {
+        return Response.json(cleanError(parsed, [
+          oauth.tokens?.access_token, oauth.tokens?.refresh_token, oauth.client?.client_secret, oauth.pending?.verifier,
+        ]), { status: response.ok ? 400 : response.status });
+      }
+    }
     return new Response(data, { status: response.status, headers: response.headers });
   } finally {
     clearTimeout(timer);
@@ -142,8 +145,10 @@ export function authOptions(server: Remote, oauth: OAuth): AuthOptions {
         const address = issuerEndpoint(server, issuer, input instanceof Request ? input.url : String(input)).href;
         const metadata = discovery.authorizationServerMetadata;
         const token = metadata?.token_endpoint ?? new URL("/token", issuer).href;
+        const registration = metadata ? metadata.registration_endpoint :
+          new Headers(init.headers).get("content-type") === "application/json" ? new URL("/register", issuer).href : undefined;
         if (address !== destination(token, server.url).href &&
-            (!metadata?.registration_endpoint || address !== destination(metadata.registration_endpoint, server.url).href))
+            (!registration || address !== destination(registration, server.url).href))
           throw new TypeError("That OAuth endpoint is not registered with the authorization server.");
       }
       return oauthFetch(server, oauth, input, init);
