@@ -1,0 +1,77 @@
+tests/runner/solo/mcp-fixtures.mjs
+  s_fc61447930a779::t_901c96d8943033 9,11
+plugins/mcp/src/server/activity.ts
+  s_fc61447930a779::t_29763ead61cc9f 9,20,22,24
+tests/runner/solo/wire.mjs
+  s_fc61447930a779::t_7e5192ccd9b16f 18
+  s_fc61447930a779::t_7f3e28eb8bfc0f 34,37,39-41,78
+  s_fc61447930a779::t_3cddf7bc04efc5 47-52
+  s_fc61447930a779::t_901c96d8943033 3,19,25-31,83
+tests/runner/solo/runner.mjs
+  s_fc61447930a779::t_413f037811fd1a 11-13,16-19,21
+  s_fc61447930a779::t_fb0b5cc0f1c633 14-15,20,47
+scripts/suites.ts
+  s_fc61447930a779::t_413f037811fd1a 64-66,68
+plugins/claude/src/server/permissions.ts
+  s_fc61447930a779::t_f8d2722a3f592c 129
+tests/runner/solo/agents.mjs
+  s_fc61447930a779::t_3fe2f95be79423 125-129
+plugins/mcp/README.md
+  s_fc61447930a779::t_ef9335db4eb233 14-15,22-23
+deps/plugin-support/mcp.ts
+  s_fc61447930a779::t_ef9335db4eb233 26
+  s_fc61447930a779::t_f8d2722a3f592c 18-19,27-30
+tests/runner/solo/app.mjs
+  s_fc61447930a779::t_fb0b5cc0f1c633 106
+  s_fc61447930a779::t_1729cd8eba010d 4,52,59,61,64-66,111-112,156,215-217,222,234,236,388-389,418-424,429
+  s_fc61447930a779::t_8cb811a2fd4a28 116
+  s_fc61447930a779::t_3fe2f95be79423 223-224,238
+  s_fc61447930a779::t_7e5192ccd9b16f 60,62-63,113-115
+tests/runner/solo/tool-activity.mjs
+  s_fc61447930a779::t_fe1a8015019fd9 29-36,53-60,68,79-82,95
+tests/server/mcp-turns-driver.mjs
+  s_fc61447930a779::t_43fb7f52307921 202,204-216
+  s_fc61447930a779::t_29763ead61cc9f 145-146,177-180
+  s_fc61447930a779::t_7951b633251b84 13,199-201,203,217-222
+  s_fc61447930a779::t_c3ef08feebc6ed 223
+tests/server/fixtures/mcp-endpoint-audit.ts
+  s_fc61447930a779::t_8cb811a2fd4a28 1,7-17
+  s_fc61447930a779::t_7e5192ccd9b16f 2-6,18
+plugins/mcp/src/server/schema.ts
+  s_fc61447930a779::t_29763ead61cc9f 32,36
+tests/runner/solo/mcp-gate.mjs
+  s_fc61447930a779::t_8bad4d8f3b1de7 2-3,21-22,27-43,46,68,77-84,86-97,103-112,137-138,140,142,152,193,203-207,209-210,214-218
+  s_fc61447930a779::t_3fe2f95be79423 69-72,75-76,139,187-192
+  s_fc61447930a779::t_fb0b5cc0f1c633 220
+  s_fc61447930a779::t_3cddf7bc04efc5 73-74,85
+  s_fc61447930a779::t_7e5192ccd9b16f 115,154,157,159,197
+  s_fc61447930a779::t_eb066ada1b45e4 47-48,52-53,55,58-67,98-102,144,167
+  s_fc61447930a779::t_1edcd26a48aa8b 219
+  s_fc61447930a779::t_901c96d8943033 153
+  s_fc61447930a779::t_446d8a3423cb87 49-51,54,56-57,146-151
+tests/runner/solo/mcp-fake.mjs
+  s_fc61447930a779::t_7951b633251b84 28-40,57-61,71-74,96-98,102-109,116-120,129-133,140
+  s_fc61447930a779::t_43fb7f52307921 62-64,99-101
+plugins/mcp/src/server/lifecycle.ts
+  s_fc61447930a779::t_f8d2722a3f592c 42
+plugins/ai/src/contracts.ts
+  s_fc61447930a779::t_f8d2722a3f592c 22
+plugins/mcp/tests/launch.test.ts
+  s_fc61447930a779::t_f8d2722a3f592c 13,45-46,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "955adfd17b7b73377a4d39318ab1a8f9595344e3",
+  "prompts": {},
+  "sessions": {
+    "s_fc61447930a779": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25403-eb42-7c31-aa2d-d6e8d4b1d278",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
