@@ -13,6 +13,7 @@ const suites: Record<string, Suite> = {
   "mcp-proxy": { kind: "server", script: "tests/server/mcp-proxy-driver.mjs", mode: "replay" },
   "mcp-turns": { kind: "server", script: "tests/server/mcp-turns-driver.mjs", mode: "replay" },
   "ai-turns": { kind: "server", script: "tests/server/ai-turns-driver.mjs", mode: "run" },
+  "ai-tasks": { kind: "server", script: "tests/server/ai-tasks-driver.mjs", mode: "replay" },
   "ai-threads": { kind: "server", script: "tests/server/ai-threads-driver.mjs", mode: "run" },
   "ai-liveness": { kind: "server", script: "tests/server/ai-liveness-driver.mjs", mode: "run" },
   "code-changes": { kind: "server", script: "tests/server/code-changes-driver.mjs", mode: "replay" },

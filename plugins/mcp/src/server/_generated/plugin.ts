@@ -14,6 +14,9 @@ type References = {
     readonly "closeTurn": ReferenceFromDefinition<typeof import("../lifecycle")["closeTurn"]>;
     readonly "openTurn": ReferenceFromDefinition<typeof import("../lifecycle")["openTurn"]>;
   };
+  readonly "sessions": {
+    readonly "taskSession": ReferenceFromDefinition<typeof import("../sessions")["taskSession"]>;
+  };
 };
 export const plugin: References = createApi("mcp", [
   "client:callTool",
@@ -23,4 +26,5 @@ export const plugin: References = createApi("mcp", [
   "hub:ready",
   "lifecycle:closeTurn",
   "lifecycle:openTurn",
+  "sessions:taskSession",
 ]);

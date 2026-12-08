@@ -38,6 +38,18 @@ const lastAgent = state<string | null>(null, { keep: "device" });
 /** This device's last model, level, speed and mode for each agent, used again on a new thread. */
 const lastPicks = state<Readonly<Record<string, Picked>>>({}, { keep: "device" });
 
+const restoredPicks = new WeakSet<TokamaqClient>();
+
+function restoreDeviceModels(client: TokamaqClient) {
+  if (restoredPicks.has(client)) return;
+  restoredPicks.add(client);
+  const picks = Object.entries(lastPicks());
+  void Promise.resolve().then(() => Promise.all(picks.flatMap(([agentId, picked]) =>
+    picked.model ? [client.mutation(api.choices.rememberModel, {
+      agentId, model: picked.model, onlyIfMissing: true,
+    })] : []))).catch(() => { restoredPicks.delete(client); });
+}
+
 /** The new, unsent thread's permission level. Not kept: every thread starts on Full access. */
 const newAccess = state<Access>("full");
 
@@ -117,12 +129,13 @@ export async function pick(
         )
       : { ...toStored(current), ...change };
   lastAgent.set(next.agent.id);
+  if (threadId === undefined) newAccess.set(next.access);
   if (!("agent" in change) || change.model !== undefined) {
     const { agent, access: _access, ...rest } = next;
     lastPicks.set((all) => ({ ...all, [agent.id]: rest }));
+    if (rest.model) await client.mutation(api.choices.rememberModel, { agentId: agent.id, model: rest.model });
   }
-  if (threadId === undefined) newAccess.set(next.access);
-  else await client.mutation(api.choices.set, { threadId, ...next });
+  if (threadId !== undefined) await client.mutation(api.choices.set, { threadId, ...next });
 }
 
 /**
@@ -137,6 +150,7 @@ export async function threadChoices(
 ): Promise<Resolved | undefined> {
   const scope = first ? undefined : threadId;
   const catalog = cachedCatalog(client, scope) ?? await agentCatalog(client, scope);
+  restoreDeviceModels(client);
   if (first) {
     const resolved = newThreadChoices(catalog);
     newAccess.set("full");

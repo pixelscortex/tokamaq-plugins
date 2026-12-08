@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { rpc } from "./mcp-fixtures.mjs";
 
 const args = process.argv.slice(2);
@@ -25,7 +25,7 @@ if (shell.exitCode !== 0 || shellNames.some((name) => name.startsWith("TOKAMAQ_M
 const send = (frame) => process.stdout.write(JSON.stringify(frame) + "\n");
 const thread = randomUUID(), turn = randomUUID();
 const notify = (method, params) => send({ method, params: { threadId: thread, turnId: turn, ...params } });
-let stopping, work, approvalPolicy;
+let stopping, work, approvalPolicy, stubborn;
 const approvals = new Map();
 const approve = (id, frame) => {
   const { promise, resolve } = Promise.withResolvers();
@@ -40,8 +40,8 @@ const claudePermission = (name, input = {}) => {
 };
 const end = (status) => claude
   ? send({ type: "result", subtype: status === "completed" ? "success" : "error", session_id: thread,
-      is_error: status === "failed", terminal_reason: status === "interrupted" ? "aborted_tools" : "end_turn", result: "Fixture finished" })
-  : notify("turn/completed", { turn: { id: turn, status } });
+      is_error: status === "failed", usage: { input_tokens: 4, output_tokens: 2 }, terminal_reason: status === "interrupted" ? "aborted_tools" : "end_turn", result: "Fixture finished" })
+  : notify("turn/completed", { turn: { id: turn, status, ...(status === "failed" && { error: { message: "Child fixture failed." } }) } });
 const headers = (server) => server.http_headers ?? server.headers;
 const token = (server) => headers(server).Authorization.replace(/^Bearer /, "");
 
@@ -52,6 +52,58 @@ async function start(prompt) {
     throw new Error("No MCP configuration at CLI startup");
   }
   const session = { token: token(tokamaq), grant: headers(tokamaq)["Tokamaq-Caller-Grant"] };
+  const taskPrompt = prompt.match(/^TASK-PARENT (.+)$/m);
+  const childPrompt = prompt.match(/^TASK-CHILD (EDIT|HOLD|FAIL|NOOP|SECRET|PATHS|LONG)$/m);
+  const replyId = randomUUID();
+  const reply = (text) => {
+    if (claude) send({ type: "assistant", message: { content: [{ type: "text", text }] } });
+    else {
+      notify("item/agentMessage/delta", { itemId: replyId, delta: text });
+      notify("thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 4, outputTokens: 2 } } });
+    }
+  };
+  if (taskPrompt) {
+    const response = await rpc(tokamaq.url, "tools/call", {
+      name: "ai__tasks__delegate", arguments: JSON.parse(taskPrompt[1]),
+    }, session, {}, 245_000);
+    const value = response.result?.content?.[0]?.text;
+    if (!value || response.result.isError) {
+      reply("Delegation tool failed.");
+      return end("failed");
+    }
+    const task = JSON.parse(value);
+    reply(task.summary ?? task.error ?? task.state);
+    return end(task.state === "done" || task.state === "starting" || task.state === "running" ? "completed" : "failed");
+  }
+  if (childPrompt) {
+    const names = (await rpc(tokamaq.url, "tools/list", {}, session)).result?.tools?.map(({ name }) => name);
+    if (!names || names.some((name) => name.startsWith("ai__tasks__"))) throw new Error("Child received task tools");
+    if (childPrompt[1] === "FAIL") { reply("Child fixture failed."); return end("failed"); }
+    if (childPrompt[1] === "SECRET") {
+      const secret = process.env.TKM_DELEGATION_SECRET;
+      if (!secret) throw new Error("Launch fixture secret was not supplied");
+      reply("Public " + secret.slice(0, 12));
+      await Bun.sleep(40);
+      reply(secret.slice(12) + " reply.");
+      const change = { id: randomUUID(), type: "fileChange", status: "completed",
+        changes: [{ path: `/workspace/${secret}/notes.txt`, kind: { type: "update" }, diff: "" }] };
+      notify("item/completed", { item: change });
+      return end("completed");
+    }
+    if (childPrompt[1] === "PATHS" || childPrompt[1] === "LONG") {
+      for (let i = 0; i < 53; i++) await Bun.write(`changed-${String(i).padStart(2, "0")}.txt`, "change");
+      reply(childPrompt[1] === "LONG" ? "😀".repeat(2200) : "Files changed.");
+      return end("completed");
+    }
+    if (childPrompt[1] !== "NOOP") await appendFile("notes.txt", "DELEGATE-OK\n");
+    if (childPrompt[1] === "HOLD") {
+      stubborn = true;
+      Bun.spawn(["/bin/sh", "-c", "/bin/sleep 300 & wait"], { stdio: ["ignore", "ignore", "ignore"] });
+      return;
+    }
+    reply("The delegated edit is complete.");
+    return end("completed");
+  }
   if (prompt.includes("MCP hold")) return;
   if (prompt.includes("MCP fail")) return end("failed");
   const ask = prompt.includes("MCP approval probe");
@@ -166,7 +218,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       approvals.delete(request_id);
     } else if (frame.type === "control_request") {
       send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response: {} } });
-      if (frame.request.subtype === "interrupt") { stopping = true; end("interrupted"); }
+      if (frame.request.subtype === "interrupt") { if (!stubborn) { stopping = true; end("interrupted"); } }
     } else if (frame.type === "user") {
       const content = frame.message.content;
       work = start(typeof content === "string" ? content : content.map(({ text }) => text).join("\n")).catch(() => end("failed"));
@@ -191,7 +243,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       answer({ turn: { id: turn, status: "inProgress" } });
       work = start(frame.params.input[0].text).catch(() => end("failed"));
       break;
-    case "turn/interrupt": stopping = true; answer({}); end("interrupted"); break;
+    case "turn/interrupt": answer({}); if (!stubborn) { stopping = true; end("interrupted"); } break;
   }
 }
 await work;

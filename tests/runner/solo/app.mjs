@@ -12,6 +12,7 @@ import { buildPlugin, buildPluginsIn, copyPluginSources } from "../../support/bu
 import { onFolderStart, startWithFolder } from "../../../plugins/chat/src/client/lib/sent.ts";
 import { defaultWorktreeChoice, worktreeStarter } from "../../../plugins/code/src/client/lib/worktree-start.ts";
 import { installCommands } from "./agents.mjs";
+import { installLaunchHook } from "../../fake-agent/launch-settings.mjs";
 import { runnerBinaries } from "./runner.mjs";
 
 const ai = createApi("ai");
@@ -21,8 +22,9 @@ const ping = createApi("abc").hello.ping;
 const terminal = new Set(["done", "stopped", "failed", "interrupted"]);
 const mainIds = ["chat", "ai", "code", "claude", "codex"];
 
-export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcpFixture, proxy = false } = {}) {
-  const ids = mcpFixture ? [...mainIds, "mcp"] : mainIds;
+export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcpFixture, proxy = false, delegate = false, sharedTaskFixture = false } = {}) {
+  const taskFixtures = delegate && realAgents.length === 0;
+  const ids = mcpFixture ? [...mainIds, "mcp", ...(sharedTaskFixture ? ["basic-auth"] : [])] : mainIds;
   const home = join(root, "home");
   const plugins = join(root, "plugins");
   const env = {
@@ -50,6 +52,8 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
   const stoppingTurns = new WeakMap();
   let runner, client, binary, launches, cliEnvNames, stopping, loadAudit;
   const mcpRequests = [];
+  const runnerLogs = [];
+  let delegationLaunch;
 
   async function startApp() {
     await stopping;
@@ -62,6 +66,7 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
           const [, source, http, method, tool, status] = request;
           mcpRequests.push({ source, http, method, tool, status: Number(status) });
         }
+        if (taskFixtures) runnerLogs.push(line);
         onLogLine?.(line);
       },
     });
@@ -124,6 +129,28 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
         await writeFile(hub, `import { stat, writeFile } from "node:fs/promises";\nlet fixtureStarts = 0;\n${code.replace(marker,
           audit + 'if (await stat(process.env.TOKAMAQ_APP_DATA_DIR + "/fail-proxy-hub").catch(() => null)) throw new Error("Fixture hub startup failure");\n      ' + marker)}`);
       }
+      if (delegate) await cp(join(import.meta.dirname, "../../server/fixtures/ai-task-probe.ts"), join(mcpServer, "task-probe.ts"));
+      if (sharedTaskFixture)
+        await cp(join(import.meta.dirname, "../../server/fixtures/chat-task-state.ts"),
+          join(sources, "chat", "src", "server", "task-state-probe.ts"));
+      if (taskFixtures) {
+        const aiServer = join(sources, "ai", "src", "server");
+        await cp(join(import.meta.dirname, "../../server/fixtures/ai-task-state.ts"), join(aiServer, "task-state-probe.ts"));
+        const tasks = join(aiServer, "tasks.ts");
+        const source = await readFile(tasks, "utf8");
+        const marker = 'const { threadId: childThreadId, messageId, folder } = child;';
+        assert.ok(source.includes(marker));
+        await writeFile(tasks, `import { stat, writeFile } from "node:fs/promises";
+${source.replace(marker, marker + `
+      if (text.startsWith("TASK-ATTACH-HOLD")) {
+        const root = process.env.TOKAMAQ_APP_DATA_DIR;
+        await writeFile(root + "/task-attach", childThreadId);
+        while (!await stat(root + "/task-attach-go").catch(() => null)) {
+          if (ctx.signal.aborted) throw new Error("Task fixture cancelled");
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      }`)}`);
+      }
       await appendFile(join(mcpServer, "api.ts"), '\nexport { count, endedWithoutClose, expire, fullGrants, grantOnce, sessionOwner } from "./session-probe";\n');
       for (const id of ids) buildPlugin(join(sources, id), process.execPath, env);
       const probe = join(sources, "mcp-probe");
@@ -140,7 +167,8 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
       }
     } else await buildPluginsIn(sources, ids, env);
     for (const id of ids) await cp(join(sources, id, "dist"), join(plugins, id, "dist"), { recursive: true });
-    ({ launches, cliEnvNames, loadAudit } = await installCommands(root, env, realAgents, pluginReload ? binaries : undefined, mcpFixture));
+    if (taskFixtures) delegationLaunch = await installLaunchHook({ scratch: root, home, plugins }, "delegation-launch");
+    ({ launches, cliEnvNames, loadAudit } = await installCommands(root, env, realAgents, pluginReload ? binaries : undefined, mcpFixture, delegate));
   }
 
   const git = (folder, ...args) => execFileSync("/usr/bin/git", ["--no-optional-locks", "-C", folder, ...args], { env });
@@ -431,6 +459,8 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
   const mcp = {
     get client() { return client; },
     get origin() { return runner.endpoint.http; },
+    get delegationLaunch() { return delegationLaunch; },
+    runnerLogs: () => runnerLogs.join("\n"),
     otherWindow: () => connect(runner.endpoint.ws, { token: runner.endpoint.token, launch: runner.launch, cleanup: cleanups }),
     kill: () => runner.kill(),
     reload: reloadMcp,

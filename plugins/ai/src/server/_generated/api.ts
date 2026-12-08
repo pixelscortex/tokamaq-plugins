@@ -7,6 +7,7 @@ type References = {
   readonly "choices": {
     readonly "creator": ReferenceFromDefinition<typeof import("../choices")["creator"]>;
     readonly "get": ReferenceFromDefinition<typeof import("../choices")["get"]>;
+    readonly "rememberModel": ReferenceFromDefinition<typeof import("../choices")["rememberModel"]>;
     readonly "set": ReferenceFromDefinition<typeof import("../choices")["set"]>;
   };
   readonly "liveness": {
@@ -20,7 +21,12 @@ type References = {
     readonly "pending": ReferenceFromDefinition<typeof import("../run")["pending"]>;
     readonly "steer": ReferenceFromDefinition<typeof import("../run")["steer"]>;
     readonly "stop": ReferenceFromDefinition<typeof import("../run")["stop"]>;
-    readonly "turn": ReferenceFromDefinition<typeof import("../run")["turn"]> & { readonly points: {readonly "ended": import("@tokamaq/sdk").PointReference<"action", { launchId: string; }, { launchId: string; }, "ai", "ai/run:turn#ended", true>;readonly "launch": import("@tokamaq/sdk").PointReference<"action", { env: { [key: string]: string; }; args: (string)[]; request?: (undefined | { agentId: string; launchId: string; model?: (undefined | string); }); blocked?: (undefined | string); identity?: (undefined | string); provider?: (undefined | { baseUrl: string; keyEnv: string; key: string; }); }, { env: { [key: string]: string; }; args: (string)[]; request?: (undefined | { agentId: string; launchId: string; model?: (undefined | string); }); blocked?: (undefined | string); identity?: (undefined | string); provider?: (undefined | { baseUrl: string; keyEnv: string; key: string; }); }, "ai", "ai/run:turn#launch", true>;} };
+    readonly "turn": ReferenceFromDefinition<typeof import("../run")["turn"]> & { readonly points: {readonly "ended": import("@tokamaq/sdk").PointReference<"action", { launchId: string; }, { launchId: string; }, "ai", "ai/run:turn#ended", true>;readonly "launch": import("@tokamaq/sdk").PointReference<"action", { env: { [key: string]: string; }; args: (string)[]; secretEnv?: (undefined | (string)[]); request?: (undefined | { agentId: string; launchId: string; model?: (undefined | string); }); blocked?: (undefined | string); identity?: (undefined | string); provider?: (undefined | { baseUrl: string; keyEnv: string; key: string; }); }, { env: { [key: string]: string; }; args: (string)[]; secretEnv?: (undefined | (string)[]); request?: (undefined | { agentId: string; launchId: string; model?: (undefined | string); }); blocked?: (undefined | string); identity?: (undefined | string); provider?: (undefined | { baseUrl: string; keyEnv: string; key: string; }); }, "ai", "ai/run:turn#launch", true>;} };
+  };
+  readonly "tasks": {
+    readonly "cancel": ReferenceFromDefinition<typeof import("../tasks")["cancel"]>;
+    readonly "delegate": ReferenceFromDefinition<typeof import("../tasks")["delegate"]>;
+    readonly "status": ReferenceFromDefinition<typeof import("../tasks")["status"]>;
   };
   readonly "threads": {
     readonly "statuses": ReferenceFromDefinition<typeof import("../threads")["statuses"]>;
@@ -67,6 +73,7 @@ export const api: References = createApi("ai", [
   "agents:list",
   "choices:creator",
   "choices:get",
+  "choices:rememberModel",
   "choices:set",
   "liveness:beat",
   "liveness:release",
@@ -77,6 +84,9 @@ export const api: References = createApi("ai", [
   "run:steer",
   "run:stop",
   "run:turn",
+  "tasks:cancel",
+  "tasks:delegate",
+  "tasks:status",
   "threads:statuses",
   "turns:active",
   "turns:answer",

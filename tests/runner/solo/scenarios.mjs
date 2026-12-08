@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { within } from "../../fake-agent/harness.mjs";
 import { proxyGate } from "./proxy-gate.mjs";
 import { mcpGate } from "./mcp-gate.mjs";
+import { delegateCases } from "./delegate-cases.mjs";
 import { pluginReload } from "./plugin-reload.mjs";
 
 const prompt = "Append the line SOLO-OK to notes.txt and stop.";
@@ -263,6 +264,7 @@ async function gate({ app, step, root, realAgents, signal }) {
 
 export const scenarios = {
   "mcp-proxy": proxyGate,
+  delegate: (options) => delegateCases({ ...options, chooseReal: realModel }),
   mcp: mcpGate,
   gate,
   async "plugin-reload"(context) {

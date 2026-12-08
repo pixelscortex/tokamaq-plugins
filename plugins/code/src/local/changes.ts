@@ -248,6 +248,14 @@ function noteFor(file: ChangedFile, section: Section | undefined): string | null
  * shows them. At most `DIFF_LINE_LIMIT` hunk lines are read; the file being
  * read then is marked partial, and files after it keep their counts and get no patch.
  */
+export async function changedPaths(ctx: CallerActionContext, turn: Turn) {
+  const saved = await snapshots(ctx, turn);
+  if (!saved) return null;
+  const all = await changedFiles(ctx, turn, saved.before, saved.after);
+  const junk = await systemJunk(ctx, turn, saved, all);
+  return all.filter(({ path }) => !junk.has(path)).slice(0, 50).map(({ path }) => path);
+}
+
 export async function turnDiff(ctx: CallerActionContext, turn: Turn): Promise<TurnDiff | null> {
   const saved = await snapshots(ctx, turn);
   if (!saved) return null;

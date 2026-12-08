@@ -23,7 +23,7 @@ import { internal } from "./_generated/internal";
 import { offered } from "../shared/offered";
 import { infoAfterStartFailure, infoOf } from "./agents";
 import { ownedAgentLaunchArg } from "./launch-args";
-import { startAgent } from "./agent-turn";
+import { launchSecrets, startAgent, type PrivateLaunchSettings } from "./agent-turn";
 import {
   append,
   check,
@@ -42,6 +42,7 @@ import { asking, pendingQuestion, sessionKey, settle } from "./questions";
 import { access, answer as answerValue, type stepReport } from "./schema";
 import { keepAlive } from "./keep-alive";
 import { hooksFor } from "./turn-hooks";
+import { code } from "./task-code";
 import { windowKey, workingOn } from "./working";
 
 import { RELOADED, STOP_POLL_MS } from "../shared/turn-timing";
@@ -337,9 +338,9 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
         };
       }
     }
-    const redactMcp = mcpRedactor(mcp);
+    const redact = mcpRedactor(mcp, launchSecrets(launchSettings));
     await closeMcp();
-    if (ending.sessionId !== undefined && redactMcp(ending.sessionId) !== ending.sessionId)
+    if (ending.sessionId !== undefined && redact(ending.sessionId) !== ending.sessionId)
       ending = { ...ending, sessionId: undefined };
     if (lost !== undefined) ending = { ...ending, state: "interrupted", error: lost };
     // A graceful interruption can still return the session and its existing grants.
@@ -353,20 +354,27 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     if (broken !== undefined && lost === undefined)
       ending = { ...ending, state: "failed", error: `Could not save the reply: ${errorText(broken)}` };
     if (ending.error !== undefined && !launchError)
-      ending.error = redactMcp(redactLaunchError(ending.error, launchSettings));
+      ending.error = redact(ending.error);
     // Force stop only closes the agent's program scope. Run after hooks before releasing the queue.
     const notice =
       launchError || setupError !== undefined || (hooks.stoppedBefore && lostBefore === undefined)
         ? undefined
         : (lostBefore ?? beforeError ?? (lost === undefined ? await hooks.after() : hooks.notice()));
-    const hookNotice = [mcpNotice, notice === undefined ? undefined : redactMcp(redactLaunchError(notice, launchSettings))]
+    const hookNotice = [mcpNotice, notice === undefined ? undefined : redact(notice)]
       .filter(Boolean).join("\n") || undefined;
     let state;
     try {
       const acknowledgedSteer = control.acknowledgedSteer();
+      const paths = await ctx.runQuery(internal["task-data"].hasWorktree, { turnId })
+        .then((yes) => yes ? ctx.runAction(code.changes.taskPaths, { turnId }) : null)
+        .catch(() => null);
+      const taskPaths = Array.isArray(paths)
+        ? paths.map((path) => redact(path))
+        : undefined;
       state = await ctx.runMutation(api.turns.finish, {
         turnId,
         ...ending,
+        ...(taskPaths && { taskPaths }),
         ...(ending.sessionId !== undefined && sessionHome && { sessionHome }),
         finishedAt: Date.now(),
         ...(acknowledgedSteer === undefined ? {} : { acknowledgedSteer }),
@@ -433,7 +441,7 @@ async function resolveLaunch(
   ctx: CallerActionContext,
   threadId: string,
   request: { agentId: string; launchId: string; model?: string },
-): Promise<{ settings?: LaunchSettings; error?: string }> {
+): Promise<{ settings?: PrivateLaunchSettings; error?: string }> {
   const { agentId } = request;
   try {
     const contributions = await point(
@@ -442,6 +450,7 @@ async function resolveLaunch(
       { env: {}, args: [], request } as {
         env: Record<string, string>;
         args: string[];
+        secretEnv?: string[];
         request?: { agentId: string; launchId: string; model?: string };
         blocked?: string;
         identity?: string;
@@ -450,6 +459,7 @@ async function resolveLaunch(
       { collect: true },
     );
     const env = new Map<string, { plugin: string; name: string; value: string }>();
+    const secretEnv: string[] = [];
     const args: string[] = [];
     const contributors = new Map<string, string>();
     let provider: { plugin: string; value: NonNullable<LaunchSettings["provider"]> } | undefined;
@@ -494,6 +504,7 @@ async function resolveLaunch(
           };
         }
         env.set(name, { plugin, name, value: setting });
+        if (value.secretEnv?.includes(name)) secretEnv.push(name);
       }
       for (const arg of value.args) args.push(arg);
     }
@@ -523,6 +534,7 @@ async function resolveLaunch(
           .digest("hex"),
         env: Object.fromEntries([...env.values()].map(({ name, value }) => [name, value])),
         args,
+        ...(secretEnv.length && { secretEnv }),
         ...(provider && { provider: provider.value }),
       },
     };
@@ -532,20 +544,8 @@ async function resolveLaunch(
   }
 }
 
-/** Match literal values longest first; do not scan the replacement text. */
-function redactLaunchError(message: string, settings?: LaunchSettings): string {
-  if (!settings) return message;
-  const argValues = settings.args.flatMap((arg) => {
-    const equals = arg.indexOf("=");
-    return equals < 0 ? [arg] : [arg, arg.slice(equals + 1)];
-  });
-  const providerValues = settings.provider ? [settings.provider.key, settings.provider.baseUrl] : [];
-  const values = [...new Set([...Object.values(settings.env), ...argValues, ...providerValues])]
-    .filter((value) => value && message.includes(value))
-    .sort((a, b) => b.length - a.length);
-  if (!values.length) return message;
-  const literals = values.map((value) => value.replace(/[.*+?${}()|[\]\\]/g, "\\$&"));
-  return message.replace(new RegExp(literals.join("|"), "g"), "[redacted]");
+function redactLaunchError(message: string, settings?: PrivateLaunchSettings): string {
+  return mcpRedactor(undefined, launchSecrets(settings))(message);
 }
 
 /** Steers on the sender's window, and records the text only once the agent can receive it. */

@@ -2,9 +2,11 @@
 import { createApi, type ReferenceFromDefinition } from "@tokamaq/sdk";
 type References = {
   readonly "worktree-data": {
+    readonly "beginTask": ReferenceFromDefinition<typeof import("../worktree-data")["beginTask"]>;
     readonly "relocate": ReferenceFromDefinition<typeof import("../worktree-data")["relocate"]>;
   };
 };
 export const internal: References = createApi("code", [
+  "worktree-data:beginTask",
   "worktree-data:relocate",
 ]);

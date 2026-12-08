@@ -47,12 +47,17 @@ const mutations: string[] = [];
 const threadId = "chat/threads:fixture" as Id<"threads">;
 const turnId = "ai/turns:fixture" as Id<"turns">;
 let saved: JsonValue[] = [];
+let remembered: JsonValue[] = [];
 
 function client(): TokamaqClient {
   const transport = {
     mutation: async (name: string, args: JsonValue) => {
       mutations.push(name);
       if (name === "ai/turns:enqueue") return null;
+      if (name === "ai/choices:rememberModel") {
+        remembered.push(args);
+        return null;
+      }
       if (name !== "ai/choices:set") throw new Error(`Unexpected mutation ${name}`);
       saved.push(args);
       return null;
@@ -165,6 +170,7 @@ afterEach(() => {
   mutations.length = 0;
   runningHere = undefined;
   saved = [];
+  remembered = [];
 });
 
 test("with one agent, signed out, the agent picker still opens and asks again", async () => {
@@ -469,6 +475,7 @@ test("a pick is stored on the thread as it is made, and another agent's model sw
     model: "opus",
     access: "ask",
   });
+  expect(remembered).toContainEqual({ agentId: "other", model: "opus" });
 });
 
 test("a stored model, level or speed no longer offered falls back to the first offered one", async () => {

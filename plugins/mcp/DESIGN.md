@@ -13,6 +13,7 @@ displayed tools together. A changed description or input schema turns the tool
 off and prompts the person to review it again. Plugin sharing stays unavailable until the
 Runner can identify a calling plugin.
 Plugin tools are grouped by plugin and start off. Each tool has a switch.
+Delegation requires all three AI task switches on; child threads do not get those tools.
 “Turn on all queries” enables the current queries in that group. Queries
 that can show data from other threads carry a visible note. Recent calls
 show the tool, turn, time and outcome.

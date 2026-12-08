@@ -17,4 +17,4 @@ export type { Folder, MessageDoc, Thread } from "./lib/api";
 export { isDesktopWindow, runnerFailureMessage } from "./lib/runner-failure";
 export { projectFolderPicker } from "./lib/folder-picker";
 
-export { showNotice } from "./lib/state";
+export { showNotice, showThread } from "./lib/state";

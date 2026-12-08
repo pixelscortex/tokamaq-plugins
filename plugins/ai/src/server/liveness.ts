@@ -1,6 +1,7 @@
 import { v, type DatabaseReader, type ArgsOf, type Id, type MutationContext } from "@tokamaq/sdk";
 import { api as chat } from "plugin:chat/server";
 import { isSendersDevice, sameSender } from "../shared/turn-shared";
+import { reconcileTasks, stopParentTasks, taskEnded } from "./task-lifecycle";
 import { BEAT_MS, CLOSED, RELOADED, SILENCE_MS } from "../shared/turn-timing";
 import {
   ACTIVE,
@@ -102,6 +103,7 @@ export const releaseReloaded = mutation({
 /** The plugin's maintenance entry: the server runs it every few seconds. */
 export const sweep = internalMutation({
   handler: async (ctx) => {
+    await reconcileTasks(ctx);
     const active = (
       await Promise.all(
         ACTIVE.map((state) =>
@@ -127,7 +129,10 @@ export const sweep = internalMutation({
     const cutoff = now - SILENCE_MS;
     if (since > cutoff) return null;
 
-    for (const turn of active) if ((await lastHeard(ctx.db, turn)) <= cutoff) await interrupt(ctx, turn, now);
+    for (const prior of active) {
+      const turn = await ctx.db.get(prior._id);
+      if (turn && isActive(turn) && (await lastHeard(ctx.db, turn)) <= cutoff) await interrupt(ctx, turn, now);
+    }
 
     const threads = new Set(queued.map((turn) => turn.threadId));
     for (const threadId of threads) await settleStrandedQueue(ctx, threadId, cutoff, now);
@@ -183,6 +188,8 @@ async function interrupt(ctx: MutationContext<Model>, turn: Turn, now: number, r
     ...(stopped ? { state: "stopped" as const } : { state: "interrupted" as const, error: reason }),
     finishedAt: now,
   });
+  await stopParentTasks(ctx, turn, stopped ? "stopped" : "interrupted");
+  await taskEnded(ctx.db, turn, stopped ? "stopped" : "interrupted", stopped ? undefined : reason);
   const sign = await signOf(ctx.db, _id);
   if (sign) await ctx.db.delete(sign._id);
 }
@@ -214,5 +221,6 @@ async function settleStrandedQueue(
       error: CLOSED,
     });
     await ctx.db.patch(turn._id, { state: "interrupted", error: CLOSED, finishedAt: now });
+    await taskEnded(ctx.db, turn, "interrupted", CLOSED);
   }
 }

@@ -27,6 +27,7 @@ type References = {
     readonly "markClosed": ReferenceFromDefinition<typeof import("../sessions")["markClosed"]>;
     readonly "reserve": ReferenceFromDefinition<typeof import("../sessions")["reserve"]>;
     readonly "sweep": ReferenceFromDefinition<typeof import("../sessions")["sweep"]>;
+    readonly "taskSessionEnabled": ReferenceFromDefinition<typeof import("../sessions")["taskSessionEnabled"]>;
   };
   readonly "settings": {
     readonly "ownRules": ReferenceFromDefinition<typeof import("../settings")["ownRules"]>;
@@ -51,6 +52,7 @@ export const internal: References = createApi("mcp", [
   "sessions:markClosed",
   "sessions:reserve",
   "sessions:sweep",
+  "sessions:taskSessionEnabled",
   "settings:ownRules",
   "settings:setSource",
 ]);

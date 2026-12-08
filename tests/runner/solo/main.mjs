@@ -17,10 +17,10 @@ function options() {
   const [scenario] = positionals;
   const real = values.real;
   const realGate = scenario === "gate" && real === "both";
-  const realSingle = ["smoke", "plugin-reload", "mcp", "mcp-proxy"].includes(scenario) && ["claude", "codex", "both"].includes(real);
+  const realSingle = ["smoke", "plugin-reload", "mcp", "mcp-proxy", "delegate"].includes(scenario) && ["claude", "codex", "both"].includes(real);
   if (positionals.length !== 1 || !Object.hasOwn(scenarios, scenario) ||
       (real !== undefined && !realGate && !realSingle) || (values.reverse && !realGate) || (values.ask && scenario !== "mcp")) {
-    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate|plugin-reload|mcp|mcp-proxy> [--keep]\nReal mode: smoke, plugin-reload, mcp or mcp-proxy --real claude|codex|both [--ask]; gate --real both [--reverse]");
+    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate|plugin-reload|mcp|mcp-proxy|delegate> [--keep]\nReal mode: smoke, plugin-reload, mcp, mcp-proxy or delegate --real claude|codex|both [--ask]; gate --real both [--reverse]");
   }
   const realAgents = real === "both" ? ["codex", "claude"] : real ? [real] : [];
   if (values.reverse) realAgents.reverse();
@@ -30,7 +30,8 @@ function options() {
 async function run({ scenario, realAgents, keep, ask }) {
   const root = await mkdtemp(join(await realpath(tmpdir()), scenario === "gate" ? "tokamaq solo gate-" : "tokamaq-solo-"));
   const proxy = scenario === "mcp-proxy";
-  const mcpFixture = scenario === "mcp" || proxy ? fixtures() : undefined;
+  const delegate = scenario === "delegate";
+  const mcpFixture = scenario === "mcp" || proxy || delegate ? fixtures() : undefined;
   const upstream = proxy ? proxyFixtures(join(root, "mcp-audit"), process.env.TOKAMAQ_PROXY_FAST === "1" ? 6 : 60) : undefined;
   let logLeak = false;
   const logs = [];
@@ -41,7 +42,7 @@ async function run({ scenario, realAgents, keep, ask }) {
     if (line.startsWith("Tokamaq store busy: ")) logs.push("Runner store is busy");
     const startup = line.match(/\[agent startup\] (?:Codex|Claude): [^;]+; \d+ ms; program "[^"]*"; \w+/);
     if (startup) logs.push(startup[0]);
-  }, { pluginReload: scenario === "plugin-reload", mcpFixture: mcpFixture?.captureUrl, proxy });
+  }, { pluginReload: scenario === "plugin-reload", mcpFixture: mcpFixture?.captureUrl, proxy, delegate });
   const folder = join(root, "fixtures", "solo-smoke");
   async function step(label, action) {
     const record = { label, status: "FAIL", start: performance.now() };
@@ -108,7 +109,7 @@ async function run({ scenario, realAgents, keep, ask }) {
   } else {
     for (const log of logs.filter((line) => line.startsWith("[agent startup]"))) console.log(log);
   }
-  if (!errors.length && evidence && (scenario === "gate" || scenario === "plugin-reload" || scenario === "mcp" || proxy)) {
+  if (!errors.length && evidence && (scenario === "gate" || scenario === "plugin-reload" || scenario === "mcp" || proxy || delegate)) {
     console.log(`\nEvidence:\n${JSON.stringify(evidence, null, 2)}`);
   }
   return !interrupted.signal.aborted;

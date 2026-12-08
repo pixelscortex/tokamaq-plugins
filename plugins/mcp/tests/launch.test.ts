@@ -70,3 +70,38 @@ test("reports redact secrets inside serialized tool details", () => {
   const redact = mcpRedactor({ ...session, token });
   expect(redact(JSON.stringify({ token }))).toBe('{"token":"[redacted]"}');
 });
+
+test("streaming redaction waits when a complete value prefixes a longer value", () => {
+  const redact = mcpStreamRedactor(undefined, ["launch-key", "launch-key-extension"]);
+  expect(redact.push("value: launch-key")).toBe("value: ");
+  expect(redact.push("-extension!")).toBe("[redacted]!");
+  expect(redact.push("launch-key")).toBe("");
+  expect(redact.finish()).toBe("[redacted]");
+});
+
+test("a short match inside a longer credential split across two or three reports stays private", () => {
+  for (const pieces of [
+    ["credential-KEY", "-tail after"],
+    ["credential-KEY", "-ta", "il after"],
+  ]) {
+    const redact = mcpStreamRedactor(undefined, ["KEY", "credential-KEY-tail"]);
+    const [first, ...rest] = pieces;
+    expect(redact.push("before " + first)).toBe("before ");
+    expect(rest.map((part) => redact.push(part))).toEqual(
+      rest.length === 1 ? ["[redacted] after"] : ["", "[redacted] after"],
+    );
+    expect(redact.finish()).toBe("");
+  }
+});
+
+test("streaming redaction preserves code points split across reports", () => {
+  const redact = mcpStreamRedactor(undefined, ["key-🔑-end"]);
+  expect(redact.push("日本語 key-\uD83D")).toBe("日本語 ");
+  expect(redact.push("\uDD11-end 🐈 café")).toBe("[redacted] 🐈 café");
+  expect(redact.finish()).toBe("");
+  for (const stream of [redact, mcpStreamRedactor()]) {
+    expect(stream.push(" reply \uD83D")).toBe(" reply ");
+    expect(stream.push("\uDC08")).toBe("🐈");
+    expect(stream.finish()).toBe("");
+  }
+});

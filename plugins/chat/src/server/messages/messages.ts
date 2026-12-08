@@ -128,6 +128,26 @@ export const deliver = pluginOnly(
   }),
 );
 
+export const stopTaskPrompt = pluginOnly(mutation({
+  args: { parentThreadId: v.id("threads"), messageId: v.id("messages") },
+  async handler(ctx, { parentThreadId, messageId }) {
+    const parent = await ctx.db.get(parentThreadId);
+    if (!parent && !isServerCall(ctx.auth)) throw new Error("Parent thread is not visible");
+    const message = await ctx.db.get(messageId);
+    if (!message) return null;
+    const child = await ctx.db.get(message.threadId);
+    if (!message.taskPrompt || message.role !== "user" || message.status !== "queued" || !child ||
+        child.parentThreadId !== parentThreadId || (parent && child.createdBy !== parent.createdBy) ||
+        message.author?.id !== child.createdBy)
+      throw new Error("This is not a queued prompt of the parent's task");
+    await ctx.db.patch(messageId, {
+      createdAt: await nextCreatedAt(ctx.db, message.threadId),
+      status: "cancelled",
+    });
+    return null;
+  },
+}));
+
 export const prompt = pluginOnly(
   query({
     args: { messageId: v.id("messages") },
@@ -139,6 +159,7 @@ export const prompt = pluginOnly(
             createdAt: message.createdAt,
             authorId: message.author?.id ?? "",
             text: textOf(message),
+            status: message.status,
           }
         : null;
     },

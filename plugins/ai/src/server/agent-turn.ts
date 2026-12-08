@@ -19,7 +19,7 @@ import type {
   TurnAnswer,
 } from "@tokamaq/sdk/agent-turn";
 import { mcpRedactor, mcpStreamRedactor } from "@tokamaq-plugin/support/mcp";
-import type { Agent, Run, TurnResult } from "../contracts";
+import type { Agent, LaunchSettings, Run, TurnResult } from "../contracts";
 import { FORCE_DRAIN_MS } from "../shared/turn-timing";
 import type { turnControl } from "./controls";
 
@@ -37,7 +37,7 @@ function channelEnded(error: unknown): boolean {
 /** A linked start owns every message of one turn, even across an agent reload. */
 export function startAgent(
   provider: Agent,
-  request: AgentTurnStart & Pick<Run, "mcp" | "startupDeadline">,
+  request: AgentTurnStart & Pick<Run, "mcp" | "startupDeadline"> & { launchSettings?: PrivateLaunchSettings },
   reports: Reports,
   questions: Questions,
   control: Control,
@@ -50,7 +50,7 @@ export function startAgent(
   if (!history) throw new Error("The prompt and launch settings do not fit in the agent turn.");
   const address: TurnAddress = { threadId, turnId };
   let accepting = true;
-  const outputs = privateReports(reports, request.mcp);
+  const outputs = privateReports(reports, request.mcp, request.launchSettings);
   const channel = openLocalChannel(
     provider,
     "start",
@@ -176,10 +176,21 @@ function validateReports(events: AgentTurnReport["events"]) {
   }
 }
 
-function privateReports(reports: Reports, mcp: Run["mcp"]) {
-  const redact = mcpRedactor(mcp);
-  const text = mcpStreamRedactor(mcp);
-  const thinking = mcpStreamRedactor(mcp);
+export type PrivateLaunchSettings = LaunchSettings & { readonly secretEnv?: readonly string[] };
+
+export function launchSecrets(settings?: PrivateLaunchSettings): string[] {
+  if (!settings) return [];
+  return [
+    settings.provider?.key,
+    ...(settings.secretEnv ?? []).map((name) => Object.hasOwn(settings.env, name) ? settings.env[name] : undefined),
+  ].filter((value): value is string => value !== undefined && [...value].length >= 16);
+}
+
+export function privateReports(reports: Reports, mcp: Run["mcp"], settings?: PrivateLaunchSettings) {
+  const values = launchSecrets(settings);
+  const redact = mcpRedactor(mcp, values);
+  const text = mcpStreamRedactor(mcp, values);
+  const thinking = mcpStreamRedactor(mcp, values);
   const key = randomBytes(32);
   const opaque = (id: string) => createHmac("sha256", key).update(id).digest("hex");
   function emit(write: (value: string) => void, value: string) {

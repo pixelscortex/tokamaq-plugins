@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, realpath, rename, rmdir, unlink } from "node:fs/promises";
 import { basename, dirname, relative, sep } from "node:path";
 import type { CallerActionContext } from "@tokamaq/sdk";
-import { deleteBranchAt, folderPath, readGit, readGitUntil, repository, writeWorktree } from "./git";
+import { deleteBranchAt, folderPath, inspectHead, inspectRepository, readGit, readGitUntil, repository, writeWorktree } from "./git";
 import { ancestors, isFullLocalPath, join, pathKey, resolveGitPath, samePath } from "./paths";
 
 type Registration = { path: string; gitDir: string };
@@ -25,17 +25,21 @@ async function branchName(ctx: CallerActionContext, root: string) {
 }
 
 export async function inspectFolder(ctx: CallerActionContext, folder: string) {
-  const repo = await repository(ctx, folder);
+  const repo = await inspectRepository(ctx, folder);
   if (!repo) return null;
-  const repoRoot = await realpath(repo.root);
-  const [head] = await readGit(ctx, repoRoot, ["rev-parse", "--verify", "HEAD^{commit}"]).catch(() => []);
+  const sourceRoot = await realpath(repo.root);
+  const head = await inspectHead(ctx, sourceRoot);
   if (!head) return null;
-  const [gitCommonDir, baseRef, dirty] = await Promise.all([
-    commonDir(ctx, repoRoot),
-    branchName(ctx, repoRoot),
-    dirtyFiles(ctx, repoRoot),
+  const [gitCommonDir, baseRef, dirty, entries] = await Promise.all([
+    commonDir(ctx, sourceRoot),
+    branchName(ctx, sourceRoot),
+    dirtyFiles(ctx, sourceRoot),
+    readGit(ctx, sourceRoot, ["worktree", "list", "--porcelain", "-z"]),
   ]);
-  return { repoRoot, gitCommonDir, baseRef: baseRef ?? "HEAD", dirty, prefix: repo.prefix };
+  const main = entries.join("\n").split("\0", 1)[0];
+  if (!main?.startsWith("worktree ")) throw new Error("Git could not identify the main repository.");
+  const repoRoot = await realpath(main.slice("worktree ".length));
+  return { repoRoot, gitCommonDir, head, baseRef: baseRef ?? "HEAD", dirty, prefix: repo.prefix };
 }
 
 export function repositoryDigest(repoRoot: string) {

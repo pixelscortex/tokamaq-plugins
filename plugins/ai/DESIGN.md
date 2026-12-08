@@ -22,8 +22,17 @@ If another member sends while a turn runs, their message joins the queue.
 
 Anyone who can see the thread can stop its active turn, even without a folder.
 The first Stop records who asked; the Runner checks for it while the turn runs.
+Delegated tasks appear with the parent reply’s work. Each dense Row shows the
+child agent and state, and usage when reported. The whole row opens the child
+thread once it exists. An unfinished child stops when its parent turn ends.
 After all before hooks succeed, optional turn hook notes add context to the
 agent's prompt without changing the chat message.
+
+All three delegation tools must be enabled for the running turn’s MCP session.
+The window cannot call these actions directly. The SDK does not identify the
+calling plugin, so another installed plugin acting for the member in that thread
+can call the actions when the turn has an enabled session. Installed plugins are
+trusted code the person chose to install.
 
 After hooks still run if Stop reaches a running agent. The reply ends with
 “Stopped · by Ari”, also when the sender stops their own turn. Cancelling
@@ -56,6 +65,7 @@ permission questions also show the reason when the Runner cannot act.
 | Agent picker open: one popover above the new thread's composer                                 | `ui/agent-picker.tsx`                                               | `AI · picker open`          |
 | Reply while the turn runs: work line with the step and clock, Stop, thread status              | `ui/reply-work.tsx`, `ui/turn-controls.tsx`, `ui/thread-status.tsx` | `AI · reply running`        |
 | Reply after the turn: reply header, "Worked · 5 actions", helper row, text, tasks, plan, usage | `ui/reply-header.tsx`, `ui/reply-work.tsx`, `ui/reply-cards.tsx`    | `AI · reply finished`       |
+| Parent reply with delegated tasks: one helper row per task, opening its child thread | `ui/reply-work.tsx` | `AI · delegated tasks` |
 | Thinking and the actions line opened                                                           | `ui/reply-work.tsx`                                                 | `AI · reply opened`         |
 | Reply with steers: each follow-up drawn where it arrived in the text, as the person's message  | `ui/turn-steers.tsx`, `lib/steers.ts`                               | `AI · reply steered`        |
 | Permission question on the composer (Ask first)                                                | `ui/permission-card.tsx`                                            | `AI · permission question`  |
@@ -112,7 +122,10 @@ An out-of-date model, level, speed or mode falls back to the first offered one
 (`shared/offered.ts`). With launch settings the CLI validates the choices;
 AI does not use the ordinary personal catalog for the launch probe.
 
-A launch hook can supply environment variables and CLI arguments. It can also
+A launch hook can supply environment variables and CLI arguments. List credential
+variable names in `secretEnv` to redact their values from reports. Provider keys
+are redacted automatically. Redaction uses credential values of at least 16
+characters. A hook can also
 supply one OpenAI-compatible Responses provider as `provider: { baseUrl, keyEnv,
 key }`. Codex builds the provider arguments and keeps the key out of command
 environments. If two plugins set the same variable or both set a provider, the
@@ -128,7 +141,7 @@ a fresh launch id, and the requested model when one was chosen. Calling
 `point(ctx, "ended", { launchId })` in a finalizer gives additions the same
 launch id on completion, setup failure, or stop without exposing credentials.
 Deleting the thread from the Runner removes its local homes. The same setup
-messages cover missing or outdated CLIs, and turn errors hide launch values.
+messages cover missing or outdated CLIs, and turn errors hide launch credentials.
 An older desktop or Runner that cannot run turn hooks gets an update message
 in the thread. These states use the existing error surfaces and are not drawn on
 the Paper page.

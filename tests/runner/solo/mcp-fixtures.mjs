@@ -53,7 +53,7 @@ export function fixtures() {
   };
 }
 
-export async function rpc(url, method, params, session, extra = {}) {
+export async function rpc(url, method, params, session, extra = {}, timeout = 8_000) {
   const response = await fetch(url, {
     method: "POST", headers: {
       "content-type": "application/json",
@@ -61,7 +61,7 @@ export async function rpc(url, method, params, session, extra = {}) {
       ...extra,
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    signal: AbortSignal.timeout(8_000),
+    signal: AbortSignal.timeout(timeout),
   });
   return { status: response.status, ...(response.headers.get("content-type")?.includes("json") && await response.json()) };
 }

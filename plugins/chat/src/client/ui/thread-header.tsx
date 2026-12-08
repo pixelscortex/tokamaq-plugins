@@ -8,6 +8,7 @@ import { errorText } from "../lib/state";
 
 export interface HeaderProps {
   readonly thread: Thread;
+  readonly parentTitle?: string | undefined;
   readonly onRename: (title: string) => Promise<void>;
   readonly onDelete: () => Promise<void>;
 }
@@ -42,20 +43,27 @@ export const Header = (props: HeaderProps) => {
   return (
     <div class="flex min-w-0 flex-1 items-center gap-2">
       <Icon path={glyphs.thread} class="text-ink" />
-      <div data-part="title" class="flex min-w-0 items-center">
-        <Show
-          when={renaming()}
-          fallback={
-            <h1
-              class="min-w-0 cursor-default truncate text-row font-medium text-ink"
-              title="Double-click to rename"
-              onDblClick={() => setRenaming(true)}
-            >
-              {props.thread.title}
-            </h1>
-          }
-        >
-          <TitleInput title={props.thread.title} onDone={(title) => void rename(title)} />
+      <div data-part="title" class="flex min-w-0 flex-col">
+        <div class="flex min-w-0 items-center">
+          <Show
+            when={renaming()}
+            fallback={
+              <h1
+                class="min-w-0 cursor-default truncate text-row font-medium text-ink"
+                title="Double-click to rename"
+                onDblClick={() => setRenaming(true)}
+              >
+                {props.thread.title}
+              </h1>
+            }
+          >
+            <TitleInput title={props.thread.title} onDone={(title) => void rename(title)} />
+          </Show>
+        </div>
+        <Show when={props.thread.parentThreadId}>
+          <p class="truncate text-label text-ink-3" data-part="parent">
+            Started by {props.parentTitle ?? "a deleted thread"}
+          </p>
         </Show>
       </div>
       <FolderChip path={props.thread.folder?.path} />

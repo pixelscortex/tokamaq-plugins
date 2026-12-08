@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import type { JsonValue } from "@tokamaq/sdk";
 import type { AgentTurnStart } from "@tokamaq/sdk/agent-turn";
 import type { Agent } from "../src/contracts";
-import { startAgent } from "../src/server/agent-turn";
+import { privateReports, startAgent } from "../src/server/agent-turn";
 import { turnControl } from "../src/server/controls";
 import { STOP_GRACE_MS } from "../src/shared/turn-timing";
 
@@ -351,4 +351,30 @@ test("Stop retries a rejected immediate kill once when the grace timer cannot be
     control.close();
     vi.useRealTimers();
   }
+});
+
+
+test("launch redaction preserves ordinary settings and session ids", () => {
+  const key = "test-provider-key-123456";
+  const profileKey = "test-profile-key-123456";
+  const path = "/home/test/project";
+  const text = vi.fn();
+  const sessionChanged = vi.fn();
+  const output = privateReports({
+    text, sessionChanged, thinking: vi.fn(), plan: vi.fn(), tasks: vi.fn(),
+    tool: vi.fn(), helper: vi.fn(), usage: vi.fn(),
+  }, undefined, {
+    threadId: "thread", identity: "launch",
+    env: { SOME_FLAG: "1", BOOL: "true", PATH_SETTING: path, PROFILE_KEY: profileKey, SHORT_KEY: "short" },
+    args: ["--model=test-model"],
+    secretEnv: ["PROFILE_KEY", "SHORT_KEY"],
+    provider: { baseUrl: "https://example.test", keyEnv: "PROVIDER_KEY", key },
+  });
+  const reply = `1 true ${path} --model=test-model short`;
+  output.reports.text(`${reply} ${key.slice(0, 12)}`);
+  output.reports.text(`${key.slice(12)} ${profileKey}`);
+  output.reports.sessionChanged("session-1-true");
+  output.finish();
+  expect(text.mock.calls.flat().join("")).toBe(`${reply} [redacted] [redacted]`);
+  expect(sessionChanged).toHaveBeenCalledWith("session-1-true");
 });

@@ -63,6 +63,7 @@ export const Chat = view({ route: "/", icon: chatIcon }, () => {
           {(thread) => (
             <Header
               thread={thread()}
+              parentTitle={threads.data()?.find((candidate) => candidate._id === thread().parentThreadId)?.title}
               onRename={(title) =>
                 client.mutation(api.threads.rename, { threadId: thread()._id, title }).then(
                   () => {},

@@ -1,6 +1,6 @@
-import { action, v, type CallerActionContext, type Id } from "@tokamaq/sdk";
+import { action, pluginOnly, v, type CallerActionContext, type Id } from "@tokamaq/sdk";
 import { api as chat } from "plugin:chat/server";
-import { currentBranch, turnChange, turnDiff } from "../local/changes";
+import { changedPaths, currentBranch, turnChange, turnDiff } from "../local/changes";
 import { repository, type Repository } from "../local/git";
 
 /**
@@ -65,3 +65,12 @@ export const branch = action({
   handler: (ctx, { threadId }) =>
     withRepository(ctx, threadId, (repo) => currentBranch(ctx, repo)).catch(() => null),
 });
+
+export const taskPaths = pluginOnly(action({
+  on: "caller",
+  args: { turnId: v.string() },
+  async handler(ctx, { turnId }) {
+    const threadId = ctx.call.threadId;
+    return threadId ? withRepository(ctx, threadId, (repo) => changedPaths(ctx, { ...repo, threadId, turnId })) : null;
+  },
+}));

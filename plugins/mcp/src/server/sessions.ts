@@ -1,7 +1,8 @@
-import { createApi, createTrigger, v, type AuthContext, type DatabaseReader, type FunctionReference, type ModelFromSchema } from "@tokamaq/sdk";
+import { createApi, createTrigger, pluginOnly, v, type AuthContext, type DatabaseReader, type FunctionReference, type ModelFromSchema, type QueryContext } from "@tokamaq/sdk";
 import { loopbackEndpoint } from "./core";
-import { internalAction, internalMutation, internalQuery } from "./functions";
+import { internalAction, internalMutation, internalQuery, query } from "./functions";
 import schema, { tool } from "./schema";
+import { hasTaskTools, taskTools } from "./task-tools";
 import { tables } from "plugin:ai/tables";
 
 export const endpoint = internalAction({ handler: loopbackEndpoint });
@@ -92,9 +93,23 @@ export const admit = internalQuery({
     if (!row || row.closed || !row.id || !row.grant || row.expiresAt <= Date.now() ||
         row.member !== ctx.call.user?.id || row.device !== ctx.call.device?.id ||
         row.threadId !== ctx.call.threadId) return null;
-    return { id: row.id, tools: row.tools, threadId: row.threadId };
+    return { id: row.id, tools: row.tools, threadId: row.threadId, turnId: row.turnId };
   },
 });
+
+async function taskSessionForTurn(ctx: QueryContext<ModelFromSchema<typeof schema>>, { turnId }: { turnId: string }) {
+  const sessions = await ctx.db.query("sessions").withIndex("by_turn", (q) => q.eq("turnId", turnId)).collect();
+  if (!sessions.some((row) => row.grant && !row.closed && row.expiresAt > Date.now() &&
+      row.member === ctx.auth.user.id && row.device === ctx.auth.device.id && row.threadId === ctx.call.threadId &&
+      hasTaskTools(row.tools))) return false;
+  const rules = await Promise.all(taskTools.map((name) => ctx.db.query("rules")
+    .withIndex("by_rule", (q) => q.eq("member", ctx.auth.user.id).eq("scope", "function").eq("name", name)).first()));
+  return rules.every((rule) => rule?.enabled === true);
+}
+
+const taskSessionArgs = { turnId: v.string() };
+export const taskSession = pluginOnly(query({ args: taskSessionArgs, handler: taskSessionForTurn }));
+export const taskSessionEnabled = internalQuery({ args: taskSessionArgs, handler: taskSessionForTurn });
 
 export const turnEnded = createTrigger(schema)(tables.turns, async (ctx, change) => {
   if (change.operation === "insert" ||

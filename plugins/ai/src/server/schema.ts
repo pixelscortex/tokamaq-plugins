@@ -102,7 +102,42 @@ export const choiceFields = {
 const choices = v.object(choiceFields);
 export type Choices = Infer<typeof choices>;
 
+export const taskWorkspace = v.union(v.literal("shared"), v.literal("worktree"));
+export const taskState = v.union(
+  v.literal("starting"), v.literal("running"), v.literal("done"), v.literal("failed"), v.literal("stopped"),
+);
+
 export default defineSchema({
+  deviceModels: defineTable({
+    member: v.string(),
+    device: v.string(),
+    agentId: v.string(),
+    model: v.string(),
+  }).index("by_agent", ["member", "device", "agentId"]),
+
+  tasks: defineTable({
+    owner: v.string(),
+    parentThreadId: v.string(),
+    parentTurnId: v.id("turns"),
+    childThreadId: v.optional(v.string()),
+    childTurnId: v.optional(v.id("turns")),
+    agent: who,
+    model: v.optional(v.string()),
+    access,
+    workspace: taskWorkspace,
+    folder: v.string(),
+    branch: v.optional(v.string()),
+    depth: v.number(),
+    state: taskState,
+    summary: v.optional(v.string()),
+    error: v.optional(v.string()),
+    usage: v.optional(usage),
+    createdAt: v.number(),
+    finishedAt: v.optional(v.number()),
+  }).index("by_parent", ["parentTurnId"])
+    .index("by_child", ["childThreadId"])
+    .index("by_state", ["state"]),
+
   /**
    * The thread's agent, model, level, speed, mode and permission level. They belong
    * to the thread, can change at any time and apply to its next turn; each turn

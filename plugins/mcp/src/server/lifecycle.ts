@@ -1,4 +1,4 @@
-import { pluginOnly, v } from "@tokamaq/sdk";
+import { createApi, pluginOnly, v, type FunctionReference } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
 import { enabledTools, toCatalog } from "./catalog";
 import { grantLifetime, mintGrant, publicFunctions, revokeGrant, unavailable } from "./core";
@@ -6,6 +6,10 @@ import { action } from "./functions";
 import { recoverClosed } from "./recovery";
 import { newToken, tokenHash } from "./token";
 import { stopHub } from "./hub";
+import { hasTaskTools, isTaskTool } from "./task-tools";
+
+const ai = createApi<{ "task-data": { isChild: FunctionReference<"query", Record<string, never>, boolean> } }>("ai");
+
 
 export const openTurn = pluginOnly(action({
   on: "caller",
@@ -29,9 +33,12 @@ export const openTurn = pluginOnly(action({
       if (!url) return { notice: "MCP unavailable: this Runner is connected to a hosted Server." };
       const catalog = toCatalog(await publicFunctions(ctx));
       const rules = await ctx.runQuery(internal.settings.ownRules, {});
-      const tools = enabledTools(catalog, new Map(rules)).map(({ name, functionName, kind }) => ({
-        name, functionName, kind,
-      }));
+      const child = await ctx.runQuery(ai["task-data"].isChild, {});
+      const enabled = enabledTools(catalog, new Map(rules));
+      const canDelegate = !child && hasTaskTools(enabled);
+      const tools = enabled
+        .filter(({ functionName }) => canDelegate || !isTaskTool(functionName))
+        .map(({ name, functionName, kind }) => ({ name, functionName, kind }));
       reserved = await ctx.runMutation(internal.sessions.reserve, {
         id, hash, tools, ...turn, expiresAt, ticketHash: tokenHash(ticket),
       });
