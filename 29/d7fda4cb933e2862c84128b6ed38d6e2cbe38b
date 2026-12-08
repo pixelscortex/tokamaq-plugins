@@ -1,0 +1,24 @@
+tests/e2e/browser/mcp-settings.spec.ts
+  s_737b2fe78d5a97::t_b2e899f22d2197 1,12,57,61
+  s_737b2fe78d5a97::t_1d06c6feec5e05 8,15-30,34-42,50,83-101
+plugins/mcp/DESIGN.md
+  s_737b2fe78d5a97::t_d72a3afd3c3e98 21
+plugins/mcp/src/client/api.tsx
+  s_737b2fe78d5a97::t_ff6a9dc21974ab 55-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "29d7fda4cb933e2862c84128b6ed38d6e2cbe38b",
+  "prompts": {},
+  "sessions": {
+    "s_737b2fe78d5a97": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25497-bbe4-7541-a187-20f01764925a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
