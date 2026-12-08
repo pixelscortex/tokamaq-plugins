@@ -5,8 +5,8 @@ import { existsSync } from "node:fs";
 import { cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { homedir } from "node:os";
-import { agentTurns } from "../../../tests/fake-agent/agent-turn.mjs";
-import { agentHarness, build, bunPath, connect, workspace } from "../../../tests/fake-agent/harness.mjs";
+import { agentTurns, stopBeforePrompt } from "../../../tests/fake-agent/agent-turn.mjs";
+import { agentHarness, build, bunPath, connect, within, workspace } from "../../../tests/fake-agent/harness.mjs";
 import {
   CODEX_PERSONAL_ENV,
   inheritPersonalEnv,
@@ -95,14 +95,45 @@ try {
     assert.equal(infoOut.signedIn, false);
   } else {
     await mkdir(codexHome);
+    await writeFile(status, "version-error\n");
+    const broken = await info(replayClient);
+    assert.deepEqual(
+      { installed: broken.installed, reason: broken.problem?.message },
+      { installed: true, reason: "Codex test executable failed. Try again." },
+    );
+    passed("a found Codex reports the first line of its version error");
+    await writeFile(status, "models-slow\n");
+    const slow = await info(replayClient);
+    assert.equal(slow.signedIn, true);
+    assert.equal(slow.problem, undefined);
+    assert.deepEqual(slow.models.map(({ id }) => id), ["fixture-model"]);
+    passed("slow Codex version and handshake succeed; a late, empty model response is retried");
+    await writeFile(status, "models-sign-in-error\n");
+    const unknownAccount = await info(replayClient);
+    assert.equal(unknownAccount.installed, true);
+    assert.equal(unknownAccount.problem?.kind, "AgentStartFailed");
+    assert.match(unknownAccount.problem?.message, /Could not read the account.*Try again/);
+    await writeFile(status, "models-empty\n");
+    const noModels = await info(replayClient);
+    assert.equal(noModels.signedIn, true);
+    assert.equal(noModels.problem?.kind, "ModelsUnavailable");
+    assert.equal(noModels.problem?.message, "Could not load Codex models. Try again.");
+    const keychain = join(codexHome, "keychain");
+    await writeFile(status, "models-account\n");
+    await writeFile(keychain, "first");
+    assert.deepEqual((await info(replayClient)).models.map(({ id }) => id), ["fixture-model"]);
+    await writeFile(keychain, "first-empty");
+    assert.deepEqual((await info(replayClient)).models.map(({ id }) => id), ["fixture-model"]);
+    await writeFile(keychain, "second-empty");
+    assert.equal((await info(replayClient)).problem?.kind, "ModelsUnavailable");
+    passed("model fallback follows the CLI account even when the credential file is unchanged");
     await writeFile(status, "old\n");
-    assert.equal((await info(replayClient)).installed, false);
+    assert.match((await info(replayClient)).updateRequired, /Codex needs Codex CLI/);
     await writeFile(status, "signed-out\n");
     assert.equal((await info(replayClient)).signedIn, false);
     await writeFile(status, "prerelease\n");
     assert.equal((await info(replayClient)).signedIn, true);
-    // A positive discovery answer was just cached. Changing the credential
-    // file must make the same provider notice that the account signed out.
+    // A successful discovery must not hide a change to the account.
     await writeFile(status, "signed-out\n");
     assert.equal((await info(replayClient)).signedIn, false);
     await writeFile(status, "signed-in\n");
@@ -129,6 +160,79 @@ try {
     timeout: real ? 120_000 : undefined,
   });
   const run = async (tape, prompt, options) => turns.run(await h.folder(tape), prompt, options);
+
+  if (!real) {
+    await writeFile(status, "models-deferred\n");
+    const mode = join(codexHome, "discovery-mode");
+    const calls = `${mode}.calls`;
+    const discovered = () => readFile(calls, "utf8").catch(() => "");
+    const slowTurns = agentTurns({
+      h, client: agentClient, agent: { id: "codex", name: "Codex" }, model, effort: "medium", timeout: 45_000,
+    });
+    const start = async (label) => {
+      const folder = join(await h.folder(label), "hello");
+      await mkdir(folder);
+      return slowTurns.run(folder, "Reply only: Hello from Codex.");
+    };
+    await writeFile(mode, "first-slow");
+    const coldStart = Date.now();
+    const [a, b, listed] = await Promise.all([start("cold-a"), start("cold-b"), info(agentClient)]);
+    const coldMs = Date.now() - coldStart;
+    assert.ok(coldMs >= 20_000 && coldMs < 45_000, `cold discovery took ${coldMs} ms`);
+    assert.equal(a.row.state, "done");
+    assert.equal(b.row.state, "done");
+    assert.deepEqual(listed.models.map(({ id }) => id), [model]);
+    assert.equal(await discovered(), "account/read\n", "both turns and the list share one probe");
+
+    const refresh = info(agentClient);
+    void refresh.catch(() => {});
+    await within((async () => {
+      while ((await discovered()).split("account/read").length < 3) await Bun.sleep(20);
+    })(), "background account/read", 5_000);
+    const warmStart = Date.now();
+    assert.equal((await start("warm")).row.state, "done");
+    const warmMs = Date.now() - warmStart;
+    assert.ok(warmMs < 10_000, `remembered discovery held the turn for ${warmMs} ms`);
+    assert.deepEqual((await refresh).models.map(({ id }) => id), [model]);
+    assert.equal(await discovered(), "account/read\naccount/read\n", "the warm turn joins the refresh");
+
+    await writeFile(mode, "second-empty");
+    await writeFile(status, "models-deferred\n");
+    const changed = (await agentClient.action(ai.agents.list, { agentId: "codex", preferRemembered: true }))[0].info;
+    assert.equal(changed.problem?.kind, "ModelsUnavailable");
+    assert.deepEqual(changed.models, []);
+    await writeFile(status, "signed-in\n");
+    console.log(`Codex 20-second sign-in replay: two cold turns plus picker, one check (${coldMs} ms); warm turn ${warmMs} ms; changed login did not use the old models.`);
+  }
+
+  if (!real) {
+    for (const stage of ["stop-handshake", "stop-thread"]) {
+      const folder = await h.folder(stage);
+      await stopBeforePrompt(turns, folder, join(folder, "startup.pid"));
+      passed(`Stop kills Codex during ${stage} before sending a prompt`);
+    }
+    const marker = join(codexHome, "startup.pid");
+    await writeFile(status, "stop-discovery\n");
+    await stopBeforePrompt(turns, await h.folder("stop-discovery"), marker);
+    await writeFile(status, "signed-in\n");
+    passed("Stop during discovery kills the version probe before starting a turn");
+
+    await writeFile(status, "models-over-budget\n");
+    const folder = await h.folder("over-budget");
+    const { threadId, messageId } = await agentClient.mutation(h.api.chat.threads.start, {
+      text: "This prompt must not reach the CLI.", folder: { kind: "chosen", path: folder },
+    });
+    const started = Date.now();
+    const result = await agentClient.action(ai.run.turn, { threadId, messageId, folder, agentId: "codex" });
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed >= 55_000 && elapsed < 65_000, `startup must stop at the overall deadline, took ${elapsed} ms`);
+    const [row] = await agentClient.query(ai.turns.list, { threadId });
+    assert.equal(row.state, "failed");
+    assert.match(row.error, /Codex is slow to start\. Try again\./);
+    assert.ok(result.state === "failed" || result.kind === "SlowToStart");
+    await writeFile(status, "signed-in\n");
+    console.log("Codex startup replay: nine-second version, account-safe model fallback, Stop before prompt or during discovery, and the 60-second deadline.");
+  }
 
   if (launch) {
     await writeFile(status, "signed-out\n");
@@ -471,6 +575,7 @@ async function missingCodexPath() {
 
 async function replayExecutable() {
   const replay = join(workspace, "tests/fake-agent/program.mjs");
+  const startup = join(workspace, "tests/fake-agent/startup.mjs");
   await writeFile(
     join(path, "codex"),
     `#!/bin/sh
@@ -484,6 +589,9 @@ fi
 case "$1" in
   --version)
     case "$status" in
+      version-error) printf '%s\\n' 'Codex test executable failed' 'second line' >&2; exit 42 ;;
+      models-slow|models-over-budget) exec ${shellQuote(bunPath())} -e 'await Bun.sleep(9000); console.log("codex-cli 0.170.0")' ;;
+      stop-discovery) exec ${shellQuote(bunPath())} ${shellQuote(startup)} codex version-wait "$CODEX_HOME/startup.pid" ;;
       old) echo 'codex-cli 0.169.0' ;;
       prerelease) echo 'codex-cli 0.171.0-alpha.1' ;;
       *) echo 'codex-cli 0.170.0' ;;
@@ -493,11 +601,18 @@ case "$1" in
     # Discovery runs from HOME with the direct launcher and from the plugin
     # root's parent with Runner. A turn has its own explicit working folder.
     if [ "$PWD" -ef "$HOME" ] || [ "$PWD/home" -ef "$HOME" ]; then
-      if [ "$status" = "signed-out" ]; then tape=signed-out; else tape=info; fi
+      case "$status" in
+        models-deferred) exec ${shellQuote(bunPath())} ${shellQuote(startup)} codex deferred "$CODEX_HOME/discovery-mode" ;;
+        models-account) exec ${shellQuote(bunPath())} ${shellQuote(startup)} codex account "$CODEX_HOME/keychain" ;;
+        models-*) exec ${shellQuote(bunPath())} ${shellQuote(startup)} codex "\${status#models-}" ;;
+        signed-out) tape=signed-out ;;
+        *) tape=info ;;
+      esac
     else
       tape="\${PWD##*/}"
     fi
     case "$tape" in
+      stop-handshake|stop-thread) exec ${shellQuote(bunPath())} ${shellQuote(startup)} codex "$tape" "$PWD/startup.pid" ;;
       hello-launch|plan-launch)
         [ "$TOKAMAQ_LAUNCH_TEST" = ${shellQuote(LAUNCH_VALUE)} ] || exit 3
         [ ! -e "$CODEX_HOME/auth.json" ] || exit 5

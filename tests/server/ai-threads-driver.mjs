@@ -41,8 +41,8 @@ async function contextTurn(window, { threadId, messageId, folder, agent, ...more
     model: "context",
     ...more,
   });
-  assert.equal(result.state, "done", JSON.stringify(result));
   const row = (await window.query(ai.turns.list, { threadId })).find((entry) => entry._id === result.turnId);
+  assert.equal(result.state, "done", row?.error ?? JSON.stringify(result));
   const messages = await window.query(chat.messages.list, { threadId });
   return { row, reply: messages.find((message) => message._id === row.replyId).parts[0].text };
 }
@@ -66,10 +66,10 @@ async function installAndSignIn() {
 
   const sent = await desk.mutation(chat.threads.start, { text: "Hello", folder: { kind: "own" } });
   const folder = await desk.action(chat.folders.resolve, { threadId: sent.threadId });
-  const run = () =>
+  const run = (messageId = sent.messageId) =>
     desk.action(ai.run.turn, {
       threadId: sent.threadId,
-      messageId: sent.messageId,
+      messageId,
       folder,
       agentId: OTHER.id,
       model: "context",
@@ -90,13 +90,14 @@ async function installAndSignIn() {
   // Not installed (its program is not on PATH), then installed.
   await unlink(join(h.bin, "other-agent"));
   assert.equal((await listed(OTHER.id)).info.installed, false);
-  assert.deepEqual(await run(), { failed: true, kind: "NotInstalled", data: { agent: OTHER.name } });
+  const newMessage = await desk.mutation(chat.messages.post, { threadId: sent.threadId, text: "Try again" });
+  assert.deepEqual(await run(newMessage), { failed: true, kind: "NotInstalled", data: { agent: OTHER.name } });
   await installFakeAgent(h.bin, ["other-agent"]);
   assert.equal((await listed(OTHER.id)).info.installed, true);
   assert.deepEqual(
-    await desk.query(ai.turns.list, { threadId: sent.threadId }),
-    [],
-    "no turn began meanwhile",
+    (await desk.query(ai.turns.list, { threadId: sent.threadId })).map(({ state }) => state),
+    ["failed", "failed"],
+    "both preflight failures settle without leaving the thread busy",
   );
 }
 

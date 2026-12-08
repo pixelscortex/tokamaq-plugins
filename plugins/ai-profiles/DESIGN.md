@@ -234,6 +234,11 @@ It uses the shell's sign-in return commands (`sign_in_return_listen`,
 `sign_in_return_cancel`, `sign_in_open_browser`, `design/shell.md`) through
 `lib/desktop.ts`.
 
+The selected profile supplies its own account and catalog. The composer can
+send through it even if the personal account is signed out or its models
+could not load. Missing, broken, slow or outdated CLI installations still
+hold Send.
+
 ## If you change X, check Y
 
 - Card or column sizes: four 296 px cards and three 12 px gaps make the 1220

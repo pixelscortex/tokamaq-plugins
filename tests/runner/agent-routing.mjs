@@ -261,12 +261,12 @@ await fixtureWrite(${JSON.stringify(evals)}, "evaluated\\n", { flag: "a" });
       "Reload preserved ai and its session grants. A Claude crash expired its question and reaped its program tree; Codex finished normally.",
     );
 
-    // Routed discovery still skips a provider that fails to restart.
+    // A provider that failed to restart is unavailable without claiming its CLI is missing.
     await until("killed Claude exits", () => !pids().claude);
     for (const delay of [260, 510, 1010]) {
       await Bun.sleep(delay);
       const agents = await row(otherWindow);
-      assert.equal(agent(agents, "claude").installed, false);
+      assert.equal(agent(agents, "claude").problem?.kind, "AgentStartFailed");
       assert.deepEqual(agent(agents, "codex"), agent(both, "codex"));
     }
     await unlink(crash);

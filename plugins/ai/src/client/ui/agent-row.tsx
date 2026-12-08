@@ -159,20 +159,27 @@ function Row(props: {
     if (retired) return;
     if (check) setChecking(true);
     const request = ++revision;
+    const apply = (list: Awaited<ReturnType<typeof agentCatalog>>) => {
+      if (request !== revision) return;
+      rememberCatalog(props.client, props.threadId, list);
+      const json = JSON.stringify(list);
+      if (json !== catalogJson) {
+        catalogJson = json;
+        setCatalog(list);
+      }
+      setChecking(false);
+    };
     void agentCatalog(props.client, props.threadId).then(
       (list) => {
-        if (request !== revision) return;
-        rememberCatalog(props.client, props.threadId, list);
-        const json = JSON.stringify(list);
-        if (json !== catalogJson) {
-          catalogJson = json;
-          setCatalog(list);
+        apply(list);
+        if (request === revision && list?.some(({ info }) => info.remembered)) {
+          void agentCatalog(props.client, props.threadId, false).then((fresh) => {
+            if (fresh) apply(fresh);
+          }, () => {});
         }
-        setChecking(false);
       },
       () => {
-        if (request !== revision) return;
-        resetCatalog();
+        if (request === revision) resetCatalog();
       },
     );
   };

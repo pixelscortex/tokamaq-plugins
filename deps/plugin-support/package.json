@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./paths": "./paths.ts",
-    "./mcp": "./mcp.ts"
+    "./mcp": "./mcp.ts",
+    "./agent-start": "./agent-start.ts"
   }
 }

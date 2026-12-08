@@ -45,7 +45,9 @@ export async function startTurn(client: TokamaqClient, sent: Sent): Promise<void
         reasonLine(
           result.kind,
           result.data && "agent" in result.data ? result.data.agent : resolved.agent.name,
-          result.data && "updateRequired" in result.data ? result.data.updateRequired : undefined,
+          result.data && "updateRequired" in result.data
+            ? result.data.updateRequired
+            : result.data && "message" in result.data ? result.data.message : undefined,
         ),
       );
     } else if ("ended" in result && result.ended) notice.set(result.ended);

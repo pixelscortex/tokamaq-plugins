@@ -75,7 +75,7 @@ export function refreshAgents(client: TokamaqClient): Promise<void> {
         if (JSON.stringify(agents()) !== JSON.stringify(list)) agents.set(list);
       },
       () => {
-        if (connected === client) agents.set([]);
+        // Keep this Runner's last catalog if a refresh could not reach it.
       },
     )
     .finally(() => {
@@ -114,20 +114,20 @@ export function cachedCatalog(client: TokamaqClient, threadId: string | undefine
 }
 
 /** Choices for one composer. Keep this answer separate from discovery and marks. */
-export async function agentCatalog(client: TokamaqClient, threadId: string | undefined) {
+export async function agentCatalog(client: TokamaqClient, threadId: string | undefined, preferRemembered = true) {
   const list = await windowAction(
     client,
     api.agents.list,
-    threadId === undefined ? { draft: true } : { threadId: threadId as Id<"threads"> },
+    { ...(threadId === undefined ? { draft: true } : { threadId: threadId as Id<"threads"> }), preferRemembered },
   );
   return isFailure(list) ? undefined : list;
 }
 
 /** Why a turn cannot run or begin, as `run:turn` fails or the row sees it. */
-export type Reason = "NoAgent" | "NotInstalled" | "SignedOut" | "Busy" | "Answered" | MachineFailure["kind"];
+export type Reason = "NoAgent" | "NotInstalled" | "CannotRun" | "UpdateRequired" | "SlowToStart" | "AgentStartFailed" | "ModelsUnavailable" | "SignedOut" | "Busy" | "Answered" | MachineFailure["kind"];
 
 /** The row's line for `reason`, naming the agent as a person sees it. */
-export function reasonLine(reason: Reason, agent: string, updateRequired?: string): string {
+export function reasonLine(reason: Reason, agent: string, detail?: string): string {
   switch (reason) {
     case "noMachine":
     case "machineOffline":
@@ -139,7 +139,17 @@ export function reasonLine(reason: Reason, agent: string, updateRequired?: strin
     case "runnerCapabilityUnavailable":
       return runnerFailureMessage(reason, "AI", "This machine can’t run this action.");
     case "NotInstalled":
-      return updateRequired ?? `${agent} isn't installed.`;
+      return `${agent} isn't installed. Install it, then try again.`;
+    case "CannotRun":
+      return `${agent} couldn't run. Check the installation and its permissions.`;
+    case "UpdateRequired":
+      return detail ?? `Update ${agent}, then try again.`;
+    case "SlowToStart":
+      return `${agent} is slow to start. Try again.`;
+    case "AgentStartFailed":
+      return detail ?? `Could not start ${agent}. Try again.`;
+    case "ModelsUnavailable":
+      return `Could not load ${agent} models. Try again.`;
     case "SignedOut":
       return `${agent} is signed out. Sign in, then come back.`;
     case "Busy":

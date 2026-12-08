@@ -297,6 +297,34 @@ export const begin = mutation({
   },
 });
 
+/** Publish the model and settings resolved by discovery before handing off to the CLI. */
+export const useDiscoveredSettings = mutation({
+  args: {
+    turnId: v.id("turns"),
+    replyToken: v.string(),
+    model: agentSettings.model,
+    modelName: agentSettings.modelName,
+    effort: agentSettings.effort,
+    speed: agentSettings.speed,
+    mode: agentSettings.mode,
+    access,
+  },
+  handler: async (ctx, { turnId, replyToken, modelName, effort, speed, mode, ...settings }) => {
+    const turn = await sendersRunningTurn(ctx, turnId);
+    if (replyToken !== turn.replyToken) throw new Error("Cannot change settings for this reply");
+    if (turn.stoppingAt !== undefined) return null;
+    await update(ctx.db, turn, { ...settings, modelName, effort, speed, mode });
+    await save(ctx, turn.threadId, {
+      agent: turn.agent,
+      ...settings,
+      ...(effort !== undefined && { effort }),
+      ...(speed !== undefined && { speed }),
+      ...(mode !== undefined && { mode }),
+    });
+    return null;
+  },
+});
+
 /**
  * What `begin` hands the Runner for the agent: the prompt, the earlier
  * messages and the session to carry on when the thread's last turn was this
