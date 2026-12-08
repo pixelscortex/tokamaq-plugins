@@ -1,5 +1,5 @@
 import { v, type CallerActionContext, type JsonObject, type JsonValue } from "@tokamaq/sdk";
-import { mcpServerSource, mcpSource, type McpSource } from "../contracts";
+import { mcpSource, type McpSource } from "../contracts";
 import { internal } from "./_generated/internal";
 import { excludedFunction } from "./excluded-functions";
 import { action } from "./functions";
@@ -12,25 +12,16 @@ type Source = { plugin: string; implementation: McpSource };
 
 export async function providers(ctx: CallerActionContext): Promise<Source[]> {
   const callerOptions = { onUnavailable: () => {} };
-  const discover = async (
-    values: Promise<readonly McpSource[]>,
-    get: (plugin: string) => PromiseLike<McpSource | undefined>,
-  ) => {
-    const listed = await values.catch(() => []);
-    const plugins = [...new Set(listed.map(({ plugin }) => plugin))].filter((id) =>
-      typeof id === "string" && /^[a-z][a-z0-9_-]*$/.test(id) && !excludedFunction(id, "", ""));
-    const checked = await Promise.all(plugins.map(async (plugin) => {
-      const implementation = await Promise.resolve(get(plugin)).catch(() => undefined);
-      // The registry uses the installed plugin ID when the provider declares no custom ID.
-      return implementation && !Object.hasOwn(implementation, "id") && implementation.plugin === plugin
-        ? [{ plugin, implementation }] : [];
-    }));
-    return checked.flat();
-  };
-  return (await Promise.all([
-    discover(mcpSource.list(ctx, callerOptions), (id) => mcpSource.get(id, ctx, callerOptions)),
-    discover(mcpServerSource.list(ctx), (id) => mcpServerSource.get(id, ctx)),
-  ])).flat();
+  const listed = await mcpSource.list(ctx, callerOptions).catch(() => []);
+  const plugins = [...new Set(listed.map(({ plugin }) => plugin))].filter((id) =>
+    typeof id === "string" && /^[a-z][a-z0-9_-]*$/.test(id) && !excludedFunction(id, "", ""));
+  const checked = await Promise.all(plugins.map(async (plugin) => {
+    const implementation = await Promise.resolve(mcpSource.get(plugin, ctx, callerOptions)).catch(() => undefined);
+    // The registry uses the installed plugin ID when the provider declares no custom ID.
+    return implementation && !Object.hasOwn(implementation, "id") && implementation.plugin === plugin
+      ? [{ plugin, implementation }] : [];
+  }));
+  return checked.flat();
 }
 
 function ruleName(plugin: string, tool: McpTool) {
