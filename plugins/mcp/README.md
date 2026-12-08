@@ -6,10 +6,11 @@ The next turn receives the resulting tool set. All tools start off.
 You can turn on individual tools or the current queries in a plugin. Sign-in, administration, turn controls
 and destructive cleanup are excluded.
 
-Claude Code and Codex connect to the embedded Runner's MCP endpoint and to
-each registered server for the duration of a turn. Server credentials are
-write-only in the app. Register a bearer separately from an HTTP URL, or add
-environment secrets separately from a stdio command and its arguments.
+Tokamaq gives Claude Code and Codex only its embedded Runner endpoint for
+the turn. External servers can be registered on this device, but are not
+connected to agents yet. Registration secrets are write-only. Claude uses
+a private per-turn configuration file on POSIX. Codex receives the turn's
+bearer and caller grant through environment variables.
 
 Tokamaq's tools require an embedded Runner. On a Runner connected to a hosted
 Server, a turn continues without an MCP session and shows an availability

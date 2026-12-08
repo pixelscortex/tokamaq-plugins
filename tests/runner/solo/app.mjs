@@ -100,7 +100,7 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
       await copyPluginSources(sources, ids);
       const mcpServer = join(sources, "mcp", "src", "server");
       await cp(join(import.meta.dirname, "../../server/fixtures/mcp-session-probe.ts"), join(mcpServer, "session-probe.ts"));
-      await appendFile(join(mcpServer, "api.ts"), '\nexport { count } from "./session-probe";\n');
+      await appendFile(join(mcpServer, "api.ts"), '\nexport { count, expire, fullGrants, grantOnce, sessionOwner } from "./session-probe";\n');
       for (const id of ids) buildPlugin(join(sources, id), process.execPath, env);
       const probe = join(sources, "mcp-probe");
       await cp(join(import.meta.dirname, "../../server/fixtures/mcp-probe"), probe, { recursive: true });
@@ -138,14 +138,14 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
     return { folder, agent, worktree };
   }
 
-  async function sendAndWait(thread, text, { onTurn, signal, timeout = 120_000, window = client } = {}) {
+  async function sendAndWait(thread, text, { access = "full", onTurn, windowId = "solo", signal, timeout = 120_000, window = client } = {}) {
     signal?.throwIfAborted();
     assert.ok(!active.has(thread), "Thread already has an active turn");
     active.add(thread);
     const running = runner;
     const stops = [];
     let abort, watcher, action, settled, refused, cancelled;
-    const turn = { marker: randomUUID() };
+    const turn = { marker: randomUUID(), windowId };
     try {
       const { agent } = thread;
       text += `\nSOLO_HARNESS_TURN=${turn.marker}`;
@@ -165,7 +165,7 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
       const isTurn = (row) => row.messageId === turn.messageId;
       watcher = watchQuery(window, ai.turns.list, { threadId: turn.threadId }, stops);
       action = window.action(ai.run.turn, {
-        threadId: turn.threadId, messageId: turn.messageId, folder, agentId: agent.id, model: agent.model, access: "full",
+        windowId, threadId: turn.threadId, messageId: turn.messageId, folder, agentId: agent.id, model: agent.model, access,
         ...(agent.effort && { effort: agent.effort }),
       }).then((result) => {
         settled = true;
@@ -291,10 +291,10 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
       }
       try {
         if (!requested) {
-          const result = await within(client.action(ai.run.stop, { turnId: turn.turnId }), "request stop", 2_000);
+          const result = await within(client.action(ai.run.stop, { turnId: turn.turnId, windowId: turn.windowId ?? "solo" }), "request stop", 2_000);
           requested = result === null;
         } else if (!forced && await within(client.query(ai.turns.forceStopDelay, { turnId: turn.turnId }), "force-stop deadline", 2_000) === 0) {
-          const result = await within(client.action(ai.run.forceStop, { turnId: turn.turnId }), "force stop", 5_000);
+          const result = await within(client.action(ai.run.forceStop, { turnId: turn.turnId, windowId: turn.windowId ?? "solo" }), "force stop", 5_000);
           forced = result?.kind !== "TooEarly";
         }
       } catch (error) {
@@ -309,7 +309,7 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
   const resolveFolder = (thread) => client.action(chat.folders.resolve, { threadId: thread.threadId });
   const worktreeStatus = (thread) => client.action(code.worktrees.status, { threadId: thread.threadId });
   const removeThread = (thread) => client.action(chat.threads.removeLocal, { threadId: thread.threadId });
-  const requestLocalStop = (turn) => client.action(ai.run.stop, { turnId: turn.turnId });
+  const requestLocalStop = (turn) => client.action(ai.run.stop, { turnId: turn.turnId, windowId: turn.windowId ?? "solo" });
   const turnSteps = (turn) => client.query(ai.turns.steps, { turnId: turn.turnId });
   const turnChange = (thread, turn) => client.action(code.changes.diff, { threadId: thread.threadId, turnId: turn.turnId });
   const messages = (thread) => client.query(chat.messages.list, { threadId: thread.threadId });
@@ -381,11 +381,21 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false, mcp
     pid: () => runner.pid,
   };
 
+  async function reloadMcp() {
+    const response = await fetch(runner.endpoint.http + "/plugins/mcp/reload", {
+      method: "POST",
+      headers: { authorization: `Bearer ${runner.endpoint.token}` },
+    });
+    assert.equal(response.status, 200, "Could not reload MCP in the private Runner");
+    await response.body?.cancel();
+  }
+
   const mcp = {
     get client() { return client; },
     get origin() { return runner.endpoint.http; },
     otherWindow: () => connect(runner.endpoint.ws, { token: runner.endpoint.token, launch: runner.launch, cleanup: cleanups }),
     kill: () => runner.kill(),
+    reload: reloadMcp,
   };
   return { plugin, mcp, prepare, repository, git, worktreesDir, startApp, stopApp, restartApp, removeSignInLink, startThread, sendAndWait, processesOf,
     processTree, groupsOf, livePids, sleepProcesses, requestLocalStop, resolveFolder, worktreeStatus, removeThread,

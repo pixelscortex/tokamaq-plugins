@@ -41,16 +41,15 @@ import {
 import { asking, pendingQuestion, sessionKey, settle } from "./questions";
 import { access, answer as answerValue, type stepReport } from "./schema";
 import { keepAlive } from "./keep-alive";
-import { mcpActivity, type McpCall } from "./mcp-activity";
 import { hooksFor } from "./turn-hooks";
 import { windowKey, workingOn } from "./working";
 
 import { RELOADED, STOP_POLL_MS } from "../shared/turn-timing";
 
 const mcpApi = createApi<{ lifecycle: {
-  openTurn: FunctionReference<"action", { threadId: string; turnId: string; folder: string; ticket: string },
+  openTurn: FunctionReference<"action", { threadId: string; turnId: string; folder: string; ticket: string; agentId: string },
     { id?: string; session?: McpSession; notice?: string }>;
-  closeTurn: FunctionReference<"action", { id: string; calls: McpCall[] }, null>;
+  closeTurn: FunctionReference<"action", { id: string }, null>;
 } }>("mcp");
 
 const turnArgs = {
@@ -211,12 +210,9 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
   let mcp: McpSession | undefined;
   let mcpSessionId: string | undefined;
   let mcpNotice: string | undefined;
-  let external: ReturnType<typeof mcpActivity> | undefined;
   const closeMcp = async () => {
     if (!mcpSessionId) return;
-    await ctx.runAction(mcpApi.lifecycle.closeTurn, {
-      id: mcpSessionId, calls: external?.values() ?? [],
-    }).then(() => { mcpSessionId = undefined; }, () => {});
+    await ctx.runAction(mcpApi.lifecycle.closeTurn, { id: mcpSessionId }).then(() => { mcpSessionId = undefined; }, () => {});
   };
   try {
     let ending: Pick<ArgsOf<typeof api.turns.finish>, "state" | "error" | "sessionId">;
@@ -238,12 +234,8 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
         const ticket = randomBytes(32).toString("hex");
         const ticketHash = createHash("sha256").update(ticket).digest("hex");
         const turnMcp = await ctx.runMutation(internal.mcpTicket.issue, { turnId, ticketHash }).then(() =>
-          ctx.runAction(mcpApi.lifecycle.openTurn, { threadId, turnId, folder, ticket })
-        ).catch((cause: unknown) => ({
-          id: undefined, session: undefined,
-          notice: String(cause).includes("Unknown plugin function: mcp/lifecycle:openTurn")
-            ? undefined : "MCP unavailable: could not prepare this turn.",
-        })).finally(() => ctx.runMutation(internal.mcpTicket.clear, { turnId }).catch(() => {}));
+          ctx.runAction(mcpApi.lifecycle.openTurn, { threadId, turnId, folder, ticket, agentId: provider.id })
+        ).catch(() => ({ id: undefined, session: undefined, notice: undefined })).finally(() => ctx.runMutation(internal.mcpTicket.clear, { turnId }).catch(() => {}));
         mcpSessionId = turnMcp.id;
         mcp = turnMcp.session;
         mcpNotice = turnMcp.notice;
@@ -256,14 +248,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
           ...(launchSettings && { launchSettings }),
           ...(sessionId === undefined ? {} : { sessionId }),
         };
-        external = mcp ? mcpActivity(mcp, provider.id) : undefined;
-        const reports = {
-          ...writer.reports, sessionChanged: questions.sessionChanged,
-          tool(tool: Parameters<Run["tool"]>[0]) {
-            external?.add(tool);
-            writer.reports.tool(tool);
-          },
-        };
+        const reports = { ...writer.reports, sessionChanged: questions.sessionChanged };
         const result = await startAgent(
           provider,
           { threadId, turnId, ...input },
@@ -289,6 +274,8 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     }
     const redactMcp = mcpRedactor(mcp);
     await closeMcp();
+    if (ending.sessionId !== undefined && redactMcp(ending.sessionId) !== ending.sessionId)
+      ending = { ...ending, sessionId: undefined };
     if (lost !== undefined) ending = { ...ending, state: "interrupted", error: lost };
     // A graceful interruption can still return the session and its existing grants.
     questions.end(ending.sessionId);
@@ -307,7 +294,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
       launchError || setupError !== undefined || (hooks.stoppedBefore && lostBefore === undefined)
         ? undefined
         : (lostBefore ?? beforeError ?? (lost === undefined ? await hooks.after() : hooks.notice()));
-    const hookNotice = [mcpNotice, notice === undefined ? undefined : redactLaunchError(notice, launchSettings)]
+    const hookNotice = [mcpNotice, notice === undefined ? undefined : redactMcp(redactLaunchError(notice, launchSettings))]
       .filter(Boolean).join("\n") || undefined;
     let state;
     try {

@@ -11,24 +11,24 @@ import { redact } from "./tool-activity.mjs";
 function options() {
   const { positionals, values } = parseArgs({
     args: process.argv.slice(2), allowPositionals: true,
-    options: { real: { type: "string" }, keep: { type: "boolean" }, reverse: { type: "boolean" } },
+    options: { real: { type: "string" }, keep: { type: "boolean" }, reverse: { type: "boolean" }, ask: { type: "boolean" } },
   });
   const [scenario] = positionals;
   const real = values.real;
   const realGate = scenario === "gate" && real === "both";
   const realSingle = ["smoke", "plugin-reload", "mcp"].includes(scenario) && ["claude", "codex", "both"].includes(real);
   if (positionals.length !== 1 || !Object.hasOwn(scenarios, scenario) ||
-      (real !== undefined && !realGate && !realSingle) || (values.reverse && !realGate)) {
-    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate|plugin-reload|mcp> [--keep]\nReal mode: smoke, plugin-reload or mcp --real claude|codex|both; gate --real both [--reverse]");
+      (real !== undefined && !realGate && !realSingle) || (values.reverse && !realGate) || (values.ask && scenario !== "mcp")) {
+    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate|plugin-reload|mcp> [--keep]\nReal mode: smoke, plugin-reload or mcp --real claude|codex|both [--ask]; gate --real both [--reverse]");
   }
   const realAgents = real === "both" ? ["codex", "claude"] : real ? [real] : [];
   if (values.reverse) realAgents.reverse();
-  return { scenario, realAgents, keep: values.keep };
+  return { scenario, realAgents, keep: values.keep, ask: values.ask };
 }
 
-async function run({ scenario, realAgents, keep }) {
+async function run({ scenario, realAgents, keep, ask }) {
   const root = await mkdtemp(join(await realpath(tmpdir()), scenario === "gate" ? "tokamaq solo gate-" : "tokamaq-solo-"));
-  const mcpFixture = scenario === "mcp" ? fixtures(root, join(root, "fixtures", "solo-mcp")) : undefined;
+  const mcpFixture = scenario === "mcp" ? fixtures() : undefined;
   const logs = [];
   const steps = [];
   const app = soloApp(root, realAgents, (line) => {
@@ -64,7 +64,7 @@ async function run({ scenario, realAgents, keep }) {
     if (scenario === "smoke" || scenario === "restart") await step("Create Git fixture", () => app.repository(folder));
     await step("Start private Runner", () => app.startApp());
     interrupted.signal.throwIfAborted();
-    evidence = await scenarios[scenario]({ app, step, folder, root, realAgents, mcpFixture, signal: interrupted.signal });
+    evidence = await scenarios[scenario]({ app, step, folder, root, realAgents, mcpFixture, ask, signal: interrupted.signal });
   } catch (error) {
     errors.push(error);
   } finally {

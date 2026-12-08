@@ -2,11 +2,12 @@
 import { lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { v, type CallerActionContext } from "@tokamaq/sdk";
-import type { McpServer } from "plugin:ai/contracts";
 import { action } from "./functions";
 import { tokenHash } from "./token";
 
-type Registration = McpServer & { lastCall?: boolean };
+type Registration =
+  | { name: string; type: "http"; url: string; bearer?: string }
+  | { name: string; type: "stdio"; command: string; args: readonly string[]; env: Readonly<Record<string, string>> };
 
 const namePattern = /^[a-z][a-z0-9_-]{0,23}$/;
 const variablePattern = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
@@ -69,24 +70,11 @@ function update(ctx: CallerActionContext, edit: (servers: Registration[]) => Reg
   });
 }
 
-export function registeredServers(ctx: CallerActionContext) {
-  return read(pathFor(ctx)).then((servers) => servers.map(({ lastCall: _lastCall, ...server }) => server));
-}
-
-export async function saveOutcomes(ctx: CallerActionContext, calls: readonly { server: string; ok: boolean }[]) {
-  if (!calls.length) return;
-  const outcomes = new Map(calls.map(({ server, ok }) => [server, ok]));
-  await update(ctx, (servers) => servers.map((server) =>
-    outcomes.has(server.name) ? { ...server, lastCall: outcomes.get(server.name)! } : server));
-}
-
 function visible(server: Registration) {
-  const state = server.lastCall === undefined ? "configured" as const : server.lastCall ? "used" as const : "failed" as const;
-  const status = { state, ...(state === "failed" && { lastError: "The last tool call failed." }) };
   return server.type === "http"
-    ? { name: server.name, type: server.type, url: server.url, hasSecrets: Boolean(server.bearer), ...status }
+    ? { name: server.name, type: server.type, url: server.url, hasSecrets: Boolean(server.bearer) }
     : { name: server.name, type: server.type, command: server.command, args: server.args,
-        hasSecrets: Object.keys(server.env).length > 0, ...status };
+        hasSecrets: Object.keys(server.env).length > 0 };
 }
 
 function checkedUrl(input: string) {
@@ -101,8 +89,8 @@ function checkedUrl(input: string) {
 }
 
 function checkedSecret(value: string) {
-  if (value.length > secretLimit || /[\u0000-\u001f\u007f]/.test(value))
-    throw new Error("Secrets must be single-line values of at most 4096 characters.");
+  if (value.length > secretLimit || value.includes("${") || /[\u0000-\u001f\u007f]/.test(value))
+    throw new Error("Secrets must be single-line literal values of at most 4096 characters.");
   return value;
 }
 
@@ -131,7 +119,7 @@ export const set = action({
       const index = servers.findIndex((entry) => entry.name === name);
       const old = servers[index];
       if (!old && servers.length >= serverLimit) throw new Error("This device has too many registered MCP servers.");
-      let updated: McpServer;
+      let updated: Registration;
       if (server.type === "http") {
         const url = checkedUrl(server.url);
         const bearer = server.bearer === undefined

@@ -57,7 +57,16 @@ exit "$status"
     ;;
   *) exit 2 ;;
 esac`,
-    claude: "exit 127",
+    claude: mcpFixture ? `case "$1" in
+  --version) echo 'Claude Code 2.1.339' ;;
+  auth) echo '{"loggedIn":true,"authMethod":"claude.ai"}' ;;
+  -p)
+    if [ "$PWD" -ef ${quote(root)} ] || [ "$PWD" -ef "$HOME" ]; then
+      exec ${quote(process.execPath)} ${quote(join(workspace, "tests/fake-agent/program.mjs"))} --replay claude-info
+    fi
+    ${mcpEnv}; exec ${wire} claude ${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/mcp-fake.mjs"))} "$@" ;;
+  *) exit 2 ;;
+esac` : "exit 127",
   };
 
   if (realAgents.length) {

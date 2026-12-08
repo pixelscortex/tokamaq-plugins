@@ -3,7 +3,6 @@ import { createApi, type ReferenceFromDefinition } from "@tokamaq/sdk";
 type References = {
   readonly "activity": {
     readonly "record": ReferenceFromDefinition<typeof import("../activity")["record"]>;
-    readonly "recordExternal": ReferenceFromDefinition<typeof import("../activity")["recordExternal"]>;
   };
   readonly "invoke": {
     readonly "read": ReferenceFromDefinition<typeof import("../invoke")["read"]>;
@@ -25,7 +24,6 @@ type References = {
 };
 export const internal: References = createApi("mcp", [
   "activity:record",
-  "activity:recordExternal",
   "invoke:read",
   "invoke:write",
   "sessions:admit",

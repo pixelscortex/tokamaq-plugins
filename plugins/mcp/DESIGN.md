@@ -3,7 +3,7 @@
 ## Screens
 
 **MCP settings** (`src/client/api.tsx`): three sections in the shell's main
-region. Registered servers are device-local. The add and edit form asks only
+region. Registered servers are device-local and say “Not connected to agents yet.” The add and edit form asks only
 for the selected transport's fields and never fills in saved secrets.
 Plugin tools are grouped by plugin and start off. Each tool has a switch.
 “Turn on all queries” enables the current queries in that group. Queries
@@ -33,8 +33,6 @@ agents and may add an MCP availability notice to the existing turn details.
 
 Button, Collapsible, Input, ScrollArea, StatusIcon, Switch and Textarea.
 
-## Open questions
+## Turn credentials
 
-Registered external servers connect inside each CLI. This screen shows registration
-state and the latest tool outcome reported by the CLI. A failed outcome gets
-a generic error; connection probes and raw CLI diagnostics are not exposed.
+Codex’s shell tool may read this turn’s bearer and caller grant from its environment, subject to the person’s shell policy; those values grant only this turn’s access.

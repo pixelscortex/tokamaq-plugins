@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vitest";
 import { withoutRemoteCredentials } from "../src/remote";
 
 test("strips HTTPS user information without changing the repository address", () => {

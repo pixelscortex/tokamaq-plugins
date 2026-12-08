@@ -15,16 +15,10 @@ export type {
   Usage,
 } from "@tokamaq/sdk/agent-turn";
 
-export type McpServer =
-  | { readonly name: string; readonly type: "http"; readonly url: string; readonly bearer?: string }
-  | { readonly name: string; readonly type: "stdio"; readonly command: string; readonly args: readonly string[];
-      readonly env: Readonly<Record<string, string>> };
-
 export interface McpSession {
   readonly url: string;
   readonly token: string;
   readonly grant: string;
-  readonly servers: readonly McpServer[];
 }
 
 export type Run = CoreRun & { readonly mcp?: McpSession };

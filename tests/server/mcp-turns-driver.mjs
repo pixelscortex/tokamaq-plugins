@@ -11,7 +11,7 @@ import { fixtures, rpc } from "../runner/solo/mcp-fixtures.mjs";
 const mcp = createApi("mcp");
 const chat = createApi("chat");
 const root = process.env.TOKAMAQ_TEST_TEMP;
-const fixture = fixtures(root);
+const fixture = fixtures();
 const diagnostics = [];
 const app = soloApp(root, [], (line) => {
   if (/^(?:HTTP action for mcp:|Plugin mcp |MCP unavailable:|.*No MCP environment at CLI startup)/.test(line))
@@ -29,8 +29,8 @@ async function configure(window) {
     await window.mutation(mcp.settings.setTool, { scope: "function", name, enabled: true });
 }
 
-async function begin(window, prompt) {
-  const thread = await app.startThread(folders, agent);
+async function begin(window, prompt, chosen = agent) {
+  const thread = await app.startThread(folders, chosen);
   const started = await window.mutation(chat.threads.start, { text: "MCP fixture thread", folder: { kind: "chosen", path: folders } });
   thread.threadId = started.threadId;
   let turn;
@@ -77,7 +77,7 @@ try {
   assert.ok((await owner.query(mcp.settings.tools, {})).every(({ enabled }) => !enabled));
   await configure(owner);
   const listed = await owner.action(mcp.servers.list, {});
-  assert.equal(listed.length, 2);
+  assert.equal(listed.length, fixture.definitions.length);
   fixture.assertNoSecrets(JSON.stringify(listed));
   console.log("ok     registration views omit both types of secrets");
 
@@ -116,6 +116,20 @@ try {
   assert.equal((await secondWindow.query(mcp.activity.recent, {})).find(({ tool, turnId }) => tool === "mcp-probe__identity__record" && turnId === b.turn.turnId)?.turnId, b.turn.turnId);
   console.log("ok     session authenticates the turn's member, device and thread; foreign grants rejected");
 
+  for (const difference of ["member", "device"]) {
+    const changeOwner = (difference) =>
+      owner.mutation(mcp["session-probe"].sessionOwner, { turnId: a.turn.turnId, difference });
+    try {
+      await changeOwner(difference);
+      assert.equal(await grantStatus(a.capture), 204, "The original caller grant is still valid");
+      assert.equal((await rpc(endpoint(), "ping", {}, a.capture)).status, 401, `Session accepted a different ${difference}`);
+    } finally {
+      await changeOwner("none");
+    }
+  }
+  assert.equal((await rpc(endpoint(), "ping", {}, a.capture)).status, 200);
+  console.log("ok     a valid grant is refused for a session row with a different member or device");
+
   const disabled = await call(a.capture, "chat__messages__post", { ...args, text: "disabled" });
   assert.equal(disabled.error?.code, -32602);
   const excluded = catalog.functions?.filter(({ name, kind }) => {
@@ -148,18 +162,65 @@ try {
   assert.equal(await app.mcp.client.query(mcp["session-probe"].count, { turnId: fail.turn.turnId }), 0);
   await refused(fail.capture);
   assert.equal(await grantStatus(fail.capture), 401);
-  const done = await begin(app.mcp.client, `Use marker 00000000-0000-0000-0000-000000000001`);
+  const done = await begin(app.mcp.client, "MCP redaction probe. Use marker 00000000-0000-0000-0000-000000000001");
   assert.equal((await done.promise).state, "done");
   assert.equal(await app.mcp.client.query(mcp["session-probe"].count, { turnId: done.turn.turnId }), 0);
   await refused(done.capture);
   assert.equal(await grantStatus(done.capture), 401);
   assert.equal((await app.getThread(done.thread)).title, "MCP-OK-codex");
   const used = await app.mcp.client.action(mcp.servers.list, {});
-  assert.ok(used.every(({ state }) => state === "used"));
   fixture.assertNoSecrets(JSON.stringify(used));
   const recent = await app.mcp.client.query(mcp.activity.recent, {});
-  for (const tool of ["fixture_http: http_nonce", "fixture_stdio: stdio_nonce"])
-    assert.ok(recent.some((call) => call.turnId === done.turn.turnId && call.tool === tool && call.ok));
+  for (const tool of ["chat__threads__get", "chat__threads__rename"])
+    assert.ok(recent.some((call) => call.turnId === done.turn.turnId && call.tool === tool && call.ok), `Missing successful call: ${tool}`);
+
+  const { steps } = await app.turnSteps(done.turn);
+  assert.ok(steps.some((item) => item.title.includes("/[redacted]/notes.txt") &&
+    typeof item.key === "string" && /^[a-f0-9]{64}$/.test(item.key)), "Missing redacted path and opaque key");
+  const messages = await app.messages(done.thread);
+  assert.ok(JSON.stringify(messages).includes("[redacted]"), "Missing the redacted streamed reply");
+  assert.ok(!JSON.stringify({ steps, messages }).includes(done.capture.token), "A stored report contained the bearer");
+  fixture.assertNoSecrets(JSON.stringify({ steps, messages }));
+
+  console.log("ok     split text and the path in a step key do not expose the bearer");
+
+  const claude = await begin(app.mcp.client, "Use marker 00000000-0000-0000-0000-000000000002",
+    { id: "claude", model: "haiku", effort: "low" });
+  assert.equal((await claude.promise).state, "done");
+  assert.equal((await app.getThread(claude.thread)).title, "MCP-OK-claude");
+  assert.equal(await grantStatus(claude.capture), 401);
+  console.log("ok     fake Claude and Codex both get private sessions");
+
+  const expired = await begin(app.mcp.client, "MCP hold");
+  await app.mcp.client.mutation(mcp["session-probe"].expire, { turnId: expired.turn.turnId });
+  await refused(expired.capture);
+  await app.poll("maintenance drops expired session", async () =>
+    (await app.mcp.client.query(mcp["session-probe"].count, { turnId: expired.turn.turnId })) === 0, 10_000);
+  const shortGrant = await app.mcp.client.action(mcp["session-probe"].grantOnce, { threadId: expired.thread.threadId });
+  assert.equal(await grantStatus({ grant: shortGrant }), 204);
+  await app.poll("core grant expiry", async () => await grantStatus({ grant: shortGrant }) === 401, 5_000);
+  console.log("ok     expired sessions refuse tools, maintenance removes their rows, and core expires grants");
+  await app.stopTurn(expired.turn);
+  await expired.promise;
+
+  const live = await begin(app.mcp.client, "MCP hold");
+  assert.equal(await grantStatus(live.capture), 204);
+  await app.mcp.reload();
+  await refused(live.capture);
+  assert.equal(await grantStatus(live.capture), 401, "The grant itself is invalid after MCP reload");
+  await app.stopTurn(live.turn);
+  await live.promise;
+  console.log("ok     plugin reload invalidates the caller grant without a Runner restart");
+
+  const fallback = await app.startThread(folders, agent);
+  const seeded = await app.mcp.client.mutation(chat.threads.start, { text: "MCP grant limit", folder: { kind: "chosen", path: folders } });
+  fallback.threadId = seeded.threadId;
+  assert.ok((await app.mcp.client.action(mcp["session-probe"].fullGrants, { threadId: seeded.threadId })) >= 60);
+  const withoutMcp = await app.sendAndWait(fallback, "MCP unavailable probe", { signal: abort.signal });
+  assert.equal(withoutMcp.state, "done");
+  assert.equal(withoutMcp.hookNotice, "MCP unavailable: could not create a session for this turn.");
+  assert.equal(fixture.captures.has(withoutMcp.marker), false);
+  console.log("ok     grant minting failure reports one notice and the agent turn still finishes");
 
   console.log("ok     done and failed runs revoke the bearer; enabled rename succeeds");
 } catch (cause) {

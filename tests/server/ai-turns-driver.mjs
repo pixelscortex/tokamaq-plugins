@@ -204,9 +204,9 @@ async function reportsReachTheReply() {
     ["running", "pending", "pending"],
   );
   const opened = await other.query(ai.turns.steps, { turnId: live._id });
-  const read = opened.steps.find((step) => step.key === "read-1");
+  const read = opened.steps.find((step) => step.kind === "read");
   assert.ok(read.finishedAt >= read.startedAt, "a finished step has its time");
-  assert.equal(opened.steps.find((step) => step.key === "command-1").finishedAt, undefined);
+  assert.equal(opened.steps.find((step) => step.kind === "command").finishedAt, undefined);
 
   await h.gate(project, "go");
   assert.equal((await running).state, "done");
@@ -262,17 +262,19 @@ async function expectWorkReplay(other, done) {
   const { steps, omitted } = await other.query(ai.turns.steps, { turnId: done._id });
   assert.equal(omitted, 0);
   assert.deepEqual(
-    steps.map((step) => [step.key, step.state]),
+    steps.map((step) => [step.kind, step.state]),
     [
-      ["read-1", "done"],
-      ["search-1", "done"],
-      ["edit-1", "done"],
-      ["command-1", "done"],
+      ["read", "done"],
+      ["search", "done"],
+      ["edit", "done"],
+      ["command", "done"],
       // Still running when the agent finished: closed with the turn.
-      ["other-1", "done"],
+      ["other", "done"],
     ],
   );
-  const search = steps.find((step) => step.key === "search-1");
+  assert.equal(new Set(steps.map(({ key }) => key)).size, steps.length);
+  for (const { key } of steps) assert.match(key, /^[a-f0-9]{64}$/);
+  const search = steps.find((step) => step.kind === "search");
   assert.deepEqual([search.kind, search.title, search.detail], ["search", "refresh(", "4"]);
   assert.ok(steps.every((step) => step.finishedAt >= step.startedAt));
 }

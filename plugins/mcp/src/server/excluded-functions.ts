@@ -23,6 +23,7 @@ const excludedFunctions: ReadonlySet<string> = new Set([
   "chat/threads:removeLocal", // Deletes a chat thread and may remove its worktree.
   "code/worktrees:start", // Creates a worktree from a caller-selected path.
   "code/worktrees:locate", // Adopts a worktree at a caller-selected path.
+  "code/worktrees:status", // Reconciles and writes the worktree state on the person’s device.
   "code/worktrees:restore", // Recreates a worktree on the person's machine.
   "code/worktrees:inspect", // Reads Git metadata from a caller-selected path.
   "code/worktrees:cleanupPending", // Removes worktrees waiting for cleanup.
@@ -46,6 +47,7 @@ export const crossThreadQueries: ReadonlySet<string> = new Set([
   "ai/threads:statuses",
   "code/worktree-data:otherLocations",
   "code/worktree-data:pending",
+  "code-sync/versions:heads",
 ]);
 
 // Core member, device and plugin administration are outside the function catalog.

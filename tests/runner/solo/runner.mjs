@@ -12,7 +12,8 @@ export async function runnerBinaries({ pluginReload }) {
   const override = process.env.TOKAMAQ_RUNNER_BIN;
   const runner = override ? resolve(workspace, override) : join(target, "debug/tokamaq-runner");
   const host = resolve(runner, "../tokamaq-plugin-host");
-  const server = join(target, "debug/tokamaq-server");
+  const serverOverride = process.env.TOKAMAQ_SERVER_BIN;
+  const server = serverOverride ? resolve(workspace, serverOverride) : join(target, "debug/tokamaq-server");
   const executable = (paths) => Promise.all(paths.map((path) => access(path, constants.X_OK)));
   // Cargo decides what is stale: an old binary would silently test old code.
   const packages = override ? [] : ["-p", "tokamaq-runner", "-p", "tokamaq-plugin-host"];
@@ -21,7 +22,8 @@ export async function runnerBinaries({ pluginReload }) {
       throw new Error("TOKAMAQ_RUNNER_BIN and its sibling tokamaq-plugin-host must be executable.");
     });
   }
-  if (pluginReload) packages.push("-p", "server");
+  if (pluginReload && !serverOverride) packages.push("-p", "server");
+  if (pluginReload && serverOverride) await executable([server]);
   if (packages.length) {
     console.log(`Building solo binaries into ${target} (quick when they are current)`);
     const result = spawnSync("cargo", [

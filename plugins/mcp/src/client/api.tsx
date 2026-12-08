@@ -63,7 +63,7 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
               Add server
             </Button>
           </div>
-          <p class="text-row text-ink-2">Stored on this device. The CLI connects during each turn.</p>
+          <p class="text-row text-ink-2">Stored on this device. Not connected to agents yet.</p>
           <Show when={editing()} keyed>
             {(server) => <ServerForm
               server={server}
@@ -79,12 +79,10 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
           <For each={servers()}>
             {(server) => (
               <div class="flex min-h-10 items-center gap-3">
-                <StatusIcon status={server.state === "failed" ? "failed" : "done"}
-                  label={`${server.name}, ${server.state === "configured" ? "registered" : "last call"}`} />
+                <StatusIcon status="done" label={`${server.name}, registered`} />
                 <div class="min-w-0 flex-1">
                   <p class="text-row">{server.name}</p>
                   <p class="truncate text-data text-ink-3">{server.type === "http" ? server.url : server.command}</p>
-                  <Show when={server.lastError}><p class="text-label text-removed">{server.lastError}</p></Show>
                 </div>
                 <Button variant="ghost" onClick={() => setEditing(server)} disabled={busy()}>Edit</Button>
                 <Button variant="ghost" onClick={() => void save(async () => {
