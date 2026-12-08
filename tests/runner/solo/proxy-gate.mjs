@@ -45,6 +45,6 @@ export async function proxyGate(context) {
     const calls = await client.query(mcp.activity.recent, {});
     assert.ok(calls.some(({ turnId, tool, ok }) => turnId === turn.turnId && tool === "remote__remote_nonce" && ok));
     await auditStored(context, thread, turn, capture);
-    await auditShell(folder);
+    await auditShell(folder, "mcp-shell-audit", agent.id);
   });
 }

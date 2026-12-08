@@ -105,7 +105,9 @@ export async function delegateCases({ app, step, root, agents, signal }) {
           assert.equal(childThread.parentThreadId, parent.threadId);
           assert.ok(!relative(app.worktreesDir, worktree.path).startsWith(".."));
           assert.ok(worktree.branch);
-          assert.equal(await readFile(join(worktree.path, "notes.txt"), "utf8"), original + "PARENT-COMMIT\nDELEGATE-OK\n");
+          // A real agent may add a blank line; the lines themselves must be exact.
+          const lines = (text) => text.split("\n").filter((line) => line.trim() !== "");
+          assert.deepEqual(lines(await readFile(join(worktree.path, "notes.txt"), "utf8")), lines(original + "PARENT-COMMIT\nDELEGATE-OK\n"));
           const parentPath = await app.resolveFolder(parent);
           assert.notEqual(parentPath, worktree.path);
           assert.equal(await readFile(join(parentPath, "notes.txt"), "utf8"), original + "PARENT-COMMIT\nPARENT-DIRTY\n");

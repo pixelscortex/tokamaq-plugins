@@ -50,7 +50,7 @@ export async function pluginReload(context) {
       await auditStored(context, thread, turn, capture);
     });
     try {
-      await step(`${agent.id}: verify revision ${version} shell has no MCP credentials`, () => auditShell(folder, auditPath));
+      await step(`${agent.id}: verify revision ${version} shell holds no registered server's secret`, () => auditShell(folder, auditPath, agent.id));
     } catch (error) {
       shellFailures.push(error);
     }
