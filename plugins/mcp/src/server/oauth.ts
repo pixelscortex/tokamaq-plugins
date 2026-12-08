@@ -6,7 +6,8 @@ import { disconnectClients } from "./hub";
 import { unseal } from "./oauth-callback";
 import { authOptions, oauthFetch, oauthProvider, revocationEndpoint, type Remote } from "./oauth-client";
 import { lifetime } from "./oauth-pending";
-import { registrations, type OAuth, type RegistrationStore } from "./registration-store";
+import { registrations, type OAuth } from "./registration-store";
+import { editServer } from "./registered-tools";
 import { newToken, tokenHash } from "./token";
 
 const invalid = "This MCP connection attempt is invalid or has expired.";
@@ -17,22 +18,6 @@ async function target(ctx: CallerActionContext, name: string) {
     row.name === name && row.type === "http" && row.auth === "oauth");
   if (!server) throw new Error("That OAuth server is unavailable.");
   return { store, server };
-}
-
-async function commit(
-  store: RegistrationStore,
-  server: Remote,
-  modify: (row: Remote) => Remote | null,
-) {
-  let saved = false;
-  await store.update((rows) => rows.map((row) => {
-    if (row.type !== "http" || row.name !== server.name || row.revision !== server.revision) return row;
-    const updated = modify(row);
-    if (!updated) return row;
-    saved = true;
-    return updated;
-  }));
-  return saved;
 }
 
 export const start = action({
@@ -62,12 +47,12 @@ export const start = action({
       const lastError = previous?.clientId
         ? "Could not start OAuth. Check that the server accepts this client's loopback redirect."
         : "Could not start OAuth. If the server requires a client ID, edit the registration to add it. The server must accept a loopback redirect.";
-      await commit(store, server, (row) => ({ ...row, lastError })).catch(() => {});
+      await editServer(store, server, (row) => ({ ...row, lastError })).catch(() => {});
       throw new Error(lastError);
     }
     await ctx.runMutation(internal["oauth-pending"].arm, { hash });
     oauth.pending = { hash, state, verifier, expiresAt: Date.now() + lifetime };
-    if (!await commit(store, server, (row) => ({
+    if (!await editServer(store, server, (row) => ({
       ...row, oauth, lastError: undefined, revision: newToken(),
     }))) throw new Error("The server changed while starting OAuth.");
     disconnectClients(store, name, server.revision);
@@ -103,12 +88,12 @@ export const finish = action({
       if (await auth(provider, { ...authOptions(server, oauth), authorizationCode: code, iss }) !== "AUTHORIZED" ||
           !oauth.tokens) throw new Error();
       delete oauth.pending;
-      if (!await commit(store, server, (row) =>
+      if (!await editServer(store, server, (row) =>
         row.oauth?.pending?.hash === hash ? { ...row, oauth, lastError: undefined } : null))
         throw new Error();
     } catch {
       const lastError = "Could not finish OAuth. Start a new connection and try again.";
-      await commit(store, server, (row) =>
+      await editServer(store, server, (row) =>
         row.oauth?.pending?.hash === hash ? { ...row, oauth: { ...row.oauth, pending: undefined }, lastError } : null).catch(() => {});
       throw new Error(lastError);
     }
@@ -120,7 +105,7 @@ export const disconnect = action({
   args: { name: v.string() },
   async handler(ctx, { name }) {
     const { store, server } = await target(ctx, name);
-    if (!await commit(store, server, (row) => ({
+    if (!await editServer(store, server, (row) => ({
       ...row, oauth: { clientId: row.oauth?.clientId }, revision: newToken(), lastError: undefined,
     }))) return;
     disconnectClients(store, name, server.revision);

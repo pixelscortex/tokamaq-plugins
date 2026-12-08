@@ -63,11 +63,7 @@ export const list = action({
   on: "caller",
   handler: async (ctx) => {
     await recoverClosed(ctx, internal.sessions);
-    try {
-      return (await registrations(ctx).list()).map(visible);
-    } catch {
-      throw new Error("Could not read the MCP registrations on this device.");
-    }
+    return (await registrations(ctx).list()).map(visible);
   },
 });
 
@@ -195,8 +191,7 @@ export const setTool = action({
     const changed: string[] = [];
     await inspectServer(ctx, name, async (conn, server) => {
       const current = new Map(conn.tools.map((tool) => [tool.name, toolFingerprint(tool)]));
-      let saved = false;
-      await editServer(store, server, (row) => {
+      const saved = await editServer(store, server, (row) => {
         const grants = new Map(Object.entries(row.grants ?? {}));
         const stale = new Set(row.changed);
         for (const { name, fingerprint } of reviewed) {
@@ -209,7 +204,6 @@ export const setTool = action({
             changed.push(name);
           }
         }
-        saved = true;
         return { ...row, grants: Object.fromEntries(grants), changed: [...stale] };
       });
       if (!saved) changed.push(...reviewed.map(({ name }) => name));

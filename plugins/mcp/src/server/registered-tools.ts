@@ -14,13 +14,20 @@ export function reserved(name: string, names: ReadonlySet<string | undefined>) {
   return names.has(name) || excludedFunction(name, "", "");
 }
 
-export function editServer(
+export async function editServer<T extends Registration = Registration>(
   store: RegistrationStore,
-  server: Registration,
-  edit: (current: Registration) => Registration,
+  server: T,
+  edit: (current: T) => T | null,
 ) {
-  return store.update((rows) => rows.map((row) =>
-    row.name === server.name && row.revision === server.revision ? edit(row) : row));
+  let saved = false;
+  await store.update((rows) => rows.map((row) => {
+    if (row.type !== server.type || row.name !== server.name || row.revision !== server.revision) return row;
+    const updated = edit(row as T);
+    if (!updated) return row;
+    saved = true;
+    return updated;
+  }));
+  return saved;
 }
 
 export async function serverError(store: RegistrationStore, server: Registration, lastError: string | undefined) {
