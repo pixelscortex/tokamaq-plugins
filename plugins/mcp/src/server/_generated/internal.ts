@@ -5,6 +5,10 @@ type References = {
     readonly "record": ReferenceFromDefinition<typeof import("../activity")["record"]>;
     readonly "recordExternal": ReferenceFromDefinition<typeof import("../activity")["recordExternal"]>;
   };
+  readonly "invoke": {
+    readonly "read": ReferenceFromDefinition<typeof import("../invoke")["read"]>;
+    readonly "write": ReferenceFromDefinition<typeof import("../invoke")["write"]>;
+  };
   readonly "sessions": {
     readonly "admit": ReferenceFromDefinition<typeof import("../sessions")["admit"]>;
     readonly "drop": ReferenceFromDefinition<typeof import("../sessions")["drop"]>;
@@ -19,6 +23,8 @@ type References = {
 export const internal: References = createApi("mcp", [
   "activity:record",
   "activity:recordExternal",
+  "invoke:read",
+  "invoke:write",
   "sessions:admit",
   "sessions:drop",
   "sessions:endpoint",

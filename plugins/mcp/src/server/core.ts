@@ -1,5 +1,5 @@
 import type {
-  ActionContext, CallerActionContext, CallerGrant, HttpActionContext, JsonValue,
+  ActionContext, CallerActionContext, CallerGrant, JsonValue,
   PublicFunction, ValidatorDescription,
 } from "@tokamaq/sdk";
 
@@ -23,7 +23,7 @@ export async function loopbackEndpoint(ctx: ActionContext) {
 
 export const publicFunctions = (ctx: Pick<ActionContext, "functions">) => ctx.functions.list();
 
-export const callPublic = (ctx: HttpActionContext, name: string, args: JsonValue) =>
+export const callPublic = (ctx: Pick<ActionContext, "functions">, name: string, args: JsonValue) =>
   ctx.functions.call(name, args);
 
 export function unavailable(cause: unknown) {

@@ -84,9 +84,12 @@ try {
   await refused({ ...a.capture, grant: "" });
 
   const args = { threadId: a.thread.threadId };
+  const read = await call(a.capture, "chat__threads__get", args);
+  assert.equal(JSON.parse(read.result.content[0].text)._id, a.thread.threadId);
   const mutation = await call(a.capture, "mcp-probe__identity__record", args);
   const actor = JSON.parse(mutation.result.content[0].text);
   assert.equal(actor.thread, a.thread.threadId);
+  assert.equal(actor.member, (await owner.query(chat.threads.creator, args)).id);
   const memberMutation = await call(b.capture, "mcp-probe__identity__record", { threadId: b.thread.threadId });
   const member = JSON.parse(memberMutation.result.content[0].text);
   assert.equal(member.thread, b.thread.threadId);

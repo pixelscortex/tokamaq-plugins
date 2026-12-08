@@ -43,7 +43,12 @@ export const turn = httpAction({
           return { ok: false, error: "disabled" };
         }
         try {
-          const value = await callPublic(ctx, target.functionName, args);
+          const invocation = { name: target.functionName, args };
+          const value = await (target.kind === "query"
+            ? ctx.runQuery(internal.invoke.read, invocation)
+            : target.kind === "mutation"
+              ? ctx.runMutation(internal.invoke.write, invocation)
+              : callPublic(ctx, target.functionName, args));
           if (!isFailure(value)) {
             await record(name, true);
             return { ok: true, value };
