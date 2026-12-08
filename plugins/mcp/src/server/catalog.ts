@@ -27,8 +27,6 @@ function schemaFor(shape: ValidatorDescription, topLevel = false): JsonObject | 
       return {};
     case "id":
       return { type: "string" };
-    case "ref":
-      return isThreadId(shape) ? { type: "string" } : undefined;
     case "literal":
       return { const: shape.value };
     case "array": {

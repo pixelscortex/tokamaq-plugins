@@ -1,8 +1,7 @@
 import { validate, type JsonValue, type ValidatorDescription } from "@tokamaq/sdk";
 
 export function isThreadId(shape: ValidatorDescription): boolean {
-  return (shape.kind === "id" && (shape.table === "threads" || shape.table === "chat.threads")) ||
-    (shape.kind === "ref" && shape.table === "chat.threads");
+  return shape.kind === "id" && (shape.table === "threads" || shape.table === "chat.threads");
 }
 
 export function threadArgument(name: string, shape: ValidatorDescription): ValidatorDescription {

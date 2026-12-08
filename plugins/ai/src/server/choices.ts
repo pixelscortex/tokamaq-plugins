@@ -1,6 +1,5 @@
 import { v, type DatabaseWriter, type ArgsOf } from "@tokamaq/sdk";
 import { api as chat } from "plugin:chat/server";
-import { tables } from "plugin:chat/tables";
 import { requireFolder } from "./folder-access";
 import { mutation, query, type Model } from "./_functions";
 import { choiceFields, type Choices } from "./schema";
@@ -10,7 +9,7 @@ import { choiceFields, type Choices } from "./schema";
  * or a turn begins in it; the row then shows this device's last choices.
  */
 export const get = query({
-  args: { threadId: v.ref(tables.threads) },
+  args: { threadId: v.id("threads") },
   handler: async ({ db }, { threadId }): Promise<Choices | null> => {
     const row = await db
       .query("choices")
@@ -24,7 +23,7 @@ export const get = query({
 
 /** Who started the thread; null once the thread is gone. */
 export const creator = query({
-  args: { threadId: v.ref(tables.threads) },
+  args: { threadId: v.id("threads") },
   handler: (ctx, { threadId }) =>
     ctx.use(chat).threadCreator({ threadId: threadId as string as ArgsOf<typeof chat.getThread>["threadId"] }),
 });

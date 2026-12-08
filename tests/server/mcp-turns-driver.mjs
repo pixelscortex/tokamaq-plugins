@@ -87,7 +87,7 @@ try {
   const b = await begin(secondWindow, "MCP hold");
   for (const name of ["ai/choices:get", "ai/choices:creator"]) {
     const tool = catalog.functions.find((fn) => fn.name === name);
-    assert.deepEqual(tool?.args.fields.threadId, { kind: "ref", table: "chat.threads" });
+    assert.deepEqual(tool?.args.fields.threadId, { kind: "id", table: "threads" });
   }
   const list = await rpc(endpoint(), "tools/list", {}, a.capture);
   assert.equal(list.status, 200);

@@ -6,7 +6,6 @@
     "paths": {
       "plugin:*/contracts": ["../../.tokamaq/types/*/contracts.d.ts"],
       "plugin:*/server": ["../../.tokamaq/types/*/server.d.ts"],
-      "plugin:*/tables": ["../../.tokamaq/types/*/tables.d.ts"],
       "plugin:*/client": ["../../.tokamaq/types/*/client.d.ts"]
     }
   },

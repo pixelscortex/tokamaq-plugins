@@ -146,7 +146,7 @@ export async function threadChoices(
     newAccess.set("full");
     return resolved;
   }
-  const stored = await client.query(api.choices.get, { threadId: threadId as Id<"chat.threads"> });
+  const stored = await client.query(api.choices.get, { threadId: threadId as Id<"threads"> });
   return stored ? storedChoices(stored, catalog) : deviceChoices(undefined, catalog);
 }
 
