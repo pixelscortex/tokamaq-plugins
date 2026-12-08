@@ -32,7 +32,7 @@ test("the parent window starts the delegated turn and opens its child from the w
     }
 
     await page.goto("/");
-    await pickAgentOption(page, "Codex", "gpt-6.1-sol");
+    await pickAgentOption(page, "Codex", "GPT-6.1-Sol");
     await page.getByRole("button", { name: "Choose a folder…" }).click();
     await page.getByRole("textbox", { name: "Folder path" }).fill(folder);
     await page.getByRole("button", { name: "Use folder" }).click();

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vitest";
 import { limitRefusal, promptRefusal, workspaceRefusal } from "../src/server/task-limits";
 
 test("the two slots include children still starting, while ended children count only toward the total", () => {
