@@ -12,7 +12,7 @@ import {
   type CallerActionContext,
 } from "@tokamaq/sdk";
 import { hasLocalChannel } from "@tokamaq/sdk/agent-turn";
-import { agent, type LaunchSettings, type Run, type Usage } from "../contracts";
+import { agent, type LaunchSettings, type McpSession, type Run, type Usage } from "../contracts";
 import { errorText, hookRunnerUpdate, setupReason } from "../shared/turn-shared";
 import { controlFor, noRunningTurn, turnControl } from "./controls";
 import { api } from "./_generated/api";
@@ -197,6 +197,13 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     control,
     skipAfter: hooks.skipAfter,
   });
+  let mcp: McpSession | undefined;
+  let mcpNotice: string | undefined;
+  const closeMcp = async () => {
+    if (!mcp) return;
+    await point(ctx, "mcpEnd", { token: mcp.token, grant: mcp.grant } as Pick<McpSession, "token" | "grant"> | null)
+      .then(() => { mcp = undefined; }, () => {});
+  };
   try {
     let ending: Pick<ArgsOf<typeof api.turns.finish>, "state" | "error" | "sessionId">;
     const beforeError = lost ?? launchError ?? setupError ?? (await hooks.before());
@@ -214,8 +221,15 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
       try {
         // A write the server refused twice: stop the agent's programs now, as Force stop does.
         void writer.broke.then(() => control.forceStop()).catch(() => {});
+        const turnMcp = await point(ctx, "mcpStart", {
+          threadId, turnId, folder,
+        } as { threadId: string; turnId: string; folder: string; session?: McpSession; notice?: string })
+          .catch(() => ({ session: undefined, notice: "MCP unavailable: could not prepare this turn." }));
+        mcp = turnMcp.session;
+        mcpNotice = turnMcp.notice;
         const input = {
           folder,
+          ...(mcp && { mcp }),
           prompt: [prompt, ...notes].join("\n\n"),
           ...settings,
           history,
@@ -246,6 +260,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
         };
       }
     }
+    await closeMcp();
     if (lost !== undefined) ending = { ...ending, state: "interrupted", error: lost };
     // A graceful interruption can still return the session and its existing grants.
     questions.end(ending.sessionId);
@@ -264,7 +279,8 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
       launchError || setupError !== undefined || (hooks.stoppedBefore && lostBefore === undefined)
         ? undefined
         : (lostBefore ?? beforeError ?? (lost === undefined ? await hooks.after() : hooks.notice()));
-    const hookNotice = notice === undefined ? undefined : redactLaunchError(notice, launchSettings);
+    const hookNotice = [mcpNotice, notice === undefined ? undefined : redactLaunchError(notice, launchSettings)]
+      .filter(Boolean).join("\n") || undefined;
     let state;
     try {
       const acknowledgedSteer = control.acknowledgedSteer();
@@ -292,6 +308,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
       ...(lost !== undefined && { ended: lost }),
     };
   } finally {
+    await closeMcp();
     ctx.retiring?.removeEventListener("abort", reloaded);
     stopPolling();
     control.close();

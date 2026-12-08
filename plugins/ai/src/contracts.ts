@@ -1,6 +1,6 @@
 import { contract, type Failure, type Id, type JsonValue, type CallerActionContext } from "@tokamaq/sdk";
 
-import type { LaunchSettings, Run, TurnResult } from "@tokamaq/sdk/agent-turn";
+import type { LaunchSettings, Run as CoreRun, TurnResult } from "@tokamaq/sdk/agent-turn";
 export type {
   Access,
   Answer,
@@ -8,13 +8,26 @@ export type {
   HistoryMessage,
   LaunchSettings,
   Question,
-  Run,
   StepState,
   Task,
   Tool,
   TurnResult,
   Usage,
 } from "@tokamaq/sdk/agent-turn";
+
+export type McpServer =
+  | { readonly name: string; readonly type: "http"; readonly url: string; readonly bearer?: string }
+  | { readonly name: string; readonly type: "stdio"; readonly command: string; readonly args: readonly string[];
+      readonly env: Readonly<Record<string, string>> };
+
+export interface McpSession {
+  readonly url: string;
+  readonly token: string;
+  readonly grant: string;
+  readonly servers: readonly McpServer[];
+}
+
+export type Run = CoreRun & { readonly mcp?: McpSession };
 
 /**
  * What an agent plugin (`claude`, `codex`, a test fake) tells the agent row,

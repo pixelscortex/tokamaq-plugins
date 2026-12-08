@@ -5,6 +5,7 @@
     "": {
       "name": "tokamaq-plugins-deps",
       "dependencies": {
+        "@noble/hashes": "2.0.1",
         "@tokamaq-plugin/support": "workspace:*",
         "marked": "18.2.0",
       },
@@ -15,6 +16,8 @@
     },
   },
   "packages": {
+    "@noble/hashes": ["@noble/hashes@2.0.1", "", {}, "sha512-XlOlEbQcE9fmuXxrVTXCTlG2nlRXa9Rj3rr5Ue/+tX+nmkgbX720YHh0VR3hBF9xDvwnb8D2shVGOwNx+ulArw=="],
+
     "@tokamaq-plugin/support": ["@tokamaq-plugin/support@workspace:plugin-support"],
 
     "marked": ["marked@18.2.0", "", { "bin": { "marked": "bin/marked.js" } }, "sha512-KaeL+tAbtvI930q7HE2PN5lYXYdT8EiSmxHlN6F3rsfb57wd5mp5W5TLazpdj4inTQBJdgjYwbs40W/0VUGU+Q=="],

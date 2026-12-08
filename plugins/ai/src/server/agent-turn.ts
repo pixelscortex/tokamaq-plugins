@@ -35,7 +35,7 @@ function channelEnded(error: unknown): boolean {
 /** A linked start owns every message of one turn, even across an agent reload. */
 export function startAgent(
   provider: Agent,
-  request: AgentTurnStart,
+  request: AgentTurnStart & Pick<Run, "mcp">,
   reports: Reports,
   questions: Questions,
   control: Control,
@@ -43,7 +43,7 @@ export function startAgent(
 ) {
   const { threadId, turnId } = request;
   // The server budgets history before it sees caller launch settings or notes.
-  const history = request.launchSettings || promptChanged ? agentTurnHistory(request) : request.history;
+  const history = request.launchSettings || request.mcp || promptChanged ? agentTurnHistory(request) : request.history;
   if (!history) throw new Error("The prompt and launch settings do not fit in the agent turn.");
   const address: TurnAddress = { threadId, turnId };
   let accepting = true;

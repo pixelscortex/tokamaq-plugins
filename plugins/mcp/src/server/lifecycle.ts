@@ -1,0 +1,47 @@
+import { hook } from "@tokamaq/sdk";
+import { api as ai } from "plugin:ai/server";
+import { internal } from "./_generated/internal";
+import { enabledTools, toCatalog } from "./catalog";
+import { grantLifetime, mintGrant, publicFunctions, revokeGrant, unavailable } from "./core";
+import { newToken, tokenHash } from "./token";
+
+export const openTurn = hook(ai.turn.points.mcpStart, {
+  async before(ctx, turn) {
+    let grant: string | undefined;
+    let hash: string | undefined;
+    try {
+      if (!ctx.call.threadId || ctx.call.threadId !== turn.threadId)
+        return { ...turn, notice: "MCP unavailable: the turn has no caller thread." };
+      grant = await mintGrant(ctx);
+      const url = await ctx.runAction(internal.sessions.endpoint, {});
+      if (!url) throw new Error("No embedded Runner endpoint");
+      const token = newToken();
+      hash = tokenHash(token);
+      const catalog = toCatalog(await publicFunctions(ctx));
+      const tools = enabledTools(catalog, new Map(), new Map()).map(({ name, functionName, kind }) => ({
+        name, functionName, kind,
+      }));
+      await ctx.runMutation(internal.sessions.save, {
+        hash, tools, threadId: turn.threadId, turnId: turn.turnId, folder: turn.folder,
+        expiresAt: Date.now() + grantLifetime,
+      });
+      return { ...turn, session: { url, token, grant, servers: [] } };
+    } catch (cause) {
+      if (grant) await revokeGrant(ctx, grant).catch(() => {});
+      if (hash) await ctx.runMutation(internal.sessions.drop, { hash }).catch(() => {});
+      return { ...turn, notice: unavailable(cause) };
+    }
+  },
+});
+
+export const closeTurn = hook(ai.turn.points.mcpEnd, {
+  async before(ctx, session) {
+    if (!session) return session;
+    const { token, grant } = session;
+    await Promise.all([
+      revokeGrant(ctx, grant).catch(() => {}),
+      ctx.runMutation(internal.sessions.drop, { hash: tokenHash(token) }).catch(() => {}),
+    ]);
+    return session;
+  },
+});

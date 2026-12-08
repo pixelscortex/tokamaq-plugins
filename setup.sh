@@ -82,6 +82,7 @@ links=(
 # From deps/, not from the checkout.
 own=(
   "marked" "deps/node_modules/marked"
+  "@noble/hashes" "deps/node_modules/@noble/hashes"
   "@tokamaq-plugin/support" "deps/node_modules/@tokamaq-plugin/support"
 )
 
