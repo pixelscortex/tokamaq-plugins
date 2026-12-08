@@ -14,10 +14,10 @@ function options() {
   const [scenario] = positionals;
   const real = values.real;
   const realGate = scenario === "gate" && real === "both";
-  const realSmoke = scenario === "smoke" && ["claude", "codex", "both"].includes(real);
+  const realSingle = ["smoke", "plugin-reload"].includes(scenario) && ["claude", "codex", "both"].includes(real);
   if (positionals.length !== 1 || !Object.hasOwn(scenarios, scenario) ||
-      (real !== undefined && !realGate && !realSmoke) || (values.reverse && !realGate)) {
-    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate> [--keep]\nReal mode: smoke --real claude|codex|both; gate --real both [--reverse]");
+      (real !== undefined && !realGate && !realSingle) || (values.reverse && !realGate)) {
+    throw new Error("Usage: bun run solo:live <smoke|restart|stop|gate|plugin-reload> [--keep]\nReal mode: smoke or plugin-reload --real claude|codex|both; gate --real both [--reverse]");
   }
   const realAgents = real === "both" ? ["codex", "claude"] : real ? [real] : [];
   if (values.reverse) realAgents.reverse();
@@ -31,15 +31,14 @@ function redact(value) {
     .replace(/(["']?[\w-]*(?:token|api[_-]?key|password|authorization|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[REDACTED]");
 }
 
-async function main() {
-  const { scenario, realAgents, keep } = options();
+async function run({ scenario, realAgents, keep }) {
   const root = await mkdtemp(join(await realpath(tmpdir()), scenario === "gate" ? "tokamaq solo gate-" : "tokamaq-solo-"));
   const logs = [];
   const steps = [];
   const app = soloApp(root, realAgents, (line) => {
     if (/^Tokamaq listening on ws:\/\/127\.0\.0\.1:\d+\/ws$/.test(line)) logs.push("Runner opened its loopback endpoint");
     if (line.startsWith("Tokamaq store busy: ")) logs.push("Runner store is busy");
-  });
+  }, { pluginReload: scenario === "plugin-reload" });
   const folder = join(root, "fixtures", "solo-smoke");
   async function step(label, action) {
     const record = { label, status: "FAIL", start: performance.now() };
@@ -100,9 +99,19 @@ async function main() {
     console.error("Runner status:");
     console.error(logs.join("\n") || "(no Runner output)");
     process.exitCode = 1;
-  } else if (scenario === "gate") {
+  } else if (evidence && (scenario === "gate" || scenario === "plugin-reload")) {
     console.log(`\nEvidence:\n${JSON.stringify(evidence, null, 2)}`);
   }
+  return !interrupted.signal.aborted;
+}
+
+async function main() {
+  const config = options();
+  if (config.scenario === "plugin-reload" && config.realAgents.length === 2) {
+    for (const id of config.realAgents) {
+      if (!(await run({ ...config, realAgents: [id] }))) break;
+    }
+  } else await run(config);
 }
 
 await main().catch((error) => {

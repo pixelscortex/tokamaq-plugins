@@ -12,15 +12,16 @@ import { buildPluginsIn } from "../../support/build-plugins.ts";
 import { onFolderStart, startWithFolder } from "../../../plugins/chat/src/client/lib/sent.ts";
 import { defaultWorktreeChoice, worktreeStarter } from "../../../plugins/code/src/client/lib/worktree-start.ts";
 import { installCommands } from "./agents.mjs";
-import { runnerBinary } from "./runner.mjs";
+import { runnerBinaries } from "./runner.mjs";
 
 const ai = createApi("ai");
 const chat = createApi("chat");
 const code = createApi("code");
+const ping = createApi("abc").hello.ping;
 const terminal = new Set(["done", "stopped", "failed", "interrupted"]);
 const ids = ["chat", "ai", "code", "claude", "codex"];
 
-export function soloApp(root, realAgents, onLogLine) {
+export function soloApp(root, realAgents, onLogLine, { pluginReload = false } = {}) {
   const home = join(root, "home");
   const plugins = join(root, "plugins");
   const env = {
@@ -46,7 +47,7 @@ export function soloApp(root, realAgents, onLogLine) {
   const cleanups = [];
   const active = new Set();
   const stoppingTurns = new WeakMap();
-  let runner, client, binary, launches, cliEnvNames, stopping;
+  let runner, client, binary, launches, cliEnvNames, stopping, loadAudit;
 
   async function startApp() {
     await stopping;
@@ -91,11 +92,12 @@ export function soloApp(root, realAgents, onLogLine) {
   async function prepare() {
     await mkdir(home, { mode: 0o700 });
     await mkdir(join(root, "fixtures"));
-    binary = await runnerBinary();
+    const binaries = await runnerBinaries({ pluginReload });
+    binary = binaries.runner;
     const sources = join(root, "sources");
     await buildPluginsIn(sources, ids, env);
     for (const id of ids) await cp(join(sources, id, "dist"), join(plugins, id, "dist"), { recursive: true });
-    ({ launches, cliEnvNames } = await installCommands(root, env, realAgents));
+    ({ launches, cliEnvNames, loadAudit } = await installCommands(root, env, realAgents, pluginReload ? binaries : undefined));
   }
 
   const git = (folder, ...args) => execFileSync("/usr/bin/git", ["--no-optional-locks", "-C", folder, ...args], { env });
@@ -294,7 +296,49 @@ export function soloApp(root, realAgents, onLogLine) {
   const messages = (thread) => client.query(chat.messages.list, { threadId: thread.threadId });
   const getThread = (thread) => client.query(chat.threads.get, { threadId: thread.threadId });
 
-  return { prepare, repository, git, worktreesDir, startApp, stopApp, restartApp, removeSignInLink, startThread, sendAndWait, processesOf,
+  const runnerIdentity = () => `Runner: ${runner.endpoint.http} (${env.TOKAMAQ_APP_DATA_DIR})`;
+  async function catalog() {
+    const response = await fetch(`${runner.endpoint.http}/plugins`, {
+      headers: { authorization: `Bearer ${runner.endpoint.token}` },
+      proxy: "",
+      signal: AbortSignal.timeout(5_000),
+    });
+    assert.equal(response.status, 200, "Private Runner catalog");
+    return response.json();
+  }
+
+  async function loadPlugin(folder, signal) {
+    const load = Bun.spawn(["tokamaq-plugin", "load", folder], {
+      env, cwd: root, stdout: "pipe", stderr: "pipe",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(40_000)]),
+    });
+    const [status, stdout, stderr] = await Promise.all([
+      load.exited, new Response(load.stdout).text(), new Response(load.stderr).text(),
+    ]);
+    assert.ok(stderr.split(/\r?\n/).includes(runnerIdentity()), "Loader did not identify this private Runner");
+    return { status, lastLine: stdout.trimEnd().split(/\r?\n/).at(-1), stderr };
+  }
+
+  async function checkAgentLoad(run, revision) {
+    const attempts = (await readFile(loadAudit, "utf8")).trim().split("\n").filter(Boolean);
+    assert.ok(attempts.length, `${run}: the agent never ran tokamaq-plugin load`);
+    for (const attempt of attempts) {
+      const [identity] = attempt.split("\t");
+      assert.equal(identity, runnerIdentity(), `${run}: loader selected a different Runner`);
+    }
+    assert.equal(attempts.at(-1), `${runnerIdentity()}\tloaded abc ${revision}`, `${run}: loader did not report this revision`);
+  }
+
+  const plugin = {
+    catalog, load: loadPlugin, checkAgentLoad,
+    resetAudit: () => writeFile(loadAudit, ""),
+    query: () => within(client.query(ping, {}), "abc ping"),
+    watch: () => watchQuery(client, ping, {}, cleanups),
+    manifest: join(plugins, "abc", "manifest.json"),
+    pid: () => runner.pid,
+  };
+
+  return { plugin, prepare, repository, git, worktreesDir, startApp, stopApp, restartApp, removeSignInLink, startThread, sendAndWait, processesOf,
     processTree, groupsOf, livePids, sleepProcesses, requestLocalStop, resolveFolder, worktreeStatus, removeThread,
     stopTurn, poll, get running() { return Boolean(client); }, turnChange, turnSteps, messages, getThread, cliEnvNames: (id) => cliEnvNames[id],
     agents: () => within(client.action(ai.agents.list, {}), "agent discovery") };

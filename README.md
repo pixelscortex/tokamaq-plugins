@@ -130,6 +130,8 @@ bun run solo:live smoke
 bun run solo:live restart
 bun run solo:live stop
 bun run solo:live gate
+bun run solo:live plugin-reload
+bun run solo:live plugin-reload --real both
 bun run solo:live smoke --real codex   # or claude
 bun run solo:live smoke --real both
 bun run solo:live gate --real both
@@ -150,6 +152,15 @@ patch, the untouched parent checkout, and the notice when deleting dirty B.
 The evidence includes both worktree paths, branches, and final file contents.
 With `--real both`, Codex runs A and Claude runs B; the gate waits for A to
 launch `sleep 300` before starting B. Add `--reverse` to swap the two CLIs.
+
+`plugin-reload` needs core [PR #377](https://github.com/pixelscortex/tokamak/pull/377).
+It uses an empty folder directly. The agent scaffolds and loads `abc`, the
+harness checks that a syntax error and an unversioned permission change leave
+the installed build working, then restarts the Runner. The agent fixes the
+source and the restored query subscription updates without another restart.
+The evidence includes PIDs, revision hashes, problem diagnostics and query
+results. `--real both` runs the whole scenario once per CLI with separate
+private Runners.
 
 Real mode uses the signed-in CLIs on macOS and requires a model on the harness's
 inexpensive allowlist. It may incur provider charges. The CLI can write in its

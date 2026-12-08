@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { within } from "../../fake-agent/harness.mjs";
+import { pluginReload } from "./plugin-reload.mjs";
 
 const prompt = "Append the line SOLO-OK to notes.txt and stop.";
 const fake = { id: "codex", model: "gpt-6.1-sol", effort: "low" };
@@ -258,6 +259,15 @@ async function gate({ app, step, root, realAgents, signal }) {
 
 export const scenarios = {
   gate,
+  async "plugin-reload"(context) {
+    const { app, realAgents, step } = context;
+    const [id] = realAgents;
+    const agent = id ? await step(`Select inexpensive ${id} model`, async () => {
+      const entries = await app.agents();
+      return realModel(id, entries.find((entry) => entry.id === id)?.info);
+    }) : fake;
+    return pluginReload({ ...context, agent });
+  },
   async smoke({ app, step, folder, realAgents, signal }) {
     if (!realAgents.length) return edit(app, step, folder, fake, signal);
     signal.throwIfAborted();
