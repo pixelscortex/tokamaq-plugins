@@ -70,7 +70,7 @@ export const start = action({
     if (!await commit(store, server, (row) => ({
       ...row, oauth, lastError: undefined, revision: newToken(),
     }))) throw new Error("The server changed while starting OAuth.");
-    disconnectClients(store, name);
+    disconnectClients(store, name, server.revision);
     return { authorize, hash, redirect };
   },
 });
@@ -123,7 +123,7 @@ export const disconnect = action({
     if (!await commit(store, server, (row) => ({
       ...row, oauth: { clientId: row.oauth?.clientId }, revision: newToken(), lastError: undefined,
     }))) return;
-    disconnectClients(store, name);
+    disconnectClients(store, name, server.revision);
     const oauth = server.oauth;
     if (!oauth?.tokens) return;
     let endpoint: URL | undefined;

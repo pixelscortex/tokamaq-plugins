@@ -24,8 +24,7 @@ export function editServer(
 }
 
 export async function serverError(store: RegistrationStore, server: Registration, lastError: string | undefined) {
-  if (server.lastError === lastError) return;
-  await editServer(store, server, (row) => ({ ...row, lastError })).catch(() => {});
+  await editServer(store, server, (row) => row.lastError === lastError ? row : { ...row, lastError }).catch(() => {});
 }
 
 export async function reconcile(store: RegistrationStore, server: Registration, tools: readonly McpTool[]) {

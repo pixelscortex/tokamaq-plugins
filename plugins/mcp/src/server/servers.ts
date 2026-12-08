@@ -7,6 +7,7 @@ import { newToken } from "./token";
 import { registrations, type Registration } from "./registration-store";
 import { editServer, inspectServer, reserved, reservedNames } from "./registered-tools";
 import { destination } from "../destinations";
+import { disconnectClients } from "./hub";
 import { toolDescription, toolFingerprint } from "./tool-definition";
 
 const namePattern = /^[a-z][a-z0-9_-]{0,23}$/;
@@ -78,9 +79,12 @@ export const set = action({
     checkName(name);
     if (reserved(name, reservedNames(await ctx.functions.list())))
       throw new Error("That server name is reserved for an installed plugin.");
-    await registrations(ctx).update((servers) => {
+    const store = registrations(ctx);
+    let revision: string | undefined;
+    await store.update((servers) => {
       const index = servers.findIndex((entry) => entry.name === name);
       const old = servers[index];
+      revision = old?.revision;
       if (!old && servers.length >= serverLimit) throw new Error("This device has too many registered MCP servers.");
       const base = { name, scope: "personal" as const, revision: newToken() };
       let updated: Registration;
@@ -116,6 +120,7 @@ export const set = action({
       if (index >= 0) return servers.map((entry, i) => i === index ? updated : entry);
       return [...servers, updated];
     });
+    if (revision) disconnectClients(store, name, revision);
   },
 });
 
@@ -124,7 +129,14 @@ export const remove = action({
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
     checkName(name);
-    await registrations(ctx).update((servers) => servers.filter((entry) => entry.name !== name));
+    const store = registrations(ctx);
+    let revision: string | undefined;
+    await store.update((servers) => servers.filter((entry) => {
+      if (entry.name !== name) return true;
+      revision = entry.revision;
+      return false;
+    }));
+    if (revision) disconnectClients(store, name, revision);
   },
 });
 

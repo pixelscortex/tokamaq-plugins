@@ -81,6 +81,7 @@ function update(path: string, edit: (servers: Registration[]) => Registration[])
   const next = (writes.get(path) ?? Promise.resolve()).catch(() => {}).then(async () => {
     const servers = await read(path).catch(() => { throw new Error("Could not read the MCP registrations on this device."); });
     const updated = edit(servers);
+    if (updated.length === servers.length && updated.every((server, index) => server === servers[index])) return;
     try {
       await save(path, updated);
     } catch {

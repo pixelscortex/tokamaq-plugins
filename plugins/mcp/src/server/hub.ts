@@ -1,17 +1,19 @@
 import { pluginOnly, v, type CallerActionContext, type JsonObject } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
 import { action, internalAction } from "./functions";
+import { CallQueue } from "./call-queue";
 import { toolDescription, toolFingerprint } from "./tool-definition";
 import { authorization } from "./oauth-client";
 import { providers, sourceArgs, sourceCatalog, sourceName, sourceRules } from "./sources";
 import type { McpTool, ToolResult } from "./protocol";
 import { approved, approvedNames, reconcile, reserved, reservedNames, serverError } from "./registered-tools";
 import { registrations, type Registration, type RegistrationStore } from "./registration-store";
-import { openUpstream, privateValues, problem, problems, safeReply, toolName, type Upstream } from "./upstream";
+import { callMs, openUpstream, privateValues, problem, problems, safeLargeReply, toolName, UpstreamError, type Upstream } from "./upstream";
 
 type Hub = {
   ctx: CallerActionContext;
   folder: string;
+  ready: boolean;
   active: boolean;
   controller: AbortController;
   store: RegistrationStore;
@@ -19,30 +21,37 @@ type Hub = {
   rules: ReadonlySet<string>;
   contributions?: ReturnType<typeof sourceCatalog>;
   clients: Map<string, Promise<Upstream>>;
+  revisions: Map<string, AbortController>;
+  queue: CallQueue;
 };
 
-const hubs = new Map<string, Hub>();
+type Starting = { ctx: CallerActionContext; controller: AbortController; hub?: Hub };
+const hubs = new Map<string, Starting>();
 
 export function activeHubCount() {
   return hubs.size;
 }
 
+function ownEntry(ctx: CallerActionContext, id: string) {
+  const entry = hubs.get(id);
+  if (entry && !entry.controller.signal.aborted && entry.ctx.auth.user.id === ctx.auth.user.id &&
+      entry.ctx.auth.device.id === ctx.auth.device.id && entry.ctx.call.threadId === ctx.call.threadId)
+    return entry;
+}
+
 function ownHub(ctx: CallerActionContext, id: string) {
-  const hub = hubs.get(id);
-  if (hub && !hub.controller.signal.aborted && hub.ctx.auth.user.id === ctx.auth.user.id &&
-      hub.ctx.auth.device.id === ctx.auth.device.id && hub.ctx.call.threadId === ctx.call.threadId)
-    return hub;
+  const hub = ownEntry(ctx, id)?.hub;
+  return hub?.ready ? hub : undefined;
 }
 
 export function stopHub(ctx: CallerActionContext, id: string) {
-  ownHub(ctx, id)?.controller.abort();
+  ownEntry(ctx, id)?.controller.abort();
 }
 
-export function disconnectClients(store: RegistrationStore, server: string) {
-  for (const hub of hubs.values()) {
-    if (hub.store.key !== store.key) continue;
-    const opening = hub.clients.get(server);
-    if (opening) void opening.then((conn) => conn.close(), () => {});
+export function disconnectClients(store: RegistrationStore, server: string, revision: string) {
+  for (const { hub } of hubs.values()) {
+    if (hub?.store.key === store.key && hub.snapshot.some((row) => row.name === server && row.revision === revision))
+      hub.revisions.get(server)?.abort();
   }
 }
 
@@ -50,33 +59,55 @@ export const hold = pluginOnly(action({
   on: "caller",
   args: { id: v.string() },
   async handler(ctx, { id }) {
-    const folder = await ctx.runQuery(internal.sessions.hubFolder, { id });
-    if (!folder || hubs.has(id) || ctx.signal.aborted || ctx.retiring?.aborted) return null;
-    const [snapshot, rules] = await Promise.all([approved(ctx), sourceRules(ctx)]);
-    return ctx.withPrograms(async (stop, scoped) => {
-      if (hubs.has(id) || ctx.signal.aborted || ctx.retiring?.aborted) return null;
-      const controller = new AbortController();
-      const entry: Hub = { ctx: scoped, folder, active: false, controller, snapshot, rules, store: registrations(ctx), clients: new Map() };
-      const abort = () => controller.abort();
-      const ended = new Promise<void>((resolve) => {
-        controller.signal.addEventListener("abort", () => {
-          if (hubs.get(id) === entry) hubs.delete(id);
-          resolve();
-        }, { once: true });
-      });
-      ctx.signal.addEventListener("abort", abort, { once: true });
-      ctx.retiring?.addEventListener("abort", abort, { once: true });
-      hubs.set(id, entry);
-      try {
-        await ended;
-      } finally {
+    if (hubs.has(id) || ctx.signal.aborted || ctx.retiring?.aborted) return null;
+    const controller = new AbortController();
+    const entry: Starting = { ctx, controller };
+    const abort = () => controller.abort();
+    const ended = new Promise<void>((resolve) => {
+      controller.signal.addEventListener("abort", () => {
         if (hubs.get(id) === entry) hubs.delete(id);
-        ctx.signal.removeEventListener("abort", abort);
-        ctx.retiring?.removeEventListener("abort", abort);
-        await stop().catch(() => {});
-      }
-      return null;
+        resolve();
+      }, { once: true });
     });
+    hubs.set(id, entry);
+    ctx.signal.addEventListener("abort", abort, { once: true });
+    ctx.retiring?.addEventListener("abort", abort, { once: true });
+    try {
+      const folder = await ctx.runQuery(internal.sessions.hubFolder, { id });
+      if (!folder || controller.signal.aborted) return null;
+      const [snapshot, rules] = await Promise.all([approved(ctx), sourceRules(ctx)]);
+      if (controller.signal.aborted) return null;
+      return await ctx.withPrograms(async (stop, scoped) => {
+        try {
+          if (controller.signal.aborted) return null;
+          const revisions = new Map(snapshot.map(({ name }) => [name, new AbortController()]));
+          controller.signal.addEventListener("abort", () => {
+            for (const revision of revisions.values()) revision.abort();
+          }, { once: true });
+          entry.hub = {
+            ctx: scoped, folder, ready: false, active: false, controller, snapshot, rules, revisions,
+            store: registrations(ctx), clients: new Map(), queue: new CallQueue(),
+          };
+          // Edits can commit between reading the snapshot and exposing the hub.
+          const current = await entry.hub.store.list();
+          if (controller.signal.aborted) return null;
+          for (const server of snapshot) {
+            if (!current.some(({ name, revision }) => name === server.name && revision === server.revision))
+              revisions.get(server.name)?.abort();
+          }
+          entry.hub.ready = true;
+          await ended;
+          return null;
+        } finally {
+          controller.abort();
+          await stop().catch(() => {});
+        }
+      });
+    } finally {
+      controller.abort();
+      ctx.signal.removeEventListener("abort", abort);
+      ctx.retiring?.removeEventListener("abort", abort);
+    }
   },
 }));
 
@@ -103,7 +134,9 @@ export const activate = pluginOnly(action({
 function connect(hub: Hub, server: Registration) {
   const existing = hub.clients.get(server.name);
   if (existing) return existing;
-  const opening = openUpstream(hub.ctx, server, hub.folder, hub.controller.signal,
+  const revision = hub.revisions.get(server.name);
+  if (!revision || revision.signal.aborted) throw new UpstreamError(problems.call);
+  const opening = openUpstream(hub.ctx, server, hub.folder, revision.signal,
     server.type === "http" ? authorization(hub.store, server) : undefined)
     .then(async (conn) => {
       await reconcile(hub.store, server, conn.tools);
@@ -111,7 +144,7 @@ function connect(hub: Hub, server: Registration) {
       return conn;
     })
     .catch(async (error: unknown) => {
-      await serverError(hub.store, server, problem(error, problems.list));
+      if (!revision.signal.aborted) await serverError(hub.store, server, problem(error, problems.list));
       throw error;
     });
   hub.clients.set(server.name, opening);
@@ -123,7 +156,7 @@ async function currentServers(ctx: CallerActionContext, hub: Hub) {
   const current = await hub.store.list();
   return hub.snapshot.flatMap((before) => {
     const now = current.find((server) => server.name === before.name && server.revision === before.revision);
-    return now && !reserved(now.name, names) ? [{ before, now }] : [];
+    return now && !hub.revisions.get(now.name)?.signal.aborted && !reserved(now.name, names) ? [{ before, now }] : [];
   });
 }
 
@@ -168,6 +201,7 @@ export const callTool = internalAction({
   on: "caller",
   args: { id: v.string(), name: v.string(), args: v.any() },
   async handler(ctx, { id, name, args }): Promise<ToolResult> {
+    const deadline = Date.now() + callMs;
     const hub = ownHub(ctx, id);
     if (!hub?.active || !approvedNames(hub.snapshot).includes(name) &&
         ![...hub.rules].some((rule) => sourceName(rule) === name)) return { ok: false, error: "disabled" };
@@ -179,22 +213,28 @@ export const callTool = internalAction({
       const source = sources[0]!;
       try {
         const bound = sourceArgs(args as JsonObject, source.tool.inputSchema, ctx.call.threadId);
-        return { ok: true, value: safeReply(await source.implementation.callTool({ name: source.tool.name, args: bound }), []) };
+        return await hub.queue.run(source.plugin, deadline, [ctx.signal, hub.controller.signal], async () => ({
+          ok: true, value: await safeLargeReply(
+            await source.implementation.callTool({ name: source.tool.name, args: bound }), [], ctx.signal),
+        }));
       } catch {
         return { ok: false, error: "failed" };
       }
     }
     if (candidates.length !== 1 || sources.length) return { ok: false, error: "disabled" };
     const { before, now, tool } = candidates[0]!;
+    const revision = hub.revisions.get(now.name)!;
     try {
-      const conn = await connect(hub, now);
-      const found = conn.tools.find(({ name }) => name === tool);
-      const latest = (await hub.store.list()).find((server) => server.name === now.name && server.revision === now.revision);
-      if (!found || !latest || !allowed(before, latest, found)) return { ok: false, error: "disabled" };
-      return { ok: true, upstream: true, value: await conn.call(found, args as JsonObject, ctx.signal, privateValues(latest)) };
+      return await hub.queue.run(now.name, deadline, [ctx.signal, revision.signal], async () => {
+        const conn = await connect(hub, now);
+        const found = conn.tools.find(({ name }) => name === tool);
+        const latest = (await hub.store.list()).find((server) => server.name === now.name && server.revision === now.revision);
+        if (!found || !latest || revision.signal.aborted || !allowed(before, latest, found)) return { ok: false, error: "disabled" };
+        return { ok: true, upstream: true, value: await conn.call(found, args as JsonObject, ctx.signal, privateValues(latest), deadline) };
+      });
     } catch (error) {
       const reason = problem(error, problems.call);
-      if (!hub.controller.signal.aborted && !ctx.signal.aborted) await serverError(hub.store, now, reason);
+      if (!revision.signal.aborted && !ctx.signal.aborted) await serverError(hub.store, now, reason);
       return { ok: false, error: "failed", reason };
     }
   },
