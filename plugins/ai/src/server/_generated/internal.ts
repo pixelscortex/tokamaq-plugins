@@ -4,7 +4,13 @@ type References = {
   readonly "liveness": {
     readonly "sweep": ReferenceFromDefinition<typeof import("../liveness")["sweep"]>;
   };
+  readonly "mcpTicket": {
+    readonly "clear": ReferenceFromDefinition<typeof import("../mcpTicket")["clear"]>;
+    readonly "issue": ReferenceFromDefinition<typeof import("../mcpTicket")["issue"]>;
+  };
 };
 export const internal: References = createApi("ai", [
   "liveness:sweep",
+  "mcpTicket:clear",
+  "mcpTicket:issue",
 ]);

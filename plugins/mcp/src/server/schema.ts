@@ -9,6 +9,9 @@ export const tool = v.object({
 export default defineSchema({
   sessions: defineTable({
     hash: v.string(),
+    id: v.optional(v.string()),
+    grant: v.optional(v.string()),
+    closed: v.optional(v.boolean()),
     threadId: v.string(),
     turnId: v.string(),
     member: v.string(),
@@ -16,7 +19,8 @@ export default defineSchema({
     folder: v.string(),
     tools: v.array(tool),
     expiresAt: v.number(),
-  }).index("by_hash", ["hash"]).index("by_expiry", ["expiresAt"]).index("by_turn", ["turnId"]),
+  }).index("by_hash", ["hash"]).index("by_expiry", ["expiresAt"]).index("by_turn", ["turnId"])
+    .index("by_id", ["id"]).index("by_owner_closed", ["member", "device", "closed"]),
   rules: defineTable({
     member: v.string(),
     scope: v.union(v.literal("plugin"), v.literal("function")),

@@ -5,6 +5,7 @@ export default definePlugin({
   name: "AI",
   description: "Agents in chat threads: the agent row, the agent contract and each turn.",
   depends: ["chat"],
+  optional: ["mcp"],
   // Every few seconds the server ends turns whose app has gone silent (liveness.ts).
   maintenance: "liveness:sweep",
   permissions: [],

@@ -59,6 +59,14 @@ async function refused(session) {
   assert.equal((await rpc(endpoint(), "ping", {}, session)).status, 401);
 }
 
+async function grantStatus({ grant }) {
+  const res = await fetch(app.mcp.origin + "/plugins/mcp/grant-probe", {
+    method: "POST",
+    headers: { "Tokamaq-Caller-Grant": grant },
+  });
+  return res.status;
+}
+
 try {
   await app.prepare();
   await mkdir(folders);
@@ -77,6 +85,7 @@ try {
   const b = await begin(secondWindow, "MCP hold");
   const list = await rpc(endpoint(), "tools/list", {}, a.capture);
   assert.equal(list.status, 200);
+  assert.equal(await grantStatus(a.capture), 204);
   assert.ok(list.result?.tools.some(({ name }) => name === "chat__threads__rename"));
   assert.equal((await rpc(endpoint(), "ping", {}, a.capture, { Origin: "https://example.invalid" })).status, 403);
   await refused({ ...a.capture, grant: b.capture.grant });
@@ -116,21 +125,25 @@ try {
   assert.equal((await a.promise).state, "stopped");
   assert.equal(await owner.query(mcp["session-probe"].count, { turnId: a.turn.turnId }), 0);
   await refused(a.capture);
+  assert.equal(await grantStatus(a.capture), 401, "The grant itself is revoked after Stop");
   // A second live turn still works before the host is stopped.
   assert.equal((await rpc(endpoint(), "ping", {}, b.capture)).status, 200);
   await app.stopApp();
   await app.startApp();
   await refused(b.capture);
+  assert.equal(await grantStatus(b.capture), 401, "The grant itself is invalid after Runner restart");
   console.log("ok     stop and Runner restart invalidate the affected bearer");
 
   const fail = await begin(app.mcp.client, "MCP fail");
   assert.equal((await fail.promise).state, "failed");
   assert.equal(await app.mcp.client.query(mcp["session-probe"].count, { turnId: fail.turn.turnId }), 0);
   await refused(fail.capture);
+  assert.equal(await grantStatus(fail.capture), 401);
   const done = await begin(app.mcp.client, `Use marker 00000000-0000-0000-0000-000000000001`);
   assert.equal((await done.promise).state, "done");
   assert.equal(await app.mcp.client.query(mcp["session-probe"].count, { turnId: done.turn.turnId }), 0);
   await refused(done.capture);
+  assert.equal(await grantStatus(done.capture), 401);
   assert.equal((await app.getThread(done.thread)).title, "MCP-OK-codex");
   const used = await app.mcp.client.action(mcp.servers.list, {});
   assert.ok(used.every(({ state }) => state === "used"));

@@ -11,8 +11,11 @@ type References = {
   };
   readonly "sessions": {
     readonly "admit": ReferenceFromDefinition<typeof import("../sessions")["admit"]>;
+    readonly "closedForCaller": ReferenceFromDefinition<typeof import("../sessions")["closedForCaller"]>;
     readonly "drop": ReferenceFromDefinition<typeof import("../sessions")["drop"]>;
     readonly "endpoint": ReferenceFromDefinition<typeof import("../sessions")["endpoint"]>;
+    readonly "markClosed": ReferenceFromDefinition<typeof import("../sessions")["markClosed"]>;
+    readonly "owned": ReferenceFromDefinition<typeof import("../sessions")["owned"]>;
     readonly "save": ReferenceFromDefinition<typeof import("../sessions")["save"]>;
     readonly "sweep": ReferenceFromDefinition<typeof import("../sessions")["sweep"]>;
   };
@@ -26,8 +29,11 @@ export const internal: References = createApi("mcp", [
   "invoke:read",
   "invoke:write",
   "sessions:admit",
+  "sessions:closedForCaller",
   "sessions:drop",
   "sessions:endpoint",
+  "sessions:markClosed",
+  "sessions:owned",
   "sessions:save",
   "sessions:sweep",
   "settings:ownRules",

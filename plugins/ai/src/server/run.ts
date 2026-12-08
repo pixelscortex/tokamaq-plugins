@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { createHash, randomBytes } from "node:crypto";
 import {
+  createApi,
   fail,
   isFailure,
   action,
@@ -8,6 +9,7 @@ import {
   v,
   type ArgsOf,
   type Id,
+  type FunctionReference,
   type Infer,
   type CallerActionContext,
 } from "@tokamaq/sdk";
@@ -17,6 +19,7 @@ import { agent, type LaunchSettings, type McpSession, type Run, type Usage } fro
 import { errorText, hookRunnerUpdate, setupReason } from "../shared/turn-shared";
 import { controlFor, noRunningTurn, turnControl } from "./controls";
 import { api } from "./_generated/api";
+import { internal } from "./_generated/internal";
 import { offered } from "../shared/offered";
 import { infoAfterStartFailure, infoOf } from "./agents";
 import { ownedAgentLaunchArg } from "./launch-args";
@@ -43,6 +46,12 @@ import { hooksFor } from "./turn-hooks";
 import { windowKey, workingOn } from "./working";
 
 import { RELOADED, STOP_POLL_MS } from "../shared/turn-timing";
+
+const mcpApi = createApi<{ lifecycle: {
+  openTurn: FunctionReference<"action", { threadId: string; turnId: string; folder: string; ticket: string },
+    { id?: string; session?: McpSession; notice?: string }>;
+  closeTurn: FunctionReference<"action", { id: string; calls: McpCall[] }, null>;
+} }>("mcp");
 
 const turnArgs = {
   windowId: v.string(),
@@ -200,14 +209,14 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     skipAfter: hooks.skipAfter,
   });
   let mcp: McpSession | undefined;
+  let mcpSessionId: string | undefined;
   let mcpNotice: string | undefined;
   let external: ReturnType<typeof mcpActivity> | undefined;
   const closeMcp = async () => {
-    if (!mcp) return;
-    await point(ctx, "mcpEnd", {
-      token: mcp.token, grant: mcp.grant, calls: external?.values() ?? [],
-    } as (Pick<McpSession, "token" | "grant"> & { calls: McpCall[] }) | null)
-      .then(() => { mcp = undefined; }, () => {});
+    if (!mcpSessionId) return;
+    await ctx.runAction(mcpApi.lifecycle.closeTurn, {
+      id: mcpSessionId, calls: external?.values() ?? [],
+    }).then(() => { mcpSessionId = undefined; }, () => {});
   };
   try {
     let ending: Pick<ArgsOf<typeof api.turns.finish>, "state" | "error" | "sessionId">;
@@ -226,10 +235,16 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
       try {
         // A write the server refused twice: stop the agent's programs now, as Force stop does.
         void writer.broke.then(() => control.forceStop()).catch(() => {});
-        const turnMcp = await point(ctx, "mcpStart", {
-          threadId, turnId, folder,
-        } as { threadId: string; turnId: string; folder: string; session?: McpSession; notice?: string })
-          .catch(() => ({ session: undefined, notice: "MCP unavailable: could not prepare this turn." }));
+        const ticket = randomBytes(32).toString("hex");
+        const ticketHash = createHash("sha256").update(ticket).digest("hex");
+        const turnMcp = await ctx.runMutation(internal.mcpTicket.issue, { turnId, ticketHash }).then(() =>
+          ctx.runAction(mcpApi.lifecycle.openTurn, { threadId, turnId, folder, ticket })
+        ).catch((cause: unknown) => ({
+          id: undefined, session: undefined,
+          notice: String(cause).includes("Unknown plugin function: mcp/lifecycle:openTurn")
+            ? undefined : "MCP unavailable: could not prepare this turn.",
+        })).finally(() => ctx.runMutation(internal.mcpTicket.clear, { turnId }).catch(() => {}));
+        mcpSessionId = turnMcp.id;
         mcp = turnMcp.session;
         mcpNotice = turnMcp.notice;
         const input = {
