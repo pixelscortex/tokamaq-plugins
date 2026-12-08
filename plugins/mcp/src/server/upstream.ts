@@ -240,6 +240,8 @@ export async function openUpstream(
     const options = { timeout: connectMs, signal: running.signal };
     await client.connect(transport, options);
     const tools: McpTool[] = [];
+    type Definition = NonNullable<Parameters<Client["callTool"]>[1]>["toolDefinition"];
+    const definitions = new Map<string, NonNullable<Definition>>();
     const cursors = new Set<string>();
     let cursor: string | undefined;
     let count = 0;
@@ -262,6 +264,7 @@ export async function openUpstream(
         if (!toolName(server.name, name)) continue;
         const tool = { name, ...(description !== undefined && { description }), inputSchema };
         tools.push(safeReply(tool, [...seen]) as unknown as McpTool);
+        definitions.set(name, definition);
       }
       cursor = page.nextCursor;
       if (cursor !== undefined) {
@@ -272,6 +275,7 @@ export async function openUpstream(
     } while (cursor !== undefined);
     const counts = new Map<string, number>();
     for (const { name } of tools) counts.set(name, (counts.get(name) ?? 0) + 1);
+    for (const [name, count] of counts) if (count !== 1) definitions.delete(name);
     const close = () => client.close().catch(() => {});
     const abort = () => { void close(); };
     signal.addEventListener("abort", abort, { once: true });
@@ -288,9 +292,10 @@ export async function openUpstream(
         const call = stopWhen(request, remaining, signal);
         try {
           if (signal.aborted) throw new UpstreamError(problems.timeout);
+          const toolDefinition = definitions.get(tool.name);
+          if (!toolDefinition) throw new UpstreamError(problems.call);
           const result = await client.callTool({ name: tool.name, arguments: args }, {
-            timeout: remaining, signal: call.signal, allowInputRequired: true,
-            toolDefinition: { ...tool, inputSchema: { ...tool.inputSchema, type: "object" } },
+            timeout: remaining, signal: call.signal, allowInputRequired: true, toolDefinition,
           });
           if (("isError" in result && result.isError) || "inputRequests" in result)
             throw new UpstreamError(problems.call);

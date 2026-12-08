@@ -134,3 +134,14 @@ test("a server that never answers times out without an external cancellation", a
     await expect(server.open()).rejects.toThrow("did not respond in time");
   } finally { release.resolve(new Response(null, { status: 504 })); server.stop(); }
 }, 20_000);
+
+test("the approved definition still validates structured output", async () => {
+  const server = fixture((method) => method === "tools/list" ? {
+    tools: [{ ...definition(), outputSchema: { type: "object", properties: { count: { type: "integer" } }, required: ["count"] } }],
+  } : { content: [], structuredContent: { count: "not-an-integer" } });
+  const controller = new AbortController();
+  try {
+    const client = await server.open(controller.signal);
+    await expect(client.call(client.tools[0]!, {}, controller.signal, [])).rejects.toThrow("could not complete");
+  } finally { controller.abort(); server.stop(); }
+});

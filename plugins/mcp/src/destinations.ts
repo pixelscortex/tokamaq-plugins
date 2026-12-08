@@ -1,5 +1,7 @@
 type Network = "loopback" | "private" | "public" | "refused";
 
+const metadataHosts = new Set(["metadata", "metadata.google.internal", "metadata.goog", "instance-data", "instance-data.ec2.internal"]);
+
 function ipv4Network([a, b, c, d]: number[]): Network {
   if (a === 0 && b === 0 && c === 0 && d === 0 || a === 169 && b === 254) return "refused";
   if (a === 127) return "loopback";
@@ -10,7 +12,7 @@ function ipv4Network([a, b, c, d]: number[]): Network {
 function network(host: string): Network {
   const name = host.toLowerCase().replace(/\.$/, "");
   if (name === "localhost" || name.endsWith(".localhost")) return "loopback";
-  if (name === "metadata" || name === "metadata.google.internal" || name === "instance-data") return "refused";
+  if (metadataHosts.has(name)) return "refused";
   if (/^\d+\.\d+\.\d+\.\d+$/.test(name)) return ipv4Network(name.split(".").map(Number));
   if (!name.startsWith("[")) return "public";
 
@@ -43,7 +45,7 @@ export function destination(value: string, registration = value) {
   const base = network(new URL(registration).hostname);
   if (url.username || url.password || url.hash || url.href.length > 8192 ||
       (url.protocol !== "https:" && !(url.protocol === "http:" && base === "loopback")) ||
-      target === "refused" || target === "loopback" && base !== "loopback" ||
+      base === "refused" || target === "refused" || target === "loopback" && base !== "loopback" ||
       target === "private" && base === "public")
     throw new TypeError("That MCP destination is not allowed.");
   return url;
