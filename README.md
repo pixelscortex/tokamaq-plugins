@@ -159,8 +159,11 @@ harness checks that a syntax error and an unversioned permission change leave
 the installed build working, then restarts the Runner. The agent fixes the
 source and the restored query subscription updates without another restart.
 The evidence includes PIDs, revision hashes, problem diagnostics and query
-results. `--real both` runs the whole scenario once per CLI with separate
-private Runners.
+results. The harness checks the agent's loader exit and success line against
+the private Runner's catalog before calling `abc/hello:ping`. A failed real
+turn step lists its tools, commands and exit codes, recognized output tails,
+plugin files and catalog functions. `--real both` runs the whole scenario
+once per CLI with separate private Runners.
 
 Real mode uses the signed-in CLIs on macOS and requires a model on the harness's
 inexpensive allowlist. It may incur provider charges. The CLI can write in its

@@ -319,18 +319,42 @@ export function soloApp(root, realAgents, onLogLine, { pluginReload = false } = 
     return { status, lastLine: stdout.trimEnd().split(/\r?\n/).at(-1), stderr };
   }
 
-  async function checkAgentLoad(run, revision) {
+  async function agentLoadRevision(label) {
     const attempts = (await readFile(loadAudit, "utf8")).trim().split("\n").filter(Boolean);
-    assert.ok(attempts.length, `${run}: the agent never ran tokamaq-plugin load`);
-    for (const attempt of attempts) {
-      const [identity] = attempt.split("\t");
-      assert.equal(identity, runnerIdentity(), `${run}: loader selected a different Runner`);
+    const started = attempts.filter((line) => line === "started");
+    const finished = attempts.filter((line) => line.startsWith("finished\t")).map((line) => line.split("\t"));
+    assert.ok(started.length, `${label}: the agent never ran tokamaq-plugin load`);
+    assert.equal(finished.length, started.length, `${label}: tokamaq-plugin load did not finish`);
+    const [, status, identity, result] = finished.at(-1);
+    const failure = ["failed build", "failed load"].includes(result) ? result : "missing success line";
+    assert.ok(status === "0", `${label}: tokamaq-plugin load exited ${Number(status)} (${failure})${
+      identity !== runnerIdentity() ? "; it did not identify this private Runner" : ""}`);
+    assert.ok(finished.every(([, , selected]) => selected === runnerIdentity()),
+      `${label}: tokamaq-plugin load did not identify this private Runner`);
+    const revision = /^loaded abc ([a-f0-9]{64})$/.exec(result)?.[1];
+    assert.ok(revision, `${label}: loader did not report loaded abc <revision>`);
+    return revision;
+  }
+
+  async function agentActivity(marker) {
+    if (!marker) return [];
+    const file = await readFile(join(root, `tool-activity-${marker}.jsonl`), "utf8").catch((error) => {
+      if (error.code === "ENOENT") return "";
+      throw error;
+    });
+    const tools = new Map();
+    for (const line of file.trim().split("\n").filter(Boolean)) {
+      const { id, ...event } = JSON.parse(line);
+      tools.set(id, { ...tools.get(id), ...event });
     }
-    assert.equal(attempts.at(-1), `${runnerIdentity()}\tloaded abc ${revision}`, `${run}: loader did not report this revision`);
+    return [...tools.values()].map(({ name, command, cwd, outcome, exitCode, lastLines }) => ({
+      name, command, cwd, outcome, ...(command && { exitCode: exitCode ?? "not reported", lastLines }),
+    }));
   }
 
   const plugin = {
-    catalog, load: loadPlugin, checkAgentLoad,
+    catalog, load: loadPlugin, agentLoadRevision, agentActivity,
+    maskControl: (text) => runner ? text.replaceAll(runner.endpoint.token, "[REDACTED]") : text,
     resetAudit: () => writeFile(loadAudit, ""),
     query: () => within(client.query(ping, {}), "abc ping"),
     watch: () => watchQuery(client, ping, {}, cleanups),

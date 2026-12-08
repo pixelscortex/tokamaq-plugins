@@ -19,13 +19,14 @@ export async function installCommands(root, env, realAgents, pluginTools) {
     await symlink(pluginTools.server, join(toolBin, "tokamaq-server"));
     await writeFile(join(toolBin, "tokamaq-plugin"), `#!/bin/sh
 export TOKAMAQ_SERVER_DIR=${quote(env.TOKAMAQ_APP_DATA_DIR)}
+[ "$1" != load ] || printf 'started\\n' >> ${quote(loadAudit)}
 scratch=$(/usr/bin/mktemp -d ${quote(join(tmp, "load.XXXXXX"))}) || exit 1
 trap '/bin/unlink "$scratch/out"; /bin/unlink "$scratch/err"; /bin/rmdir "$scratch"' EXIT
 ${quote(process.execPath)} ${quote(join(pluginTools.checkout, "packages/build/src/plugin.ts"))} "$@" >"$scratch/out" 2>"$scratch/err"
 status=$?
 identity=$(/usr/bin/sed -n '/^Runner: /p' "$scratch/err")
 result=$(/usr/bin/tail -n 1 "$scratch/out")
-printf '%s\\t%s\\n' "$identity" "$result" >> ${quote(loadAudit)}
+[ "$1" != load ] || printf 'finished\\t%s\\t%s\\t%s\\n' "$status" "$identity" "$result" >> ${quote(loadAudit)}
 /bin/cat "$scratch/err" >&2
 /bin/cat "$scratch/out"
 exit "$status"
@@ -116,7 +117,7 @@ case "$PWD" in
   ${quote(fixtures)}/*|${quote(worktrees)}/*) fixture="$PWD" ;;
 esac
 ${quiet}
-if [ ${flags} ]; then exec ${wire} ${agent} ${isolated}; fi
+if [ ${flags} ]; then ${pluginTools ? `export SOLO_TOOL_ACTIVITY=${quote(join(root, "tool-activity"))}; ` : ""}exec ${wire} ${agent} ${isolated}; fi
 exec ${isolated}`;
     }
   }

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const firstPrompt = "Scaffold plugin abc here with tokamaq-server plugin create abc. Read abc/SKILL.md. Add a public query ping to src/server/hello.ts returning { v: 1 }, keeping read. Follow the skill to load abc, then stop.";
+const loadContract = "Follow abc/SKILL.md: run tokamaq-plugin load with the absolute path to abc. Wait for exit 0 and the final stdout line loaded abc <revision> (64 hex digits), then stop.";
+const firstPrompt = `In this folder, run tokamaq-server plugin create abc and read abc/SKILL.md. Keep plugin id abc. In abc/src/server/hello.ts keep read and add the named public query export ping returning { v: 1 }. The harness calls abc/hello:ping. ${loadContract}`;
+const publicFunctions = (catalog) => catalog.functions?.map(({ name }) => name).filter((name) => name.startsWith("abc/")) ?? [];
 const syntaxError = "export const broken = ;\n";
 const buildDiagnostic = /hello\.ts:1:\d+: Unexpected ;/;
 const loadDiagnostic = /Permissions changed for abc.*bump its version/;
@@ -11,7 +13,7 @@ const version1 = { v: 1 };
 const version2 = { v: 2 };
 const revisionOf = (catalog) => catalog.plugins.find(({ plugin }) => plugin.id === "abc")?.revision;
 
-export async function pluginReload({ app, step, root, agent, signal }) {
+export async function pluginReload({ app, step, root, agent, realAgents, signal }) {
   const folder = join(root, "fixtures", "solo-plugin-reload");
   const source = join(folder, "abc");
   const server = join(source, "src/server/hello.ts");
@@ -29,25 +31,52 @@ export async function pluginReload({ app, step, root, agent, signal }) {
     return app.startThread(folder, agent);
   });
 
-  async function turn(label, prompt, version) {
-    await plugin.resetAudit();
-    const result = await app.sendAndWait(thread, prompt, { signal, timeout: 90_000 });
-    assert.equal(result.state, "done", `${label}: ${result.state}${result.error ? ": " + result.error : ""}`);
-    const revision = revisionOf(await plugin.catalog());
-    assert.match(revision ?? "", /^[a-f0-9]{64}$/, `${label}: abc is missing from the catalog`);
-    await plugin.checkAgentLoad(label, revision);
-    const value = await plugin.query();
-    assert.deepEqual(value, version, label);
-    evidence.queries[label] = value;
-    return { result, revision };
+  function agentStep(stepName, label, prompt, version, check) {
+    return step(stepName, async () => {
+      let turnRef, catalog;
+      try {
+        await plugin.resetAudit();
+        const result = await app.sendAndWait(thread, prompt, {
+          signal, timeout: 90_000, onTurn: (turn) => { turnRef = turn; },
+        });
+        assert.ok(result.state === "done", `${label}: turn ${result.state}`);
+        const loadedRevision = await plugin.agentLoadRevision(label);
+        catalog = await plugin.catalog();
+        const revision = revisionOf(catalog);
+        assert.ok(revision, `${label}: loader reported success but abc is missing from the catalog`);
+        assert.ok(revision === loadedRevision, `${label}: loader did not report the catalog revision`);
+        const functions = publicFunctions(catalog);
+        for (const name of ["abc/hello:read", "abc/hello:ping"]) {
+          assert.ok(functions.includes(name), `${label}: catalog does not expose ${name}`);
+        }
+        const value = await plugin.query();
+        assert.deepEqual(value, version, label);
+        evidence.queries[label] = value;
+        await check(catalog, revision);
+        return { result, revision };
+      } catch (error) {
+        if (!realAgents.length) throw error;
+        const diagnostics = await Promise.allSettled([
+          plugin.agentActivity(turnRef?.marker),
+          pluginFiles(source),
+          catalog ?? plugin.catalog(),
+        ]);
+        const [tools, files, catalogResult] = diagnostics.map((result) =>
+          result.status === "fulfilled" ? result.value : undefined);
+        throw new Error(plugin.maskControl(`${error.message}\n${JSON.stringify({
+          tools: tools ?? "unavailable",
+          files: files ?? "unavailable",
+          abcFunctions: catalogResult ? publicFunctions(catalogResult) : "unavailable",
+        }, null, 2)}`), { cause: error });
+      }
+    });
   }
 
-  const first = await step(`${agent.id} (${agent.model}): scaffold, load and call ping`, async () => {
-    const first = await turn("first load", firstPrompt, version1);
-    assert.equal(await app.resolveFolder(thread), folder);
-    assert.equal((await app.getThread(thread)).folderOrigin, undefined, "Thread picked a worktree");
-    return first;
-  });
+  const first = await agentStep(`${agent.id} (${agent.model}): scaffold, load and call ping`,
+    "first load", firstPrompt, version1, async () => {
+      assert.equal(await app.resolveFolder(thread), folder);
+      assert.equal((await app.getThread(thread)).folderOrigin, undefined, "Thread picked a worktree");
+    });
   const snapshot = await app.getThread(thread);
   const messages = await app.messages(thread);
   assert.ok(messages.some(({ _id }) => _id === first.result.messageId));
@@ -130,17 +159,14 @@ export async function pluginReload({ app, step, root, agent, signal }) {
     assert.deepEqual(resumed.current(), version1);
   });
 
-  const second = await step(`${agent.id}: repair and load revision 2`, async () => {
-    const second = await turn("repair load",
-      `Fix abc/src/server/hello.ts and make ping return { v: 2 }. Follow abc/SKILL.md to reload abc, then stop. Build error:\n${evidence.problems.build.diagnostic}`,
-      version2);
-    const catalog = await plugin.catalog();
-    assert.ok(!Object.hasOwn(catalog.problems, "abc"), "Successful load did not clear the problem");
-    assert.notEqual(second.revision, first.revision);
-    assert.notEqual(await manifestHash(), evidence.manifestHash, "Repair did not replace the installed manifest");
-    evidence.revisions.after = second.revision;
-    return second;
-  });
+  const second = await agentStep(`${agent.id}: repair and load revision 2`, "repair load",
+    `Fix the build error in abc/src/server/hello.ts. Keep read and the named public query export ping (abc/hello:ping); make ping return { v: 2 }. ${loadContract} Build error:\n${evidence.problems.build.diagnostic}`,
+    version2, async (catalog, revision) => {
+      assert.ok(!Object.hasOwn(catalog.problems, "abc"), "Successful load did not clear the problem");
+      assert.notEqual(revision, first.revision);
+      assert.notEqual(await manifestHash(), evidence.manifestHash, "Repair did not replace the installed manifest");
+      evidence.revisions.after = revision;
+    });
   await step("Receive revision 2 without a restart; retain both turns", async () => {
     const value = await resumed.until("revision 2 on the open subscription", (value) => value.v === 2, 10_000);
     assert.deepEqual(value, version2);
@@ -156,4 +182,22 @@ export async function pluginReload({ app, step, root, agent, signal }) {
     assert.ok(final.some(({ _id }) => _id === second.result.replyId));
   });
   return evidence;
+}
+
+async function pluginFiles(source, prefix = "") {
+  if (!prefix) {
+    const root = await lstat(source).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (!root?.isDirectory()) return [];
+  }
+  const entries = await readdir(join(source, prefix), { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    if ([".git", ".tmp", ".codex", ".claude", "node_modules"].includes(entry.name)) continue;
+    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) files.push(...await pluginFiles(source, path));
+    else files.push(path);
+  }
+  return files.sort();
 }

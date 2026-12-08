@@ -1,10 +1,11 @@
 import { mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseArgs, stripVTControlCharacters } from "node:util";
+import { parseArgs } from "node:util";
 import { cleanScratch } from "../support/scratch.mjs";
 import { soloApp } from "./app.mjs";
 import { scenarios } from "./scenarios.mjs";
+import { redact } from "./tool-activity.mjs";
 
 function options() {
   const { positionals, values } = parseArgs({
@@ -22,13 +23,6 @@ function options() {
   const realAgents = real === "both" ? ["codex", "claude"] : real ? [real] : [];
   if (values.reverse) realAgents.reverse();
   return { scenario, realAgents, keep: values.keep };
-}
-
-function redact(value) {
-  return stripVTControlCharacters(value)
-    .replace(/\b(?:sk-[\w-]+|gh[pousr]_[\w-]+|eyJ[\w.-]+|[\da-f]{64,})\b/gi, "[REDACTED]")
-    .replace(/(\bBearer\s+)[^\s"',;]+/gi, "$1[REDACTED]")
-    .replace(/(["']?[\w-]*(?:token|api[_-]?key|password|authorization|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[REDACTED]");
 }
 
 async function run({ scenario, realAgents, keep }) {
