@@ -8,8 +8,9 @@ shows whether OAuth is connected and offers Connect or Disconnect as
 applicable. The person can open sign-in in their browser or paste the return
 address or code. Add and edit show the selected transport and authentication
 fields and never fill in stored secrets. Each tool starts off; the person can
-enable it or turn on all currently listed tools. A changed input schema turns
-the tool off and shows “Changed.” Plugin sharing stays unavailable until the
+review its description and compact input schema, then turn it on or approve all
+displayed tools together. A changed description or input schema turns the tool
+off and prompts the person to review it again. Plugin sharing stays unavailable until the
 Runner can identify a calling plugin.
 Plugin tools are grouped by plugin and start off. Each tool has a switch.
 “Turn on all queries” enables the current queries in that group. Queries
@@ -48,3 +49,29 @@ Tokamaq never gives the agent or its tools upstream credentials, server
 addresses, or commands. An agent with unrestricted shell access runs as the
 same user and could read files the person can read, including the private MCP
 registration file on that device.
+
+## Registered servers and the proxy
+
+A command you register runs as you and can read your files, including
+Tokamaq’s stored connections. A stdio server receives a minimal environment
+plus its own saved secrets. Closing the turn or editing or removing the
+registration stops its clients and children.
+
+The proxy checks approved tool definitions, keeps sessions scoped to a turn,
+does not resend tool calls, and bounds tool catalogs, concurrent calls and
+replies. Its reply filter protects against accidental disclosure of known
+secrets and full command paths. A hostile server can transform or encode
+anything it knows; the filter cannot guarantee secrecy from it.
+
+Registered HTTP addresses and OAuth metadata destinations are checked by
+scheme, IP literal and well-known host names. Loopback is available only
+from loopback registrations, private addresses only from private or
+loopback registrations, and link-local and unspecified addresses are
+refused. HTTPS is required except for loopback registrations. Network
+redirects from upstream requests are refused. OAuth token, registration and
+revocation requests bind to the authorization server; revocation checks the
+stored issuer on both the tokens and the client. The sign-in page opens in
+the system browser, which controls any subsequent navigation.
+
+Follow-up: add a resolve-time check. The Runner cannot check what address
+an arbitrary DNS name will resolve to today.

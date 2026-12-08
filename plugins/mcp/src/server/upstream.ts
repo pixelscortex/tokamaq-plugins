@@ -282,9 +282,7 @@ export async function openUpstream(
         signal.removeEventListener("abort", abort);
         await close();
       },
-      async call(name: string | McpTool, args: JsonObject, request: Cancellation, secrets: readonly string[], deadline = Date.now() + callMs) {
-        const tool = typeof name === "string" ? tools.find((tool) => tool.name === name) : name;
-        if (!tool) throw new UpstreamError(problems.call);
+      async call(tool: McpTool, args: JsonObject, request: Cancellation, secrets: readonly string[], deadline = Date.now() + callMs) {
         const remaining = deadline - Date.now();
         if (remaining <= 0 || request.aborted) throw new UpstreamError(problems.timeout);
         const call = stopWhen(request, remaining, signal);
@@ -314,5 +312,3 @@ export async function openUpstream(
 }
 
 export type Upstream = Awaited<ReturnType<typeof openUpstream>>;
-
-export { schemaHash } from "./tool-definition";

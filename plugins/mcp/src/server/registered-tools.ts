@@ -3,7 +3,8 @@ import type { CallerActionContext } from "@tokamaq/sdk";
 import { registrations, type Registration, type RegistrationStore } from "./registration-store";
 import { authorization } from "./oauth-client";
 import type { McpTool } from "./protocol";
-import { openUpstream, problem, problems, schemaHash, toolName, type Upstream } from "./upstream";
+import { toolFingerprint } from "./tool-definition";
+import { openUpstream, problem, problems, toolName, type Upstream } from "./upstream";
 
 export function reservedNames(entries: Awaited<ReturnType<CallerActionContext["functions"]["list"]>>) {
   return new Set(["tokamaq", "ai", ...entries.map(({ name }) => name.split("/")[0])]);
@@ -28,7 +29,7 @@ export async function serverError(store: RegistrationStore, server: Registration
 }
 
 export async function reconcile(store: RegistrationStore, server: Registration, tools: readonly McpTool[]) {
-  const versions = new Map(tools.map(({ name, inputSchema }) => [name, schemaHash(inputSchema)]));
+  const versions = new Map(tools.map((tool) => [tool.name, toolFingerprint(tool)]));
   const different = Object.entries(server.grants ?? {}).filter(([name, hash]) => versions.get(name) !== hash);
   if (!different.length) return;
   await editServer(store, server, (row) => {

@@ -1,12 +1,13 @@
 import { pluginOnly, v, type CallerActionContext, type JsonObject } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
 import { action, internalAction } from "./functions";
+import { toolDescription, toolFingerprint } from "./tool-definition";
 import { authorization } from "./oauth-client";
 import { providers, sourceArgs, sourceCatalog, sourceName, sourceRules } from "./sources";
 import type { McpTool, ToolResult } from "./protocol";
 import { approved, approvedNames, reconcile, reserved, reservedNames, serverError } from "./registered-tools";
 import { registrations, type Registration, type RegistrationStore } from "./registration-store";
-import { openUpstream, privateValues, problem, problems, safeReply, schemaHash, toolName, type Upstream } from "./upstream";
+import { openUpstream, privateValues, problem, problems, safeReply, toolName, type Upstream } from "./upstream";
 
 type Hub = {
   ctx: CallerActionContext;
@@ -127,7 +128,7 @@ async function currentServers(ctx: CallerActionContext, hub: Hub) {
 }
 
 function allowed(before: Registration, now: Registration, tool: McpTool) {
-  const hash = schemaHash(tool.inputSchema);
+  const hash = toolFingerprint(tool);
   return Object.hasOwn(before.grants ?? {}, tool.name) && before.grants?.[tool.name] === hash &&
     Object.hasOwn(now.grants ?? {}, tool.name) && now.grants?.[tool.name] === hash;
 }
@@ -151,7 +152,9 @@ export const listTools = internalAction({
       const conn = await connect(hub, now).catch(() => null);
       return conn?.tools.flatMap((tool) => {
         const name = toolName(now.name, tool.name);
-        return name && allowed(before, now, tool) ? [{ ...tool, name }] : [];
+        return name && allowed(before, now, tool) ? [{
+          ...tool, name, ...(tool.description !== undefined && { description: toolDescription(tool.description) }),
+        }] : [];
       }) ?? [];
     }));
     const tools = [...groups.flat(), ...sources.map(({ name, tool }) => ({ ...tool, name }))];
@@ -188,7 +191,7 @@ export const callTool = internalAction({
       const found = conn.tools.find(({ name }) => name === tool);
       const latest = (await hub.store.list()).find((server) => server.name === now.name && server.revision === now.revision);
       if (!found || !latest || !allowed(before, latest, found)) return { ok: false, error: "disabled" };
-      return { ok: true, upstream: true, value: await conn.call(tool, args as JsonObject, ctx.signal, privateValues(latest)) };
+      return { ok: true, upstream: true, value: await conn.call(found, args as JsonObject, ctx.signal, privateValues(latest)) };
     } catch (error) {
       const reason = problem(error, problems.call);
       if (!hub.controller.signal.aborted && !ctx.signal.aborted) await serverError(hub.store, now, reason);

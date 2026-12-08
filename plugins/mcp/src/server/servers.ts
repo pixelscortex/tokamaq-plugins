@@ -6,8 +6,8 @@ import { recoverClosed } from "./recovery";
 import { newToken } from "./token";
 import { registrations, type Registration } from "./registration-store";
 import { editServer, inspectServer, reserved, reservedNames } from "./registered-tools";
-import { schemaHash } from "./upstream";
 import { destination } from "../destinations";
+import { toolDescription, toolFingerprint } from "./tool-definition";
 
 const namePattern = /^[a-z][a-z0-9_-]{0,23}$/;
 const variablePattern = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
@@ -132,49 +132,76 @@ export const tools = action({
   on: "caller",
   args: { name: v.string() },
   async handler(ctx, { name }) {
-    let names: { name: string; enabled: boolean; changed: boolean }[] = [];
-    await inspectServer(ctx, name, async (conn) => {
-      const current = (await registrations(ctx).list()).find((row) => row.name === name);
-      names = conn.tools.map(({ name, inputSchema }) => ({
-        name,
-        enabled: current?.grants?.[name] === schemaHash(inputSchema),
-        changed: current?.changed?.includes(name) ?? false,
-      }));
+    const store = registrations(ctx);
+    const tools: {
+      name: string; description?: string; inputSchema: string; fingerprint: string; enabled: boolean; changed: boolean;
+    }[] = [];
+    await inspectServer(ctx, name, async (conn, server) => {
+      const current = (await store.list()).find((row) => row.name === name && row.revision === server.revision);
+      if (!current) return;
+      for (const tool of conn.tools) {
+        const fingerprint = toolFingerprint(tool);
+        tools.push({
+          name: tool.name,
+          ...(tool.description !== undefined && { description: toolDescription(tool.description) }),
+          inputSchema: JSON.stringify(tool.inputSchema),
+          fingerprint,
+          enabled: current.grants?.[tool.name] === fingerprint,
+          changed: current.changed?.includes(tool.name) ?? false,
+        });
+      }
     });
-    return names;
+    return tools;
   },
 });
 
+const reviewedTool = v.object({ name: v.string(), fingerprint: v.string() });
+
 export const setTool = action({
   on: "caller",
-  args: { name: v.string(), tool: v.optional(v.string()), enabled: v.boolean() },
-  async handler(ctx, { name, tool, enabled }) {
+  args: {
+    name: v.string(), tool: v.optional(v.string()), enabled: v.boolean(),
+    reviewed: v.optional(v.array(reviewedTool)),
+  },
+  async handler(ctx, { name, tool, enabled, reviewed }) {
     const store = registrations(ctx);
-    const set = (server: Registration, entries: [string, string][]) => editServer(store, server, (row) => {
-      const grants = new Map(Object.entries(row.grants ?? {}));
-      const changed = new Set(row.changed);
-      if (enabled) {
-        for (const [name, hash] of entries) {
-          grants.set(name, hash);
-          changed.delete(name);
-        }
-      } else if (tool !== undefined) {
-        grants.delete(tool);
-      } else {
-        grants.clear();
-      }
-      return { ...row, grants: Object.fromEntries(grants), changed: [...changed] };
-    });
     if (!enabled) {
       const server = (await store.list()).find((row) => row.name === name);
-      if (server) await set(server, []);
-      return;
+      if (server) await editServer(store, server, (row) => {
+        const grants = { ...row.grants };
+        if (tool !== undefined) delete grants[tool];
+        return { ...row, grants: tool === undefined ? {} : grants };
+      });
+      return { changed: [] as string[] };
     }
+    if (!reviewed?.length || reviewed.length > 200 ||
+        new Set(reviewed.map(({ name }) => name)).size !== reviewed.length ||
+        reviewed.some(({ name, fingerprint }) => !/^[\w-]{1,64}$/.test(name) || !/^[0-9a-f]{64}$/.test(fingerprint)) ||
+        (tool !== undefined && (reviewed.length !== 1 || reviewed[0]?.name !== tool)))
+      throw new Error("Review the current tool definitions before turning them on.");
     if (reserved(name, reservedNames(await ctx.functions.list()))) throw new Error("That server name is reserved.");
+    const changed: string[] = [];
     await inspectServer(ctx, name, async (conn, server) => {
-      const choices = conn.tools.filter(({ name }) => tool === undefined || name === tool);
-      if (tool !== undefined && !choices.length) throw new Error("That tool is unavailable.");
-      await set(server, choices.map(({ name, inputSchema }) => [name, schemaHash(inputSchema)]));
+      const current = new Map(conn.tools.map((tool) => [tool.name, toolFingerprint(tool)]));
+      let saved = false;
+      await editServer(store, server, (row) => {
+        const grants = new Map(Object.entries(row.grants ?? {}));
+        const stale = new Set(row.changed);
+        for (const { name, fingerprint } of reviewed) {
+          if (current.get(name) === fingerprint) {
+            grants.set(name, fingerprint);
+            stale.delete(name);
+          } else {
+            if (grants.get(name) === fingerprint) grants.delete(name);
+            stale.add(name);
+            changed.push(name);
+          }
+        }
+        saved = true;
+        return { ...row, grants: Object.fromEntries(grants), changed: [...stale] };
+      });
+      if (!saved) changed.push(...reviewed.map(({ name }) => name));
     });
+    return { changed };
   },
 });

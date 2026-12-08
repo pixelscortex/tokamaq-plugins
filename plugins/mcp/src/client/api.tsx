@@ -2,6 +2,7 @@ import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { useClient, useQuery, view } from "@tokamaq/sdk/client";
 import { Button, Collapsible, Input, ScrollArea, Select, StatusIcon, Switch, Textarea } from "@tokamaq/ui";
 import { isFailure, type ArgsOf, type ResultOf } from "@tokamaq/sdk";
+import { destination } from "../destinations";
 import { api } from "../server/_generated/api";
 
 type Server = Extract<ResultOf<typeof api.servers.list>, readonly unknown[]>[number];
@@ -38,7 +39,10 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
     setLoadingTools(name);
     try {
       const tools = await client.action(api.servers.tools, { name });
-      if (isFailure(tools)) throw new Error();
+      if (isFailure(tools)) {
+        setServerTools((current) => ({ ...current, [name]: [] }));
+        throw new Error();
+      }
       setServerTools((current) => ({ ...current, [name]: tools }));
     } finally {
       setLoadingTools(undefined);
@@ -46,23 +50,33 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
     }
   }
 
+  async function changeTools(name: string, enabled: boolean, tools: readonly ServerTool[], tool?: string) {
+    const reviewed = enabled ? tools.map(({ name, fingerprint }) => ({ name, fingerprint })) : undefined;
+    const result = await client.action(api.servers.setTool, { name, enabled, tool, reviewed });
+    if (isFailure(result)) throw new Error();
+    await loadTools(name);
+    if (result.changed.length) setError("Some tools changed. Review the current definitions before turning them on.");
+  }
+
   async function loadSources() {
     const tools = await client.action(api.sources.list, {});
     if (!isFailure(tools)) setSourceTools(tools);
   }
 
-  async function connect(name: string) {
+  async function connect(server: Extract<Server, { type: "http" }>) {
+    const { name } = server;
     const result = await client.action(api.oauth.start, { name });
     if (isFailure(result)) throw new Error();
-    setAttempt({ name, ...result });
+    const authorize = destination(result.authorize, server.url).href;
+    setAttempt({ name, ...result, authorize });
     setPasted("");
     await refresh();
     const desktop = globalThis as typeof globalThis & {
       isTauri?: boolean;
       __TAURI_INTERNALS__?: { invoke?: (command: string, args: { url: string }) => Promise<unknown> };
     };
-    if (desktop.isTauri && result.authorize.startsWith("https:")) {
-      await desktop.__TAURI_INTERNALS__?.invoke?.("sign_in_open_browser", { url: result.authorize }).catch(() => {});
+    if (desktop.isTauri && authorize.startsWith("https:")) {
+      await desktop.__TAURI_INTERNALS__?.invoke?.("sign_in_open_browser", { url: authorize }).catch(() => {});
     }
   }
 
@@ -146,6 +160,8 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
               cancel={() => setEditing(undefined)}
               save={(args) => void save(async () => {
                 if (isFailure(await client.action(api.servers.set, args))) throw new Error("Could not save server.");
+                setServerTools((current) => ({ ...current, [args.name]: [] }));
+                if (attempt()?.name === args.name) setAttempt(undefined);
                 setEditing(undefined);
                 await refresh();
               }, "Could not save this server. Check the name, address, command and secret fields.")}
@@ -171,7 +187,7 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
                       <span class="text-label text-ink-2">{connectionLabel[row().connection]}</span>
                       <Show when={row().connection !== "connected"}>
                         <Button variant="outline" disabled={busy()} onClick={() => void save(async () => {
-                          try { await connect(row().name); } finally { await refresh(); }
+                          try { await connect(row()); } finally { await refresh(); }
                         }, "Could not connect this server.")}>Connect</Button>
                       </Show>
                       <Show when={row().connection !== "not-connected"}>
@@ -187,6 +203,7 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
                   <Button variant="ghost" onClick={() => void save(async () => {
                     if (isFailure(await client.action(api.servers.remove, { name: server().name }))) throw new Error();
                     if (attempt()?.name === server().name) setAttempt(undefined);
+                    setServerTools((current) => ({ ...current, [server().name]: [] }));
                     setEditing(undefined);
                     await refresh();
                   }, "Could not remove this server.")} disabled={busy()}>Remove</Button>
@@ -214,8 +231,7 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
                     </Button>
                     <Show when={serverTools()[server().name]?.length}>
                       <Button variant="ghost" disabled={busy()} onClick={() => void save(async () => {
-                        if (isFailure(await client.action(api.servers.setTool, { name: server().name, enabled: true }))) throw new Error();
-                        await loadTools(server().name);
+                        await changeTools(server().name, true, serverTools()[server().name] ?? []);
                       }, "Could not turn on the server’s tools.")}>Turn on all tools</Button>
                     </Show>
                   </div>
@@ -223,12 +239,13 @@ export const Settings = view({ route: "/", title: "MCP", icon: "M8 3a1 1 0 0 1 1
                     {(tool) => <div class="flex min-h-10 items-center gap-3">
                       <div class="min-w-0 flex-1">
                         <p class="break-all text-data">{tool().name}</p>
+                        <Show when={tool().description}><p class="break-words text-label text-ink-2">{tool().description}</p></Show>
+                        <p class="break-all text-data text-ink-3"><span class="text-label">Input: </span>{tool().inputSchema}</p>
                         <Show when={tool().changed}><p class="text-label text-ink-2">Changed. Review before turning back on.</p></Show>
                       </div>
                       <Switch aria-label={`Allow ${server().name}: ${tool().name}`} checked={tool().enabled} disabled={busy()}
                         onCheckedChange={(enabled) => void save(async () => {
-                          if (isFailure(await client.action(api.servers.setTool, { name: server().name, tool: tool().name, enabled }))) throw new Error();
-                          await loadTools(server().name);
+                          await changeTools(server().name, enabled, [tool()], tool().name);
                         }, "Could not change this tool.")} />
                     </div>}
                   </For>
@@ -366,6 +383,7 @@ function ServerForm(props: {
       </div>
       <Show when={type() === "http"} fallback={
         <>
+          <p class="text-row text-ink-2">A command you register runs as you and can read your files, including Tokamaq’s stored connections.</p>
           <Input aria-label="Command" placeholder="Command" required value={command()}
             onInput={(event) => setCommand(event.currentTarget.value)} />
           <Textarea aria-label="Arguments, one per line" placeholder="Arguments, one per line" value={args()}
