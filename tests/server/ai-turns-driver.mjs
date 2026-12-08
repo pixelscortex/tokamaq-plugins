@@ -15,12 +15,12 @@ import { agentHarness, build, copySource, within, workspace } from "../fake-agen
 import { failAutomaticStops, manualStopPrompt, until } from "../support/routing.mjs";
 import { checkProfileTurns } from "../fake-agent/profile-turns.mjs";
 import { checkLaunchSettings } from "../fake-agent/launch-settings.mjs";
+import { installMemberFolderProbe, folderProbe } from "./member-folder-probe.mjs";
 
 const h = await agentHarness({ binary: process.argv[2], name: "ai-turns" });
 const { ai, chat } = h.api;
 const probe = createApi("ai", ["probe:rows"]).probe;
 await installRowsProbe();
-const folderProbe = createApi("member-folder-probe", ["folders:supply"]).folders;
 const FOLDER_REQUIRED = /Only a member with this thread's folder on this device can run an agent/;
 const WRONG_FOLDER = /That folder is not your folder for this thread/;
 const AGENT = { id: "fake-agent", name: "Fake agent" };
@@ -919,13 +919,7 @@ async function memberWithoutFolder(member, threadId) {
 
 /** An existing thread can use a supplied folder only on the member's own device. */
 async function memberWithSuppliedFolder() {
-  const id = "member-folder-probe";
-  const pluginsDir = join(h.scratch, "with-member-folders");
-  const source = join(h.scratch, "sources", id);
-  await cp(h.plugins, pluginsDir, { recursive: true });
-  await copySource(new URL(`./fixtures/${id}`, import.meta.url).pathname, source, testModules);
-  build(source);
-  await cp(join(source, "dist"), join(pluginsDir, id), { recursive: true });
+  const pluginsDir = await installMemberFolderProbe(h);
   const address = await h.serve("shared-member-folder", { shared: true, pluginsDir });
   const owner = await h.connect(address, { token: h.ownerToken, local: true, pluginsDir });
   const { key } = await h.signInMember(address, "Ari");

@@ -82,10 +82,16 @@ const manifest = JSON.parse(await readFile(proxyManifest, "utf8"));
 manifest.plugin.permissions.push("net:127.0.0.1");
 await writeFile(proxyManifest, JSON.stringify(manifest));
 
-const build = ["run", "--cwd", "app", "build"];
+const app = join(tokamaqDir, "app");
+const build = [
+  join(app, "node_modules/vite/bin/vite.js"),
+  "build",
+  "--config", join(workspace, "tests/e2e/vite.config.ts"),
+  "--configLoader", "native",
+];
 const { VITE_TOKAMAQ_HTTP: _http, VITE_TOKAMAQ_TOKEN: _token, ...hostedEnv } = env;
-run(process.execPath, [...build, "--outDir", env.TOKAMAQ_E2E_WEB_ROOT], tokamaqDir, hostedEnv);
-run(process.execPath, [...build, "--outDir", env.TOKAMAQ_E2E_PREVIEW_DIR], tokamaqDir);
+run(process.execPath, [...build, "--outDir", env.TOKAMAQ_E2E_WEB_ROOT], app, hostedEnv);
+run(process.execPath, [...build, "--outDir", env.TOKAMAQ_E2E_PREVIEW_DIR], app);
 
 const home = join(scratch, "home");
 await mkdir(home);

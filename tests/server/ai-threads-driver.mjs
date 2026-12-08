@@ -8,13 +8,15 @@
 import assert from "node:assert/strict";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
+import { authCaller, isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { agentHarness, installFakeAgent } from "../fake-agent/harness.mjs";
+import { installMemberFolderProbe, folderProbe } from "./member-folder-probe.mjs";
 
 const h = await agentHarness({ binary: process.argv[2], name: "ai-threads" });
 const { ai, chat } = h.api;
 const FAKE = { id: "fake-agent", name: "Fake agent" };
 const OTHER = { id: "other-agent", name: "Other agent" };
+const FOLDER_REQUIRED = /Only a member with this thread's folder on this device can run an agent/;
 
 try {
   await installAndSignIn();
@@ -250,17 +252,16 @@ async function longThreads() {
 
 /**
  * The choices belong to the thread: a turn saves what it used when its sender
- * started the thread, a picker changes them, only the thread's creator may,
+ * started the thread, a picker changes them, only devices with a folder may,
  * and a session is carried on only on the device that ran it.
  */
 async function choicesBelongToTheThread() {
-  const address = await h.serve("shared", { shared: true });
-  const laptop = await h.connect(address, { token: await h.ownerDevice(address, "Laptop"), local: true });
-  const desktop = await h.connect(address, { token: await h.ownerDevice(address, "Desktop"), local: true });
-  const member = await h.connect(address, {
-    token: (await h.signInMember(address, "Noor")).key,
-    local: true,
-  });
+  const pluginsDir = await installMemberFolderProbe(h);
+  const local = { local: true, pluginsDir };
+  const address = await h.serve("shared", { shared: true, pluginsDir });
+  const laptop = await h.connect(address, { ...local, token: await h.ownerDevice(address, "Laptop") });
+  const desktop = await h.connect(address, { ...local, token: await h.ownerDevice(address, "Desktop") });
+  const member = await h.connect(address, { ...local, token: (await h.signInMember(address, "Noor")).key });
   const folder = await h.folder("shared-app");
   const sent = await laptop.mutation(chat.threads.start, {
     text: "Start here",
@@ -287,22 +288,31 @@ async function choicesBelongToTheThread() {
   const saved = { agent: OTHER, model: "context", effort: "low", speed: "standard", access: "ask" };
   assert.deepEqual(await member.query(ai.choices.get, { threadId }), saved, "Other agent offers no modes");
 
-  // A picker changes them; only the thread's creator may.
+  // A picker changes them only on a device with the thread’s folder.
   const changed = { agent: OTHER, model: "context", effort: "high", speed: "fast", access: "full" };
   await assert.rejects(
     member.mutation(ai.choices.set, { threadId, ...changed }),
-    /Only a member with this thread's folder on this device can run an agent/,
+    FOLDER_REQUIRED,
   );
   await laptop.mutation(ai.choices.set, { threadId, ...changed });
   assert.deepEqual(await member.query(ai.choices.get, { threadId }), changed);
 
   // The same person's other computer has its own local part: the laptop's session is not carried on there.
   const fromDesktop = await desktop.mutation(chat.messages.post, { threadId, text: "From the desktop" });
+  await assert.rejects(
+    contextTurn(desktop, { threadId, messageId: fromDesktop, folder, agent: OTHER }),
+    FOLDER_REQUIRED,
+  );
+  const { user, device } = await desktop.query(authCaller, {});
+  const desktopFolder = await h.folder("shared-app-desktop");
+  await laptop.mutation(folderProbe.supply, { threadId, userId: user.id, deviceId: device.id, path: desktopFolder });
+  assert.equal(await desktop.action(chat.folders.resolve, { threadId }), desktopFolder);
+
   const { effort, speed, access } = changed;
   const other = await contextTurn(desktop, {
     threadId,
     messageId: fromDesktop,
-    folder,
+    folder: desktopFolder,
     agent: OTHER,
     effort,
     speed,
@@ -318,11 +328,11 @@ async function choicesBelongToTheThread() {
   const asked = await member.mutation(chat.messages.post, { threadId, text: "Noor asks" });
   await assert.rejects(
     contextTurn(member, { threadId, messageId: asked, folder, agent: FAKE, access: "full" }),
-    /Only a member with this thread's folder on this device can run an agent/,
+    FOLDER_REQUIRED,
   );
   await assert.rejects(
     member.mutation(ai.turns.enqueue, { threadId, text: "Queue work", ...changed }),
-    /Only a member with this thread's folder on this device can run an agent/,
+    FOLDER_REQUIRED,
   );
   assert.deepEqual(await member.query(ai.choices.get, { threadId }), changed);
 
@@ -352,11 +362,11 @@ async function choicesBelongToTheThread() {
 
   // The member's chat-only message belongs to the next turn on the same desktop.
   const followup = await desktop.mutation(chat.messages.post, { threadId, text: "What did Noor ask?" });
-  const reply = await contextTurn(desktop, { threadId, messageId: followup, folder, agent: OTHER });
+  const reply = await contextTurn(desktop, { threadId, messageId: followup, folder: desktopFolder, agent: OTHER });
   assert.match(reply.reply, /user Noor: Noor asks/);
 
   const queued = await desktop.mutation(ai.turns.enqueue, { threadId, text: "Any updates?", ...saved });
   await member.mutation(chat.messages.post, { threadId, text: "Use the green folder" });
-  const queuedReply = await contextTurn(desktop, { threadId, messageId: queued.messageId, folder, agent: OTHER });
+  const queuedReply = await contextTurn(desktop, { threadId, messageId: queued.messageId, folder: desktopFolder, agent: OTHER });
   assert.match(queuedReply.reply, /user Noor: Use the green folder/);
 }

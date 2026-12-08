@@ -7,6 +7,8 @@ import { createInterface } from "node:readline";
 import { descendants, processTable } from "./processes.mjs";
 import { runnerLauncher } from "../../node_modules/@tokamaq/runtime/js/runner";
 
+type RemoteTarget = { origin: string; key: string };
+
 export async function startRunner({
   binary,
   plugins,
@@ -42,6 +44,31 @@ export async function startRunner({
   });
   const lines = createInterface({ input: child.stdout });
   const stderr = child.stderr && createInterface({ input: child.stderr });
+  let revision = 0;
+  let attachedRevision = 0;
+  let target: RemoteTarget | null = null;
+  lines.on("line", (line) => {
+    const status = /^Tokamaq (connected|disconnected) remote: (\d+)$/.exec(line);
+    if (!status || Number(status[2]) !== revision) return;
+    attachedRevision = status[1] === "connected" ? revision : 0;
+  });
+
+  function setRemote(remote: RemoteTarget | null) {
+    if (remote?.origin === target?.origin && remote?.key === target?.key) return revision;
+    target = remote;
+    child.stdin.write(JSON.stringify({ revision: ++revision, remote }) + "\n");
+    return revision;
+  }
+
+  async function waitRemote(requested: number) {
+    const deadline = Date.now() + 3000;
+    while (requested === revision && target !== null) {
+      if (attachedRevision === requested) return "registered";
+      if (Date.now() >= deadline) return "pending";
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    return "superseded";
+  }
   if (onLogLine) {
     lines.on("line", onLogLine);
     stderr?.on("line", onLogLine);
@@ -135,7 +162,10 @@ export async function startRunner({
       }),
     ]);
     const endpoint = { ws, http: new URL(ws).origin.replace(/^ws:/, "http:"), token };
-    return { pid: root, endpoint, launch: runnerLauncher(async () => endpoint, onClosedFrame), exited, stop, kill: () => { collectGroups(); child.kill("SIGKILL"); return exited; } };
+    return {
+      pid: root, endpoint, launch: runnerLauncher(async () => endpoint, onClosedFrame), exited, stop,
+      setRemote, waitRemote, kill: () => { collectGroups(); child.kill("SIGKILL"); return exited; },
+    };
   } catch (error) {
     await stop().catch(() => {});
     throw error;

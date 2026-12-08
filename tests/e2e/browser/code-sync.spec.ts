@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { api as chat } from "../../../plugins/chat/src/server/_generated/api";
 import { api as sync } from "../../../plugins/code-sync/src/server/_generated/api";
-import { connect as connectClient, signInMember } from "../../fake-agent/harness.mjs";
+import { connect as connectClient, signInMember, signInMemberDevice } from "../../fake-agent/harness.mjs";
 import { startHostedFixture } from "../hosted-fixture";
 import { pickAgentOption } from "./agent-picker";
 import { asDesktop } from "./desktop";
@@ -109,12 +109,18 @@ const agentLine = (page: Page) => page.getByRole("group", { name: "Agent" }).get
 const versionChip = (page: Page) => page.getByRole("img", { name: /^Code: / });
 
 /** A new thread in `folder` on `model`, started by sending `text`. */
-async function startThread(page: Page, folder: string, model: string, text: string) {
+async function startThread(page: Page, folder: string, model: string, text: string, folderKind: "git" | "plain" = "git") {
   await page.getByRole("navigation", { name: "Chat threads" }).getByRole("button", { name: /New thread/ }).click();
   await pickAgentOption(page, "Fake agent", model);
   await page.getByRole("button", { name: "Choose a folder…" }).click();
   await page.getByRole("textbox", { name: "Folder path" }).fill(folder);
   await page.getByRole("button", { name: "Use folder" }).click();
+  if (folderKind === "git") {
+    // These fixtures exercise sync from the original checkout, including its uncommitted files.
+    const choice = page.getByRole("button", { name: "Use this folder directly" });
+    await choice.click();
+    await expect(choice).toHaveAttribute("aria-pressed", "true");
+  }
   await send(page, text);
 }
 
@@ -171,7 +177,7 @@ async function twoMembers(browser: Browser, ari: { env?: NodeJS.ProcessEnv; gitG
     }
     const ariPage = await ariContext.newPage();
     await connect(ariPage, shared.url, member.key, "Ari");
-    return { shared, sam, samPage, ariDesk, ariPage, ariKey: member.key as string, cloneGate, close };
+    return { shared, sam, samPage, ariDesk, ariPage, cloneGate, close };
   } catch (error) {
     await close();
     throw error;
@@ -254,7 +260,7 @@ test("a friend gets the code, follows each version, sees the same skipped files,
   test.setTimeout(300_000);
   const people = await twoMembers(browser, { env: { TOKAMAQ_CODE_SYNC_TEST_PAUSE: "download" }, gitGate: true });
   try {
-    const { samPage, ariPage, ariKey } = people;
+    const { samPage, ariPage } = people;
     const { folder } = await project(people.sam.home, "invoices", {
       ".gitignore": "go\n",
       "project.txt": "the first line\n",
@@ -278,10 +284,11 @@ test("a friend gets the code, follows each version, sees the same skipped files,
     await expect(replies(samPage).first().getByRole("list", { name: "Files not synced" })).toContainText("1 MB");
     await capture(samPage, "sender-skipped-files");
 
-    // A plain browser for Ari: the thread and its notices, and that a copy needs the desktop app.
+    // This browser has its own device key. Ari's desktop key has a connected Runner.
+    const { key: browserKey } = await signInMemberDevice(people.shared.url, "Ari", "Browser");
     const plain = await browser.newPage(screen);
     try {
-      await plain.addInitScript((token) => localStorage.setItem("tokamaq.access-token", token), ariKey);
+      await plain.addInitScript((token) => localStorage.setItem("tokamaq.access-token", token), browserKey);
       await plain.goto(new URL("/p/chat", people.shared.url).href);
       await plain.getByRole("complementary", { name: "Sidebar" }).getByText(title, { exact: true }).click();
       await expect(agentLine(plain)).toHaveText("A copy of the code needs the Tokamaq desktop app");
@@ -363,7 +370,7 @@ test("Get the code says why it failed, a thread with no code shows nothing, and 
     await mkdir(plain);
     await writeFile(join(plain, "go"), "");
     const plainTitle = `Plain notes ${unique()}`;
-    await startThread(samPage, plain, "echo", plainTitle);
+    await startThread(samPage, plain, "echo", plainTitle, "plain");
     await expect(replies(samPage).first()).toContainText(`You wrote: ${plainTitle}`);
     await expect(versionChip(samPage)).toHaveCount(0);
     await expect(samPage.getByRole("group", { name: "Agent" }).getByText(/Git remote/)).toHaveCount(0);
