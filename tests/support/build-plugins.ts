@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { cp, mkdir, symlink } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
 const repo = resolve(import.meta.dirname, "../..");
 const modules = join(repo, "node_modules");
-const omitted = new Set(["dist", "node_modules", ".tokamaq", "target"]);
+const omitted = new Set(["dist", "node_modules", ".tokamaq", "target", "portable-client.js"]);
 
 export async function copyPluginSources(sources: string, ids: readonly string[]) {
   await mkdir(sources, { recursive: true });
@@ -19,6 +20,12 @@ export async function copyPluginSources(sources: string, ids: readonly string[])
 }
 
 export function buildPlugin(folder: string, bun = process.env.TOKAMAQ_TEST_BUN ?? process.execPath, env?: NodeJS.ProcessEnv) {
+  const prebuild = join(folder, "bundle-client.ts");
+  if (existsSync(prebuild)) {
+    const result = spawnSync(bun, [prebuild], { cwd: folder, env, stdio: "inherit" });
+    if (result.error) throw result.error;
+    if (result.status !== 0) throw new Error(`Could not prebundle plugin at ${folder}`);
+  }
   const result = spawnSync(bun, [join(modules, "@tokamaq/build/src/build.ts"), folder], {
     cwd: repo,
     env,

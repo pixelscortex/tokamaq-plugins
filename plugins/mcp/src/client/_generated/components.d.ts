@@ -2,7 +2,7 @@
 export * from "../api";
 import type { ComponentAttributes as A } from "@tokamaq/sdk/client";
 type Local1 = Extract<import("@tokamaq/sdk").ResultOf<typeof import("../../server/_generated/api").api.servers.list>, readonly unknown[]>[number];
-type P1 = Extract<NonNullable<{} & { readonly $row: { readonly item: { name: string; type: "http"; url: string; hasSecrets: boolean; command?: undefined; args?: undefined; } | { name: string; type: "stdio"; command: string; args: readonly string[]; hasSecrets: boolean; url?: undefined; }; readonly index: () => number } }>, object>;
+type P1 = Extract<NonNullable<{} & { readonly $row: { readonly item: { name: string; type: "http"; url: string; auth: "none" | "bearer" | "oauth"; hasSecrets: boolean; command?: undefined; args?: undefined; } | { name: string; type: "stdio"; command: string; args: readonly string[]; hasSecrets: boolean; url?: undefined; auth?: undefined; }; readonly index: () => number } }>, object>;
 type P2 = Extract<NonNullable<{} & { readonly $row: { readonly item: any; readonly index: () => number } }>, object>;
 type P3 = Extract<NonNullable<{} & { readonly $row: { readonly item: () => { plugin: string; functionName: string; kind: import("@tokamaq/sdk").FunctionKind; description: string; crossThread: boolean; enabled: boolean; }; readonly index: () => number; readonly parent: { readonly item: any; readonly index: () => number } } }>, object>;
 type P4 = Extract<NonNullable<{} & { readonly $row: { readonly item: { turnId: string; tool: string; ok: boolean; at: number; }; readonly index: () => number } }>, object>;
