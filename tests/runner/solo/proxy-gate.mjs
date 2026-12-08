@@ -36,7 +36,20 @@ export async function proxyGate({ app, step, root, realAgents, mcpFixture, upstr
   const target = () => app.mcp.origin + "/plugins/mcp/turn";
   const probe = (method, params, session) => rpc(target(), method, params, session, { "x-tokamaq-test-probe": "true" });
   const call = (name, args, session) => probe("tools/call", { name, arguments: args }, session);
-  const capture = (turn) => app.poll("CLI receives the turn endpoint", () => mcpFixture.captures.get(turn.marker), 25_000);
+  const capture = (turn) => {
+    let checkedAt = 0;
+    return app.poll("CLI receives the turn endpoint", async () => {
+      const session = mcpFixture.captures.get(turn.marker);
+      if (session) return session;
+      const now = Date.now();
+      if (now - checkedAt < 500) return;
+      checkedAt = now;
+      const rows = await window().query(ai.turns.list, { threadId: turn.threadId });
+      const row = rows.find(({ _id }) => _id === turn.turnId);
+      if (row && ["done", "stopped", "failed", "interrupted"].includes(row.state))
+        throw new Error(`The turn ended (${row.state}) before CLI received MCP: ${row.error ?? "no agent error"}`);
+    }, realAgents.length ? 65_000 : 25_000);
+  };
   const diag = async (turn) => {
     const activities = await app.plugin.agentActivity(turn.marker);
     upstream.assertClean(activities, "agent diagnostics");
