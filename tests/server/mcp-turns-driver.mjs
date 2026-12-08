@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
+import { toCatalog } from "../../plugins/mcp/src/server/catalog.ts";
+import { excludedFunction } from "../../plugins/mcp/src/server/excluded-functions.ts";
+import { soloApp } from "../runner/solo/app.mjs";
+import { redact } from "../runner/solo/tool-activity.mjs";
+import { fixtures, rpc } from "../runner/solo/mcp-fixtures.mjs";
+
+const mcp = createApi("mcp");
+const chat = createApi("chat");
+const root = process.env.TOKAMAQ_TEST_TEMP;
+const fixture = fixtures(root);
+const diagnostics = [];
+const app = soloApp(root, [], (line) => {
+  if (/^(?:HTTP action for mcp:|Plugin mcp |MCP unavailable:|.*No MCP environment at CLI startup)/.test(line))
+    diagnostics.push(redact(line));
+}, { mcpFixture: fixture.captureUrl });
+const agent = { id: "codex", model: "gpt-6.1-sol", effort: "low" };
+const folders = join(root, "fixtures", "solo-mcp-driver");
+const endpoint = () => app.mcp.origin + "/plugins/mcp/turn";
+const abort = new AbortController();
+const pending = [];
+
+async function configure(window) {
+  for (const server of fixture.definitions) await window.action(mcp.servers.set, server);
+  for (const name of ["chat/threads:rename", "mcp-probe/identity:record"])
+    await window.mutation(mcp.settings.setTool, { scope: "function", name, enabled: true });
+}
+
+async function begin(window, prompt) {
+  const thread = await app.startThread(folders, agent);
+  const started = await window.mutation(chat.threads.start, { text: "MCP fixture thread", folder: { kind: "chosen", path: folders } });
+  thread.threadId = started.threadId;
+  let turn;
+  const promise = app.sendAndWait(thread, `${prompt} for thread ${thread.threadId}`, {
+    window, signal: abort.signal, onTurn: (value) => { turn = value; }, timeout: 65_000,
+  });
+  pending.push(promise);
+  const early = promise.then(
+    (result) => { if (!fixture.captures.get(turn?.marker)) throw new Error(`CLI did not receive MCP: ${result.state}: ${result.hookNotice ?? result.error ?? ""}`); },
+    (cause) => { throw new Error(redact(cause.message)); },
+  );
+  void promise.catch(() => {});
+  const capture = await Promise.race([
+    app.poll("CLI receives MCP credentials", () => fixture.captures.get(turn?.marker), 15_000),
+    early.then(() => app.poll("CLI credentials after turn", () => fixture.captures.get(turn?.marker), 3_000)),
+  ]);
+  assert.equal(capture.ownLogin, true, "MCP does not isolate a turn's own login");
+  return { thread, turn, promise, capture };
+}
+
+async function call(session, name, args) {
+  return rpc(endpoint(), "tools/call", { name, arguments: args }, session);
+}
+
+async function refused(session) {
+  assert.equal((await rpc(endpoint(), "ping", {}, session)).status, 401);
+}
+
+try {
+  await app.prepare();
+  await mkdir(folders);
+  await app.startApp();
+  const catalog = await app.plugin.catalog();
+  assert.ok(catalog.plugins.some(({ plugin }) => plugin.id === "mcp"), "MCP plugin is not loaded");
+  const owner = app.mcp.client;
+  await configure(owner);
+  const listed = await owner.action(mcp.servers.list, {});
+  assert.equal(listed.length, 2);
+  fixture.assertNoSecrets(JSON.stringify(listed));
+  console.log("ok     registration views omit both types of secrets");
+
+  const secondWindow = await app.mcp.otherWindow();
+  const a = await begin(owner, "MCP hold");
+  const b = await begin(secondWindow, "MCP hold");
+  const list = await rpc(endpoint(), "tools/list", {}, a.capture);
+  assert.equal(list.status, 200);
+  assert.ok(list.result?.tools.some(({ name }) => name === "chat__threads__rename"));
+  assert.equal((await rpc(endpoint(), "ping", {}, a.capture, { Origin: "https://example.invalid" })).status, 403);
+  await refused({ ...a.capture, grant: b.capture.grant });
+  await refused({ ...b.capture, grant: a.capture.grant });
+  await refused({ ...a.capture, grant: "" });
+
+  const args = { threadId: a.thread.threadId };
+  const mutation = await call(a.capture, "mcp-probe__identity__record", args);
+  const actor = JSON.parse(mutation.result.content[0].text);
+  assert.equal(actor.thread, a.thread.threadId);
+  const memberMutation = await call(b.capture, "mcp-probe__identity__record", { threadId: b.thread.threadId });
+  const member = JSON.parse(memberMutation.result.content[0].text);
+  assert.equal(member.thread, b.thread.threadId);
+  assert.ok(member.member && member.member === actor.member);
+  assert.ok(member.device && member.device === actor.device);
+  assert.equal((await secondWindow.query(mcp.activity.recent, {})).find(({ tool, turnId }) => tool === "mcp-probe__identity__record" && turnId === b.turn.turnId)?.turnId, b.turn.turnId);
+  console.log("ok     session authenticates the turn's member, device and thread; foreign grants rejected");
+
+  const disabled = await call(a.capture, "chat__messages__post", { ...args, text: "disabled" });
+  assert.equal(disabled.error?.code, -32602);
+  const excluded = catalog.functions?.filter(({ name }) => {
+    const [plugin, module] = name.split(/[/|:]/);
+    return excludedFunction(plugin, module, name);
+  }) ?? [];
+  assert.ok(excluded.length > 10, "Excluded functions are in the core catalog");
+  for (const { name } of excluded) {
+    const formatted = name.replaceAll(/[/|:]/g, "__");
+    assert.equal((await call(a.capture, formatted, {})).error?.code, -32602, name);
+  }
+  assert.ok(toCatalog(catalog.functions ?? []).every(({ functionName }) => !excluded.some(({ name }) => functionName === name)));
+  console.log("ok     disabled mutation and excluded installed functions are refused");
+
+  await app.stopTurn(a.turn);
+  assert.equal((await a.promise).state, "stopped");
+  assert.equal(await owner.query(mcp["session-probe"].count, { turnId: a.turn.turnId }), 0);
+  await refused(a.capture);
+  // A second live turn still works before the host is stopped.
+  assert.equal((await rpc(endpoint(), "ping", {}, b.capture)).status, 200);
+  await app.stopApp();
+  await app.startApp();
+  await refused(b.capture);
+  console.log("ok     stop and Runner restart invalidate the affected bearer");
+
+  const fail = await begin(app.mcp.client, "MCP fail");
+  assert.equal((await fail.promise).state, "failed");
+  assert.equal(await app.mcp.client.query(mcp["session-probe"].count, { turnId: fail.turn.turnId }), 0);
+  await refused(fail.capture);
+  const done = await begin(app.mcp.client, `Use marker 00000000-0000-0000-0000-000000000001`);
+  assert.equal((await done.promise).state, "done");
+  assert.equal(await app.mcp.client.query(mcp["session-probe"].count, { turnId: done.turn.turnId }), 0);
+  await refused(done.capture);
+  assert.equal((await app.getThread(done.thread)).title, "MCP-OK-codex");
+  console.log("ok     done and failed runs revoke the bearer; enabled rename succeeds");
+} catch (cause) {
+  throw new Error(`${redact(cause.message)}${diagnostics.length ? "\n" + diagnostics.join("\n") : ""}`);
+} finally {
+  abort.abort(new Error("MCP suite done"));
+  await app.stopApp();
+  await Promise.allSettled(pending);
+  fixture.service.stop(true);
+}

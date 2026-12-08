@@ -4,7 +4,7 @@ import { workspace } from "../../support/paths.mjs";
 
 const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
 
-export async function installCommands(root, env, realAgents, pluginTools) {
+export async function installCommands(root, env, realAgents, pluginTools, mcpFixture) {
   const bin = join(root, "bin");
   const launches = join(root, "agent-launches");
   const cliEnvNames = {};
@@ -36,6 +36,9 @@ exit "$status"
   const wire = `${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/wire.mjs"))} ${quote(launches)}`;
   await mkdir(bin, { mode: 0o755 });
   await writeFile(launches, "", { mode: 0o600 });
+  const mcpEnv = mcpFixture
+    ? `export SOLO_MCP_CAPTURE=${quote(mcpFixture)} SOLO_TOOL_ACTIVITY=${quote(join(root, "tool-activity"))}`
+    : "";
   const commands = {
     codex: `case "$1" in
   --version) echo 'codex-cli 0.170.0' ;;
@@ -44,6 +47,7 @@ exit "$status"
       tape=info
     else
       case "$PWD" in
+        */solo-mcp*) ${mcpEnv}; exec ${wire} codex ${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/mcp-fake.mjs"))} "$@" ;;
         ${quote(join(env.TOKAMAQ_APP_DATA_DIR, "worktrees"))}/*) tape=solo-gate ;;
         *) tape="\${PWD##*/}" ;;
       esac
@@ -109,10 +113,11 @@ esac`,
       const flags = agent === "codex" ? '"$1" = app-server' : '"$1" = -p';
       // Excluding the user settings source also breaks the signed-in Claude CLI.
       const quiet = agent === "claude"
-        ? `if [ "$1" = -p ]; then set -- "$@" --strict-mcp-config --no-session-persistence --settings '{"disableAllHooks":true}'; fi`
+        ? `if [ "$1" = -p ]; then set -- "$@" ${mcpFixture ? "" : "--strict-mcp-config"} --no-session-persistence --settings '{"disableAllHooks":true}'; fi`
         : "";
-      const isolated = `/usr/bin/sandbox-exec -D "FIXTURE=$fixture" -D ${quote(`CLI_STATE=${state}`)} -f ${quote(policy)} /usr/bin/env -i ${assignments} ${quote(command)} "$@"`;
+      const isolated = `/usr/bin/sandbox-exec -D "FIXTURE=$fixture" -D ${quote(`CLI_STATE=${state}`)} -f ${quote(policy)} /usr/bin/env ${mcpFixture ? "" : "-i"} ${assignments} ${quote(command)} "$@"`;
       commands[agent] = `fixture=${quote(tmp)}
+${mcpEnv}
 case "$PWD" in
   ${quote(fixtures)}/*|${quote(worktrees)}/*) fixture="$PWD" ;;
 esac
