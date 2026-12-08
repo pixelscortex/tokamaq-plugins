@@ -288,6 +288,14 @@ export async function installBasicAuth(plugins) {
   }
 }
 
+const memberPassword = "member's own password";
+
+export function signInMemberDevice(address, username, deviceName) {
+  return post(address, "/auth/sign-in", undefined, {
+    method: "basic-auth", deviceName, fields: { usernameOrEmail: username, password: memberPassword },
+  });
+}
+
 /** Adds a member and issues a device key only after their first password change. */
 export async function signInMember(address, ownerKey, username, method = "basic-auth") {
   const password = "temporary member password";
@@ -300,7 +308,7 @@ export async function signInMember(address, ownerKey, username, method = "basic-
   assert.equal(required.kind, "PasswordChangeRequired");
   const device = await post(address, "/auth/sign-in", undefined, {
     ...signIn,
-    newPassword: "member's own password",
+    newPassword: memberPassword,
   });
   assert.ok(device.key, "password change issues a device key");
   return { ...device, user };

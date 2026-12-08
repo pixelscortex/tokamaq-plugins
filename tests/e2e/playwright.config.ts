@@ -22,8 +22,12 @@ function server(file: string) {
 
 function preview(port: number) {
   return {
-    cwd: tokamaqDir,
-    command: `${quote(bun!)} run --cwd app vite preview --host 127.0.0.1 --port ${port} --strictPort`,
+    cwd: join(tokamaqDir, "app"),
+    command: [
+      bun!, join(tokamaqDir, "app/node_modules/vite/bin/vite.js"), "preview",
+      "--config", join(workspace, "tests/e2e/vite.config.ts"), "--configLoader", "native",
+      "--host", "127.0.0.1", "--port", String(port), "--strictPort",
+    ].map(quote).join(" "),
     url: url(port),
     reuseExistingServer: false,
   };
