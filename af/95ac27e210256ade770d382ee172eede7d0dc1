@@ -1,0 +1,33 @@
+plugins/ai/src/server/task-lifecycle.ts
+  s_c5aa1d7e0087c9::t_ecd89ec9fe436d 104-105,107,113-118
+plugins/ai/src/server/task-data.ts
+  s_c5aa1d7e0087c9::t_ecd89ec9fe436d 119-125,127
+plugins/chat/src/server/messages/messages.ts
+  s_c5aa1d7e0087c9::t_ecd89ec9fe436d 134-135
+tests/server/fixtures/chat-task-state.ts
+  s_c5aa1d7e0087c9::t_93c4fd8330af14 12-14,16-20
+  s_c5aa1d7e0087c9::t_c0dbc08c849b41 15,21
+  s_c5aa1d7e0087c9::t_e53f5f0ac4ee95 3
+tests/server/fixtures/ai-task-state.ts
+  s_c5aa1d7e0087c9::t_c0dbc08c849b41 79-80
+  s_c5aa1d7e0087c9::t_93c4fd8330af14 47-67,75-78
+  s_c5aa1d7e0087c9::t_9b364e56d8f852 5,68-74
+tests/server/ai-tasks-driver.mjs
+  s_c5aa1d7e0087c9::t_93c4fd8330af14 51-52,55-56,66-82,91-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "af95ac27e210256ade770d382ee172eede7d0dc1",
+  "prompts": {},
+  "sessions": {
+    "s_c5aa1d7e0087c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256f9-57db-7b80-b1a8-7044f56436d5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
