@@ -58,7 +58,7 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "section": [["Chat", {}, {"aria":{"label":"Chat"}}]];
   "NewThread": {};
   "OpenThread": {};
-  "div": [["NewThread", P1], ["NewThread" | "div", P1], ["OpenThread", P2], ["OpenThread" | "div" | "ScrollArea", P2], ["OpenThread" | "div" | "ScrollArea", P2, {"role":"log","aria":{"label":"Conversation"}}], ["OpenThread" | "div", P2], ["OpenThread" | "div", P2], ["ErrorLine", P4, {"role":"alert"}], ["Composer", P5], ["Composer" | "div" | "box", P5], ["Empty", P7], ["Empty" | "div", P7], ["FolderPicker", P8, {"role":"radiogroup","aria":{"label":"Folder"}}], ["FolderPicker" | "div" | "Dialog.Root" | "Dialog.Content" | "form", P8], ["Choice", P10], ["Message" | "article" | "body", P11], ["Header", P12], ["Header" | "div", P12], ["DeleteDialog" | "Dialog.Root" | "Dialog.Content", P15]];
+  "div": [["NewThread", P1], ["NewThread" | "div", P1], ["OpenThread", P2], ["OpenThread" | "div" | "ScrollArea", P2], ["OpenThread" | "div" | "ScrollArea", P2, {"role":"log","aria":{"label":"Conversation"}}], ["OpenThread" | "div", P2], ["OpenThread" | "div", P2], ["ErrorLine", P4, {"role":"alert"}], ["Composer", P5], ["Composer" | "div" | "box", P5], ["Empty", P7], ["Empty" | "div", P7], ["FolderPicker", P8, {"role":"radiogroup","aria":{"label":"Folder"}}], ["FolderPicker" | "div" | "Dialog.Root" | "Dialog.Content" | "form", P8], ["Choice", P10], ["Message" | "article" | "body", P11], ["Header", P12], ["Header" | "div" | "title", P12], ["DeleteDialog" | "Dialog.Root" | "Dialog.Content", P15]];
   "Empty": P1;
   "ErrorLine": [["NewThread" | "div", P1], ["OpenThread" | "div", P2]];
   "Composer": [["NewThread" | "div", P1], ["OpenThread" | "div", P2]];

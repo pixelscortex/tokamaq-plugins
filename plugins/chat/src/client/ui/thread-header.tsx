@@ -43,8 +43,8 @@ export const Header = (props: HeaderProps) => {
   return (
     <div class="flex min-w-0 flex-1 items-center gap-2">
       <Icon path={glyphs.thread} class="text-ink" />
-      <div class="flex min-w-0 flex-col">
-        <div data-part="title" class="flex min-w-0 items-center">
+      <div data-part="title" class="flex min-w-0 flex-col">
+        <div class="flex min-w-0 items-center">
           <Show
             when={renaming()}
             fallback={

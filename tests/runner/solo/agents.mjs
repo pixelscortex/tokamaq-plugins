@@ -1,10 +1,12 @@
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { bunPath } from "../../fake-agent/local.mjs";
 import { workspace } from "../../support/paths.mjs";
 
 const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
 
 export async function installCommands(root, env, realAgents, pluginTools, mcpFixture, delegate = false) {
+  const bun = bunPath();
   const bin = join(root, "bin");
   const launches = join(root, "agent-launches");
   const cliEnvNames = {};
@@ -15,14 +17,14 @@ export async function installCommands(root, env, realAgents, pluginTools, mcpFix
     toolBin = join(root, "plugin-tools");
     loadAudit = join(tmp, "plugin-load-audit");
     await mkdir(toolBin);
-    await symlink(process.execPath, join(toolBin, "bun"));
+    await symlink(bun, join(toolBin, "bun"));
     await symlink(pluginTools.server, join(toolBin, "tokamaq-server"));
     await writeFile(join(toolBin, "tokamaq-plugin"), `#!/bin/sh
 export TOKAMAQ_SERVER_DIR=${quote(env.TOKAMAQ_APP_DATA_DIR)}
 [ "$1" != load ] || printf 'started\\n' >> ${quote(loadAudit)}
 scratch=$(/usr/bin/mktemp -d ${quote(join(tmp, "load.XXXXXX"))}) || exit 1
 trap '/bin/unlink "$scratch/out"; /bin/unlink "$scratch/err"; /bin/rmdir "$scratch"' EXIT
-${quote(process.execPath)} ${quote(join(pluginTools.checkout, "packages/build/src/plugin.ts"))} "$@" >"$scratch/out" 2>"$scratch/err"
+${quote(bun)} ${quote(join(pluginTools.checkout, "packages/build/src/plugin.ts"))} "$@" >"$scratch/out" 2>"$scratch/err"
 status=$?
 identity=$(/usr/bin/sed -n '/^Runner: /p' "$scratch/err")
 result=$(/usr/bin/tail -n 1 "$scratch/out")
@@ -33,13 +35,13 @@ exit "$status"
 `, { mode: 0o755 });
     env.PATH = `${toolBin}:${env.PATH}`;
   }
-  const wire = `${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/wire.mjs"))} ${quote(launches)}`;
+  const wire = `${quote(bun)} ${quote(join(workspace, "tests/runner/solo/wire.mjs"))} ${quote(launches)}`;
   await mkdir(bin, { mode: 0o755 });
   await writeFile(launches, "", { mode: 0o600 });
   const mcpEnv = mcpFixture
     ? `export SOLO_MCP_CAPTURE=${quote(mcpFixture)} SOLO_TOOL_ACTIVITY=${quote(join(root, "tool-activity"))}\n[ ! -f ${quote(join(root, "mcp-audit"))} ] || export SOLO_MCP_SCAN=${quote(join(root, "mcp-audit"))}`
     : "";
-  const startup = `${quote(process.execPath)} ${quote(join(workspace, "tests/fake-agent/startup.mjs"))} codex`;
+  const startup = `${quote(bun)} ${quote(join(workspace, "tests/fake-agent/startup.mjs"))} codex`;
   const commands = {
     codex: `case "$1" in
   --version)
@@ -55,13 +57,13 @@ exit "$status"
     else
       case "$PWD" in
         */stop-proxy-handshake) exec ${startup} stop-handshake "$PWD/startup.pid" ;;
-        ${mcpFixture ? `*/solo-mcp*${delegate ? `|${quote(join(root, "worktrees"))}/*` : ""}) ${mcpEnv}; exec ${wire} codex ${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/mcp-fake.mjs"))} "$@" ;;` : ""}
+        ${mcpFixture ? `*/solo-mcp*${delegate ? `|${quote(join(root, "worktrees"))}/*` : ""}) ${mcpEnv}; exec ${wire} codex ${quote(bun)} ${quote(join(workspace, "tests/runner/solo/mcp-fake.mjs"))} "$@" ;;` : ""}
         ${quote(join(env.TOKAMAQ_APP_DATA_DIR, "worktrees"))}/*) tape=solo-gate ;;
         *) tape="\${PWD##*/}" ;;
       esac
-      exec ${wire} codex ${quote(process.execPath)} ${quote(join(workspace, "tests/fake-agent/program.mjs"))} --replay "codex/$tape"
+      exec ${wire} codex ${quote(bun)} ${quote(join(workspace, "tests/fake-agent/program.mjs"))} --replay "codex/$tape"
     fi
-    exec ${quote(process.execPath)} ${quote(join(workspace, "tests/fake-agent/program.mjs"))} --replay "codex/$tape"
+    exec ${quote(bun)} ${quote(join(workspace, "tests/fake-agent/program.mjs"))} --replay "codex/$tape"
     ;;
   *) exit 2 ;;
 esac`,
@@ -70,9 +72,9 @@ esac`,
   auth) echo '{"loggedIn":true,"authMethod":"claude.ai"}' ;;
   -p)
     if [ "$PWD" -ef ${quote(root)} ] || [ "$PWD" -ef "$HOME" ]; then
-      exec ${quote(process.execPath)} ${quote(join(workspace, "tests/fake-agent/program.mjs"))} --replay claude-info
+      exec ${quote(bun)} ${quote(join(workspace, "tests/fake-agent/program.mjs"))} --replay claude-info
     fi
-    ${mcpEnv}; exec ${wire} claude ${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/mcp-fake.mjs"))} "$@" ;;
+    ${mcpEnv}; exec ${wire} claude ${quote(bun)} ${quote(join(workspace, "tests/runner/solo/mcp-fake.mjs"))} "$@" ;;
   *) exit 2 ;;
 esac` : "exit 127",
   };

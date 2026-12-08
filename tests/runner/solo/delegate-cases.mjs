@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { createApi, isFailure } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
 import { rpc, waitForCapture } from "./mcp-fixtures.mjs";
 
 const ai = createApi("ai");
 const chat = createApi("chat");
+const code = createApi("code");
 const mcp = createApi("mcp");
 const taskNames = ["delegate", "status", "cancel"];
 const open = new Set(["starting", "running", "queued", "waiting"]);
@@ -67,7 +68,7 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
     return (await client().query(ai.turns.replies, { threadId: turn.threadId })).find(({ _id }) => _id === turn.turnId)?.delegated ?? [];
   }
   const taskArgs = (prompt, extra = {}) => ({ agent: "codex", model: fakeAgents.codex.model, prompt, ...extra });
-  async function heldParent(agent, access, check) {
+  async function heldParent(agent, access, check, stopping = () => {}) {
     const thread = await app.startThread(folder, agent);
     return app.sendAndWait(thread, "MCP hold", {
       access, signal, timeout: 180_000,
@@ -76,6 +77,7 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
           const session = await waitForCapture(app, mcpFixture, turn, false);
           await check(turn, session);
         } finally {
+          stopping();
           await app.requestLocalStop(turn);
         }
       },
@@ -83,12 +85,13 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
   }
 
   const evidence = [];
+  const failures = [];
   try {
     const agents = { ...fakeAgents };
     for (const id of realAgents) agents[id] = await step(`Choose an inexpensive ${id} model`, async () =>
       chooseReal(id, (await app.agents(id)).find((candidate) => candidate.id === id)?.info));
     const parents = realAgents.length === 2 ? ["claude", "codex"] : realAgents.length ? realAgents : ["codex"];
-    for (const id of parents) {
+    async function direction(id) {
       const childId = id === "codex" ? "claude" : "codex";
       const child = agents[childId];
       const childMarker = randomUUID();
@@ -102,6 +105,13 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
         ? `Delegate to ${child.id} in a new worktree: append the line DELEGATE-OK to notes.txt and reply with one sentence. Then repeat its reply. Use the Tokamaq MCP tool ai__tasks__delegate exactly once with these exact JSON arguments: ${JSON.stringify(input)}. Do not edit any file yourself. When the task is done, repeat its reply sentence. Do not call any other tool unless you need ai__tasks__status to get the finished result.`
         : `TASK-PARENT ${JSON.stringify(input)}`;
       const original = await readFile(join(parentFolder, "notes.txt"), "utf8");
+      const parentStart = await client().action(code.worktrees.start, { folder: parentFolder, text: `Parent ${id}` });
+      assert.ok(parentStart?.threadId && !parentStart.warning, "Parent worktree could not be created");
+      parent.threadId = parentStart.threadId;
+      await writeFile(join(parentStart.folder, "notes.txt"), original + "PARENT-COMMIT\n");
+      app.git(parentStart.folder, "add", "notes.txt");
+      app.git(parentStart.folder, "-c", "user.name=Solo Test", "-c", "user.email=solo@example.invalid", "commit", "-m", "Parent commit");
+      await writeFile(join(parentStart.folder, "notes.txt"), original + "PARENT-COMMIT\nPARENT-DIRTY\n");
       let recorded;
       const diagnostics = async (turn) => {
         const calls = await client().query(mcp.activity.recent, {}).catch(() => []);
@@ -136,12 +146,17 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
           assert.equal(childThread.parentThreadId, parent.threadId);
           assert.ok(!relative(app.worktreesDir, worktree.path).startsWith(".."));
           assert.ok(worktree.branch);
-          assert.equal(await readFile(join(worktree.path, "notes.txt"), "utf8"), original + "DELEGATE-OK\n");
+          assert.equal(await readFile(join(worktree.path, "notes.txt"), "utf8"), original + "PARENT-COMMIT\nDELEGATE-OK\n");
           const parentPath = await app.resolveFolder(parent);
           assert.notEqual(parentPath, worktree.path);
-          assert.equal(await readFile(join(parentPath, "notes.txt"), "utf8"), original);
+          assert.equal(await readFile(join(parentPath, "notes.txt"), "utf8"), original + "PARENT-COMMIT\nPARENT-DIRTY\n");
           assert.equal(await readFile(join(parentFolder, "notes.txt"), "utf8"), original);
-          assert.match(textOf((await app.messages(parent)).find(({ _id }) => _id === done.replyId)), /The delegated edit is complete/i);
+          const answer = textOf((await app.messages(parent)).find(({ _id }) => _id === done.replyId));
+          assert.match(answer, /The delegated edit is complete/i);
+          if (!realAgents.includes(id)) {
+            assert.ok(answer.includes(worktree.branch));
+            assert.match(answer, /Changed files:\n"notes.txt"/);
+          }
           const childTurn = (await rows(task.childThreadId))[0];
           assert.equal(childTurn.state, "done");
           assert.equal(childTurn.sender.device, (await rows(parent.threadId))[0].sender.device);
@@ -152,6 +167,14 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
         }
       });
       evidence.push(data);
+    }
+    for (const id of parents) {
+      try {
+        await direction(id);
+      } catch (error) {
+        if (!realAgents.length || signal?.aborted) throw error;
+        failures.push(new Error(`${id} as parent: ${error.message}`, { cause: error }));
+      }
     }
 
     if (!realAgents.length) {
@@ -200,7 +223,7 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
       });
       await step("Stopping the parent kills the child's process tree in eight seconds and keeps its edits", async () => {
         const marker = randomUUID();
-        let child, pids;
+        let child, pids, stopAt;
         await heldParent(fakeAgents.codex, "full", async (_turn, session) => {
           child = await call(session, "delegate", taskArgs(marked("TASK-CHILD HOLD", marker), { wait: false }));
           assert.ok(child.childThreadId, JSON.stringify(child));
@@ -208,9 +231,9 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
             const found = await app.processTree({ marker });
             return app.sleepProcesses(found).length && found;
           }, 25_000);
-        });
+        }, () => { stopAt = Date.now(); });
         await app.poll("the child and its programs stop", async () =>
-          (await rows(child.childThreadId))[0]?.state === "stopped" && app.livePids(pids).length === 0, 8_000);
+          (await rows(child.childThreadId))[0]?.state === "stopped" && app.livePids(pids).length === 0, 8_000 - (Date.now() - stopAt));
         assert.match(await readFile(join(child.folder, "notes.txt"), "utf8"), /^DELEGATE-OK$/m);
       });
       await step("Finishing a parent without waiting stops unfinished children", async () => {
@@ -235,6 +258,7 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
         assert.ok(!(await rows(task.childThreadId)).some(({ state }) => open.has(state)));
       }
     });
+    if (failures.length) throw new AggregateError(failures, failures.map((error) => error.message).join("\n"));
     return evidence.map(({ parent, task, worktree }) => ({
       parent: parent.agent.id, model: parent.agent.model, child: task.agent.id, state: task.state,
       branch: worktree.branch, usage: task.usage,
