@@ -1,1 +1,2 @@
-export type {} from "./schema";
+export { recent } from "./activity";
+export { setTool, tools } from "./settings";

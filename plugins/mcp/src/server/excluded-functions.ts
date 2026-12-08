@@ -1,4 +1,5 @@
 const excludedPlugins: ReadonlySet<string> = new Set([
+  "auth", // Host sign-in and account operations are for the member.
   "basic-auth", // Credentials and member sign-in belong in the app.
   "mcp", // An agent must not change its own tools or read their configuration.
   "agent-proxy", // Provider subscription management and credential leases belong in the app.
@@ -6,6 +7,7 @@ const excludedPlugins: ReadonlySet<string> = new Set([
 ]);
 
 const excludedModules: ReadonlySet<string> = new Set([
+  "ai/agents", // Agent setup and sign-in instructions are for the window.
   "ai/run", // Only the app starts, steers, stops and answers questions for a running turn.
   "ai/turns", // The turn controller owns its queue, state and logs.
   "ai/liveness", // Only the turn controller sends heartbeats and releases the turn.

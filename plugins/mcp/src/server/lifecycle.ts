@@ -18,7 +18,8 @@ export const openTurn = hook(ai.turn.points.mcpStart, {
       const token = newToken();
       hash = tokenHash(token);
       const catalog = toCatalog(await publicFunctions(ctx));
-      const tools = enabledTools(catalog, new Map(), new Map()).map(({ name, functionName, kind }) => ({
+      const rules = await ctx.runQuery(internal.settings.ownRules, {});
+      const tools = enabledTools(catalog, new Map(rules.plugins), new Map(rules.functions)).map(({ name, functionName, kind }) => ({
         name, functionName, kind,
       }));
       await ctx.runMutation(internal.sessions.save, {

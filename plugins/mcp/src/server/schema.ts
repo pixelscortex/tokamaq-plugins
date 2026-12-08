@@ -16,5 +16,17 @@ export default defineSchema({
     folder: v.string(),
     tools: v.array(tool),
     expiresAt: v.number(),
-  }).index("by_hash", ["hash"]).index("by_expiry", ["expiresAt"]),
+  }).index("by_hash", ["hash"]).index("by_expiry", ["expiresAt"]).index("by_turn", ["turnId"]),
+  rules: defineTable({
+    member: v.string(),
+    scope: v.union(v.literal("plugin"), v.literal("function")),
+    name: v.string(),
+    enabled: v.boolean(),
+  }).index("by_member", ["member"]).index("by_rule", ["member", "scope", "name"]),
+  calls: defineTable({
+    member: v.string(),
+    turnId: v.string(),
+    tool: v.string(),
+    ok: v.boolean(),
+  }).index("by_member", ["member"]),
 });
