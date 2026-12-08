@@ -192,6 +192,7 @@ function ServerForm(props: {
         ? { type: "http", url: url().trim(), ...((clear() || value()) && { bearer: value() }) }
         : { type: "stdio", command: command(), args: args() ? args().split("\n") : [],
             ...((clear() || secrets().length) && { env: secrets() }) } });
+      setValue("");
     }}>
       <Input aria-label="Server name" placeholder="Server name" required readonly={Boolean(existing)} value={name()}
         onInput={(event) => setName(event.currentTarget.value)} />
@@ -210,7 +211,7 @@ function ServerForm(props: {
           <div class="flex flex-wrap items-center gap-2">
             <Input aria-label="Environment variable name" placeholder="Variable name" value={key()}
               onInput={(event) => setKey(event.currentTarget.value)} />
-            <Input type="password" aria-label="Environment secret" placeholder="Secret value" value={value()}
+            <Input type="password" autocomplete="new-password" aria-label="Environment secret" placeholder="Secret value" value={value()}
               onInput={(event) => setValue(event.currentTarget.value)} />
             <Button type="button" onClick={stageSecret} disabled={!key() || !value()}>Add secret</Button>
           </div>
@@ -219,7 +220,7 @@ function ServerForm(props: {
       }>
         <Input aria-label="Server URL" placeholder="https://example.com/mcp" required value={url()}
           onInput={(event) => setUrl(event.currentTarget.value)} />
-        <Input type="password" aria-label="Bearer secret" placeholder="Bearer secret (optional)" value={value()}
+        <Input type="password" autocomplete="new-password" aria-label="Bearer secret" placeholder="Bearer secret (optional)" value={value()}
           onInput={(event) => setValue(event.currentTarget.value)} />
       </Show>
       <Show when={Boolean(existing?.hasSecrets)}>

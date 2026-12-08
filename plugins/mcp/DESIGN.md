@@ -3,14 +3,16 @@
 ## Screens
 
 **MCP settings** (`src/client/api.tsx`): three sections in the shell's main
-region. Registered servers are device-local and say “Not connected to agents yet.” The add and edit form asks only
-for the selected transport's fields and never fills in saved secrets.
+region. Registered servers are device-local and say “Not connected to agents yet.”
+The add and edit form asks only for the selected transport's fields and never
+fills in saved secrets.
 Plugin tools are grouped by plugin and start off. Each tool has a switch.
 “Turn on all queries” enables the current queries in that group. Queries
 that can show data from other threads carry a visible note. Recent calls
 show the tool, turn, time and outcome.
 
-Paper: `App 1:1 · MCP` is owed.
+Paper: [App 1:1 · MCP](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/p-U-0),
+“MCP settings.”
 
 ## Parts it offers
 
