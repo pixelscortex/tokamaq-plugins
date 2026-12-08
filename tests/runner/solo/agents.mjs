@@ -4,10 +4,35 @@ import { workspace } from "../../support/paths.mjs";
 
 const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
 
-export async function installCommands(root, env, realAgents) {
+export async function installCommands(root, env, realAgents, pluginTools) {
   const bin = join(root, "bin");
   const launches = join(root, "agent-launches");
   const cliEnvNames = {};
+  const tmp = join(root, "tmp");
+  let toolBin, loadAudit;
+  if (pluginTools || realAgents.length) await mkdir(tmp);
+  if (pluginTools) {
+    toolBin = join(root, "plugin-tools");
+    loadAudit = join(tmp, "plugin-load-audit");
+    await mkdir(toolBin);
+    await symlink(process.execPath, join(toolBin, "bun"));
+    await symlink(pluginTools.server, join(toolBin, "tokamaq-server"));
+    await writeFile(join(toolBin, "tokamaq-plugin"), `#!/bin/sh
+export TOKAMAQ_SERVER_DIR=${quote(env.TOKAMAQ_APP_DATA_DIR)}
+[ "$1" != load ] || printf 'started\\n' >> ${quote(loadAudit)}
+scratch=$(/usr/bin/mktemp -d ${quote(join(tmp, "load.XXXXXX"))}) || exit 1
+trap '/bin/unlink "$scratch/out"; /bin/unlink "$scratch/err"; /bin/rmdir "$scratch"' EXIT
+${quote(process.execPath)} ${quote(join(pluginTools.checkout, "packages/build/src/plugin.ts"))} "$@" >"$scratch/out" 2>"$scratch/err"
+status=$?
+identity=$(/usr/bin/sed -n '/^Runner: /p' "$scratch/err")
+result=$(/usr/bin/tail -n 1 "$scratch/out")
+[ "$1" != load ] || printf 'finished\\t%s\\t%s\\t%s\\n' "$status" "$identity" "$result" >> ${quote(loadAudit)}
+/bin/cat "$scratch/err" >&2
+/bin/cat "$scratch/out"
+exit "$status"
+`, { mode: 0o755 });
+    env.PATH = `${toolBin}:${env.PATH}`;
+  }
   const wire = `${quote(process.execPath)} ${quote(join(workspace, "tests/runner/solo/wire.mjs"))} ${quote(launches)}`;
   await mkdir(bin, { mode: 0o755 });
   await writeFile(launches, "", { mode: 0o600 });
@@ -34,10 +59,8 @@ esac`,
   if (realAgents.length) {
     if (process.platform !== "darwin") throw new Error("Real mode needs macOS sandbox-exec to contain CLI writes.");
     const policy = join(root, "cli.sb");
-    const tmp = join(root, "tmp");
     const fixtures = join(root, "fixtures");
     const worktrees = join(env.TOKAMAQ_APP_DATA_DIR, "worktrees");
-    await mkdir(tmp);
     await writeFile(policy, `(version 1)
 (allow default)
 (deny file-write*)
@@ -57,7 +80,8 @@ esac`,
       await mkdir(state, { mode: 0o700 });
       const cliEnv = {
         HOME: agent === "codex" ? env.HOME : personalHome,
-        PATH: [dirname(command), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":"),
+        PATH: [toolBin, dirname(command), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].filter(Boolean).join(":"),
+        ...(pluginTools && { TOKAMAQ_SERVER_DIR: env.TOKAMAQ_APP_DATA_DIR }),
         LANG: env.LANG,
         TMPDIR: tmp,
         TMP: tmp,
@@ -93,7 +117,7 @@ case "$PWD" in
   ${quote(fixtures)}/*|${quote(worktrees)}/*) fixture="$PWD" ;;
 esac
 ${quiet}
-if [ ${flags} ]; then exec ${wire} ${agent} ${isolated}; fi
+if [ ${flags} ]; then ${pluginTools ? `export SOLO_TOOL_ACTIVITY=${quote(join(root, "tool-activity"))}; ` : ""}exec ${wire} ${agent} ${isolated}; fi
 exec ${isolated}`;
     }
   }
@@ -102,5 +126,5 @@ exec ${isolated}`;
     await writeFile(join(bin, agent), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
   }
   env.PATH = `${bin}:${env.PATH}`;
-  return { launches, cliEnvNames };
+  return { launches, cliEnvNames, loadAudit };
 }

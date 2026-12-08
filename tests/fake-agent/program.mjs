@@ -16,6 +16,7 @@
 //                                {"$repeat": "ab", "times": 3} by "ababab" (long reports)
 //   {"sleep": 50}                waits 50 ms
 //   {"write": "file", "text": ""} writes a file under the current folder
+//   {"run": ["command", "arg"]}  runs a fixed replay command and requires exit 0
 //   {"readFile": "file", "as": "contents"} reads a UTF-8 file for later steps
 //   {"delete": "file"}           deletes a file under the current folder
 //   {"apply": "prompt.text"}     reads the CODE_SYNC_OPS JSON line and applies file edits
@@ -155,6 +156,10 @@ const steps = {
     const path = replayPath(step.write);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, fill(step.text));
+  },
+  async run(step) {
+    const [command, ...args] = step.run;
+    execFileSync(command, args, { stdio: ["ignore", "ignore", "inherit"], timeout: 40_000 });
   },
   async readFile(step) {
     read[step.as] = await readFile(replayPath(step.readFile), "utf8");

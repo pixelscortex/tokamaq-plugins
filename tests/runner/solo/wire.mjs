@@ -1,17 +1,33 @@
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { toolActivity } from "./tool-activity.mjs";
 
 const [launches, agent, command, ...args] = process.argv.slice(2);
 const group = Number(execFileSync("/bin/ps", ["-o", "pgid=", "-p", String(process.pid)]));
 if (!Number.isSafeInteger(group) || group < 2) throw new Error("Could not identify the CLI process group");
-const child = spawn(command, args, { stdio: ["pipe", "inherit", "inherit"] });
+const activity = process.env.SOLO_TOOL_ACTIVITY;
+const child = spawn(command, args, { stdio: ["pipe", activity ? "pipe" : "inherit", "inherit"] });
+let marker;
+if (activity) {
+  const observe = toolActivity(agent, (tool) => {
+    if (marker) appendFileSync(`${activity}-${marker}.jsonl`, JSON.stringify(tool) + "\n", { mode: 0o600 });
+  });
+  const output = createInterface({ input: child.stdout });
+  output.on("line", (line) => {
+    observe(line);
+    process.stdout.write(line + "\n");
+  });
+}
 const input = createInterface({ input: process.stdin });
 child.stdin.on("error", () => {});
 input.on("line", (line) => child.stdin.write(identify(line) + "\n"));
 input.on("close", () => child.stdin.end());
 child.once("error", () => process.exit(1));
-child.once("exit", (status) => process.exit(status ?? 1));
+child.once(activity ? "close" : "exit", (status) => {
+  if (activity) process.stdout.write("", () => process.exit(status ?? 1));
+  else process.exit(status ?? 1);
+});
 
 function identify(line) {
   // Retain the turn-to-group association without recording any request contents.
@@ -20,7 +36,8 @@ function identify(line) {
   const fields = agent === "codex" && frame.method === "turn/start" ? frame.params.input
     : agent === "claude" && frame.type === "user" ? frame.message.content : [];
   function strip(text) {
-    return text.replace(/\nSOLO_HARNESS_TURN=([a-f0-9-]{36})(?=\n|$)/, (_, marker) => {
+    return text.replace(/\nSOLO_HARNESS_TURN=([a-f0-9-]{36})(?=\n|$)/, (_, value) => {
+      marker = value;
       appendFileSync(launches, `${marker}\t${group}\n`);
       return "";
     });

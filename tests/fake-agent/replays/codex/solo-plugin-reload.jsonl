@@ -1,0 +1,12 @@
+{"read":"init","expect":{"method":"initialize"}}
+{"out":{"id":{"$":"init.id"},"result":{}}}
+{"read":"ready","expect":{"method":"initialized"}}
+{"read":"thread","expect":{"params":{"model":"gpt-6.1-sol"}}}
+{"out":{"id":{"$":"thread.id"},"result":{"thread":{"id":"solo-plugin-reload-session","turns":[]},"model":"gpt-6.1-sol","reasoningEffort":"low"}}}
+{"read":"turn","expect":{"method":"turn/start"}}
+{"out":{"id":{"$":"turn.id"},"result":{"turn":{"id":"solo-plugin-reload-turn","status":"inProgress"}}}}
+{"if":"thread.method","is":"thread/start","then":[{"run":["tokamaq-server","plugin","create","abc"]},{"write":"abc/src/server/hello.ts","text":"import { query } from \"@tokamaq/sdk\";\nexport const read = query({ handler: (ctx) => `Hello, ${ctx.auth.user.name}!` });\nexport const ping = query({ handler: () => ({ v: 1 }) });\n"}]}
+{"if":"thread.method","is":"thread/resume","then":[{"write":"abc/src/server/hello.ts","text":"import { query } from \"@tokamaq/sdk\";\nexport const read = query({ handler: (ctx) => `Hello, ${ctx.auth.user.name}!` });\nexport const ping = query({ handler: () => ({ v: 2 }) });\n"}]}
+{"run":["tokamaq-plugin","load","abc"]}
+{"out":{"method":"item/agentMessage/delta","params":{"threadId":"solo-plugin-reload-session","turnId":"solo-plugin-reload-turn","itemId":"solo-plugin-reload-reply","delta":"Loaded abc."}}}
+{"out":{"method":"turn/completed","params":{"threadId":"solo-plugin-reload-session","turn":{"id":"solo-plugin-reload-turn","status":"completed","error":null}}}}
