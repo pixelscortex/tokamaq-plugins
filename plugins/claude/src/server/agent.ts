@@ -4,6 +4,7 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { agentInfoCache } from "@tokamaq/sdk/agent-turn";
 import { withAgentLaunch } from "@tokamaq/sdk/agent-launch";
+import { catalogCache, locate, MODEL_LIST_MS, recordStartupFailure, StartFailure } from "@tokamaq-plugin/support/agent-start";
 import { action, provide, type CallerActionContext } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
 import { killAfter, minimumVersion, open, parse, signedIn, speeds, streamArgs, usableVersion } from "./wire";
@@ -20,53 +21,63 @@ async function claudeInfo(
   ctx: CallerActionContext,
   setupDeadline?: number,
   env?: Readonly<Record<string, string>>,
+  revision = "",
 ): Promise<ai.Info> {
   await mcpFiles.sweep().catch(() => {});
-  const remaining = () => (setupDeadline === undefined ? undefined : setupDeadline - Date.now());
-  const version = await usableVersion(ctx, remaining(), env);
-  if (version === undefined || (setupDeadline !== undefined && version === "old"))
-    throw new Error("Could not check the Claude Code version");
-  if (version !== "ready") {
-    return {
-      installed: false,
-      signedIn: false,
-      ...setup,
-      ...(version === "old" && { install: "claude update", updateRequired }),
-      ...noCatalog,
-    };
-  }
+  const path = await locate("Claude", stat, env, setupDeadline);
+  const version = await usableVersion(ctx, path, setupDeadline, env);
+  const available = { ...setup, ...noCatalog, installed: true, signedIn: false };
+  if (version === "old") return { ...available, install: "claude update", updateRequired };
   // Launch auth is checked at start, without asking the CLI to inspect an account.
-  if (env) return { installed: true, signedIn: true, ...setup, ...noCatalog };
-  const ready = await signedIn(ctx, remaining());
-  if (ready === undefined) throw new Error("Could not check Claude Code sign-in");
-  return {
-    installed: true,
-    signedIn: ready,
-    ...setup,
-    ...noCatalog,
-    ...(ready && setupDeadline === undefined && (await choices(ctx))),
-  };
+  if (env) return { ...available, signedIn: true };
+  const ready = await signedIn(ctx, path, setupDeadline);
+  if (!ready) {
+    catalogs.clear();
+    return available;
+  }
+  const signedInInfo = { ...available, signedIn: true };
+  if (setupDeadline !== undefined) return signedInInfo;
+  return { ...signedInInfo, ...(await catalogs.read(JSON.stringify([path, revision]), path, () => choices(ctx, path))) };
 }
 
-const discovery = agentInfoCache(claudeInfo, async () => {
+async function revision() {
   const path = join(
     process.env.CLAUDE_CONFIG_DIR ?? join(process.env.HOME ?? process.env.USERPROFILE ?? "", ".claude"),
     ".credentials.json",
   );
   const stamp = await stat(path).catch(() => undefined);
   return stamp ? `${path}:${stamp.ino}:${stamp.mtimeMs}:${stamp.size}` : path;
-});
+}
+
+const catalogs = catalogCache<Pick<ai.Info, "models" | "speeds">>("Claude");
+const discovery = agentInfoCache(async (ctx: CallerActionContext) =>
+  claudeInfo(ctx, undefined, undefined, await revision()), revision);
 const info = action({
   on: "caller",
-  handler: (
+  handler: async (
     ctx,
     { setupDeadline, launchSettings }: { setupDeadline?: number; launchSettings?: ai.LaunchSettings },
-  ) =>
-    launchSettings
-      ? withAgentLaunch(launchSettings, "claude", ({ env }) => claudeInfo(ctx, undefined, env))
-      : setupDeadline === undefined
-        ? discovery.read(ctx)
-        : claudeInfo(ctx, setupDeadline),
+  ): Promise<ai.Info> => {
+    try {
+      return await (launchSettings
+        ? withAgentLaunch(launchSettings, "claude", ({ env }) => claudeInfo(ctx, undefined, env))
+        : setupDeadline === undefined
+          ? discovery.read(ctx)
+          : claudeInfo(ctx, setupDeadline));
+    } catch (error) {
+      if (!(error instanceof StartFailure)) throw error;
+      if (setupDeadline === undefined) recordStartupFailure(error);
+      if (error.kind === "NotInstalled") return { ...setup, ...noCatalog, installed: false, signedIn: false };
+      if (setupDeadline !== undefined) throw error;
+      return {
+        ...setup,
+        ...noCatalog,
+        installed: true,
+        signedIn: error.kind === "ModelsUnavailable",
+        problem: { kind: error.kind, message: error.message },
+      };
+    }
+  },
 });
 
 /**
@@ -92,7 +103,7 @@ export function modelName(model: { displayName: string; description?: unknown })
   return model.displayName.replace(/\s*\(recommended\)$/i, "");
 }
 
-async function choices(ctx: CallerActionContext): Promise<Pick<ai.Info, "models" | "speeds">> {
+async function choices(ctx: CallerActionContext, path?: string): Promise<Pick<ai.Info, "models" | "speeds"> | undefined> {
   // No user message is sent: initialize reveals model aliases and supported
   // effort levels without purchasing a turn. Avoid loading MCP servers just
   // to open the picker; keep Claude's account and gateway settings.
@@ -103,8 +114,8 @@ async function choices(ctx: CallerActionContext): Promise<Pick<ai.Info, "models"
     "opus",
     "--settings",
     JSON.stringify({ fastMode: true }),
-  ]);
-  const cancelKill = killAfter(wire.proc, 5_000);
+  ], undefined, undefined, path);
+  const cancelKill = killAfter(wire.proc, MODEL_LIST_MS);
   try {
     const id = wire.control("initialize");
     for await (const line of wire.proc.stdout) {
@@ -136,28 +147,25 @@ async function choices(ctx: CallerActionContext): Promise<Pick<ai.Info, "models"
     cancelKill();
     await wire.close();
   }
-  // A model discovery failure should not stop a signed-in user from using
-  // the Claude default. Selecting it lets the CLI consult the user's settings.
-  return { models: [{ id: "default", name: "Default", efforts: [] }], speeds: [] };
 }
 
 const start = action({
   on: "caller",
   handler: async (ctx, run: ai.Run) => {
     const startTurn = async (env?: Readonly<Record<string, string>>) => {
-      const version = await usableVersion(ctx, undefined, env);
-      if (version === undefined) throw new Error("Could not check the Claude Code version");
-      if (version !== "ready")
-        throw new Error(version === "old" ? updateRequired : "Claude isn't installed.");
+      const path = await locate("Claude", stat, env);
+      const version = await usableVersion(ctx, path, undefined, env);
+      if (version === "old") throw new Error(updateRequired);
       if (env && !env.ANTHROPIC_API_KEY?.trim() && !env.ANTHROPIC_AUTH_TOKEN?.trim())
         throw new Error("Claude launch settings must provide ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN.");
-      return turn(ctx, run, env);
+      return turn(ctx, run, env, path);
     };
     try {
       return run.launchSettings
         ? await withAgentLaunch(run.launchSettings, "claude", ({ env }) => startTurn(env))
         : await startTurn();
     } catch (error) {
+      recordStartupFailure(error);
       if (!run.launchSettings) discovery.invalidate();
       throw error;
     }

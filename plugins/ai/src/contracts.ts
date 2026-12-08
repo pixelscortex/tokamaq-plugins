@@ -36,6 +36,11 @@ export interface Info {
   readonly cacheUntil?: number;
   /** A user-facing reason when the installed program needs an update. */
   readonly updateRequired?: string;
+  /** A probe failed without establishing that the program is missing or signed out. */
+  readonly problem?: {
+    readonly kind: "SlowToStart" | "AgentStartFailed" | "ModelsUnavailable";
+    readonly message: string;
+  };
   /** The command that installs the agent's program; kept for a later one-click install. */
   readonly install: string;
   /** The command that signs the program in. */

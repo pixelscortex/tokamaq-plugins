@@ -1,12 +1,17 @@
+/// <reference types="node" />
+import { stat } from "node:fs/promises";
 import type { CallerActionContext } from "@tokamaq/sdk";
-import { agentCommand } from "@tokamaq/sdk/agent-turn";
+import {
+  catalogCache, failure, HANDSHAKE_MS, locate, MODEL_LIST_MS, remaining,
+  SIGN_IN_CHECK_MS, versionCheck,
+} from "@tokamaq-plugin/support/agent-start";
 import type { Info } from "plugin:ai/contracts";
 import { AppServer, isRecord } from "./rpc";
 
 const MINIMUM_VERSION = "0.170.0";
 const INSTALL = "npm install -g @openai/codex";
 const SIGN_IN = "codex login";
-const UNAVAILABLE: Info = {
+export const UNAVAILABLE: Info = {
   installed: false,
   signedIn: false,
   install: INSTALL,
@@ -16,37 +21,46 @@ const UNAVAILABLE: Info = {
   speeds: [],
 };
 
+const catalogs = catalogCache<Pick<Info, "models" | "speeds" | "modes">>("Codex");
+
 export async function codexInfo(
   ctx: CallerActionContext,
   setupDeadline?: number,
   env?: Readonly<Record<string, string>>,
+  revision = "",
 ): Promise<Info> {
-  const remaining = (fallback: number) =>
-    setupDeadline === undefined ? fallback : Math.max(0, setupDeadline - Date.now());
-  const version = await support(ctx, remaining(5_000), env);
-  if (version === undefined || (setupDeadline !== undefined && version === "old"))
-    throw new Error("Could not check the Codex version");
-  if (version !== "ready")
-    return env && version === "old"
-      ? { ...UNAVAILABLE, updateRequired: `Codex needs Codex CLI ${MINIMUM_VERSION} or later.` }
-      : UNAVAILABLE;
-  // Launch settings may use a custom provider. The real turn checks its auth.
-  if (env) return { ...UNAVAILABLE, installed: true, signedIn: true };
-  if (remaining(Infinity) === 0) throw new Error("Could not check Codex sign-in");
-  const app = new AppServer(ctx);
+  const path = await locate("Codex", stat, env, setupDeadline);
+  const version = await support(ctx, path, setupDeadline, env);
+  if (version === "old")
+    return { ...UNAVAILABLE, installed: true, updateRequired: `Codex needs Codex CLI ${MINIMUM_VERSION} or later.` };
   const available = { ...UNAVAILABLE, installed: true };
+  // Launch settings may use a custom provider. The real turn checks its auth.
+  if (env) return { ...available, signedIn: true };
+  const app = new AppServer(ctx, undefined, undefined, path);
   try {
-    await app.initialize(remaining(30_000));
-    const { account, requiresOpenaiAuth } = await app.call<{
+    await app.initialize(remaining(HANDSHAKE_MS, setupDeadline));
+    const started = Date.now();
+    const { account, requiresOpenaiAuth } = await app.startupCall<{
       account: unknown;
       requiresOpenaiAuth: unknown;
-    }>("account/read", { refreshToken: false }, remaining(30_000));
-    if (account === null && requiresOpenaiAuth === true) return available;
+    }>("account/read", { refreshToken: false }, remaining(SIGN_IN_CHECK_MS, setupDeadline));
+    if (account === null && requiresOpenaiAuth === true) {
+      catalogs.clear();
+      return available;
+    }
     if (!isRecord(account) && !(account === null && requiresOpenaiAuth === false))
-      throw new Error("Could not check Codex sign-in");
-    if (setupDeadline !== undefined) return { ...available, signedIn: true };
-    const [{ models, speeds }, modes] = await Promise.all([listModels(app), listModes(app)]);
-    return { ...available, signedIn: true, models, modes, speeds };
+      throw failure("Codex", path, "sign-in check", started, "AgentStartFailed");
+    const signedIn = { ...available, signedIn: true };
+    if (setupDeadline !== undefined) return signedIn;
+    const catalog = await catalogs.read(JSON.stringify([path, revision]), path, async () => {
+      const deadline = Date.now() + MODEL_LIST_MS;
+      const [models, modes] = await Promise.all([
+        listModels(app, deadline),
+        listModes(app).catch(() => []),
+      ]);
+      return { ...models, modes };
+    });
+    return { ...signedIn, ...catalog };
   } finally {
     app.stop();
   }
@@ -61,7 +75,7 @@ type Model = {
   serviceTiers?: { id: string }[];
 };
 
-async function listModels(app: AppServer) {
+async function listModels(app: AppServer, deadline: number) {
   const models: Model[] = [];
   let cursor: string | null = null;
   const seen = new Set<string>();
@@ -69,7 +83,7 @@ async function listModels(app: AppServer) {
     const page: { data: Model[]; nextCursor: string | null } = await app.call("model/list", {
       includeHidden: false,
       cursor,
-    });
+    }, remaining(MODEL_LIST_MS, deadline));
     models.push(...page.data.filter((model) => !model.hidden));
     cursor = page.nextCursor;
     if (cursor && seen.has(cursor)) throw new Error("Codex returned a repeated model cursor");
@@ -92,19 +106,16 @@ async function listModels(app: AppServer) {
 }
 
 async function listModes(app: AppServer) {
-  const { data } = await app.call<{ data: { mode: string | null }[] }>("collaborationMode/list", {});
+  const { data } = await app.call<{ data: { mode: string | null }[] }>("collaborationMode/list", {}, MODEL_LIST_MS);
   // No selection already means Default. Keep it first when explicitly selected.
   return ["default", "plan"].filter((mode) => data.some((preset) => preset.mode === mode));
 }
 
-async function support(ctx: CallerActionContext, timeout: number, env?: Readonly<Record<string, string>>) {
-  const answer = await agentCommand(ctx, ["codex", "--version"], timeout, env);
-  if (answer === "missing") return answer;
-  if (answer?.code !== 0) return;
-  const version = answer.stdout.match(/^codex-cli (\d+)\.(\d+)\.(\d+)(?:-[\w.-]+)?(?:\+[\w.-]+)?$/m);
+const support = versionCheck("Codex", (stdout) => {
+  const version = stdout.match(/^codex-cli (\d+)\.(\d+)\.(\d+)(?:-[\w.-]+)?(?:\+[\w.-]+)?$/m);
   if (!version) return;
   const minimum = MINIMUM_VERSION.split(".").map(Number);
   const installed = version.slice(1).map(Number);
   const firstDifference = installed.findIndex((part, i) => part !== minimum[i]);
   return firstDifference === -1 || installed[firstDifference]! > minimum[firstDifference]! ? "ready" : "old";
-}
+});

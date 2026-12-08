@@ -34,6 +34,8 @@ async function run({ scenario, realAgents, keep, ask }) {
   const app = soloApp(root, realAgents, (line) => {
     if (/^Tokamaq listening on ws:\/\/127\.0\.0\.1:\d+\/ws$/.test(line)) logs.push("Runner opened its loopback endpoint");
     if (line.startsWith("Tokamaq store busy: ")) logs.push("Runner store is busy");
+    const startup = line.match(/\[agent startup\] (?:Codex|Claude): [^;]+; \d+ ms; program "[^"]*"; \w+/);
+    if (startup) logs.push(startup[0]);
   }, { pluginReload: scenario === "plugin-reload", mcpFixture: mcpFixture?.captureUrl });
   const folder = join(root, "fixtures", "solo-smoke");
   async function step(label, action) {

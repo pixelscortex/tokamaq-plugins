@@ -52,6 +52,7 @@ permission questions also show the reason when the Runner cannot act.
 | Base: chat's open thread without this plugin (a copy of `Chat · open thread`)                  | `plugins/chat`                                                      | `Base · Chat · open thread` |
 | New thread: agent heading when an agent is available, agent row                                | `plugins/ai/src/client/api.tsx`, `ui/agent-row.tsx`                 | `AI · new thread`           |
 | Checking the agent catalog for this thread’s profile | `ui/agent-row.tsx` | `AI · checking agents` |
+| Slow start or a model list that could not load | `ui/agent-row.tsx` | `AI · agent slow to start`, `AI · models could not load` |
 | Agent picker open: one popover above the new thread's composer                                 | `ui/agent-picker.tsx`                                               | `AI · picker open`          |
 | Reply while the turn runs: work line with the step and clock, Stop, thread status              | `ui/reply-work.tsx`, `ui/turn-controls.tsx`, `ui/thread-status.tsx` | `AI · reply running`        |
 | Reply after the turn: reply header, "Worked · 5 actions", helper row, text, tasks, plan, usage | `ui/reply-header.tsx`, `ui/reply-work.tsx`, `ui/reply-cards.tsx`    | `AI · reply finished`       |
@@ -174,7 +175,15 @@ text so far. Turns stored before offsets draw their steers after the text,
 in the same look. Replies without steers keep chat's own body.
 
 It also turns chat's Send off with `holdSend` while the thread's agent is
-missing or signed out, and listens to `onSent` / `onDraftSubmit`.
+unavailable, and listens to `onSent` / `onDraftSubmit`. The same status line
+distinguishes a missing or unexecutable CLI, an update, and sign-out from
+“Codex is taking long to start. Try again.” (also for Claude). A CLI that exits
+during setup shows the first usable line of its error. If a signed-in CLI
+cannot load models, the picker keeps its last good catalog for that account.
+Without a previous catalog the row says “Could not load Codex models. Try
+again.” instead of showing an empty list as a valid catalog. Startup
+diagnostics in the Runner log contain the step, elapsed milliseconds and
+program path, without CLI output or launch settings.
 
 ## If you change X, check Y
 

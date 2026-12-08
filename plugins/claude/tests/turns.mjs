@@ -105,7 +105,7 @@ try {
         folder,
         agentId: "claude",
       });
-      assert.equal(outdated.kind, "NotInstalled");
+      assert.equal(outdated.kind, "UpdateRequired");
       assert.equal(outdated.data.updateRequired, "Claude needs Claude Code 2.1.330 or later.");
       assert.equal(await Bun.file(join(folder, "isolated-home")).exists(), false);
       await launch.set(auth, ["--permission-mode=default"]);
@@ -267,9 +267,21 @@ async function discovery(client) {
     await writeFile(marker, fixture);
     assert.deepEqual(readyState(await info()), [true, false], `Past loginExpiresAt: ${fixture}`);
   }
+  await writeFile(marker, "version-error");
+  const broken = await info();
+  assert.equal(broken.installed, true);
+  assert.equal(broken.problem?.message, "Claude test executable failed");
+  await writeFile(marker, "models-empty");
+  const noModels = await info();
+  assert.equal(noModels.signedIn, true);
+  assert.equal(noModels.problem?.kind, "ModelsUnavailable");
+  await writeFile(marker, "models-empty-once");
+  assert.deepEqual((await info()).models.map(({ id }) => id), ["fixture-model"]);
+  await writeFile(marker, "models-slow");
+  assert.deepEqual((await info()).models.map(({ id }) => id), ["fixture-model"]);
   await writeFile(marker, "old");
   const old = await info();
-  assert.deepEqual(readyState(old), [false, false]);
+  assert.deepEqual(readyState(old), [true, false]);
   assert.equal(old.install, "claude update");
   assert.equal(old.updateRequired, "Claude needs Claude Code 2.1.330 or later.");
   const { threadId, messageId } = await client.mutation(chat.threads.start, {
@@ -282,7 +294,7 @@ async function discovery(client) {
     folder: h.home,
     agentId: "claude",
   });
-  assert.equal(rejected.kind, "NotInstalled");
+  assert.equal(rejected.kind, "UpdateRequired");
   assert.equal(rejected.data.updateRequired, old.updateRequired);
   await rename(executable(), executable() + "-held");
   assert.deepEqual(readyState(await info()), [false, false]);

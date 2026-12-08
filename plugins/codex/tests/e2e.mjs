@@ -95,8 +95,26 @@ try {
     assert.equal(infoOut.signedIn, false);
   } else {
     await mkdir(codexHome);
+    await writeFile(status, "version-error\n");
+    const broken = await info(replayClient);
+    assert.deepEqual(
+      { installed: broken.installed, reason: broken.problem?.message },
+      { installed: true, reason: "Codex test executable failed" },
+    );
+    passed("a found Codex reports the first line of its version error");
+    await writeFile(status, "models-empty\n");
+    const noModels = await info(replayClient);
+    assert.equal(noModels.signedIn, true);
+    assert.equal(noModels.problem?.kind, "ModelsUnavailable");
+    assert.equal(noModels.problem?.message, "Could not load Codex models. Try again.");
+    await writeFile(status, "models-slow\n");
+    const slow = await info(replayClient);
+    assert.equal(slow.signedIn, true);
+    assert.equal(slow.problem, undefined);
+    assert.deepEqual(slow.models.map(({ id }) => id), ["fixture-model"]);
+    passed("slow Codex version and handshake succeed; a late, empty model response is retried");
     await writeFile(status, "old\n");
-    assert.equal((await info(replayClient)).installed, false);
+    assert.match((await info(replayClient)).updateRequired, /Codex needs Codex CLI/);
     await writeFile(status, "signed-out\n");
     assert.equal((await info(replayClient)).signedIn, false);
     await writeFile(status, "prerelease\n");
@@ -471,6 +489,7 @@ async function missingCodexPath() {
 
 async function replayExecutable() {
   const replay = join(workspace, "tests/fake-agent/program.mjs");
+  const startup = join(workspace, "tests/fake-agent/startup.mjs");
   await writeFile(
     join(path, "codex"),
     `#!/bin/sh
@@ -484,6 +503,8 @@ fi
 case "$1" in
   --version)
     case "$status" in
+      version-error) printf '%s\\n' 'Codex test executable failed' 'second line' >&2; exit 42 ;;
+      models-slow) /bin/sleep 5.5; echo 'codex-cli 0.170.0' ;;
       old) echo 'codex-cli 0.169.0' ;;
       prerelease) echo 'codex-cli 0.171.0-alpha.1' ;;
       *) echo 'codex-cli 0.170.0' ;;
@@ -493,7 +514,11 @@ case "$1" in
     # Discovery runs from HOME with the direct launcher and from the plugin
     # root's parent with Runner. A turn has its own explicit working folder.
     if [ "$PWD" -ef "$HOME" ] || [ "$PWD/home" -ef "$HOME" ]; then
-      if [ "$status" = "signed-out" ]; then tape=signed-out; else tape=info; fi
+      case "$status" in
+        models-*) exec ${shellQuote(bunPath())} ${shellQuote(startup)} codex "\${status#models-}" ;;
+        signed-out) tape=signed-out ;;
+        *) tape=info ;;
+      esac
     else
       tape="\${PWD##*/}"
     fi

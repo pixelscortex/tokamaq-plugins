@@ -7,11 +7,12 @@ import type { AuthContext } from "@tokamaq/sdk";
 import type { Info } from "../contracts";
 
 export function setupReason(agent: string, info: Info, withCommand = true): string | undefined {
-  if (info.installed && info.signedIn) return;
-  const reason = info.installed
+  if (info.problem) return info.problem.message;
+  if (!info.updateRequired && info.installed && info.signedIn) return;
+  const reason = info.updateRequired ?? (info.installed
     ? `${agent} is signed out. Sign in, then come back.`
-    : (info.updateRequired ?? `${agent} isn't installed.`);
-  const command = info.installed ? info.signIn : info.install;
+    : `${agent} isn't installed.`);
+  const command = info.installed && !info.updateRequired ? info.signIn : info.install;
   return withCommand && command ? `${reason} Run \`${command}\`.` : reason;
 }
 

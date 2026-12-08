@@ -75,7 +75,7 @@ export function refreshAgents(client: TokamaqClient): Promise<void> {
         if (JSON.stringify(agents()) !== JSON.stringify(list)) agents.set(list);
       },
       () => {
-        if (connected === client) agents.set([]);
+        // Keep this Runner's last catalog if a refresh could not reach it.
       },
     )
     .finally(() => {
@@ -124,10 +124,10 @@ export async function agentCatalog(client: TokamaqClient, threadId: string | und
 }
 
 /** Why a turn cannot run or begin, as `run:turn` fails or the row sees it. */
-export type Reason = "NoAgent" | "NotInstalled" | "SignedOut" | "Busy" | "Answered" | MachineFailure["kind"];
+export type Reason = "NoAgent" | "NotInstalled" | "UpdateRequired" | "SlowToStart" | "AgentStartFailed" | "ModelsUnavailable" | "SignedOut" | "Busy" | "Answered" | MachineFailure["kind"];
 
 /** The row's line for `reason`, naming the agent as a person sees it. */
-export function reasonLine(reason: Reason, agent: string, updateRequired?: string): string {
+export function reasonLine(reason: Reason, agent: string, detail?: string): string {
   switch (reason) {
     case "noMachine":
     case "machineOffline":
@@ -139,7 +139,15 @@ export function reasonLine(reason: Reason, agent: string, updateRequired?: strin
     case "runnerCapabilityUnavailable":
       return runnerFailureMessage(reason, "AI", "This machine can’t run this action.");
     case "NotInstalled":
-      return updateRequired ?? `${agent} isn't installed.`;
+      return `${agent} isn't installed.`;
+    case "UpdateRequired":
+      return detail ?? `Update ${agent}, then try again.`;
+    case "SlowToStart":
+      return `${agent} is taking long to start. Try again.`;
+    case "AgentStartFailed":
+      return detail ?? `Could not start ${agent}. Try again.`;
+    case "ModelsUnavailable":
+      return `Could not load ${agent} models. Try again.`;
     case "SignedOut":
       return `${agent} is signed out. Sign in, then come back.`;
     case "Busy":

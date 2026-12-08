@@ -125,13 +125,16 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
   if (!launchError) {
     try {
       const info = await infoOf(provider, true, launchSettings);
-      if (!info.installed)
-        return fail("NotInstalled", {
+      if (info.updateRequired)
+        return fail("UpdateRequired", {
           agent: provider.name,
-          ...(info.updateRequired && {
-            updateRequired: redactLaunchError(info.updateRequired, launchSettings),
-          }),
+          updateRequired: redactLaunchError(info.updateRequired, launchSettings),
         });
+      if (info.problem) {
+        const { kind, message } = info.problem;
+        return fail(kind, { agent: provider.name, message: redactLaunchError(message, launchSettings) });
+      }
+      if (!info.installed) return fail("NotInstalled", { agent: provider.name });
       if (!info.signedIn) return fail("SignedOut", { agent: provider.name });
       if (!launchSettings) {
         const { model, effort, speed, mode } = offered(info, wanted);

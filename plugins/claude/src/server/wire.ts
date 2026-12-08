@@ -1,5 +1,7 @@
 import type { CallerActionContext, RunningProcess } from "@tokamaq/sdk";
-import { agentCommand } from "@tokamaq/sdk/agent-turn";
+import {
+  failure, firstOutput, probe, remaining, SIGN_IN_CHECK_MS, spawnFailure, versionCheck,
+} from "@tokamaq-plugin/support/agent-start";
 
 export const minimumVersion = "2.1.330";
 export const speeds = { standard: "Standard", fast: "Fast" } as const;
@@ -105,17 +107,19 @@ export function open(
   args: string[],
   cwd?: string,
   env?: Readonly<Record<string, string>>,
+  path?: string,
 ) {
   // Preserve the client environment so Claude can find its executable,
   // settings and existing Keychain or file login.
-  const proc = ctx.proc(["claude", ...args], { cwd, ...(env && { env }) });
-  const exited = proc.exited.catch(() => 127);
-  // Both streams must drain, even on installs whose hooks write to stderr.
-  void (async () => {
-    for await (const _ of proc.stderr) {
-      /* never log raw CLI diagnostics or credentials */
-    }
-  })().catch(() => {});
+  const started = Date.now();
+  let proc: RunningProcess;
+  try {
+    proc = ctx.proc(["claude", ...args], { cwd, ...(env && { env }) });
+  } catch (cause) {
+    throw failure("Claude", path, "handshake", started, spawnFailure(cause) ? "NotInstalled" : "AgentStartFailed");
+  }
+  const exited = proc.exited.catch(() => -1);
+  const stderr = firstOutput(proc.stderr).catch(() => undefined);
   const send = (message: Json) => proc.write(JSON.stringify(message) + "\n");
   const control = (subtype: string) => {
     const request_id = crypto.randomUUID();
@@ -131,33 +135,25 @@ export function open(
       cancelKill();
     }
   }
-  return { proc, exited, send, control, close };
+  return { proc, exited, stderr, started, send, control, close };
 }
 
-export async function usableVersion(
-  ctx: CallerActionContext,
-  timeout = 5_000,
-  env?: Readonly<Record<string, string>>,
-) {
-  const answer = await agentCommand(ctx, ["claude", "--version"], timeout, env);
-  if (answer === "missing") return answer;
-  if (answer?.code !== 0) return;
-  const version = answer.stdout.match(/(?:^|[^\w])v?(\d+\.\d+\.\d+)\b/i)?.[1];
+export const usableVersion = versionCheck("Claude", (stdout) => {
+  const version = stdout.match(/(?:^|[^\w])v?(\d+\.\d+\.\d+)\b/i)?.[1];
   if (!version) return;
   const actual = version.split(".").map(Number);
   const minimum = minimumVersion.split(".").map(Number);
   const diff = actual.findIndex((part, index) => part !== minimum[index]);
   return diff === -1 || actual[diff] > minimum[diff] ? "ready" : "old";
-}
+});
 
-export async function signedIn(ctx: CallerActionContext, timeout = 5_000): Promise<boolean | undefined> {
-  const answer = await agentCommand(ctx, ["claude", "auth", "status"], timeout);
-  if (!answer || answer === "missing") return;
+export async function signedIn(ctx: CallerActionContext, path?: string, deadline?: number): Promise<boolean> {
+  const answer = await probe(ctx, "Claude", path, "sign-in check", ["auth", "status"], remaining(SIGN_IN_CHECK_MS, deadline));
   try {
     const { loggedIn, loginExpiresAt } = JSON.parse(answer.stdout);
     // Claude reports an explicit logout with exit 1.
     if (loggedIn === false && (answer.code === 0 || answer.code === 1)) return false;
-    if (loggedIn !== true || answer.code !== 0) return;
+    if (loggedIn !== true || answer.code !== 0) throw new Error("Claude auth status did not establish login");
     // Current Unix seconds fit in ten digits; even a millisecond deadline
     // from the year 2000 is longer than that.
     const timestamp =
@@ -170,6 +166,7 @@ export async function signedIn(ctx: CallerActionContext, timeout = 5_000): Promi
           : NaN;
     return !Number.isFinite(timestamp) || timestamp > Date.now();
   } catch {
-    // Unrecognized or absent output says nothing about the login.
+    throw failure("Claude", path, "sign-in check", answer.started, "AgentStartFailed",
+      answer.code !== 0 ? answer.firstError : undefined);
   }
 }

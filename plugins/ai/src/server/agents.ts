@@ -4,7 +4,7 @@ import { AGENT_INFO_MAX_AGE_MS, localProviderIdentity, localProviders } from "@t
 import { agent, type Agent, type Info, type LaunchSettings } from "../contracts";
 import { MAX_ICON_LENGTH } from "../shared/icon";
 
-/** What the agent row shows for an agent whose `info` failed: not usable, like a missing program. */
+/** An inconclusive probe must not count as a missing executable or a signed-out account. */
 const UNKNOWN: Info = {
   installed: false,
   signedIn: false,
@@ -61,7 +61,7 @@ export async function infoAfterStartFailure(provider: Agent): Promise<Info | und
     const result = await within(provider.info({ setupDeadline }), SETUP_PROBE_MS);
     if (
       result !== TIMED_OUT &&
-      (result.installed === false || (result.installed === true && result.signedIn === false))
+      (result.installed === false || (!result.problem && (!result.signedIn || result.updateRequired !== undefined)))
     )
       return result;
   } catch {
@@ -84,7 +84,7 @@ export async function infoOf(
   if (forTurn && cached && cached.until > Date.now()) return cached.info;
   return readInfo(provider).catch(() => {
     if (key) turnInfo.delete(key);
-    return UNKNOWN;
+    return { ...UNKNOWN, installed: true, problem: { kind: "AgentStartFailed", message: `Could not check whether ${provider.name} is ready. Try again.` } };
   });
 }
 
@@ -94,7 +94,7 @@ async function readInfo(provider: Agent): Promise<Info> {
   const info = { ...answer, speeds: answer.speeds ?? [], modes: answer.modes ?? [] };
   if (key) {
     const now = Date.now();
-    if (info.installed && info.signedIn && typeof cacheUntil === "number" && cacheUntil > now)
+    if (info.installed && info.signedIn && !info.problem && typeof cacheUntil === "number" && cacheUntil > now)
       turnInfo.set(key, { info, until: Math.min(cacheUntil, now + AGENT_INFO_MAX_AGE_MS) });
     else turnInfo.delete(key);
   }

@@ -14,7 +14,9 @@ const modelAllowlist = {
 };
 
 export function realModel(id, info) {
-  assert.ok(info?.installed, `${id} is not installed or is too old`);
+  assert.ok(!info?.problem, info?.problem?.message);
+  assert.ok(!info?.updateRequired, info?.updateRequired);
+  assert.ok(info?.installed, `${id} could not be found or executed`);
   assert.ok(info.signedIn, `${id} CLI did not report a signed-in account`);
   const model = modelAllowlist[id].map((pattern) => info.models.find(({ id }) => pattern.test(id))).find(Boolean);
   assert.ok(model, `${id} CLI offered no approved inexpensive model`);

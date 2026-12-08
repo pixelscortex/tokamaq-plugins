@@ -1,9 +1,10 @@
 import * as mcpFiles from "./mcp-files";
+import { execFailure, failure, firstLine, HANDSHAKE_MS } from "@tokamaq-plugin/support/agent-start";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import type { Run, TurnResult } from "plugin:ai/contracts";
 import { ReplyEvents } from "./events";
 import { Permissions } from "./permissions";
-import { killAfter, open, parse, speeds, streamArgs, type Frame } from "./wire";
+import { open, parse, speeds, streamArgs, type Frame } from "./wire";
 
 class MissingSession extends Error {}
 
@@ -51,8 +52,9 @@ export async function turn(
   ctx: CallerActionContext,
   run: Run,
   env?: Readonly<Record<string, string>>,
+  path?: string,
 ): Promise<TurnResult> {
-  const lifecycle = new Turn(ctx, run, env);
+  const lifecycle = new Turn(ctx, run, env, path);
   try {
     try {
       return await lifecycle.play(run.sessionId);
@@ -81,7 +83,9 @@ class Turn {
   #sessionId?: string;
   stopping = false;
 
-  constructor(ctx: CallerActionContext, run: Run, env?: Readonly<Record<string, string>>) {
+  constructor(
+    ctx: CallerActionContext, run: Run, env?: Readonly<Record<string, string>>, private readonly path?: string,
+  ) {
     this.#ctx = ctx;
     this.#run = run;
     this.#env = env;
@@ -133,7 +137,7 @@ class Turn {
     const mcp = run.mcp && await mcpFiles.claudeMcp(run.mcp);
     let wire;
     try {
-      wire = open(this.#ctx, launchArgs(run, resume, mcp), run.folder, this.#env);
+      wire = open(this.#ctx, launchArgs(run, resume, mcp), run.folder, this.#env, this.path);
     } catch (error) {
       await mcp?.close();
       throw error;
@@ -143,8 +147,12 @@ class Turn {
     this.#permissions = permissions;
     const reports = new ReplyEvents(run, permissions.stoppedTools);
     this.#reports = reports;
-    // A CLI that cannot initialize should fail promptly.
-    const cancelKill = killAfter(wire.proc, 15_000);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      wire.proc.stop("SIGKILL");
+    }, HANDSHAKE_MS);
+    const cancelKill = () => clearTimeout(timer);
     try {
       const init = wire.control("initialize");
       for await (const line of wire.proc.stdout) {
@@ -155,15 +163,30 @@ class Turn {
           run.sessionChanged(frame.session_id);
         }
         if (frame.type === "control_response" && frame.response?.request_id === init) {
-          if (frame.response.subtype !== "success") throw new Error("Claude could not initialize.");
+          if (frame.response.subtype !== "success")
+            throw failure("Claude", this.path, "handshake", wire.started, "AgentStartFailed",
+              firstLine(frame.response.error, this.#env));
           cancelKill();
           this.#start(resume);
         } else if (frame.type === "result") {
-          const done = this.#result(frame, reports, permissions.cancelSent, resume);
-          if (done) return done;
+          try {
+            const done = this.#result(frame, reports, permissions.cancelSent, resume);
+            if (done) return done;
+          } catch (error) {
+            if (this.#ready || error instanceof MissingSession || !(error instanceof Error)) throw error;
+            throw failure("Claude", this.path, "handshake", wire.started, "AgentStartFailed",
+              firstLine(error.message, this.#env));
+          }
         } else this.#report(frame, reports, permissions);
       }
-      throw new Error(`Claude quit before finishing its reply (exit ${await wire.exited}).`);
+      if (timedOut) throw failure("Claude", this.path, "handshake", wire.started, "SlowToStart");
+      const code = await wire.exited;
+      if (!this.#ready) {
+        const stderr = await wire.stderr;
+        throw failure("Claude", this.path, "handshake", wire.started,
+          execFailure("claude", code, stderr) ? "NotInstalled" : "AgentStartFailed", firstLine(stderr, this.#env));
+      }
+      throw new Error(`Claude quit before finishing its reply (exit ${code}).`);
     } finally {
       cancelKill();
       this.#ready = false;

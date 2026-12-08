@@ -4,7 +4,7 @@ import type { Run, TurnResult } from "plugin:ai/contracts";
 import { approvals } from "./approvals";
 import { turnHelpers } from "./helpers";
 import { turnReports } from "./reports";
-import { AppServer, isRecord, RpcError, type Event } from "./rpc";
+import { AppServer, isMissingRollout, isRecord, type Event } from "./rpc";
 
 type Thread = {
   thread: { id: string };
@@ -21,12 +21,13 @@ export async function codexTurn(
   ctx: CallerActionContext,
   run: Run,
   launch?: ConstructorParameters<typeof AppServer>[2],
+  path?: string,
 ): Promise<TurnResult> {
   const mcp = run.mcp && codexMcp(run.mcp);
   const app = new AppServer(ctx, run.folder, mcp ? {
     args: [...(launch?.args ?? []), ...mcp.args],
     env: { ...(launch?.env ?? process.env), ...mcp.env } as Record<string, string>,
-  } : launch);
+  } : launch, path);
   const controls = registerTurnControls(app, run);
   let mustFlushSession = false;
   try {
@@ -50,7 +51,7 @@ export async function codexTurn(
     // Once the turn is submitted Codex may record it before any event
     // arrives, so a failure from here on waits for the app-server to exit.
     mustFlushSession = true;
-    const { turn } = await app.call<{ turn: Turn }>("turn/start", turnSettings(run, thread));
+    const { turn } = await app.startupCall<{ turn: Turn }>("turn/start", turnSettings(run, thread));
     controls.bind({ sessionId, turnId: turn.id });
     return await waitForTurn(app, run, sessionId, turn, resumed, early, controls);
   } finally {
@@ -202,7 +203,7 @@ async function openThread(app: AppServer, run: Run) {
   };
   if (run.sessionId) {
     try {
-      const thread = await app.call<Thread>("thread/resume", {
+      const thread = await app.startupCall<Thread>("thread/resume", {
         ...options,
         threadId: run.sessionId,
         excludeTurns: true,
@@ -211,19 +212,12 @@ async function openThread(app: AppServer, run: Run) {
     } catch (cause) {
       run.sessionChanged(undefined);
       // Starting again after any other error could drop history or hide a policy failure.
-      if (
-        !(
-          cause instanceof RpcError &&
-          cause.code === -32600 &&
-          /^no rollout found for thread id\b/i.test(cause.message)
-        )
-      )
-        throw cause;
+      if (!isMissingRollout(cause)) throw cause;
     }
   }
-  const thread = await app.call<Thread>("thread/start", options);
+  const thread = await app.startupCall<Thread>("thread/start", options);
   if (run.history.length) {
-    await app.call("thread/inject_items", {
+    await app.startupCall("thread/inject_items", {
       threadId: thread.thread.id,
       items: run.history.map(({ role, name, text }) => ({
         type: "message",
