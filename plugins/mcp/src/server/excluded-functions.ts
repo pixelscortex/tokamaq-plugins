@@ -9,6 +9,7 @@ const excludedModules: ReadonlySet<string> = new Set([
   "ai/run", // Only the app starts, steers, stops and answers questions for a running turn.
   "ai/turns", // The turn controller owns its queue, state and logs.
   "ai/liveness", // Only the turn controller sends heartbeats and releases the turn.
+  "ai/working", // Only the window can list or stop the turns it owns.
 ]);
 
 const excludedFunctions: ReadonlySet<string> = new Set([

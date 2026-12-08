@@ -56,6 +56,7 @@ test("settings can enable writes but never reintroduce exclusions", () => {
     fn("ai/run:turn", "action"),
     fn("ai/turns:finish", "mutation"),
     fn("ai/liveness:beat", "mutation"),
+    fn("ai/working:stopAll", "action"),
     fn("basic-auth/accounts:read"),
     fn("agent-proxy/sets:turnKey", "action"),
     fn("ai-profiles/profiles:list"),
