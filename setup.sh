@@ -81,6 +81,8 @@ links=(
 )
 # From deps/, not from the checkout.
 own=(
+  "@modelcontextprotocol/client" "deps/node_modules/@modelcontextprotocol/client"
+  "@modelcontextprotocol/server" "deps/node_modules/@modelcontextprotocol/server"
   "marked" "deps/node_modules/marked"
   "@tokamaq-plugin/support" "deps/node_modules/@tokamaq-plugin/support"
 )
