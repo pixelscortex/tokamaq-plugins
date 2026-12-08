@@ -2,7 +2,7 @@
 /// <reference path="./svg.d.ts" />
 import { stat } from "node:fs/promises";
 import { withAgentLaunch } from "@tokamaq/sdk/agent-launch";
-import { agentDiscovery, discoverCatalog, discoveryScope, DISCOVERY_MS, interruptibleLaunch, locate, remaining, recordStartupFailure, StartFailure, versionCheck } from "@tokamaq-plugin/support/agent-start";
+import { createAgentInfo, discoverCatalog, DISCOVERY_MS, interruptibleLaunch, locate, remaining } from "@tokamaq-plugin/support/agent-start";
 import { action, provide, type CallerActionContext } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
 import { killAfter, minimumVersion, open, parse, parseVersion, signedIn, speeds, streamArgs } from "./wire";
@@ -11,72 +11,43 @@ import * as mcpFiles from "./mcp-files";
 // The agent's mark, vendored from LobeHub icons (MIT; see icons/LICENSE.md).
 import icon from "./icons/claude.svg" with { type: "text" };
 
-const usableVersion = versionCheck("Claude", parseVersion);
-const updateRequired = `Claude needs Claude Code ${minimumVersion} or later. Update Claude, then try again.`;
-const setup = { install: "curl -fsSL https://claude.ai/install.sh | bash", signIn: "claude auth login" };
-const noCatalog = { models: [], modes: [], speeds: [] } as const;
-
-async function claudeInfo(
-  ctx: CallerActionContext,
-  setupDeadline?: number,
-  env?: Readonly<Record<string, string>>,
-  startupDeadline?: number,
-  preferRemembered = false,
-): Promise<ai.Info> {
-  const deadline = setupDeadline ?? startupDeadline ?? Date.now() + DISCOVERY_MS;
-  const path = await locate("Claude", stat, env, deadline);
-  const available = { ...setup, ...noCatalog, installed: true, signedIn: false };
-  const checkVersion = async (end: number) => {
-    const version = await usableVersion(ctx, path, end, env, stat);
-    return version === "old" ? { ...available, install: "claude update", updateRequired } : undefined;
-  };
-  if (env) return await checkVersion(deadline) ?? { ...available, signedIn: true };
-  const scope = await discoveryScope("Claude", path, stat, deadline);
-  if (preferRemembered) {
-    const answer = discovery.remembered(scope);
-    if (answer) return { ...answer, remembered: true };
-  }
-  return discovery.read(scope, path, async (report, end) => {
+const readClaudeInfo = createAgentInfo<ai.Info>({
+  name: "Claude",
+  unavailable: {
+    install: "curl -fsSL https://claude.ai/install.sh | bash",
+    signIn: "claude auth login",
+    models: [],
+    modes: [],
+    speeds: [],
+    installed: false,
+    signedIn: false,
+  },
+  stat,
+  parseVersion,
+  outdated: {
+    install: "claude update",
+    updateRequired: `Claude needs Claude Code ${minimumVersion} or later. Update Claude, then try again.`,
+  },
+  async discover(ctx, path, end, available, report) {
     await mcpFiles.sweep().catch(() => {});
-    const old = await checkVersion(end);
-    if (old) {
-      report(undefined, old);
-      return old;
-    }
     const ready = await signedIn(ctx, path, end);
     const answer = { ...available, signedIn: Boolean(ready) };
     report(ready?.identity, answer);
     if (!ready) return answer;
     return { ...answer, ...(await discoverCatalog("Claude", path, end, (listDeadline) => choices(ctx, path, listDeadline))) };
-  }, { deadline, setup: setupDeadline !== undefined, signal: ctx.signal });
-}
+  },
+});
 
-const discovery = agentDiscovery<ai.Info>("Claude");
 const info = action({
   on: "caller",
-  handler: async (
+  handler: (
     ctx,
-    { setupDeadline, startupDeadline, launchSettings, preferRemembered }: Parameters<ai.Agent["info"]>[0],
-  ): Promise<ai.Info> => {
-    try {
-      return await (launchSettings
-        ? withAgentLaunch(launchSettings, "claude", ({ env }) => claudeInfo(ctx, setupDeadline, env, startupDeadline))
-        : claudeInfo(ctx, setupDeadline, undefined, startupDeadline, preferRemembered));
-    } catch (error) {
-      if (!(error instanceof StartFailure)) throw error;
-      if (ctx.signal?.aborted) throw error;
-      if (startupDeadline !== undefined) recordStartupFailure(error);
-      if (error.kind === "NotInstalled") return { ...setup, ...noCatalog, installed: false, signedIn: false };
-      if (setupDeadline !== undefined) throw error;
-      return {
-        ...setup,
-        ...noCatalog,
-        installed: true,
-        signedIn: error.kind === "ModelsUnavailable",
-        problem: { kind: error.kind, message: error.message, ...(error.account && { account: true }) },
-      };
-    }
-  },
+    { launchSettings, ...opts }: Parameters<ai.Agent["info"]>[0],
+  ): Promise<ai.Info> => readClaudeInfo(
+    ctx,
+    opts,
+    launchSettings ? (fn) => withAgentLaunch(launchSettings, "claude", ({ env }) => fn(env)) : undefined,
+  ),
 });
 
 /**
@@ -152,24 +123,17 @@ async function choices(ctx: CallerActionContext, path?: string, deadline?: numbe
 
 const start = action({
   on: "caller",
-  handler: async (ctx, run: ai.Run) => {
-    try {
-      return await interruptibleLaunch<ai.Run, ai.TurnResult>(run, async (launch) => {
-        const startTurn = async (env?: Readonly<Record<string, string>>) => {
-          const path = await locate("Claude", stat, env, run.startupDeadline);
-          if (env && !env.ANTHROPIC_API_KEY?.trim() && !env.ANTHROPIC_AUTH_TOKEN?.trim())
-            throw new Error("Claude launch settings must provide ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN. Check the profile settings, then try again.");
-          return launch((active) => turn(ctx, active, env, path));
-        };
-        return run.launchSettings
-          ? withAgentLaunch(run.launchSettings, "claude", ({ env }) => startTurn(env))
-          : startTurn();
-      });
-    } catch (error) {
-      recordStartupFailure(error);
-      throw error;
-    }
-  },
+  handler: (ctx, run: ai.Run) => interruptibleLaunch<ai.Run, ai.TurnResult>(run, (launch) => {
+    const startTurn = async (env?: Readonly<Record<string, string>>) => {
+      const path = await locate("Claude", stat, env, run.startupDeadline);
+      if (env && !env.ANTHROPIC_API_KEY?.trim() && !env.ANTHROPIC_AUTH_TOKEN?.trim())
+        throw new Error("Claude launch settings must provide ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN. Check the profile settings, then try again.");
+      return launch((active) => turn(ctx, active, env, path));
+    };
+    return run.launchSettings
+      ? withAgentLaunch(run.launchSettings, "claude", ({ env }) => startTurn(env))
+      : startTurn();
+  }),
 });
 
 export default provide(ai.agent, { id: "claude", name: "Claude", icon, info, start });

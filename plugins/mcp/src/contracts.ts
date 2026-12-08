@@ -13,4 +13,3 @@ export interface McpSource {
 }
 
 export const mcpSource = contract<McpSource>("mcp-source", { on: "caller", dataMethods: true });
-export const mcpServerSource = contract<McpSource>("mcp-source-server", { on: "server" });

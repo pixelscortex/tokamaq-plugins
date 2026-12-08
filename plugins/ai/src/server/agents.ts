@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { action, TIMED_OUT, v, within } from "@tokamaq/sdk";
-import { AGENT_INFO_MAX_AGE_MS, localProviderIdentity, localProviders } from "@tokamaq/sdk/agent-turn";
+import { localProviders } from "@tokamaq/sdk/agent-turn";
 import { agent, type Agent, type Info, type LaunchSettings } from "../contracts";
 import { DISCOVERY_MS } from "@tokamaq-plugin/support/agent-start";
 import { MAX_ICON_LENGTH } from "../shared/icon";
@@ -50,12 +50,9 @@ export const list = action({
   },
 });
 
-const turnInfo = new WeakMap<object, { info: Info; until: number }>();
 const SETUP_PROBE_MS = 3_000;
 
 export async function infoAfterStartFailure(provider: Agent): Promise<Info | undefined> {
-  const key = localProviderIdentity(provider);
-  if (key) turnInfo.delete(key);
   // This probe never updates the model cache. The provider invalidated its
   // discovery cache when start failed; the next picker read fetches the catalog.
   const setupDeadline = Date.now() + SETUP_PROBE_MS;
@@ -71,7 +68,7 @@ export async function infoAfterStartFailure(provider: Agent): Promise<Info | und
   }
 }
 
-/** The picker probes for account changes; turns reuse only an opted-in, fresh answer for this build. */
+/** The picker probes for account changes; turns may reuse a remembered answer when requested. */
 export async function infoOf(
   provider: Agent,
   forTurn = false,
@@ -83,24 +80,15 @@ export async function infoOf(
     // The isolated setup check never populates or reads the personal catalog cache.
     return provider.info({ launchSettings, ...(startupDeadline !== undefined && { startupDeadline }) });
   }
-  const key = localProviderIdentity(provider);
-  const cached = key && turnInfo.get(key);
-  if (forTurn && cached && cached.until > Date.now()) return cached.info;
-  return readInfo(provider, startupDeadline, preferRemembered).catch(() => {
-    if (key) turnInfo.delete(key);
-    return { ...UNKNOWN, installed: true, problem: { kind: "AgentStartFailed", message: `Could not check whether ${provider.name} is ready. Try again.` } };
-  });
-}
-
-async function readInfo(provider: Agent, startupDeadline?: number, preferRemembered = false): Promise<Info> {
-  const key = localProviderIdentity(provider);
-  const { cacheUntil, ...answer } = await provider.info({ ...(startupDeadline !== undefined && { startupDeadline }), ...(preferRemembered && { preferRemembered }) });
-  const info = { ...answer, speeds: answer.speeds ?? [], modes: answer.modes ?? [] };
-  if (key) {
-    const now = Date.now();
-    if (info.installed && info.signedIn && !info.problem && typeof cacheUntil === "number" && cacheUntil > now)
-      turnInfo.set(key, { info, until: Math.min(cacheUntil, now + AGENT_INFO_MAX_AGE_MS) });
-    else turnInfo.delete(key);
-  }
-  return info;
+  return provider.info({
+    ...(startupDeadline !== undefined && { startupDeadline }),
+    ...(preferRemembered && { preferRemembered }),
+  }).then(
+    ({ cacheUntil: _cacheUntil, ...answer }) => ({ ...answer, speeds: answer.speeds ?? [], modes: answer.modes ?? [] }),
+    () => ({
+      ...UNKNOWN,
+      installed: true,
+      problem: { kind: "AgentStartFailed", message: `Could not check whether ${provider.name} is ready. Try again.` },
+    }),
+  );
 }

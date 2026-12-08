@@ -8,7 +8,7 @@ import { providers, sourceArgs, sourceCatalog, sourceName, sourceRules } from ".
 import type { McpTool, ToolResult } from "./protocol";
 import { approved, approvedNames, reconcile, reserved, reservedNames, serverError } from "./registered-tools";
 import { registrations, type Registration, type RegistrationStore } from "./registration-store";
-import { callMs, openUpstream, privateValues, problem, problems, safeLargeReply, toolName, UpstreamError, type Upstream } from "./upstream";
+import { callMs, openUpstream, privateValues, problem, problems, safeReply, toolName, UpstreamError, type Upstream } from "./upstream";
 
 type Hub = {
   ctx: CallerActionContext;
@@ -220,8 +220,8 @@ export const callTool = internalAction({
       try {
         const bound = sourceArgs(args as JsonObject, source.tool.inputSchema, ctx.call.threadId);
         return await hub.queue.run(source.plugin, deadline, [ctx.signal, hub.controller.signal], async () => ({
-          ok: true, value: await safeLargeReply(
-            await source.implementation.callTool({ name: source.tool.name, args: bound }), [], ctx.signal),
+          ok: true, value: safeReply(
+            await source.implementation.callTool({ name: source.tool.name, args: bound }), []),
         }));
       } catch {
         return { ok: false, error: "failed" };

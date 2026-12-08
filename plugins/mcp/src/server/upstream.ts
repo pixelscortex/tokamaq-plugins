@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import type {} from "@tokamaq/sdk/web";
 import type { CallerActionContext, JsonObject, JsonValue, RunningProcess } from "@tokamaq/sdk";
-import { Client, ReadBuffer, StreamableHTTPClientTransport, serializeMessage, type Transport } from "../../portable-client.js";
+import { Client, StreamableHTTPClientTransport, type Transport } from "../../portable-client.js";
 import type { McpTool } from "./protocol";
 import type { Registration } from "./registration-store";
 import { definitionBudget, toolProblems } from "./tool-definition";
@@ -56,8 +56,9 @@ function stopWhen(signal: Cancellation, ms: number, parent?: Cancellation) {
   };
 }
 
+type RpcMessage = Parameters<NonNullable<Transport["onmessage"]>>[0];
+
 function stdio(child: RunningProcess, listBytes: (size: number) => void): Transport {
-  const parser = new ReadBuffer();
   let closed = false;
   let listId: string | number | undefined;
   return {
@@ -65,17 +66,11 @@ function stdio(child: RunningProcess, listBytes: (size: number) => void): Transp
       void (async () => {
         try {
           for await (const line of child.stdout) {
-            if (closed) break;
+            if (closed || !line.trim()) continue;
             const size = bytes.encode(line).length;
             if (size > limit) throw new UpstreamError(problems.large);
-            const buffer = Buffer.from(line + "\n");
-            Object.defineProperty(buffer, "indexOf", {
-              value: (needle: string) => Uint8Array.prototype.indexOf.call(buffer, needle.charCodeAt(0)),
-            });
-            parser.clear();
-            parser.append(buffer);
-            const message = parser.readMessage();
-            if (message) {
+            const message = JSON.parse(line) as RpcMessage;
+            if (message && typeof message === "object" && !Array.isArray(message)) {
               if (listId !== undefined && "id" in message && message.id === listId && !("method" in message)) {
                 listId = undefined;
                 if ("result" in message) listBytes(size + 1);
@@ -95,7 +90,7 @@ function stdio(child: RunningProcess, listBytes: (size: number) => void): Transp
     },
     async send(message) {
       if ("method" in message && message.method === "tools/list" && "id" in message) listId = message.id;
-      child.write(serializeMessage(message));
+      child.write(JSON.stringify(message) + "\n");
     },
     async close() {
       if (closed) return;
@@ -159,45 +154,6 @@ export function safeReply(value: unknown, secrets: readonly string[]): JsonValue
   if (secrets.some((value) => encoded.includes(JSON.stringify(value).slice(1, -1))))
     throw new UpstreamError(problems.private);
   return JSON.parse(encoded) as JsonValue;
-}
-
-const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-export async function safeLargeReply(value: unknown, secrets: readonly string[], signal: Cancellation): Promise<JsonValue> {
-  const pending: Iterator<unknown>[] = [[value].values()];
-  let visited = 0;
-  let stringLength = 0;
-  while (pending.length) {
-    const next = pending.at(-1)!.next();
-    if (next.done) {
-      pending.pop();
-      continue;
-    }
-    if (++visited > limit || pending.length > 64) throw new UpstreamError(problems.large);
-    if (visited % 4096 === 0) {
-      await pause();
-      if (signal.aborted) throw new UpstreamError(problems.timeout);
-    }
-    const value = next.value;
-    if (typeof value === "string") {
-      stringLength += value.length;
-      if (stringLength > limit) throw new UpstreamError(problems.large);
-    } else if (value && typeof value === "object") {
-      pending.push(Array.isArray(value) ? value.values() : Object.values(value).values());
-    }
-  }
-  const encoded = JSON.stringify(value);
-  if (encoded.length > limit || bytes.encode(encoded).length > limit) throw new UpstreamError(problems.large);
-  const needles = [...new Set(secrets)].map((value) => JSON.stringify(value).slice(1, -1));
-  const overlap = Math.max(0, ...needles.map((needle) => needle.length - 1));
-  const chunkSize = 64 * 1024;
-  for (let offset = 0; offset < encoded.length; offset += chunkSize) {
-    if (offset > 0) await pause();
-    if (signal.aborted) throw new UpstreamError(problems.timeout);
-    const chunk = encoded.slice(offset, offset + chunkSize + overlap);
-    if (needles.some((needle) => chunk.includes(needle))) throw new UpstreamError(problems.private);
-  }
-  return value as JsonValue;
 }
 
 type Bearer = (rejected?: string) => Promise<string | undefined>;
@@ -286,8 +242,7 @@ export async function openUpstream(
       const page = await client.request({ method: "tools/list", ...(cursor !== undefined && { params: { cursor } }) }, options);
       count += page.tools.length;
       if (count > 200) throw new UpstreamError(problems.count);
-      for (const [index, definition] of page.tools.entries()) {
-        if (index && index % 16 === 0) await pause();
+      for (const definition of page.tools) {
         if (running.signal.aborted) throw new UpstreamError(problems.timeout);
         const { name, description, inputSchema } = definition;
         const budget = definitionBudget(definition);
@@ -303,7 +258,6 @@ export async function openUpstream(
         if (cursors.has(cursor) || cursors.size >= 200) throw new UpstreamError(problems.paging);
         cursors.add(cursor);
       }
-      if (cursor !== undefined) await pause();
     } while (cursor !== undefined);
     listing = false;
     if (running.signal.aborted) throw new UpstreamError(problems.timeout);
@@ -327,7 +281,8 @@ export async function openUpstream(
           });
           if (("isError" in result && result.isError) || "inputRequests" in result)
             throw new UpstreamError(problems.call);
-          return await safeLargeReply(result, [...seen, ...secrets], call.signal);
+          if (call.signal.aborted) throw new UpstreamError(problems.timeout);
+          return safeReply(result, [...seen, ...secrets]);
         } catch (error) {
           throw new UpstreamError(problem(error, call.signal.aborted || signal.aborted ? problems.timeout : problems.call));
         } finally {
