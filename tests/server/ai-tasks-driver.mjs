@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
+import { cp, mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
-import { connect, signInMember, startServer } from "../support/harness.mjs";
 import { playbackApp } from "./playback-app.mjs";
 import { delegateCases } from "./task-playback-cases.mjs";
-import { fixtures } from "../support/mcp-fixtures.mjs";
+import { signedIn } from "./signed-in.mjs";
+import { begin as beginTurn, finish } from "./turn-functions.mjs";
+import { git, until } from "./code-sync-support.mjs";
+import { fixtures, rpc } from "../support/mcp-fixtures.mjs";
 import { redact } from "../runner/solo/tool-activity.mjs";
 import { cleanScratch } from "../support/scratch.mjs";
 
@@ -15,10 +16,10 @@ const ai = createApi("ai"), chat = createApi("chat");
 const aiProbe = ai["task-state-probe"], chatProbe = chat["task-state-probe"];
 const root = await mkdtemp(join(process.env.TOKAMAQ_TEST_TEMP ?? tmpdir(), "ai-tasks-"));
 const fixture = fixtures();
-const app = playbackApp(root, () => {}, { mcpFixture: fixture.captureUrl, delegate: true, sharedTaskFixture: true });
+const app = playbackApp(root, () => {}, { mcpFixture: fixture.captureUrl, delegate: true });
 try {
+  await directDelegation();
   await app.prepare();
-  await queuedChildStop();
   await app.startApp();
   await delegateCases({
     app, root, mcpFixture: fixture,
@@ -28,7 +29,6 @@ try {
       return output;
     },
   });
-  await restartWithUnfinishedTask();
 } catch (error) {
   console.error(redact(error.stack ?? error.message));
   process.exitCode = 1;
@@ -38,9 +38,190 @@ try {
   await cleanScratch(root);
 }
 
-async function restartWithUnfinishedTask() {
-  const client = () => app.mcp.client;
-  const folder = join(root, "fixtures");
+async function directDelegation() {
+  const h = await signedIn({
+    name: "task-functions", binary: process.env.TOKAMAQ_TEST_SERVER_BIN, plugins: ["code", "mcp"],
+    async prepare(sources) {
+      for (const [file, module, target] of [
+        ["ai-mcp-client.ts", "ai", "test-mcp-client.ts"],
+        ["ai-task-state.ts", "ai", "task-state-probe.ts"],
+        ["ai-task-probe.ts", "mcp", "task-probe.ts"],
+        ["chat-task-state.ts", "chat", "task-state-probe.ts"],
+      ]) await cp(new URL("./fixtures/" + file, import.meta.url), join(sources, module, "src/server", target));
+    },
+  });
+  const bridge = ai["test-mcp-client"];
+  const mcp = createApi("mcp");
+  try {
+    const app = await h.privateRunner("local");
+    const { client } = app;
+    const folder = await h.folder("project");
+    const withinRepo = (...args) => git(folder, ...args);
+    withinRepo("init", "--quiet", "--initial-branch=main");
+    const sourceFile = join(folder, "notes.txt");
+    await writeFile(sourceFile, "Committed notes\n");
+    withinRepo("add", "notes.txt");
+    withinRepo("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Initial");
+    await writeFile(sourceFile, "Dirty notes in the parent\n");
+
+    const names = ["delegate", "status", "cancel"];
+    const settings = () => client.query(mcp.settings.tools, {});
+    const offered = await settings();
+    const toggle = (name, enabled) => client.mutation(mcp.settings.setTool, { scope: "function", name: "ai/tasks:" + name, enabled });
+    for (const name of names) {
+      assert.equal(offered.find(({ functionName }) => functionName === "ai/tasks:" + name)?.enabled, false);
+      await toggle(name, true);
+    }
+    assert.ok(!offered.some(({ functionName }) =>
+      ["chat/threads:start", "code/worktrees:start", "code/worktree-data:begin"].includes(functionName)));
+    const start = (text, access = "full") => client.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } })
+      .then(async (thread) => ({ ...thread, ...await beginTurn(client, { ...thread, folder, access }) }));
+    const open = ({ threadId, turnId, folder: currentFolder = folder }) => client.action(bridge.open, { threadId, turnId, folder: currentFolder });
+    const close = ({ threadId }, { id }) => client.action(bridge.close, { threadId, id });
+    const endpoint = app.http + "/plugins/mcp/turn";
+    const tool = async (session, name, args) => {
+      const response = await rpc(endpoint, "tools/call", { name: "ai__tasks__" + name, arguments: args }, session);
+      assert.equal(response.status, 200);
+      assert.ok(response.result && !response.result.isError, JSON.stringify(response));
+      return JSON.parse(response.result.content[0].text);
+    };
+    const parent = await start("Parent task");
+    const askParent = await start("Ask first parent", "ask");
+    const [{ session, id }, ask] = await Promise.all([open(parent), open(askParent)]);
+    assert.ok(session && ask.session);
+    assert.deepEqual(await tool(session, "delegate", { agent: "codex", prompt: " " }),
+      { state: "refused", error: "Give the child a prompt." });
+    assert.match((await tool(session, "delegate", { agent: "codex", prompt: "😀".repeat(4097) })).error, /16 KiB/);
+    assert.match((await tool(ask.session, "delegate", { agent: "codex", prompt: "Edit", workspace: "shared" })).error, /Full access/);
+
+    const denied = async (session) => {
+      assert.deepEqual((await rpc(endpoint, "tools/list", {}, session)).result?.tools, []);
+      assert.equal((await rpc(endpoint, "tools/call", {
+        name: "ai__tasks__delegate", arguments: { agent: "codex", prompt: "No" },
+      }, session)).error?.code, -32602);
+    };
+    const refusal = async (session) => {
+      const probe = await fetch(app.http + "/plugins/mcp/task-probe", {
+        method: "POST", headers: { "Tokamaq-Caller-Grant": session.grant },
+      });
+      assert.equal(probe.status, 200);
+      return (await probe.json()).error;
+    };
+    await toggle("cancel", false);
+    await denied(session);
+    assert.match(await refusal(session), /all three delegation tools enabled/);
+    const limited = await start("Incomplete rules");
+    const limitedSession = await open(limited);
+    await denied(limitedSession.session);
+    await finish(client, limited.turnId);
+    await close(limited, limitedSession);
+    await toggle("cancel", true);
+
+    const scope = { threadId: parent.threadId, parentTurnId: parent.turnId };
+    const reserve = (workspace = "worktree", current = scope) => client.action(bridge.reserveTask, { ...current, workspace });
+    const attach = (threadId, taskId, text, workspace) => client.action(bridge.attachTask, { threadId, taskId, text, workspace });
+    const child = async (text, workspace = "worktree", current = scope) => {
+      const { taskId } = await reserve(workspace, current);
+      assert.ok(taskId);
+      return attach(current.threadId, taskId, text, workspace);
+    };
+    const a = await child("Running child");
+    const b = await child("Queued child");
+    assert.match((await reserve()).error, /two active tasks/);
+    assert.equal(await Bun.file(join(a.task.folder, "notes.txt")).text(), "Committed notes\n");
+    assert.equal((await tool(session, "status", { taskId: a.task._id })).state, "starting");
+    assert.match((await tool(ask.session, "status", { taskId: a.task._id })).error, /does not belong/);
+    assert.match((await tool(ask.session, "cancel", { taskId: a.task._id })).error, /does not belong/);
+    const taskArgs = { agent: "codex", prompt: "No" };
+    assert.match((await client.action(ai.tasks.delegate, taskArgs)).error, /running parent thread/);
+    for (const method of ["status", "cancel"])
+      assert.match((await client.action(ai.tasks[method], { taskId: a.task._id })).error, /running parent thread/);
+    await assert.rejects(client.action(ai.tasks.delegate, { ...taskArgs, threadId: parent.threadId }));
+    const turn = await beginTurn(client, { threadId: a.task.childThreadId, messageId: a.messageId, folder: a.task.folder });
+    assert.equal(turn.turnId, a.task.childTurnId);
+    assert.equal((await tool(session, "status", { taskId: a.task._id })).state, "running");
+    const childSession = await open({ threadId: a.task.childThreadId, turnId: turn.turnId, folder: a.task.folder });
+    await denied(childSession.session);
+    assert.match(await refusal(childSession.session), /child thread cannot/i);
+    await writeFile(join(a.task.folder, "notes.txt"), "Child edit\n");
+    assert.equal(await Bun.file(sourceFile).text(), "Dirty notes in the parent\n");
+
+    assert.equal((await tool(session, "cancel", { taskId: b.task._id })).state, "stopped");
+    const c = await child("Replacement child");
+    assert.equal((await tool(session, "cancel", { taskId: c.task._id })).state, "stopped");
+    const d = await child("Queued when parent stops");
+    assert.match((await reserve()).error, /already delegated four/);
+    await client.mutation(ai.turns.stop, { turnId: parent.turnId });
+    assert.equal(await client.query(ai.turns.stopRequested, { turnId: turn.turnId }), true);
+    assert.equal(await finish(client, turn.turnId), "stopped");
+    await close({ threadId: a.task.childThreadId }, childSession);
+    assert.equal(await finish(client, parent.turnId), "stopped");
+    await close(parent, { id });
+    const [reply] = await client.query(ai.turns.replies, { threadId: parent.threadId });
+    assert.deepEqual(reply.delegated.map(({ state }) => state), ["stopped", "stopped", "stopped", "stopped"]);
+    const dArgs = { threadId: d.task.childThreadId };
+    assert.equal((await client.query(ai.turns.list, dArgs))[0].state, "stopped");
+    assert.equal((await client.query(chat.messages.list, dArgs))[0].status, "cancelled");
+    assert.equal((await client.query(chat.threads.get, dArgs)).parentThreadId, parent.threadId);
+    assert.equal(await Bun.file(join(a.task.folder, "notes.txt")).text(), "Child edit\n");
+    await finish(client, askParent.turnId);
+    await close(askParent, ask);
+    for (const workspace of ["shared", "worktree"]) {
+      const turn = await start("Change access before attachment: " + workspace);
+      const turnSession = await open(turn);
+      const { taskId } = await reserve(workspace, { threadId: turn.threadId, parentTurnId: turn.turnId });
+      assert.ok(taskId);
+      await client.mutation(aiProbe.access, { turnId: turn.turnId });
+      const { task } = await attach(turn.threadId, taskId, "Child after downgrade", workspace);
+      const childScope = { threadId: task.childThreadId };
+      const childTurns = await client.query(ai.turns.list, childScope);
+      if (workspace === "shared") {
+        assert.equal(task.state, "failed");
+        assert.match(task.error, /Full access/);
+        assert.deepEqual(childTurns, []);
+        assert.equal((await client.query(chat.messages.list, childScope))[0].status, "cancelled");
+      } else {
+        assert.equal(childTurns[0].access, "ask");
+        assert.equal((await client.query(aiProbe.task, { taskId })).access, "ask");
+      }
+      await finish(client, turn.turnId);
+      await close(turn, turnSession);
+    }
+
+    const parentForWait = await start("Wait for a child to be deleted");
+    const waitSession = await open(parentForWait);
+    const current = { threadId: parentForWait.threadId, parentTurnId: parentForWait.turnId };
+    const first = await child("Delete this child", "shared", current);
+    const waiting = tool(waitSession.session, "status", { taskId: first.task._id, waitMs: 15_000 });
+    void waiting.catch(() => {});
+    assert.equal(await client.action(chat.threads.removeLocal, { threadId: first.task.childThreadId }), null);
+    const deleted = await waiting;
+    assert.equal(deleted.state, "stopped");
+    assert.equal(deleted.error, "stopped: child thread deleted");
+    for (const missing of [true, false]) {
+      const { task } = await child("Orphan this child", "shared", current);
+      await client.mutation(aiProbe.orphan, { taskId: task._id, missing });
+      const settled = await tool(waitSession.session, "status", { taskId: task._id });
+      assert.equal(settled.state, missing ? "stopped" : "failed");
+    }
+    const fourth = await child("Start after reconciliation", "shared", current);
+    assert.equal(fourth.task.state, "starting");
+    const replyAfterReconcile = (await client.query(ai.turns.replies, { threadId: current.threadId }))[0];
+    assert.equal(replyAfterReconcile.delegated.filter(({ state }) => ["starting", "running", "queued", "waiting"].includes(state)).length, 1);
+    await finish(client, parentForWait.turnId);
+    await close(parentForWait, waitSession);
+    console.log("PASS Direct delegation limits, thread and device scope, worktree isolation and Stop cascade");
+    await restartWithUnfinishedTask(h);
+    await queuedChildStop(h);
+  } finally {
+    await h.close();
+  }
+}
+
+async function restartWithUnfinishedTask(h) {
+  let app = await h.privateRunner("restart-tasks");
+  const client = () => app.client;
+  const folder = await h.folder("restart-project");
   const start = (text) => client().mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } });
   const parent = await start("Interrupted parent"), child = await start("Queued child");
   const { turnId } = await client().mutation(ai.turns.begin, {
@@ -55,9 +236,9 @@ async function restartWithUnfinishedTask() {
   });
   const childRow = async () => (await client().query(ai.turns.list, { threadId: child.threadId }))[0];
   assert.equal((await childRow()).state, "queued");
-  await app.mcp.kill();
-  await app.restartApp();
-  await app.poll("restart settles a queued child", async () => {
+  await app.runner.kill();
+  app = await h.privateRunner("restart-tasks");
+  await until("restart settles a queued child", async () => {
     await client().mutation(ai.liveness.release, { running: [] });
     return (await childRow()).state === "stopped";
   }, 25_000);
@@ -70,166 +251,150 @@ async function restartWithUnfinishedTask() {
   console.log("PASS Restart settles the unfinished delegation and preserves both thread links");
 }
 
-async function queuedChildStop() {
-  const cleanups = [], servers = [];
-  const ownerKey = randomUUID();
-  const chat = createApi("chat"), ai = createApi("ai");
-  try {
-    const address = await startServer({
-      binary: process.env.TOKAMAQ_TEST_SERVER_BIN, dir: join(root, "shared-server"),
-      pluginsDir: join(root, "plugins"), shared: true, ownerToken: ownerKey, cleanup: cleanups, servers,
-    });
-    const owner = await connect(address, { token: ownerKey, cleanup: cleanups });
-    const { key } = await signInMember(address, ownerKey, "Noor");
-    const member = await connect(address, { token: key, cleanup: cleanups });
-    const start = (text) => owner.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: root } });
-    const begin = (thread) => owner.mutation(ai.turns.begin, {
-      ...thread, folder: root, skipHistoryFit: true, agent: { id: "codex", name: "Codex" }, model: "codex",
-      access: "full", replyToken: "ab".repeat(32),
-    });
-    const parent = await start("Parent"), child = await start("Child");
-    const { turnId } = await begin(parent);
-    await owner.mutation(chat["task-state-probe"].seedChild, {
-      parentThreadId: parent.threadId, childThreadId: child.threadId, messageId: child.messageId,
-    });
-    const childTurnId = await owner.mutation(ai["task-state-probe"].seedQueued, {
-      parentTurnId: turnId, childThreadId: child.threadId, messageId: child.messageId, folder: root,
-    });
-    const childTurn = async () => (await owner.query(ai.turns.list, { threadId: child.threadId })).find(({ _id }) => _id === childTurnId);
-    assert.equal((await childTurn()).state, "queued");
-    await assert.rejects(member.mutation(chat.messages.deliver, { messageId: child.messageId, stopped: true }));
-    const chatProbe = chat["task-state-probe"];
-    const aiProbe = ai["task-state-probe"];
-    await assert.rejects(member.mutation(chatProbe.cancelPrompt, {
-      parentThreadId: parent.threadId, messageId: parent.messageId,
-    }), /not a queued prompt of the parent's task/);
-    const unavailableParent = await start("Unavailable parent"), orphan = await start("Orphan");
+async function queuedChildStop(h) {
+  const folder = await h.folder("shared-tasks");
+  const address = await h.serve("shared-server", { shared: true });
+  const owner = await h.connect(address);
+  const { key } = await h.signInMember(address, "Noor");
+  const member = await h.connect(address, { token: key });
+  const start = (text) => owner.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } });
+  const begin = (thread) => beginTurn(owner, { ...thread, folder });
+  const parent = await start("Parent"), child = await start("Child");
+  const { turnId } = await begin(parent);
+  await owner.mutation(chat["task-state-probe"].seedChild, {
+    parentThreadId: parent.threadId, childThreadId: child.threadId, messageId: child.messageId,
+  });
+  const childTurnId = await owner.mutation(ai["task-state-probe"].seedQueued, {
+    parentTurnId: turnId, childThreadId: child.threadId, messageId: child.messageId, folder,
+  });
+  const childTurn = async () => (await owner.query(ai.turns.list, { threadId: child.threadId })).find(({ _id }) => _id === childTurnId);
+  assert.equal((await childTurn()).state, "queued");
+  await assert.rejects(member.mutation(chat.messages.deliver, { messageId: child.messageId, stopped: true }));
+  const chatProbe = chat["task-state-probe"];
+  const aiProbe = ai["task-state-probe"];
+  await assert.rejects(member.mutation(chatProbe.cancelPrompt, {
+    parentThreadId: parent.threadId, messageId: parent.messageId,
+  }), /not a queued prompt of the parent's task/);
+  const unavailableParent = await start("Unavailable parent"), orphan = await start("Orphan");
+  await owner.mutation(chatProbe.seedChild, {
+    parentThreadId: unavailableParent.threadId, childThreadId: orphan.threadId, messageId: orphan.messageId,
+  });
+  await owner.mutation(chatProbe.forgetParent, { threadId: unavailableParent.threadId });
+  assert.equal(await member.query(chat.threads.get, { threadId: unavailableParent.threadId }), null);
+  await assert.rejects(member.mutation(chatProbe.cancelPrompt, {
+    parentThreadId: unavailableParent.threadId, messageId: orphan.messageId,
+  }), /Parent thread is not visible/);
+  assert.equal((await owner.query(chat.messages.list, { threadId: orphan.threadId }))[0].status, "queued");
+  console.log("PASS Queued task cancellation needs a visible parent and a related prompt");
+
+  await member.mutation(ai.turns.stop, { turnId });
+  assert.equal((await childTurn()).state, "stopped");
+  const [message] = await owner.query(chat.messages.list, { threadId: child.threadId });
+  assert.equal(message.status, "cancelled");
+  const [reply] = await owner.query(ai.turns.replies, { threadId: parent.threadId });
+  assert.equal(reply.stoppedBy.name, "Noor");
+  assert.equal(reply.delegated[0].state, "stopped");
+  console.log("PASS Another member can stop a queued child by stopping its parent");
+
+  const reservationParent = await start("Reservation parent");
+  const { turnId: parentTurnId } = await begin(reservationParent);
+  const { recent, expired } = await owner.mutation(aiProbe.expireReservation, { parentTurnId, folder });
+  assert.equal(recent.state, "starting");
+  assert.equal(expired.state, "failed");
+  assert.equal(expired.error, "Could not start the child.");
+  assert.equal((await owner.query(ai.turns.list, { threadId: reservationParent.threadId }))[0].state, "running");
+  const late = await start("Late child");
+  await owner.mutation(chatProbe.seedChild, {
+    parentThreadId: reservationParent.threadId, childThreadId: late.threadId, messageId: late.messageId,
+  });
+  const attached = await owner.mutation(aiProbe.attachLate, {
+    taskId: expired._id, threadId: reservationParent.threadId,
+    childThreadId: late.threadId, messageId: late.messageId, folder,
+  });
+  assert.equal(attached.state, expired.state);
+  assert.equal(attached.error, expired.error);
+  assert.equal(attached.finishedAt, expired.finishedAt);
+  assert.equal(attached.childThreadId, late.threadId);
+  assert.equal((await owner.query(chat.messages.list, { threadId: late.threadId }))[0].status, "cancelled");
+  assert.deepEqual(await owner.query(ai.turns.list, { threadId: late.threadId }), []);
+  console.log("PASS Stale reservations fail while the parent runs and late prompts are cancelled");
+
+  const failureParent = await start("Queued failure parent"), failureChild = await start("Queued failure child");
+  const { turnId: failureParentId } = await begin(failureParent);
+  await owner.mutation(chatProbe.seedChild, {
+    parentThreadId: failureParent.threadId, childThreadId: failureChild.threadId, messageId: failureChild.messageId,
+  });
+  const failureChildId = await owner.mutation(aiProbe.seedQueued, {
+    parentTurnId: failureParentId, childThreadId: failureChild.threadId, messageId: failureChild.messageId, folder,
+  });
+  await owner.mutation(ai.turns.failQueued, { turnId: failureChildId, error: "e".repeat(3000) + "\nignored" });
+  const [failedTurn] = await owner.query(ai.turns.list, { threadId: failureChild.threadId });
+  const [failedMessage] = await owner.query(chat.messages.list, { threadId: failureChild.threadId });
+  const [failureReply] = await owner.query(ai.turns.replies, { threadId: failureParent.threadId });
+  const failedTask = await owner.query(aiProbe.task, { taskId: failureReply.delegated[0]._id });
+  const bounded = "e".repeat(1200) + "…";
+  assert.equal(failedTurn.error, bounded, "Turn error");
+  assert.equal(failedMessage.error, bounded, "Message error");
+  assert.equal(failedTask.error, bounded, "Task error");
+  console.log("PASS Queued failure is bounded on the task, turn and message");
+
+  const summaryParent = await start("Summary parent");
+  const { turnId: summaryParentId } = await begin(summaryParent);
+  const taskPaths = Array.from({ length: 53 }, (_, i) => `changed-${String(i).padStart(2, "0")}.txt`);
+  for (const text of ["Files changed.", "😀".repeat(2200)]) {
+    const child = await start("Summary child");
     await owner.mutation(chatProbe.seedChild, {
-      parentThreadId: unavailableParent.threadId, childThreadId: orphan.threadId, messageId: orphan.messageId,
+      parentThreadId: summaryParent.threadId, childThreadId: child.threadId, messageId: child.messageId,
     });
-    await owner.mutation(chatProbe.forgetParent, { threadId: unavailableParent.threadId });
-    assert.equal(await member.query(chat.threads.get, { threadId: unavailableParent.threadId }), null);
-    await assert.rejects(member.mutation(chatProbe.cancelPrompt, {
-      parentThreadId: unavailableParent.threadId, messageId: orphan.messageId,
-    }), /Parent thread is not visible/);
-    assert.equal((await owner.query(chat.messages.list, { threadId: orphan.threadId }))[0].status, "queued");
-    console.log("PASS Queued task cancellation needs a visible parent and a related prompt");
-
-    await member.mutation(ai.turns.stop, { turnId });
-    assert.equal((await childTurn()).state, "stopped");
-    const [message] = await owner.query(chat.messages.list, { threadId: child.threadId });
-    assert.equal(message.status, "cancelled");
-    const [reply] = await owner.query(ai.turns.replies, { threadId: parent.threadId });
-    assert.equal(reply.stoppedBy.name, "Noor");
-    assert.equal(reply.delegated[0].state, "stopped");
-    console.log("PASS Another member can stop a queued child by stopping its parent");
-
-    const reservationParent = await start("Reservation parent");
-    const { turnId: parentTurnId } = await begin(reservationParent);
-    const { recent, expired } = await owner.mutation(aiProbe.expireReservation, { parentTurnId, folder: root });
-    assert.equal(recent.state, "starting");
-    assert.equal(expired.state, "failed");
-    assert.equal(expired.error, "Could not start the child.");
-    assert.equal((await owner.query(ai.turns.list, { threadId: reservationParent.threadId }))[0].state, "running");
-    const late = await start("Late child");
-    await owner.mutation(chatProbe.seedChild, {
-      parentThreadId: reservationParent.threadId, childThreadId: late.threadId, messageId: late.messageId,
+    const childId = await owner.mutation(aiProbe.seedQueued, {
+      parentTurnId: summaryParentId, childThreadId: child.threadId, messageId: child.messageId, folder,
+      branch: "summary-branch",
     });
-    const attached = await owner.mutation(aiProbe.attachLate, {
-      taskId: expired._id, threadId: reservationParent.threadId,
-      childThreadId: late.threadId, messageId: late.messageId, folder: root,
-    });
-    assert.equal(attached.state, expired.state);
-    assert.equal(attached.error, expired.error);
-    assert.equal(attached.finishedAt, expired.finishedAt);
-    assert.equal(attached.childThreadId, late.threadId);
-    assert.equal((await owner.query(chat.messages.list, { threadId: late.threadId }))[0].status, "cancelled");
-    assert.deepEqual(await owner.query(ai.turns.list, { threadId: late.threadId }), []);
-    console.log("PASS Stale reservations fail while the parent runs and late prompts are cancelled");
-
-    const failureParent = await start("Queued failure parent"), failureChild = await start("Queued failure child");
-    const { turnId: failureParentId } = await begin(failureParent);
-    await owner.mutation(chatProbe.seedChild, {
-      parentThreadId: failureParent.threadId, childThreadId: failureChild.threadId, messageId: failureChild.messageId,
-    });
-    const failureChildId = await owner.mutation(aiProbe.seedQueued, {
-      parentTurnId: failureParentId, childThreadId: failureChild.threadId, messageId: failureChild.messageId, folder: root,
-    });
-    await owner.mutation(ai.turns.failQueued, { turnId: failureChildId, error: "e".repeat(3000) + "\nignored" });
-    const [failedTurn] = await owner.query(ai.turns.list, { threadId: failureChild.threadId });
-    const [failedMessage] = await owner.query(chat.messages.list, { threadId: failureChild.threadId });
-    const [failureReply] = await owner.query(ai.turns.replies, { threadId: failureParent.threadId });
-    const failedTask = await owner.query(aiProbe.task, { taskId: failureReply.delegated[0]._id });
-    const bounded = "e".repeat(1200) + "…";
-    assert.equal(failedTurn.error, bounded, "Turn error");
-    assert.equal(failedMessage.error, bounded, "Message error");
-    assert.equal(failedTask.error, bounded, "Task error");
-    console.log("PASS Queued failure is bounded on the task, turn and message");
-
-    const summaryParent = await start("Summary parent");
-    const { turnId: summaryParentId } = await begin(summaryParent);
-    const taskPaths = Array.from({ length: 53 }, (_, i) => `changed-${String(i).padStart(2, "0")}.txt`);
-    for (const text of ["Files changed.", "😀".repeat(2200)]) {
-      const child = await start("Summary child");
-      await owner.mutation(chatProbe.seedChild, {
-        parentThreadId: summaryParent.threadId, childThreadId: child.threadId, messageId: child.messageId,
-      });
-      const childId = await owner.mutation(aiProbe.seedQueued, {
-        parentTurnId: summaryParentId, childThreadId: child.threadId, messageId: child.messageId, folder: root,
-        branch: "summary-branch",
-      });
-      const promoted = await begin(child);
-      assert.equal(promoted.turnId, childId);
-      await owner.mutation(ai.turns.write, { turnId: childId, text });
-      await owner.mutation(ai.turns.finish, { turnId: childId, state: "done", taskPaths, finishedAt: Date.now() });
-      const [reply] = await owner.query(ai.turns.replies, { threadId: summaryParent.threadId });
-      const link = reply.delegated.find(({ childThreadId }) => childThreadId === child.threadId);
-      const task = await owner.query(aiProbe.task, { taskId: link._id });
-      assert.equal(task.state, "done");
-      assert.ok(Buffer.byteLength(task.summary) <= 8192);
-      assert.ok(!task.summary.includes("\ufffd"));
-      assert.ok(task.summary.includes("summary-branch"));
-      assert.deepEqual(task.summary.split("Changed files:\n")[1]?.split("\n"), taskPaths.slice(0, 50).map((path) => JSON.stringify(path)));
-    }
-    console.log("PASS Task summary fits 8 KiB and retains 50 changed paths");
-
-    const finishing = await start("Parent finishes without waiting");
-    const { turnId: finishingId } = await begin(finishing);
-    async function childOfFinishing(text) {
-      const child = await start(text);
-      await owner.mutation(chatProbe.seedChild, {
-        parentThreadId: finishing.threadId, childThreadId: child.threadId, messageId: child.messageId,
-      });
-      const turnId = await owner.mutation(aiProbe.seedQueued, {
-        parentTurnId: finishingId, childThreadId: child.threadId, messageId: child.messageId, folder: root,
-      });
-      return { child, turnId };
-    }
-    const queued = await childOfFinishing("Still queued");
-    const running = await childOfFinishing("Already running");
-    assert.equal((await begin(running.child)).turnId, running.turnId);
-    assert.equal(await owner.mutation(ai.turns.finish, { turnId: finishingId, state: "done", finishedAt: Date.now() }), "done");
-    const [finished] = await owner.query(ai.turns.replies, { threadId: finishing.threadId });
-    assert.deepEqual(finished.delegated.map(({ state }) => state), ["stopped", "stopped"]);
-    assert.equal((await owner.query(ai.turns.list, { threadId: queued.child.threadId }))[0].state, "stopped");
-    assert.equal((await owner.query(chat.messages.list, { threadId: queued.child.threadId }))[0].status, "cancelled");
-    assert.equal(await owner.query(ai.turns.stopRequested, { turnId: running.turnId }), true);
-    assert.equal(await owner.mutation(ai.turns.finish, { turnId: running.turnId, state: "done", finishedAt: Date.now() }), "stopped");
-    console.log("PASS Finishing a parent cancels queued children and requests Stop for running children");
-
-    const remember = (agentId, model, onlyIfMissing) =>
-      owner.mutation(ai.choices.rememberModel, { agentId, model, ...(onlyIfMissing && { onlyIfMissing }) });
-    await remember("codex", "newer", false);
-    await remember("codex", "legacy", true);
-    await remember("claude", "legacy", true);
-    assert.equal(await owner.query(aiProbe.deviceModel, { agentId: "codex" }), "newer");
-    assert.equal(await owner.query(aiProbe.deviceModel, { agentId: "claude" }), "legacy");
-    console.log("PASS Preference migration inserts without overwriting a newer choice");
-  } finally {
-    for (const close of cleanups.reverse()) await close();
-    for (const server of servers) {
-      server.kill();
-      await server.exited;
-    }
+    const promoted = await begin(child);
+    assert.equal(promoted.turnId, childId);
+    await owner.mutation(ai.turns.write, { turnId: childId, text });
+    await owner.mutation(ai.turns.finish, { turnId: childId, state: "done", taskPaths, finishedAt: Date.now() });
+    const [reply] = await owner.query(ai.turns.replies, { threadId: summaryParent.threadId });
+    const link = reply.delegated.find(({ childThreadId }) => childThreadId === child.threadId);
+    const task = await owner.query(aiProbe.task, { taskId: link._id });
+    assert.equal(task.state, "done");
+    assert.ok(Buffer.byteLength(task.summary) <= 8192);
+    assert.ok(!task.summary.includes("\ufffd"));
+    assert.ok(task.summary.includes("summary-branch"));
+    assert.deepEqual(task.summary.split("Changed files:\n")[1]?.split("\n"), taskPaths.slice(0, 50).map((path) => JSON.stringify(path)));
   }
+  console.log("PASS Task summary fits 8 KiB and retains 50 changed paths");
+
+  const finishing = await start("Parent finishes without waiting");
+  const { turnId: finishingId } = await begin(finishing);
+  async function childOfFinishing(text) {
+    const child = await start(text);
+    await owner.mutation(chatProbe.seedChild, {
+      parentThreadId: finishing.threadId, childThreadId: child.threadId, messageId: child.messageId,
+    });
+    const turnId = await owner.mutation(aiProbe.seedQueued, {
+      parentTurnId: finishingId, childThreadId: child.threadId, messageId: child.messageId, folder,
+    });
+    return { child, turnId };
+  }
+  const queued = await childOfFinishing("Still queued");
+  const running = await childOfFinishing("Already running");
+  assert.equal((await begin(running.child)).turnId, running.turnId);
+  assert.equal(await owner.mutation(ai.turns.finish, { turnId: finishingId, state: "done", finishedAt: Date.now() }), "done");
+  const [finished] = await owner.query(ai.turns.replies, { threadId: finishing.threadId });
+  assert.deepEqual(finished.delegated.map(({ state }) => state), ["stopped", "stopped"]);
+  assert.equal((await owner.query(ai.turns.list, { threadId: queued.child.threadId }))[0].state, "stopped");
+  assert.equal((await owner.query(chat.messages.list, { threadId: queued.child.threadId }))[0].status, "cancelled");
+  assert.equal(await owner.query(ai.turns.stopRequested, { turnId: running.turnId }), true);
+  assert.equal(await owner.mutation(ai.turns.finish, { turnId: running.turnId, state: "done", finishedAt: Date.now() }), "stopped");
+  console.log("PASS Finishing a parent cancels queued children and requests Stop for running children");
+
+  const remember = (agentId, model, onlyIfMissing) =>
+    owner.mutation(ai.choices.rememberModel, { agentId, model, ...(onlyIfMissing && { onlyIfMissing }) });
+  await remember("codex", "newer", false);
+  await remember("codex", "legacy", true);
+  await remember("claude", "legacy", true);
+  assert.equal(await owner.query(aiProbe.deviceModel, { agentId: "codex" }), "newer");
+  assert.equal(await owner.query(aiProbe.deviceModel, { agentId: "claude" }), "legacy");
+  console.log("PASS Preference migration inserts without overwriting a newer choice");
 }

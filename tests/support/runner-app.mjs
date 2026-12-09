@@ -21,8 +21,8 @@ const ping = createApi("abc").hello.ping;
 const terminal = new Set(["done", "stopped", "failed", "interrupted"]);
 const mainIds = ["chat", "ai", "code", "claude", "codex"];
 
-export function runnerApp(root, onLogLine, { launch, removeSignIn = false, pluginReload = false, mcpFixture, proxy = false, auditMcp = true, delegate = false, taskFixtures = false, proxyTiming = false, sharedTaskFixture = false } = {}) {
-  const ids = mcpFixture ? [...mainIds, "mcp", ...(sharedTaskFixture ? ["basic-auth"] : [])] : mainIds;
+export function runnerApp(root, onLogLine, { launch, removeSignIn = false, pluginReload = false, mcpFixture, proxy = false, auditMcp = true, delegate = false, taskFixtures = false, proxyTiming = false } = {}) {
+  const ids = mcpFixture ? [...mainIds, "mcp"] : mainIds;
   const home = join(root, "home");
   const plugins = join(root, "plugins");
   const env = {
@@ -131,27 +131,6 @@ export function runnerApp(root, onLogLine, { launch, removeSignIn = false, plugi
           audit + 'if (await stat(process.env.TOKAMAQ_APP_DATA_DIR + "/fail-proxy-hub").catch(() => null)) throw new Error("Fixture hub startup failure");\n      ' + marker)}`);
       }
       if (delegate) await cp(join(import.meta.dirname, "../server/fixtures/ai-task-probe.ts"), join(mcpServer, "task-probe.ts"));
-      if (sharedTaskFixture)
-        await cp(join(import.meta.dirname, "../server/fixtures/chat-task-state.ts"),
-          join(sources, "chat", "src", "server", "task-state-probe.ts"));
-      if (taskFixtures) {
-        const aiServer = join(sources, "ai", "src", "server");
-        await cp(join(import.meta.dirname, "../server/fixtures/ai-task-state.ts"), join(aiServer, "task-state-probe.ts"));
-        const tasks = join(aiServer, "tasks.ts");
-        const source = await readFile(tasks, "utf8");
-        const marker = 'const { threadId: childThreadId, messageId, folder } = child;';
-        assert.ok(source.includes(marker));
-        await writeFile(tasks, `import { stat, writeFile } from "node:fs/promises";
-${source.replace(marker, marker + `
-      if (text.startsWith("TASK-ATTACH-HOLD")) {
-        const root = process.env.TOKAMAQ_APP_DATA_DIR;
-        await writeFile(root + "/task-attach", childThreadId);
-        while (!await stat(root + "/task-attach-go").catch(() => null)) {
-          if (ctx.signal.aborted) throw new Error("Task fixture cancelled");
-          await new Promise((resolve) => setTimeout(resolve, 20));
-        }
-      }`)}`);
-      }
       await appendFile(join(mcpServer, "api.ts"), '\nexport { count, endedWithoutClose, expire, fullGrants, grantOnce, sessionOwner } from "./session-probe";\n');
       for (const id of ids) buildPlugin(join(sources, id), process.execPath, env);
       const probe = join(sources, "mcp-probe");
