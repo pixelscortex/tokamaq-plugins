@@ -1,0 +1,18 @@
+plugins/ai/DESIGN.md
+  h_51b7a781d7f2c3 123-126
+plugins/ai/src/client/ui/agent-picker.tsx
+  h_51b7a781d7f2c3 347-351
+plugins/ai/tests/agent-row.test.tsx
+  h_51b7a781d7f2c3 660-689
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "530d371e12b21f67349c8e3b35d88ba867f18d70",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
