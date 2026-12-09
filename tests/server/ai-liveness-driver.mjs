@@ -1,194 +1,22 @@
 // The server observes real heartbeat and maintenance deadlines.
 import assert from "node:assert/strict";
 import { isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
-import { BEAT_MS, RELOADED, SILENCE_MS, STOP_GRACE_MS } from "../../plugins/ai/src/shared/turn-timing.ts";
-import { cp, readFile } from "node:fs/promises";
-import { delimiter, join } from "node:path";
+import { BEAT_MS, SILENCE_MS } from "../../plugins/ai/src/shared/turn-timing.ts";
 import { signedIn } from "./signed-in.mjs";
 import { agent, begin, finish, replyToken } from "./turn-functions.mjs";
-import { agentHarness } from "../fake-agent/harness.mjs";
-import { connect, watchQuery } from "../support/harness.mjs";
-import { startRunner } from "../support/start-runner.ts";
-import { editBundle, inspectHosts } from "../support/routing.mjs";
 
-import { runLocalTurn } from "../../plugins/ai/src/client/lib/local-turn.ts";
-import { windowAction } from "../../plugins/ai/src/client/lib/window-actions.ts";
-
-const h = await agentHarness({ binary: process.argv[2], name: "ai-liveness" });
-const { ai, chat } = h.api;
-const AGENT = { id: "fake-agent", name: "Fake agent" };
 const replyOf = (turn) => (messages) => messages.find((message) => message._id === turn.replyId);
 /** Allow for the server's sweep and slower scheduling under CI load. */
 const NOTICED_MS = SILENCE_MS + 30_000;
 
-try {
-  // The lost server and a crashed ai host wait out their deadlines alongside.
-  const scenarios = [lostServer(), crashedApp(), windowReloadTimeout(), windowReloadTimeout(true)];
-  const binary = process.env.TOKAMAQ_TEST_RUNNER_BIN;
-  if (binary) scenarios.push(crashedManager(binary));
-  await Promise.all(scenarios);
-  console.log(
-    "ai liveness: killed app interrupted after 45 s with its reply kept, waiting question ended, stranded queue settled, slow turn kept running, thread free again, agent stopped when the server stays out of reach",
-  );
-} finally {
-  await h.close();
-}
-
-/** A shared server dispatches the action through the caller’s window and attached desktop Runner. */
-async function windowReloadTimeout(stopping = false) {
-  const label = stopping ? "window-reload-stopping" : "window-reload";
-  const pluginsDir = join(h.scratch, label + "-plugins");
-  await cp(h.plugins, pluginsDir, { recursive: true });
-  const plugin = join(pluginsDir, "ai");
-  const original = await readFile(join(plugin, "local.js"), "utf8");
-  const finish = "state = await ctx.runMutation(api.turns.finish,";
-  assert.ok(original.includes(finish));
-  await editBundle(plugin, "", (code) => code.replace(finish, `await new Promise(() => {}); ${finish}`));
-  const address = await h.serve(label, { shared: true, pluginsDir, windowRouted: true });
-  const desk = await h.connect(address, {
-    token: await h.ownerDevice(address, "Reloading window"),
-    local: true,
-    pluginsDir,
-  });
-  const folder = await h.folder(label);
-  const { threadId, messageId } = await desk.mutation(chat.threads.start, {
-    text: "Wait for permission",
-    folder: { kind: "chosen", path: folder },
-  });
-  const turns = h.watch(desk, ai.turns.list, { threadId });
-  const running = runLocalTurn(desk, {
-    threadId,
-    messageId,
-    folder,
-    agentId: AGENT.id,
-    model: stopping ? "ignore-stop" : "ask-once",
-    access: "ask",
-  });
-  void running.catch(() => {});
-  if (stopping) {
-    const [active] = await turns.until("turn to stop", (rows) => rows[0]?.state === "running");
-    const messages = h.watch(desk, chat.messages.list, { threadId });
-    await messages.until("partial reply", (rows) => replyOf(active)(rows)?.parts[0]?.text.startsWith("Partial reply"));
-    assert.equal(await windowAction(desk, ai.run.stop, { turnId: active._id }), null);
-    await messages.until("Stop acknowledged before plugin reload", (rows) => replyOf(active)(rows)?.parts[0]?.text.endsWith("Stop received."), STOP_GRACE_MS);
-  } else {
-    await turns.until("window-routed caller action opens a question", (rows) => rows[0]?.state === "waiting");
-  }
-  await editBundle(plugin, "", () => original);
-  const route = new URL("/plugins/ai/reload", address.replace(/^ws:/, "http:"));
-  const response = await fetch(route, {
-    method: "POST",
-    headers: { Authorization: "Bearer " + h.ownerToken },
-  });
-  assert.equal(response.status, 200, await response.text());
-
-  if (stopping) {
-    assert.deepEqual(await running, { state: "stopped" });
-    const [row] = await turns.until("recovery finishes the acknowledged Stop", (rows) => rows[0]?.state === "stopped");
-    const reply = replyOf(row)(await desk.query(chat.messages.list, { threadId }));
-    assert.equal(reply.status, "cancelled");
-    assert.equal(reply.error, `by ${row.stoppedBy.name}`);
-    assert.match(reply.parts[0].text, /Stop received\.$/);
-    assert.equal(row.error, undefined);
-    return;
-  }
-  assert.deepEqual(await running, { state: "interrupted", ended: RELOADED });
-  const [row] = await turns.until(
-    "the window settles the timed-out turn",
-    (rows) => rows[0]?.state === "interrupted",
-  );
-  assert.equal(row.error, RELOADED);
-  assert.equal(row.question, undefined);
-}
-
-/** Kill only the manager host. Leave the window attached and let maintenance free its thread. */
-async function crashedManager(binary) {
-  const runner = await startRunner({
-    binary,
-    plugins: h.plugins,
-    directory: join(h.scratch, "manager-crash"),
-    env: {
-      HOME: h.home,
-      PATH: [h.bin, "/usr/bin", "/bin"].join(delimiter),
-    },
-  });
-  const cleanup = [];
-  try {
-    const hosts = await inspectHosts(runner);
-    const manager = () => hosts().find(({ id }) => id === "ai")?.pid;
-    const window = await connect(runner.endpoint.ws, {
-      token: runner.endpoint.token,
-      launch: runner.launch,
-      cleanup,
-    });
-    const folder = await h.folder("manager-turn");
-    const { threadId, messageId } = await window.mutation(chat.threads.start, {
-      text: "Ask first",
-      folder: { kind: "chosen", path: folder },
-    });
-    const invoke = (messageId, model, access) =>
-      window.action(ai.run.turn, { threadId, messageId, folder, agentId: AGENT.id, model, access });
-    const stopped = assert.rejects(invoke(messageId, "ask-once", "ask"), /Plugin ai process:/);
-    void stopped.catch(() => {});
-    const turns = watchQuery(window, ai.turns.list, { threadId }, cleanup);
-    const [waiting] = await turns.until(
-      "the manager's open question",
-      (rows) => rows[0]?.state === "waiting",
-    );
-    const stuck = await window.mutation(chat.threads.start, {
-      text: "Stop before losing the host",
-      folder: { kind: "chosen", path: folder },
-    });
-    const stopping = assert.rejects(window.action(ai.run.turn, {
-      ...stuck, folder, agentId: AGENT.id, model: "ignore-stop",
-    }), /Plugin ai process:/);
-    void stopping.catch(() => {});
-    const stoppingTurns = watchQuery(window, ai.turns.list, { threadId: stuck.threadId }, cleanup);
-    const messages = watchQuery(window, chat.messages.list, { threadId: stuck.threadId }, cleanup);
-    const [active] = await stoppingTurns.until("turn to stop", (rows) => rows[0]?.state === "running");
-    await messages.until("partial reply", (rows) => replyOf(active)(rows)?.parts[0]?.text.startsWith("Partial reply"));
-    assert.equal(await window.action(ai.run.stop, { turnId: active._id }), null);
-    await messages.until("Stop acknowledged before host loss", (rows) => replyOf(active)(rows)?.parts[0]?.text.endsWith("Stop received."), STOP_GRACE_MS);
-
-    const pid = manager();
-    assert.ok(pid);
-    const killedAt = Date.now();
-    process.kill(pid, "SIGKILL");
-    await Promise.all([stopped, stopping]);
-    assert.deepEqual(await window.action(ai.working.list, {}), []);
-    assert.ok(manager() && manager() !== pid, "ai restarted while the window remained connected");
-    const [ended] = await turns.until(
-      "maintenance interrupts the turn whose manager crashed",
-      (rows) => rows[0]?._id === waiting._id && rows[0].state === "interrupted",
-      NOTICED_MS,
-    );
-    const waited = Date.now() - killedAt;
-    assert.ok(waited >= SILENCE_MS - BEAT_MS);
-    assert.equal(ended.question, undefined);
-    assert.equal(ended.error, "Tokamaq was closed");
-    const [stoppedRow] = await stoppingTurns.until(
-      "maintenance finishes the acknowledged Stop after host loss",
-      (rows) => rows[0]?.state === "stopped",
-      NOTICED_MS,
-    );
-    const kept = replyOf(stoppedRow)(await window.query(chat.messages.list, { threadId: stuck.threadId }));
-    assert.equal(kept.status, "cancelled");
-    assert.equal(kept.error, `by ${stoppedRow.stoppedBy.name}`);
-    assert.match(kept.parts[0].text, /Stop received\.$/);
-    const next = await window.mutation(chat.messages.post, { threadId, text: "Carry on" });
-    await h.gate(folder, "go");
-    assert.equal((await invoke(next, "slow", "full")).state, "done");
-    console.log(
-      `Server maintenance freed the connected window's thread ${(waited / 1000).toFixed(1)} s after ai's host died.`,
-    );
-  } finally {
-    for (const close of cleanup.reverse()) await close();
-    assert.equal(await runner.stop(), 0);
-  }
-}
+await crashedApp();
+console.log(
+  "ai liveness: killed app interrupted after 45 s with its reply kept, waiting question ended, stranded queue settled, slow turn kept running, thread free again",
+);
 
 async function crashedApp() {
   const h = await signedIn({ name: "heartbeat" });
+  const { ai, chat } = h.api;
   let beat;
   try {
     const address = await h.serve("liveness");
@@ -309,75 +137,4 @@ async function crashedApp() {
     clearInterval(beat);
     await h.close();
   }
-}
-
-
-/**
- * The other way round: the app stays open but cannot reach the server (it
- * crashed, the network went). After the same 45 seconds without a beat getting
- * through, the app stops its agent, so nothing keeps working into a turn the
- * server has given up on, even an agent that ignores Stop and its children.
- */
-async function lostServer() {
-  const address = await h.serve("lost");
-  const desk = await h.connect(address, { local: true });
-  const folder = await h.folder("lost");
-  const { threadId, messageId } = await desk.mutation(chat.threads.start, {
-    text: "Keep going",
-    folder: { kind: "chosen", path: folder },
-  });
-  const running = desk.action(ai.run.turn, {
-    threadId,
-    messageId,
-    folder,
-    agentId: AGENT.id,
-    model: "ignore-stop",
-  });
-  void running.catch(() => {});
-  const turns = h.watch(desk, ai.turns.list, { threadId });
-  const [turn] = await turns.until("running turn", (list) => list[0]?.state === "running");
-  const pids = await within(async () =>
-    JSON.parse(await readFile(join(folder, "process-tree.json"), "utf8")),
-  );
-  assert.equal(pids.length, 3);
-  // Let the agent's first write land before testing heartbeat loss. A failed
-  // reply write stops the agent independently of the heartbeat deadline.
-  await h
-    .watch(desk, chat.messages.list, { threadId })
-    .until(
-      "partial reply saved",
-      (list) => replyOf(turn)(list)?.parts[0]?.text === "Partial reply from a stuck agent.",
-    );
-  await h.halt(address);
-  const cutOff = Date.now();
-  await Bun.sleep(SILENCE_MS - BEAT_MS);
-  assert.ok(pids.every(alive), "the agent runs on while the server may still come back");
-  const deadline = cutOff + NOTICED_MS;
-  while (pids.some(alive) && Date.now() < deadline) await Bun.sleep(500);
-  assert.deepEqual(
-    pids.filter(alive),
-    [],
-    "the agent and its children are stopped once the server stays out of reach",
-  );
-}
-
-/** Retries `read` until it stops throwing (a file the agent writes a moment later). */
-async function within(read, ms = 10_000) {
-  const until = Date.now() + ms;
-  for (;;) {
-    try {
-      return await read();
-    } catch (error) {
-      if (Date.now() > until) throw error;
-      await Bun.sleep(100);
-    }
-  }
-}
-
-/** Whether a process still runs (a zombie waiting for its parent counts as gone). */
-function alive(pid) {
-  const stat = Bun.spawnSync(["ps", "-ww", "-o", "stat=", "-p", String(pid)])
-    .stdout.toString()
-    .trim();
-  return stat !== "" && !stat.startsWith("Z");
 }

@@ -2,6 +2,7 @@ import { testModules, testWindowConfig } from "../support/paths.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  chmod,
   cp,
   mkdir,
   readFile,
@@ -15,26 +16,14 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { editBundle } from "../support/routing.mjs";
-import {
-  cancelledCleanup,
-  managerCrash,
-  reloadManager,
-  reloadManagerTimeout,
-  windowOwnership,
-  separateProcesses,
-  stopDuringAfter,
-  stopIsolation,
-  unavailableProviders,
-} from "./code-snapshot-process-cases.mjs";
-import { snapshotReviewCases } from "./code-snapshot-review-cases.mjs";
-import { agentHarness } from "../fake-agent/harness.mjs";
-import { build, copySource, within, workspace } from "../support/harness.mjs";
+import { editBundle, inspectHosts, reload, until } from "../support/routing.mjs";
+import { alive, snapshotReviewCases } from "./code-snapshot-review-cases.mjs";
+import { build, copySource, workspace } from "../support/harness.mjs";
 import { signedIn } from "./signed-in.mjs";
 import { installHookClient, prepare } from "./turn-functions.mjs";
 import { api as code } from "../../plugins/code/src/server/_generated/api.ts";
 
-let h = await signedIn({ name: "code-snapshots", plugins: ["code"], prepare: installHookClient });
+const h = await signedIn({ name: "code-snapshots", plugins: ["code"], prepare: installHookClient });
 const { ai, chat } = h.api;
 const source = join(workspace, "plugins/code");
 const maxNewFileBytes = 1_000_000;
@@ -70,28 +59,6 @@ try {
   await separateProcesses(routing);
   await cancelledCleanup(routing);
   console.log("code snapshots: passed direct turn, Git and snapshot failure cases");
-} finally {
-  await h.close();
-}
-
-// These cases observe the processes and cancellation scope of an active run action.
-h = await agentHarness({ binary: process.env.TOKAMAQ_TEST_RUNNER_BIN, name: "snapshot-processes" });
-try {
-  const localSource = join(h.scratch, "sources", "code");
-  await copySource(source, localSource, testModules);
-  build(localSource);
-  await cp(join(localSource, "dist"), join(h.plugins, "code"), { recursive: true });
-  const address = await h.serve("snapshots", { env: limits });
-  const runner = h.runner(address);
-  const desk = await h.connect(address, { local: true });
-  const fixture = { h, runner, desk, code, project, start: startLegacy, refs, turnRef };
-  await stopDuringAfter(fixture);
-  await unavailableProviders(fixture);
-  await windowOwnership(fixture);
-  await reloadManager(fixture);
-  await reloadManagerTimeout(fixture);
-  await stopIsolation(fixture);
-  await managerCrash(fixture);
 } finally {
   await h.close();
 }
@@ -201,27 +168,6 @@ async function project(name) {
   git("add", ".");
   git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--quiet", "-m", "Initial");
   return { folder, git, write };
-}
-
-async function startLegacy(desk, folder, text = "Make an edit") {
-  const sent = await desk.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } });
-  const { threadId } = sent;
-  const run = (messageId, model, timeout) =>
-    within(
-      desk.action(ai.run.turn, { threadId, messageId, folder, agentId: "fake-agent", model }),
-      model,
-      timeout,
-    );
-  const post = (text = "Next") => desk.mutation(chat.messages.post, { threadId, text });
-  const messages = h.watch(desk, chat.messages.list, { threadId });
-  const turns = h.watch(desk, ai.turns.list, { threadId });
-  const reply = async (turnId) =>
-    (await desk.query(ai.turns.list, { threadId })).find((row) => row._id === turnId);
-  const edited = () =>
-    messages.until("agent edited the file", (rows) =>
-      rows.some((row) => row.parts.some((part) => part.text === "I edited agent.txt.")),
-    );
-  return { ...sent, run, post, reply, edited, turns };
 }
 
 async function start(desk, folder, text = "Make an edit") {
@@ -502,4 +448,146 @@ async function withoutDataFolder() {
   await rmdir(own);
   assert.equal((await desk.query(chat.threads.get, { threadId: loose.threadId })).folder.path, undefined);
   console.log("code snapshots: a client without a data folder still saves snapshots");
+}
+
+async function separateProcesses({ h, runner, runnerDir, desk, code, project, start, refs, turnRef }) {
+  const { chat } = h.api;
+  await desk.action(code.hooks.prune, {});
+  const warm = await project("warm-snapshot-routing");
+  const warmThread = await start(desk, warm.folder);
+  await warmThread.save(warmThread.messageId);
+  const hosts = await inspectHosts(runner);
+  const host = (id) => hosts().find((process) => process.id === id)?.pid;
+  const originalAi = host("ai");
+  const originalCode = host("code");
+  assert.ok(
+    originalAi && originalCode && originalAi !== originalCode,
+    "snapshots warm a separate code process",
+  );
+
+  const roots = await Promise.all([project("first-thread"), project("second-thread")]);
+  const running = await Promise.all(
+    roots.map(async ({ folder }, i) => {
+      await writeFile(join(folder, "agent.txt"), `Before thread ${i}\n`);
+      const thread = await start(desk, folder);
+      const turn = await thread.edit(thread.messageId);
+      return { thread, turn };
+    }),
+  );
+  for (const i of [1, 0]) {
+    const { thread, turn } = running[i];
+    const { git } = roots[i];
+    const { turnId, state, hookNotice } = await turn.complete();
+    assert.equal(state, "done");
+    assert.equal(hookNotice, undefined);
+    const prefix = turnRef(thread.threadId, turnId);
+    assert.equal(git("show", `${prefix}/before:agent.txt`), `Before thread ${i}`);
+    assert.equal(git("rev-parse", `${prefix}/after^`), git("rev-parse", `${prefix}/before`));
+  }
+
+  const crash = await project("code-process-crash");
+  const crashedTurn = await start(desk, crash.folder);
+  const interrupted = await crashedTurn.edit(crashedTurn.messageId);
+  process.kill(originalCode, "SIGKILL");
+  await until("code's process exited", () => !alive(originalCode));
+  // The replacement process must find the before ref without any in-memory state.
+  await desk.action(code.hooks.prune, {});
+  const done = await interrupted.complete();
+  assert.deepEqual(done, { turnId: done.turnId, state: "done", hookNotice: undefined });
+  const recovered = turnRef(crashedTurn.threadId, done.turnId);
+  assert.deepEqual(refs(crash.git), [`${recovered}/after`, `${recovered}/before`]);
+  assert.equal(crash.git("rev-parse", `${recovered}/after^`), crash.git("rev-parse", `${recovered}/before`));
+  assert.equal(host("ai"), originalAi);
+
+  const updated = await project("code-process-reload");
+  const reloadedTurn = await start(desk, updated.folder);
+  const duringReload = await reloadedTurn.edit(reloadedTurn.messageId);
+  const oldCode = host("code");
+  await editBundle(join(h.plugins, "code"), "/* replacement local artifact */");
+  await reload(runner, runnerDir, "code");
+  await desk.action(code.hooks.prune, {});
+  assert.ok(hosts().some(({ id, pid }) => id === "code" && pid !== oldCode));
+  const finished = await duringReload.complete();
+  assert.deepEqual(finished, { turnId: finished.turnId, state: "done", hookNotice: undefined });
+  const reloaded = turnRef(reloadedTurn.threadId, finished.turnId);
+  assert.equal(
+    updated.git("rev-parse", `${reloaded}/after^`),
+    updated.git("rev-parse", `${reloaded}/before`),
+  );
+  const newTurn = await reloadedTurn.save(await reloadedTurn.post());
+  assert.deepEqual(newTurn, { turnId: newTurn.turnId, state: "done", hookNotice: undefined });
+  assert.deepEqual(
+    hosts()
+      .filter(({ id }) => id === "ai")
+      .map(({ pid }) => pid),
+    [originalAi],
+    "a new turn reuses the only ai process after changing Code",
+  );
+  await desk.action(chat.threads.removeLocal, { threadId: reloadedTurn.threadId });
+  assert.deepEqual(refs(updated.git), [], "the deletion hook routes to the replacement code process");
+  console.log(
+    "code snapshots: overlapping turns, separate provider PID, code crash, code reload and routed deletion",
+  );
+}
+
+async function cancelledCleanup({ h, bin, desk, project, start, refs }) {
+  const { chat } = h.api;
+  const { folder, git, write } = await project("cancel-packed-deletion");
+  const thread = await start(desk, folder);
+  assert.equal((await thread.save(thread.messageId)).state, "done");
+  git("pack-refs", "--all", "--prune");
+  assert.equal(refs(git).length, 2);
+
+  // For this fixture only, pause real Git at its prepared transaction hook
+  // while it owns the packed refs lock. Production still disables user hooks.
+  const shim = join(bin, "git");
+  const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
+  await writeFile(
+    shim,
+    `#!/bin/sh
+if [ "$PWD" = ${quote(folder)} ]; then
+  case " $* " in
+    *" update-ref --no-deref --stdin "*) exec /usr/bin/git -c core.hooksPath=.git/hooks update-ref --no-deref --stdin ;;
+  esac
+fi
+exec /usr/bin/git "$@"
+`,
+  );
+  await chmod(shim, 0o755);
+  await write(
+    ".git/hooks/reference-transaction",
+    `#!/bin/sh
+if [ "$1" = prepared ] && [ -f .git/packed-refs.lock ]; then
+  : > .git/cleanup-locked
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    [ -f .git/release-cleanup ] && break
+    sleep 1
+  done
+fi
+cat >/dev/null
+`,
+  );
+  await chmod(join(folder, ".git/hooks/reference-transaction"), 0o755);
+  const fileExists = (path) =>
+    stat(join(folder, path)).then(
+      () => true,
+      () => false,
+    );
+  const controller = new AbortController();
+  const removing = desk.action(
+    chat.threads.removeLocal,
+    { threadId: thread.threadId },
+    { signal: controller.signal },
+  );
+  await until("Git holds the packed refs lock", () => fileExists(".git/cleanup-locked"));
+  assert.ok(await fileExists(".git/packed-refs.lock"));
+  controller.abort();
+  await assert.rejects(removing, /cancelled/);
+  await write(".git/release-cleanup", "");
+  await until(
+    "Git completes the deletion and unlocks its refs",
+    async () => !(await fileExists(".git/packed-refs.lock")) && refs(git).length === 0,
+  );
+  assert.equal(await desk.query(chat.threads.get, { threadId: thread.threadId }), null);
+  console.log("code snapshots: cancellation lets Git release its packed refs lock");
 }

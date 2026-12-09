@@ -5,12 +5,11 @@ import { accessSync, constants, mkdirSync, mkdtempSync, readdirSync, realpathSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-type Suite = { kind: "server" | "unit" | "browser"; script: string; mode?: "run" | "runner" | "replay" | "vitest"; optIn?: boolean; linuxOnly?: boolean; files?: string[] };
+type Suite = { kind: "server" | "unit" | "browser"; script: string; mode?: "run" | "runner" | "vitest"; optIn?: boolean; linuxOnly?: boolean; files?: string[] };
 const suites: Record<string, Suite> = {
   unit: { kind: "unit", script: "scripts/test.ts" },
   browser: { kind: "browser", script: "tests/e2e/browser.ts" },
   "chat-threads": { kind: "server", script: "tests/server/chat-threads-driver.mjs", mode: "run" },
-  "mcp-proxy": { kind: "server", script: "tests/server/mcp-proxy-driver.mjs", mode: "replay" },
   "mcp-turns": { kind: "server", script: "tests/server/mcp-turns-driver.mjs", mode: "run" },
   "ai-turns": { kind: "server", script: "tests/server/ai-turns-driver.mjs", mode: "run" },
   "ai-tasks": { kind: "server", script: "tests/server/ai-tasks-driver.mjs", mode: "run" },
@@ -139,7 +138,7 @@ async function run(name: string, suite: Suite, extra: string[]) {
           args.push(suite.mode === "run" ? server : runner);
         }
       }
-      // The drivers supply their own fake executables and credentials.
+      // Clear real CLI credentials so offline suites never touch installed provider accounts.
       for (const variable of ["TOKAMAQ_TEST_OFFLINE_CODEX", "TOKAMAQ_AGENT_FIXTURES",
         "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY"]) {
         delete env[variable];

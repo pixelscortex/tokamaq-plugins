@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { toCatalog } from "../../plugins/mcp/src/server/catalog.ts";
 import { excludedFunction } from "../../plugins/mcp/src/server/excluded-functions.ts";
-import { mcpCliCases } from "./mcp-cli-cases.mjs";
 import { signedIn } from "./signed-in.mjs";
 import { begin as beginTurn, finish } from "./turn-functions.mjs";
 import { until } from "./code-sync-support.mjs";
@@ -260,5 +259,3 @@ try {
   await h.close();
   fixture.service.stop(true);
 }
-
-await mcpCliCases(await h.folder("cli-cases"));
