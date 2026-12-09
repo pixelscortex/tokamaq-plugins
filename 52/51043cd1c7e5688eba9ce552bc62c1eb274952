@@ -1,0 +1,19 @@
+tests/runner/solo/managed-codex.mjs
+  s_669eff931ed429::t_7ede3013b3595c 80-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5251043cd1c7e5688eba9ce552bc62c1eb274952",
+  "prompts": {},
+  "sessions": {
+    "s_669eff931ed429": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2585c-9815-7af0-a034-4c11c06dfcd6",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
