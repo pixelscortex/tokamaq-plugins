@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { cp, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { toCatalog } from "../../plugins/mcp/src/server/catalog.ts";
 import { excludedFunction } from "../../plugins/mcp/src/server/excluded-functions.ts";
-import { playbackApp } from "./playback-app.mjs";
+import { mcpCliCases } from "./mcp-cli-cases.mjs";
+import { signedIn } from "./signed-in.mjs";
+import { begin as beginTurn, finish } from "./turn-functions.mjs";
+import { until } from "./code-sync-support.mjs";
 import { redact } from "../runner/solo/tool-activity.mjs";
 import { fixtures, rpc } from "../support/mcp-fixtures.mjs";
 
@@ -13,16 +16,21 @@ const chat = createApi("chat");
 const ai = createApi("ai");
 const root = process.env.TOKAMAQ_TEST_TEMP;
 const fixture = fixtures();
-const diagnostics = [];
-const app = playbackApp(root, (line) => {
-  if (/^(?:HTTP action for mcp:|Plugin mcp |MCP unavailable:|.*No MCP environment at CLI startup)/.test(line))
-    diagnostics.push(redact(line));
-}, { mcpFixture: fixture.captureUrl });
-const agent = { id: "codex", model: "gpt-6.1-sol", effort: "low" };
-const folders = join(root, "fixtures", "solo-mcp-driver");
-const endpoint = () => app.mcp.origin + "/plugins/mcp/turn";
-const abort = new AbortController();
-const pending = [];
+const h = await signedIn({
+  name: "mcp-turns", plugins: ["mcp"], fixtures: ["mcp-probe"],
+  async prepare(sources) {
+    for (const [file, plugin, target] of [
+      ["ai-mcp-client.ts", "ai", "test-mcp-client.ts"],
+      ["mcp-session-probe.ts", "mcp", "session-probe.ts"],
+    ]) await cp(new URL("./fixtures/" + file, import.meta.url), join(sources, plugin, "src/server", target));
+  },
+});
+const bridge = ai["test-mcp-client"];
+const folders = join(root, "mcp-project");
+let app;
+const endpoint = () => app.http + "/plugins/mcp/turn";
+const startApp = () => h.privateRunner("local");
+const getThread = ({ threadId }) => app.client.query(chat.threads.get, { threadId });
 
 async function configure(window) {
   for (const server of fixture.definitions) await window.action(mcp.servers.set, server);
@@ -30,26 +38,26 @@ async function configure(window) {
     await window.mutation(mcp.settings.setTool, { scope: "function", name, enabled: true });
 }
 
-async function begin(window, prompt, chosen = agent) {
-  const thread = await app.startThread(folders, chosen);
-  const started = await window.mutation(chat.threads.start, { text: "MCP fixture thread", folder: { kind: "chosen", path: folders } });
-  thread.threadId = started.threadId;
-  let turn;
-  const promise = app.sendAndWait(thread, `${prompt} for thread ${thread.threadId}`, {
-    window, signal: abort.signal, onTurn: (value) => { turn = value; }, timeout: 65_000,
-  });
-  pending.push(promise);
-  const early = promise.then(
-    (result) => { if (!fixture.captures.get(turn?.marker)) throw new Error(`CLI did not receive MCP: ${result.state}: ${result.hookNotice ?? result.error ?? ""}`); },
-    (cause) => { throw new Error(redact(cause.message)); },
-  );
-  void promise.catch(() => {});
-  const capture = await Promise.race([
-    app.poll("CLI receives MCP credentials", () => fixture.captures.get(turn?.marker), 15_000),
-    early.then(() => app.poll("CLI credentials after turn", () => fixture.captures.get(turn?.marker), 3_000)),
-  ]);
-  assert.equal(capture.ownLogin, true, "MCP does not isolate a turn's own login");
-  return { thread, turn, promise, capture };
+async function begin(window, text, { allowUnavailable = false } = {}) {
+  const thread = await window.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folders } });
+  const { threadId, messageId } = thread;
+  const { turnId } = await beginTurn(window, { threadId, messageId, folder: folders });
+  const turn = { threadId, turnId };
+  const opened = await window.action(bridge.open, { ...turn, folder: folders });
+  if (!allowUnavailable) assert.ok(opened.session, JSON.stringify(opened));
+  return {
+    thread, turn, capture: opened.session, notice: opened.notice,
+    async finish(state = "done") {
+      const final = await finish(window, turnId, state);
+      if (opened.id) await window.action(bridge.close, { threadId, id: opened.id });
+      return final;
+    },
+    hold() {
+      const pending = window.action(bridge.hold, { threadId, id: opened.id });
+      void pending.catch(() => {});
+      return pending;
+    },
+  };
 }
 
 async function call(session, name, args) {
@@ -61,7 +69,7 @@ async function refused(session) {
 }
 
 async function grantStatus({ grant }) {
-  const res = await fetch(app.mcp.origin + "/plugins/mcp/grant-probe", {
+  const res = await fetch(app.http + "/plugins/mcp/grant-probe", {
     method: "POST",
     headers: { "Tokamaq-Caller-Grant": grant },
   });
@@ -69,12 +77,11 @@ async function grantStatus({ grant }) {
 }
 
 try {
-  await app.prepare();
   await mkdir(folders);
-  await app.startApp();
-  const catalog = await app.plugin.catalog();
+  app = await startApp();
+  const catalog = await (await fetch(app.http + "/plugins", { headers: { authorization: `Bearer ${app.token}` } })).json();
   assert.ok(catalog.plugins.some(({ plugin }) => plugin.id === "mcp"), "MCP plugin is not loaded");
-  const owner = app.mcp.client;
+  const owner = app.client;
   assert.ok((await owner.query(mcp.settings.tools, {})).every(({ enabled }) => !enabled));
   await configure(owner);
   const listed = await owner.action(mcp.servers.list, {});
@@ -82,7 +89,7 @@ try {
   fixture.assertNoSecrets(JSON.stringify(listed));
   console.log("ok     registration views omit both types of secrets");
 
-  const secondWindow = await app.mcp.otherWindow();
+  const secondWindow = await app.window();
   const a = await begin(owner, "MCP hold");
   const b = await begin(secondWindow, "MCP hold");
   for (const name of ["ai/choices:get", "ai/choices:creator"]) {
@@ -107,7 +114,7 @@ try {
   ]) {
     assert.equal((await call(a.capture, name, params)).result?.isError, true, name);
   }
-  assert.notEqual((await app.getThread(b.thread)).title, "wrong thread");
+  assert.notEqual((await getThread(b.thread)).title, "wrong thread");
   assert.equal(JSON.parse(read.result.content[0].text)._id, a.thread.threadId);
   const mutation = await call(a.capture, "mcp-probe__identity__record", args);
   const actor = JSON.parse(mutation.result.content[0].text);
@@ -151,134 +158,107 @@ try {
   assert.ok(toCatalog(catalog.functions ?? []).every(({ functionName }) => !excluded.some(({ name }) => functionName === name)));
   console.log("ok     disabled mutation and excluded installed functions are refused");
 
-  await app.stopTurn(a.turn);
-  assert.equal((await a.promise).state, "stopped");
+  await owner.mutation(ai.turns.stop, { turnId: a.turn.turnId });
+  assert.equal(await a.finish(), "stopped");
   assert.equal(await owner.query(mcp["session-probe"].count, { turnId: a.turn.turnId }), 0);
   await refused(a.capture);
   assert.equal(await grantStatus(a.capture), 401, "The grant itself is revoked after Stop");
   // A second live turn still works before the host is stopped.
   assert.equal((await rpc(endpoint(), "ping", {}, b.capture)).status, 200);
-  await app.stopApp();
-  await app.startApp();
+  await app.runner.stop();
+  app = await startApp();
   await refused(b.capture);
   assert.equal(await grantStatus(b.capture), 401, "The grant itself is invalid after Runner restart");
   console.log("ok     stop and Runner restart invalidate the affected bearer");
 
-  const fail = await begin(app.mcp.client, "MCP fail");
-  assert.equal((await fail.promise).state, "failed");
-  assert.equal(await app.mcp.client.action(mcp["session-probe"].hubs, {}), 0);
-  assert.equal(await app.mcp.client.query(mcp["session-probe"].count, { turnId: fail.turn.turnId }), 0);
+  const fail = await begin(app.client, "MCP fail");
+  assert.equal(await fail.finish("failed"), "failed");
+  assert.equal(await app.client.action(mcp["session-probe"].hubs, {}), 0);
+  assert.equal(await app.client.query(mcp["session-probe"].count, { turnId: fail.turn.turnId }), 0);
   await refused(fail.capture);
   assert.equal(await grantStatus(fail.capture), 401);
-  const done = await begin(app.mcp.client, "MCP redaction probe. Use marker 00000000-0000-0000-0000-000000000001");
-  assert.equal((await done.promise).state, "done");
-  assert.equal(await app.mcp.client.query(mcp["session-probe"].count, { turnId: done.turn.turnId }), 0);
+  const done = await begin(app.client, "Redaction and successful completion");
+  assert.equal((await call(done.capture, "chat__threads__get", {})).status, 200);
+  assert.equal((await call(done.capture, "chat__threads__rename", { title: "MCP renamed" })).status, 200);
+  const { token, grant, url } = done.capture;
+  await app.client.action(bridge.redact, { ...done.turn, token, grant, url });
+  assert.equal(await done.finish(), "done");
+  assert.equal(await app.client.query(mcp["session-probe"].count, { turnId: done.turn.turnId }), 0);
   await refused(done.capture);
   assert.equal(await grantStatus(done.capture), 401);
-  assert.equal((await app.getThread(done.thread)).title, "MCP-OK-codex");
-  const used = await app.mcp.client.action(mcp.servers.list, {});
+  assert.equal((await getThread(done.thread)).title, "MCP renamed");
+  const used = await app.client.action(mcp.servers.list, {});
   fixture.assertNoSecrets(JSON.stringify(used));
-  const recent = await app.mcp.client.query(mcp.activity.recent, {});
+  const recent = await app.client.query(mcp.activity.recent, {});
   assert.equal(recent.length, 50, "Activity should retain a bounded history");
   assert.deepEqual(recent.slice(0, 2).map(({ turnId, tool, ok }) => ({ turnId, tool, ok })),
     ["chat__threads__rename", "chat__threads__get"].map((tool) => ({ turnId: done.turn.turnId, tool, ok: true })),
     "New successful calls should stay first even when activity is full");
 
-  const { steps } = await app.turnSteps(done.turn);
+  const { steps } = await app.client.query(ai.turns.steps, { turnId: done.turn.turnId });
   assert.ok(steps.some((item) => item.title.includes("/[redacted]/notes.txt") &&
     typeof item.key === "string" && /^[a-f0-9]{64}$/.test(item.key)), "Missing redacted path and opaque key");
-  const messages = await app.messages(done.thread);
+  const messages = await app.client.query(chat.messages.list, { threadId: done.thread.threadId });
   assert.ok(JSON.stringify(messages).includes("[redacted]"), "Missing the redacted streamed reply");
-  assert.ok(!JSON.stringify({ steps, messages }).includes(done.capture.token), "A stored report contained the bearer");
-  fixture.assertNoSecrets(JSON.stringify({ steps, messages }));
+  const thinking = await app.client.query(ai.turns.thinking, { turnId: done.turn.turnId });
+  assert.equal(thinking, "Grant [redacted]");
+  const stored = JSON.stringify({ steps, messages, thinking });
+  for (const secret of [token, grant]) assert.ok(!stored.includes(secret), "A stored report contained a credential");
+  fixture.assertNoSecrets(stored);
 
   console.log("ok     split text and the path in a step key do not expose the bearer");
 
-  const claude = await begin(app.mcp.client, "Use marker 00000000-0000-0000-0000-000000000002",
-    { id: "claude", model: "haiku", effort: "low" });
-  assert.equal((await claude.promise).state, "done");
-  assert.equal((await app.getThread(claude.thread)).title, "MCP-OK-claude");
-  assert.equal(await grantStatus(claude.capture), 401);
-  console.log("ok     fake Claude and Codex both get private sessions");
-
-  for (const chosen of [agent, { id: "claude", model: "haiku", effort: "low" }]) {
-    const thread = await app.startThread(folders, chosen);
-    thread.threadId = (await app.mcp.client.mutation(chat.threads.start, { text: "MCP approval fixture", folder: { kind: "chosen", path: folders } })).threadId;
-    const topic = `MCP approval probe for thread ${thread.threadId}${chosen.id === "claude" ? ". MCP disabled approval probe." : ""}`;
-    const answerShell = async ({ turnId }) => {
-      let answered;
-      const decline = async (action, subject) => {
-        const question = await app.poll(`${chosen.id} ${action} approval`, async () =>
-          (await app.mcp.client.query(ai.turns.questions, {})).find((q) => q.turnId === turnId && q.id !== answered), 10_000);
-        assert.equal(question.action, action);
-        assert.match(question.subject, subject);
-        assert.equal(await app.mcp.client.action(ai.run.answer, {
-          windowId: "solo", turnId, questionId: question.id, answer: "decline",
-        }), null);
-        answered = question.id;
-      };
-      if (chosen.id === "claude") {
-        await decline("use", /^mcp__tokamaq__chat__messages__post$/);
-        await decline("use", /^mcp__personal__chat__threads__get$/);
-      }
-      await decline("run", /tokamaq-approval/);
-    };
-    const result = await app.sendAndWait(thread, topic, { access: "ask", signal: abort.signal, onTurn: answerShell });
-    assert.equal(result.state, "done", result.error);
-    assert.equal((await app.getThread(thread)).title, `MCP-OK-${chosen.id}`);
-    console.log(`ok     fake ${chosen.id} runs enabled MCP tools in Ask first and asks about the shell`);
-  }
-
-  const abandoned = await begin(app.mcp.client, "MCP hold");
-  await app.mcp.client.mutation(mcp["session-probe"].endedWithoutClose, { turnId: abandoned.turn.turnId });
+  const abandoned = await begin(app.client, "MCP hold");
+  await app.client.mutation(mcp["session-probe"].endedWithoutClose, { turnId: abandoned.turn.turnId });
   await refused(abandoned.capture);
   assert.equal(await grantStatus(abandoned.capture), 204);
-  await app.mcp.client.action(mcp.servers.list, {});
+  await app.client.action(mcp.servers.list, {});
   assert.equal(await grantStatus(abandoned.capture), 401);
-  assert.equal(await app.mcp.client.query(mcp["session-probe"].count, { turnId: abandoned.turn.turnId }), 0);
-  await app.stopTurn(abandoned.turn);
-  await abandoned.promise;
+  assert.equal(await app.client.query(mcp["session-probe"].count, { turnId: abandoned.turn.turnId }), 0);
+  await abandoned.finish("stopped");
   console.log("ok     the next signed-in MCP action revokes a closed turn’s abandoned grant");
 
-  const expired = await begin(app.mcp.client, "MCP hold");
-  await app.mcp.client.mutation(mcp["session-probe"].expire, { turnId: expired.turn.turnId });
+  const expired = await begin(app.client, "MCP hold");
+  await app.client.mutation(mcp["session-probe"].expire, { turnId: expired.turn.turnId });
   await refused(expired.capture);
-  await app.poll("maintenance drops expired session", async () =>
-    (await app.mcp.client.query(mcp["session-probe"].count, { turnId: expired.turn.turnId })) === 0, 10_000);
-  const shortGrant = await app.mcp.client.action(mcp["session-probe"].grantOnce, { threadId: expired.thread.threadId });
+  await until("maintenance drops expired session", async () =>
+    (await app.client.query(mcp["session-probe"].count, { turnId: expired.turn.turnId })) === 0, 10_000);
+  const shortGrant = await app.client.action(mcp["session-probe"].grantOnce, { threadId: expired.thread.threadId });
   assert.equal(await grantStatus({ grant: shortGrant }), 204);
-  await app.poll("core grant expiry", async () => await grantStatus({ grant: shortGrant }) === 401, 5_000);
+  await until("core grant expiry", async () => await grantStatus({ grant: shortGrant }) === 401, 5_000);
   console.log("ok     expired sessions refuse tools, maintenance removes their rows, and core expires grants");
-  await app.stopTurn(expired.turn);
-  await expired.promise;
+  await expired.finish("stopped");
 
-  const live = await begin(app.mcp.client, "MCP hold");
+  const live = await begin(app.client, "MCP hold");
   assert.equal(await grantStatus(live.capture), 204);
-  assert.equal(await app.mcp.client.action(mcp["session-probe"].hubs, {}), 1);
-  await app.mcp.reload();
-  assert.equal(await app.mcp.client.action(mcp["session-probe"].hubs, {}), 0);
+  const hub = live.hold();
+  await until("turn hub is registered", async () => await app.client.action(mcp["session-probe"].hubs, {}) === 1);
+  const reloaded = await fetch(app.http + "/plugins/mcp/reload", { method: "POST", headers: { authorization: `Bearer ${app.token}` } });
+  assert.equal(reloaded.status, 200);
+  await reloaded.body?.cancel();
+  await hub.catch(() => {});
+  assert.equal(await app.client.action(mcp["session-probe"].hubs, {}), 0);
   await refused(live.capture);
   assert.equal(await grantStatus(live.capture), 401, "The grant itself is invalid after MCP reload");
-  await app.stopTurn(live.turn);
-  await live.promise;
+  await live.finish("stopped");
   console.log("ok     plugin reload invalidates the caller grant without a Runner restart");
 
-  const fallback = await app.startThread(folders, agent);
-  const seeded = await app.mcp.client.mutation(chat.threads.start, { text: "MCP grant limit", folder: { kind: "chosen", path: folders } });
-  fallback.threadId = seeded.threadId;
-  assert.ok((await app.mcp.client.action(mcp["session-probe"].fullGrants, { threadId: seeded.threadId })) >= 60);
-  const withoutMcp = await app.sendAndWait(fallback, "MCP unavailable probe", { signal: abort.signal });
-  assert.equal(withoutMcp.state, "done");
-  assert.equal(withoutMcp.hookNotice, "MCP unavailable: could not create a session for this turn.");
-  assert.equal(fixture.captures.has(withoutMcp.marker), false);
+  const grantThread = await app.client.mutation(chat.threads.start, {
+    text: "MCP grant limit", folder: { kind: "chosen", path: folders },
+  });
+  assert.ok((await app.client.action(mcp["session-probe"].fullGrants, { threadId: grantThread.threadId })) >= 60);
+  const fallback = await begin(app.client, "MCP unavailable", { allowUnavailable: true });
+  assert.equal(fallback.notice, "MCP unavailable: could not create a session for this turn.");
+  assert.equal(fallback.capture, undefined);
+  assert.equal(await fallback.finish(), "done");
   console.log("ok     grant minting failure reports one notice and the agent turn still finishes");
 
   console.log("ok     done and failed runs revoke the bearer; enabled rename succeeds");
 } catch (cause) {
-  throw new Error(`${redact(cause.message)}${diagnostics.length ? "\n" + diagnostics.join("\n") : ""}`);
+  throw new Error(redact(cause.message));
 } finally {
-  abort.abort(new Error("MCP suite done"));
-  await app.stopApp();
-  await Promise.allSettled(pending);
+  await h.close();
   fixture.service.stop(true);
 }
+
+await mcpCliCases(await h.folder("cli-cases"));
