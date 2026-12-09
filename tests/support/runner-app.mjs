@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { appendFile, cp, mkdir, readFile, realpath, rename, symlink, unlink, writeFile } from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { createApi, isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { connect, watchQuery, within } from "./harness.mjs";
 import { descendants, processTable } from "./processes.mjs";
@@ -21,8 +21,8 @@ const ping = createApi("abc").hello.ping;
 const terminal = new Set(["done", "stopped", "failed", "interrupted"]);
 const mainIds = ["chat", "ai", "code", "claude", "codex"];
 
-export function runnerApp(root, onLogLine, { launch, removeSignIn = false, pluginReload = false, mcpFixture, proxy = false, auditMcp = true, delegate = false, taskFixtures = false, proxyTiming = false } = {}) {
-  const ids = mcpFixture ? [...mainIds, "mcp"] : mainIds;
+export function runnerApp(root, onLogLine, { launch, appData = root, removeSignIn = false, pluginReload = false, mcpFixture, proxy = false, auditMcp = true, delegate = false, taskFixtures = false, proxyTiming = false, sharedTaskFixture = false } = {}) {
+  const ids = mcpFixture ? [...mainIds, "mcp", ...(sharedTaskFixture ? ["basic-auth"] : [])] : mainIds;
   const home = join(root, "home");
   const plugins = join(root, "plugins");
   const env = {
@@ -41,7 +41,7 @@ export function runnerApp(root, onLogLine, { launch, removeSignIn = false, plugi
     GIT_CONFIG_GLOBAL: "/dev/null",
     TOKAMAQ_PLUGIN_DIR: plugins,
     TOKAMAQ_SERVER_DIR: join(root, "store"),
-    TOKAMAQ_APP_DATA_DIR: root,
+    TOKAMAQ_APP_DATA_DIR: appData,
     CLAUDE_CONFIG_DIR: join(root, "claude"),
     CODEX_HOME: join(root, "codex"),
   };
@@ -58,7 +58,8 @@ export function runnerApp(root, onLogLine, { launch, removeSignIn = false, plugi
     stopping = undefined;
     assert.ok(!runner, "Runner is already running");
     runner = await startRunner({
-      binary, plugins, directory: root, cwd: root, env, inheritEnv: false, onLogLine(line) {
+      binary, plugins, directory: root, cwd: root, env, inheritEnv: false,
+      ...(appData !== root && { store: join(appData, basename(root)) }), onLogLine(line) {
         const request = /MCP_REQUEST_AUDIT (probe|client) ([A-Za-z]+) ([\w/.-]+) ([\w.-]+) (\d{3})/.exec(line);
         if (request) {
           const [, source, http, method, tool, status] = request;

@@ -13,6 +13,7 @@ export async function startRunner({
   binary,
   plugins,
   directory,
+  store = join(directory, "store"),
   env,
   onClosedFrame,
   onLogLine,
@@ -22,6 +23,7 @@ export async function startRunner({
   binary: string;
   plugins: string;
   directory: string;
+  store?: string;
   env?: NodeJS.ProcessEnv;
   onLogLine?: (line: string) => void;
   inheritEnv?: boolean;
@@ -30,7 +32,7 @@ export async function startRunner({
 }) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const token = randomBytes(32).toString("hex");
-  const child = spawn(binary, ["--desktop", "--data", join(directory, "store"), "--plugins", plugins], {
+  const child = spawn(binary, ["--desktop", "--data", store, "--plugins", plugins], {
     cwd,
     env: inheritEnv ? { ...process.env, ...env } : env,
     stdio: ["pipe", "pipe", onLogLine ? "pipe" : "inherit"],

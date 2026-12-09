@@ -5,6 +5,7 @@ import {
   DISCOVERY_MS, StartFailure,
 } from "@tokamaq-plugin/support/agent-start";
 import type { Info } from "plugin:ai/contracts";
+import { checkManagedConfig, managedSignInCommand } from "./managed";
 import { AppServer, isRecord } from "./rpc";
 
 const MINIMUM_VERSION = "0.170.0";
@@ -28,10 +29,20 @@ export const readCodexInfo = createAgentInfo<Info>({
   outdated: {
     updateRequired: `Codex needs Codex CLI ${MINIMUM_VERSION} or later. Update Codex, then try again.`,
   },
-  async discover(ctx, path, end, available, report) {
-    const app = new AppServer(ctx, undefined, undefined, path, end);
+  async discover(ctx, path, end, available, report, managed) {
+    const app = new AppServer(ctx, managed?.cwd, managed, path, end);
     try {
       await app.initialize(remaining(DISCOVERY_MS, end));
+      if (managed) {
+        try {
+          await checkManagedConfig(app, managed.cwd, managed.cwd);
+        } catch (error) {
+          throw failure("Codex", path, "sign-in check", Date.now(), "AgentStartFailed",
+            error instanceof Error && error.message.startsWith("Managed Codex cannot start:") ? error.message
+              : "Could not read the effective managed Codex configuration");
+        }
+        available = { ...available, signIn: managedSignInCommand(managed) };
+      }
       const started = Date.now();
       const { account, requiresOpenaiAuth, userId, workspaceRouting } = await readAccount(app, end);
       if (account === null && requiresOpenaiAuth === true) {

@@ -5,6 +5,7 @@ import { withAgentLaunch } from "@tokamaq/sdk/agent-launch";
 import { action, provide } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
 import { interruptibleLaunch, locate } from "@tokamaq-plugin/support/agent-start";
+import { codexChoice, managedCodex } from "./managed";
 import { readCodexInfo } from "./info";
 import { codexTurn } from "./turn";
 // The agent's mark, vendored from LobeHub icons (MIT; see icons/LICENSE.md).
@@ -12,19 +13,26 @@ import icon from "./icons/openai.svg" with { type: "text" };
 
 const info = action({
   on: "caller",
-  handler: (
+  handler: async (
     ctx,
     { launchSettings, ...opts }: Parameters<ai.Agent["info"]>[0],
-  ): Promise<ai.Info> => readCodexInfo(
-    ctx,
-    opts,
-    launchSettings ? (fn) => withAgentLaunch(launchSettings, "codex", ({ env }) => fn(env)) : undefined,
-  ),
+  ): Promise<ai.Info> => {
+    if (launchSettings)
+      return readCodexInfo(ctx, opts, (fn) => withAgentLaunch(launchSettings, "codex", ({ env }) => fn(env)));
+    const { choice, revision } = await codexChoice(ctx);
+    return readCodexInfo(ctx, { ...opts, choiceRevision: revision }, undefined,
+      choice === "managed" ? (deadline) => managedCodex(ctx, revision, deadline) : undefined);
+  },
 });
 const start = action({
   on: "caller",
   handler: (ctx, run: ai.Run) => interruptibleLaunch<ai.Run, ai.TurnResult>(run, async (launch) => {
     if (!run.launchSettings) {
+      const { choice, revision } = await codexChoice(ctx);
+      if (choice === "managed") {
+        const managed = await managedCodex(ctx, revision, run.startupDeadline);
+        return launch((active) => codexTurn(ctx, active, managed, managed.path));
+      }
       const path = await locate("Codex", stat, undefined, run.startupDeadline);
       return launch((active) => codexTurn(ctx, active, undefined, path));
     }
