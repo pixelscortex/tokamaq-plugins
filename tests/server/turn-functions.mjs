@@ -26,17 +26,17 @@ export async function prepare(client, { threadId, messageId, folder, ...settings
   if (isFailure(begun) || "state" in begun) return { ended: begun };
   const { turnId } = begun;
   const phase = (phase) => client.action(hooks.phase, { threadId, turnId, folder, phase });
-  const result = await phase("before");
-  if (typeof result === "string") {
-    const state = await finish(client, turnId, "failed", { error: result });
-    return { ended: { turnId, state, hookNotice: result } };
+  const before = await phase("before");
+  if (typeof before.value === "string") {
+    const state = await finish(client, turnId, "failed", { error: before.value });
+    return { ended: { turnId, state, hookNotice: before.value } };
   }
-  const notes = await phase("note");
+  const note = await phase("note");
   return {
-    ...begun, notes,
+    ...begun, notes: note.value,
     async complete(state = "done", options) {
-      let hookNotice;
-      try { hookNotice = (await phase("after")) ?? undefined; } catch (error) { hookNotice = error.message; }
+      const after = await phase("after");
+      const hookNotice = [...new Set([before.notice, note.notice, after.notice].filter(Boolean))].join("\n") || undefined;
       return { turnId, state: await finish(client, turnId, state, options), hookNotice };
     },
   };

@@ -12,7 +12,8 @@ export const phase = action({
     const cancel = () => hooks.cancel("Caller disconnected");
     ctx.signal.addEventListener("abort", cancel, { once: true });
     try {
-      return (await hooks[phase === "note" ? "notes" : phase]()) ?? null;
+      const value = (await hooks[phase === "note" ? "notes" : phase]()) ?? null;
+      return { value, notice: hooks.notice() ?? null };
     } finally {
       ctx.signal.removeEventListener("abort", cancel);
     }
