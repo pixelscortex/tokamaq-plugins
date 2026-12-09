@@ -1,6 +1,7 @@
 import type { CallerActionContext, RunningProcess } from "@tokamaq/sdk";
 import {
   accountIdentity, compareSemver, failure, firstOutput, probe, remaining, DISCOVERY_MS, spawnFailure,
+  type DiscoveryLaunch,
 } from "@tokamaq-plugin/support/agent-start";
 
 export const minimumVersion = "2.1.330";
@@ -108,13 +109,14 @@ export function open(
   cwd?: string,
   env?: Readonly<Record<string, string>>,
   path?: string,
+  executable = "claude",
 ) {
   // Preserve the client environment so Claude can find its executable,
   // settings and existing Keychain or file login.
   const started = Date.now();
   let proc: RunningProcess;
   try {
-    proc = ctx.proc(["claude", ...args], { cwd, ...(env && { env }) });
+    proc = ctx.proc([executable, ...args], { cwd, ...(env && { env }) });
   } catch (cause) {
     throw failure("Claude", path, "handshake", started, spawnFailure(cause, path) ?? "AgentStartFailed");
   }
@@ -143,8 +145,16 @@ export function parseVersion(stdout: string) {
   return version ? compareSemver(version, minimumVersion) : undefined;
 }
 
-export async function signedIn(ctx: CallerActionContext, path?: string, deadline?: number): Promise<{ identity?: string } | undefined> {
-  const answer = await probe(ctx, "Claude", path, "sign-in check", ["auth", "status"], remaining(DISCOVERY_MS, deadline));
+export async function signedIn(
+  ctx: CallerActionContext,
+  path?: string,
+  deadline?: number,
+  managed?: Pick<DiscoveryLaunch, "path" | "cwd" | "env">,
+): Promise<{ identity?: string } | undefined> {
+  const answer = await probe(
+    ctx, "Claude", path, "sign-in check", ["auth", "status"],
+    remaining(DISCOVERY_MS, deadline), managed?.env, managed,
+  );
   try {
     const { loggedIn, loginExpiresAt, email } = JSON.parse(answer.stdout);
     // Claude reports an explicit logout with exit 1.

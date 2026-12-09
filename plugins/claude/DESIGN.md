@@ -41,6 +41,45 @@ They can use the last successful answer for the known account for up to
 24 hours while discovery refreshes. First use waits within the turn's
 startup budget.
 
+## Managed Claude
+
+The device can select managed Claude through its plugin action (`setClient`).
+Until the picker offers that choice, Claude defaults to the person's own setup.
+Profile turns keep their existing launch path (and Anthropic key check); managed
+turns do not require an API key.
+
+Managed Claude uses the same installed CLI and minimum version with one
+persistent, owner-only folder per member on the Runner:
+`<app data>/managed/id-<SHA-256 of member ID>/claude`, passed via
+`CLAUDE_CONFIG_DIR`. The environment starts from the shared managed allowlist
+(dropping all `ANTHROPIC_*`, `CLAUDE_*`, `AWS_*`, `OPENAI_*`, `TOKAMAQ_*`,
+gateway, and token variables), sets `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1` so
+project settings files cannot override provider routing or auth, and restores
+the Runner user's real `HOME` without managed `XDG_*` overrides so shell
+commands keep working with `git` and `ssh`.
+
+Managed launches pass `--setting-sources project`, `--no-chrome`,
+`--strict-mcp-config`, and `--settings` with `disableAllHooks: true` and
+`autoMemoryEnabled: false`. User settings, memory, hooks, plugins, skills, and
+MCP servers are not loaded. Project `.mcp.json` is ignored; Tokamaq's MCP server
+is the only MCP registration when MCP is present. Because `--setting-sources
+project` is kept so Claude still reads the working folder's `CLAUDE.md`, project
+`.claude/settings.json` (other than hooks and auto-memory) and project skills or
+rules in `.claude/` are also read by Claude Code.
+
+Sign-in runs Claude Code's own `claude auth login` in the managed folder
+(`signInManaged`), or via the copyable `env -i` terminal command reported when
+signed out. Tokamaq never reads or stores the OAuth token. A signed-out managed
+Claude never falls back to the person's own setup, and the person's own Claude
+stays signed in. Managed Claude is refused on Windows with the same message as
+Codex (`Managed clients are not available on Windows yet.`).
+
+Run `bun run test:live managed-claude --agent claude` to check a private Runner.
+Default mode verifies managed Claude is signed out and the person's own Claude
+stays signed in without starting login or sending a prompt. Add `--sign-in` to
+start login and run one Haiku turn checking input tokens, `tokamaq`-only MCP,
+and project `CLAUDE.md`.
+
 ## If you change X, check Y
 
 - The icon file: ai keeps only the viewBox and path outlines and paints them

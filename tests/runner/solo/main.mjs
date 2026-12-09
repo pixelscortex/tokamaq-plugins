@@ -8,9 +8,10 @@ import { soloApp } from "./app.mjs";
 import { runScenarios } from "./scenarios.mjs";
 import { proxyFixtures } from "./proxy-fixtures.mjs";
 import { managedApp, managedDataDirectory, managedScenario } from "./managed-codex.mjs";
+import { managedClaudeApp, managedClaudeScenario } from "./managed-claude.mjs";
 import { redact } from "./tool-activity.mjs";
 
-const full = ["smoke", "stop", "permissions", "plugin-reload", "mcp-proxy", "delegate", "managed-codex"];
+const full = ["smoke", "stop", "permissions", "plugin-reload", "mcp-proxy", "delegate", "managed-codex", "managed-claude"];
 function options() {
   const { positionals, values } = parseArgs({
     args: process.argv.slice(2), allowPositionals: true,
@@ -20,8 +21,10 @@ function options() {
   if (positionals.length > 1 || !["all", ...full].includes(scenario) ||
       !["claude", "codex", "both"].includes(values.agent) ||
       (["all", "delegate"].includes(scenario) && values.agent !== "both") ||
-      (scenario === "managed-codex" && values.agent === "claude") || (values["sign-out"] && !values["sign-in"]) ||
-      ((values["require-managed-turn"] || values["sign-in"]) && !["all", "managed-codex"].includes(scenario))) {
+      (scenario === "managed-codex" && values.agent === "claude") ||
+      (scenario === "managed-claude" && values.agent === "codex") ||
+      (values["sign-out"] && !values["sign-in"]) ||
+      ((values["require-managed-turn"] || values["sign-in"]) && !["all", "managed-codex", "managed-claude"].includes(scenario))) {
     throw new Error(`Usage: bun run test:live [all|${full.join("|")}] [--agent claude|codex|both] [--keep] [--require-managed-turn] [--sign-in [--sign-out]]`);
   }
   return {
@@ -41,7 +44,7 @@ async function main() {
   const upstream = names.includes("mcp-proxy") ? proxyFixtures(join(root, "mcp-audit"), 600) : undefined;
   const logs = [];
   let logLeak = false;
-  const managedOnly = names.length === 1 && names[0] === "managed-codex";
+  const managedOnly = names.length === 1 && (names[0] === "managed-codex" || names[0] === "managed-claude");
   const onLog = (line) => {
     try { upstream?.assertClean(line, "Runner log"); } catch { logLeak = true; }
     logs.push(line);
@@ -67,28 +70,39 @@ async function main() {
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", interrupt);
   let prompts = 0;
-  let managed, managedRoot, managedData;
+  let managed, managedRoot, managedData, managedClaude, managedClaudeRoot;
   try {
     if (normal) {
       await step("Build and install plugins", () => normal.prepare());
       interrupted.signal.throwIfAborted();
       await step("Start private Runner", () => normal.startApp());
       await runScenarios({ app: normal, step, root, realAgents, mcpFixture, upstream, logs, signal: interrupted.signal },
-        names.filter((name) => name !== "managed-codex"));
+        names.filter((name) => name !== "managed-codex" && name !== "managed-claude"));
     }
     if (names.includes("managed-codex")) {
       await normal?.stopApp();
       managedRoot = normal ? await mkdtemp(join(await realpath(tmpdir()), "tokamaq-managed-")) : root;
-      managedData = await managedDataDirectory();
+      managedData ??= await managedDataDirectory();
       managed = managedApp(managedRoot, onLog, mcpFixture.captureUrl, managedData);
       await step("Build and install plugins for managed Codex", () => managed.prepare());
       await step("Start private managed Runner", () => managed.startApp());
       prompts += await managedScenario({ app: managed, step, root: managedRoot, signal: interrupted.signal, requireTurn, signIn, signOut, data: managedData });
+      await managed.stopApp();
+    }
+    if (names.includes("managed-claude")) {
+      await normal?.stopApp();
+      managedClaudeRoot = normal || managedRoot ? await mkdtemp(join(await realpath(tmpdir()), "tokamaq-managed-claude-")) : root;
+      managedData ??= await managedDataDirectory();
+      managedClaude = managedClaudeApp(managedClaudeRoot, onLog, mcpFixture.captureUrl, managedData);
+      await step("Build and install plugins for managed Claude", () => managedClaude.prepare());
+      await step("Start private managed Claude Runner", () => managedClaude.startApp());
+      prompts += await managedClaudeScenario({ app: managedClaude, step, root: managedClaudeRoot, signal: interrupted.signal, requireTurn, signIn, signOut, data: managedData });
     }
   } catch (error) {
     errors.push(error);
   } finally {
     try {
+      await managedClaude?.stopApp();
       await managed?.stopApp();
       await normal?.stopApp();
       prompts += await normal?.promptsSent() ?? 0;
@@ -108,10 +122,17 @@ async function main() {
           if (error.code !== "ENOENT") throw error;
         });
       }
+      if (managedClaude && !keep) {
+        await cleanScratch(join(managedData, basename(managedClaudeRoot))).catch((error) => {
+          if (error.code !== "ENOENT") throw error;
+        });
+      }
       if (keep) {
         console.log(`Scratch: ${root}`);
         if (managedRoot && managedRoot !== root) console.log(`Managed scratch: ${managedRoot}`);
+        if (managedClaudeRoot && managedClaudeRoot !== root) console.log(`Managed Claude scratch: ${managedClaudeRoot}`);
       } else {
+        if (managedClaudeRoot && managedClaudeRoot !== root) await cleanScratch(managedClaudeRoot);
         if (managedRoot && managedRoot !== root) await cleanScratch(managedRoot);
         await cleanScratch(root);
       }
