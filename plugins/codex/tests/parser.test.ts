@@ -175,7 +175,7 @@ test("Codex routes approval for a known helper and keeps helper commands and usa
 
 test("Codex rejects malformed app-server messages", () => {
   const [broken, notAnObject] = lines("malformed");
-  expect(() => decodeFrame(broken)).toThrow("Invalid JSON from Codex app-server");
+  expect(() => decodeFrame(broken)).toThrow(SyntaxError);
   expect(() => decodeFrame(notAnObject)).toThrow("Invalid Codex app-server message");
 });
 

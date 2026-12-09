@@ -173,12 +173,7 @@ export class AppServer {
 
 export function decodeFrame(line: string): Event | { id: RpcId; result: unknown } | { id: RpcId; error: RpcError } | undefined {
   if (!line.trim()) return;
-  let frame: unknown;
-  try {
-    frame = JSON.parse(line);
-  } catch {
-    throw new Error("Invalid JSON from Codex app-server");
-  }
+  const frame: unknown = JSON.parse(line);
   if (!isRecord(frame)) throw new Error("Invalid Codex app-server message");
   const { id, method, params } = frame;
   const requestId = typeof id === "number" || typeof id === "string" ? id : undefined;
