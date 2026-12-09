@@ -1,6 +1,0 @@
-{"read":"prompt"}
-{"apply":"prompt.text"}
-{"out":{"type":"text","delta":"Changes applied.\n"}}
-{"out":{"type":"text","delta":{"$":"prompt.text"}}}
-{"read":"stop","expect":{"type":"stop"}}
-{"out":{"type":"done","sessionId":"code-sync-test"}}
