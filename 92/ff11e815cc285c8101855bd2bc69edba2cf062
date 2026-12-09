@@ -1,0 +1,25 @@
+tests/runner/solo/main.mjs
+  s_669eff931ed429::t_4e55263c19c148 3,10,13,17,22-25,31,36,42-43,46-48,55,68,70-84,89-91,102-114
+tests/runner/solo/managed-codex.mjs
+  s_669eff931ed429::t_4e55263c19c148 1-117
+tests/support/runner-app.mjs
+  s_669eff931ed429::t_4e55263c19c148 5,24,44,61-62
+tests/support/start-runner.ts
+  s_669eff931ed429::t_4e55263c19c148 16,26,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "92ff11e815cc285c8101855bd2bc69edba2cf062",
+  "prompts": {},
+  "sessions": {
+    "s_669eff931ed429": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2585c-9815-7af0-a034-4c11c06dfcd6",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
