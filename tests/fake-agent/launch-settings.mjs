@@ -1,34 +1,12 @@
 import { testModules, testServerConfig } from "../support/paths.mjs";
-// Offline launch hooks shared by the recording agent and the two CLI replays.
+// Launch hooks for the server and browser fixtures.
 import assert from "node:assert/strict";
 import { cp, mkdir, readFile, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { editBundle } from "../support/routing.mjs";
 import { agentTurns } from "./agent-turn.mjs";
 import { build, workspace } from "../support/harness.mjs";
 
-export const LAUNCH_VALUE = "tokamaq-replay-launch-value";
-
-export const CLAUDE_PERSONAL_ENV = [
-  "ANTHROPIC_API_KEY",
-  "ANTHROPIC_AUTH_TOKEN",
-  "ANTHROPIC_BASE_URL",
-  "CLAUDE_REPLAY_USER",
-  "CLAUDE_CODE_REPLAY_USER",
-  "CLAUDE_CODE_USE_BEDROCK",
-  "CLAUDE_CODE_USE_VERTEX",
-  "CLAUDE_CODE_USE_FOUNDRY",
-  "AWS_BEARER_TOKEN_BEDROCK",
-  "CLAUDE_SECURESTORAGE_CONFIG_DIR",
-];
-export const CODEX_PERSONAL_ENV = ["OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_REPLAY_USER"];
-
-// Runner already allowlists its input env. Inject these into the copied
-// provider's environment snapshot too, to exercise the SDK filter itself.
-export async function inheritPersonalEnv(h, agent, names) {
-  const env = Object.fromEntries(names.map((name) => [name, "fake-personal-value"]));
-  await editBundle(join(h.plugins, agent), `Object.assign(process.env, ${JSON.stringify(env)});`);
-}
+const LAUNCH_VALUE = "tokamaq-replay-launch-value";
 
 export async function installLaunchHook(h, id = "launch-first") {
   await installAgentFixture(

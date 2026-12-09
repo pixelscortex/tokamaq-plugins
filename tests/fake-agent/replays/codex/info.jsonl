@@ -1,3 +1,4 @@
+# Codex 0.170.0; recorded; first checked in 2026-11-27. Shared discovery fixture for server and browser suites.
 # Codex 0.170.0 app-server recording; local data removed. The recorded model catalog is shortened and split to check pagination.
 {"read":"init","expect":{"method":"initialize"}}
 {"out":{"id":{"$":"init.id"},"result":{"userAgent":"tokamaq/0.170.0 (example-platform)","codexHome":"/example/.codex","platformFamily":"unix","platformOs":"macos"}}}
