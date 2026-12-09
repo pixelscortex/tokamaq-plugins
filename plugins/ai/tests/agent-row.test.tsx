@@ -11,6 +11,7 @@ import { isHeld } from "../../chat/src/client/lib/hold";
 import { profileInfo } from "../../ai-profiles/src/server/profile-info";
 import type { Info } from "../src/contracts";
 import { refreshAgents } from "../src/client/lib/agents";
+import { clearSignIn } from "../src/client/lib/managed";
 import { startTurn } from "../src/client/lib/turn";
 import { AgentRow } from "../src/client/ui/agent-row";
 
@@ -48,6 +49,9 @@ const threadId = "chat/threads:fixture" as Id<"threads">;
 const turnId = "ai/turns:fixture" as Id<"turns">;
 let saved: JsonValue[] = [];
 let remembered: JsonValue[] = [];
+let clientSwitches: JsonValue[] = [];
+let signInHandler: ((agentId: string) => Promise<JsonValue>) | undefined;
+let signInStatusHandler: ((agentId: string) => Promise<JsonValue>) | undefined;
 
 function client(): TokamaqClient {
   const transport = {
@@ -67,7 +71,7 @@ function client(): TokamaqClient {
       return () => {};
     },
     query: async (name: string) => (name === "ai/turns:pending" ? active : answer(name)),
-    action: async (name: string, args: { threadId?: string; draft?: boolean; messageId?: string; preferRemembered?: boolean }) => {
+    action: async (name: string, args: { threadId?: string; draft?: boolean; messageId?: string; preferRemembered?: boolean; agentId?: string; client?: "own" | "managed" }) => {
       actions.push(name);
       if (name === "chat/folders:resolve") return "/fixture";
       if (!hasMachine) return fail("noMachine", null);
@@ -76,6 +80,20 @@ function client(): TokamaqClient {
       if (name === "ai/run:steer") return { error: null };
       if (name === "ai/run:turn")
         return (args.messageId === sent.messageId && runningHere) || { turnId, state: "done" };
+      if (name === "ai/agents:setClient") {
+        clientSwitches.push({ agentId: args.agentId!, client: args.client! });
+        installed = installed.map((entry) =>
+          entry.id === args.agentId ? { ...entry, info: { ...entry.info, client: args.client } } : entry,
+        );
+        return { client: args.client! };
+      }
+      if (name === "ai/agents:signInManaged") {
+        if (!signInHandler) throw new Error("Unexpected signInManaged");
+        return signInHandler(args.agentId!);
+      }
+      if (name === "ai/agents:managedSignInStatus") {
+        return signInStatusHandler ? signInStatusHandler(args.agentId!) : null;
+      }
       if (name !== "ai/agents:list") throw new Error(`Unexpected action ${name}`);
       asked += 1;
       if (args.threadId || args.draft) {
@@ -171,6 +189,11 @@ afterEach(() => {
   runningHere = undefined;
   saved = [];
   remembered = [];
+  clientSwitches = [];
+  signInHandler = undefined;
+  signInStatusHandler = undefined;
+  clearSignIn("codex");
+  clearSignIn("claude");
 });
 
 test("with one agent, signed out, the agent picker still opens and asks again", async () => {
@@ -512,4 +535,89 @@ test("a scoped catalog keeps the thread's current agent until an offered agent i
   expect(saved).toEqual([]);
   expect(screen.getByRole("menuitemradio", { name: "opus 5.5" })).toBeTruthy();
   expect(screen.queryByRole("group", { name: "Codex" })).toBeNull();
+});
+
+test("managed agent shows a managed tag, lets the person switch between managed and own, and notes the fresh CLI session", async () => {
+  const codex = { id: "codex", name: "Codex", info: { ...ready, client: "managed" as const } };
+  const claude = { id: "claude", name: "Claude", info: { ...ready, client: "own" as const } };
+  installed = [codex, claude];
+  stored = { agent: { id: "codex", name: "Codex" }, model: "opus", access: "full" };
+  mount(threadId);
+  const menu = await open(chip("Codex · opus 5.5"));
+
+  // Managed tag sits beside Codex's name, not beside Claude's.
+  expect(within(screen.getByRole("group", { name: "Codex" })).getByText("managed")).toBeTruthy();
+  expect(within(screen.getByRole("group", { name: "Claude" })).queryByText("managed")).toBeNull();
+
+  // Setup radio group and fresh session line.
+  expect(choices("Codex setup")).toEqual(["Managed by Tokamaq ✓", "My own setup"]);
+  expect(menu.textContent).toContain("Switching between managed and your own setup starts a fresh CLI session.");
+  expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
+
+  // Switch Codex to "My own setup".
+  await user.click(screen.getByRole("menuitemradio", { name: "My own setup" }));
+  await waitFor(() => expect(clientSwitches).toEqual([{ agentId: "codex", client: "own" }]));
+  await waitFor(() => expect(choices("Codex setup")).toEqual(["Managed by Tokamaq", "My own setup ✓"]));
+  expect(within(screen.getByRole("group", { name: "Codex" })).queryByText("managed")).toBeNull();
+});
+
+test("a signed-out managed Codex shows Sign in, polls device code, and refreshes on sign-in", async () => {
+  const command = "cd '/data/managed/codex' && env -i 'CODEX_HOME=/data/managed/codex' '/bin/codex' login --device-auth";
+  installed = [{
+    id: "codex",
+    name: "Codex",
+    info: { ...ready, signedIn: false, models: [], client: "managed", signIn: command },
+  }];
+  let finishLogin!: (value: JsonValue) => void;
+  signInHandler = () => new Promise<JsonValue>((resolve) => (finishLogin = resolve));
+  signInStatusHandler = async () => ({
+    state: "device",
+    url: "https://auth.openai.com/codex/device",
+    code: "ABCD-1234",
+    command,
+  });
+
+  mount(undefined);
+  await screen.findByText("Codex is signed out. Sign in, then come back.");
+  expect(isHeld(composer(undefined))).toBe(true);
+
+  await open(chip("Codex"));
+  expect(within(screen.getByRole("group", { name: "Codex" })).getByText("managed")).toBeTruthy();
+  expect(choices("Codex setup")).toEqual(["Managed by Tokamaq ✓", "My own setup"]);
+
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await screen.findByText("https://auth.openai.com/codex/device");
+  expect(screen.getByText("ABCD-1234")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy code" })).toBeTruthy();
+
+  installed = [{
+    id: "codex",
+    name: "Codex",
+    info: { ...ready, signedIn: true, client: "managed", signIn: command },
+  }];
+  finishLogin({ state: "signedIn", command });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull());
+  await waitFor(() => expect(isHeld(composer(undefined))).toBe(false));
+});
+
+test("a signed-out managed Claude shows Sign in and falls back to the copyable terminal command", async () => {
+  const command = "cd '/data/managed/claude' && env -i 'CLAUDE_CONFIG_DIR=/data/managed/claude' '/bin/claude' auth login";
+  installed = [{
+    id: "claude",
+    name: "Claude",
+    info: { ...ready, signedIn: false, models: [], client: "managed", signIn: command },
+  }];
+  signInHandler = async () => ({ state: "terminal", command });
+
+  mount(undefined);
+  await screen.findByText("Claude is signed out. Sign in, then come back.");
+  await open(chip("Claude"));
+  expect(within(screen.getByRole("group", { name: "Claude" })).getByText("managed")).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await screen.findByText(/Run this command in your terminal to sign in/);
+  expect(screen.getByText(command)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy command" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(isHeld(composer(undefined))).toBe(true);
 });
