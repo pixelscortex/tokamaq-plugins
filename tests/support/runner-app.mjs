@@ -437,5 +437,5 @@ export function runnerApp(root, onLogLine, { launch, appData = root, removeSignI
   return { plugin, mcp, prepare, repository, git, worktreesDir, startApp, stopApp, restartApp, removeSignInLink, startThread, sendAndWait, processesOf,
     processTree, groupsOf, livePids, sleepProcesses, requestLocalStop, resolveFolder, worktreeStatus, removeThread,
     stopTurn, poll, get running() { return Boolean(client); }, turnChange, turnSteps, messages, getThread, cliEnvNames: (id) => cliEnvNames[id],
-    agents: (agentId) => within(client.action(ai.agents.list, { windowId: "solo", ...(agentId !== undefined && { agentId }), preferRemembered: true }), "agent discovery", 125_000) };
+    agents: (agentId, ms = 125_000) => within(client.action(ai.agents.list, { windowId: "solo", ...(agentId !== undefined && { agentId }), preferRemembered: true }), "agent discovery", ms) };
 }
