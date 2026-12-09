@@ -1,0 +1,22 @@
+tests/server/ai-tasks-driver.mjs
+  s_00547b154cdf0e::t_3967b39a6b6d15 214
+  s_00547b154cdf0e::t_fe7f2de4b91d82 2,54,213,215-251
+tests/server/task-playback-cases.mjs
+  s_00547b154cdf0e::t_fe7f2de4b91d82 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "50f1cedfb1f2d4b6f99a8ac2bb0bc276c177659c",
+  "prompts": {},
+  "sessions": {
+    "s_00547b154cdf0e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258e6-145e-7a10-98bf-5dcb6ea4c0f0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
