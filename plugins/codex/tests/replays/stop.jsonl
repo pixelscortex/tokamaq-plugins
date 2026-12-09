@@ -1,0 +1,12 @@
+# Codex 0.170.0; recorded; first checked in 2026-11-27.
+# Codex 0.170.0 app-server recording; local data removed. Consecutive deltas are combined and irrelevant notifications omitted.
+{"id":"init.id","result":{"userAgent":"tokamaq/0.170.0 (example-platform)","codexHome":"/example/.codex","platformFamily":"unix","platformOs":"macos"}}
+{"id":"thread.id","result":{"thread":{"id":"codex-session","turns":[]},"model":"gpt-6.1-sol","reasoningEffort":"medium"}}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"codex-session","turnId":"codex-previous-turn","tokenUsage":{"total":{"totalTokens":116393,"inputTokens":115921,"cachedInputTokens":75648,"cacheWriteInputTokens":0,"outputTokens":472,"reasoningOutputTokens":25},"last":{"totalTokens":21257,"inputTokens":21093,"cachedInputTokens":20608,"cacheWriteInputTokens":0,"outputTokens":164,"reasoningOutputTokens":0},"modelContextWindow":258400}},"emittedAtMs":1700000000000}
+{"id":"turn.id","result":{"turn":{"id":"codex-stop-turn","rootTurnId":"codex-stop-turn","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":null,"completedAt":null,"durationMs":null}}}
+{"method":"turn/started","params":{"threadId":"codex-session","turn":{"id":"codex-stop-turn","rootTurnId":"codex-stop-turn","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":1700000000,"completedAt":null,"durationMs":null}},"emittedAtMs":1700000000000}
+{"method":"item/agentMessage/delta","params":{"threadId":"codex-session","turnId":"codex-stop-turn","itemId":"codex-item-2","delta":"1"},"emittedAtMs":1700000000000}
+{"method":"item/agentMessage/delta","params":{"threadId":"codex-session","turnId":"codex-stop-turn","itemId":"codex-item-2","delta":". Apples are"},"emittedAtMs":1700000000000}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"codex-session","turnId":"codex-stop-turn","tokenUsage":{"total":{"totalTokens":116393,"inputTokens":115921,"cachedInputTokens":75648,"cacheWriteInputTokens":0,"outputTokens":472,"reasoningOutputTokens":25},"last":{"totalTokens":21257,"inputTokens":21093,"cachedInputTokens":20608,"cacheWriteInputTokens":0,"outputTokens":164,"reasoningOutputTokens":0},"modelContextWindow":258400}},"emittedAtMs":1700000000000}
+{"id":"control.id","result":{}}
+{"method":"turn/completed","params":{"threadId":"codex-session","turn":{"id":"codex-stop-turn","rootTurnId":"codex-stop-turn","items":[],"itemsView":"notLoaded","status":"interrupted","error":null,"startedAt":1700000000,"completedAt":1700000000,"durationMs":0}},"emittedAtMs":1700000000000}

@@ -4,9 +4,8 @@ import type { CallerActionContext } from "@tokamaq/sdk";
 import type { Run, TurnResult } from "plugin:ai/contracts";
 import { ReplyEvents } from "./events";
 import { Permissions } from "./permissions";
+import { MissingSession, replyDisposition, replyResult, ReplySession, reportFrame } from "./reply";
 import { open, parse, speeds, streamArgs, type Frame } from "./wire";
-
-class MissingSession extends Error {}
 
 function launchArgs(run: Run, resume?: string, mcp?: Awaited<ReturnType<typeof mcpFiles.claudeMcp>>) {
   const fastMode = run.speed === speeds.fast ? true : run.speed === speeds.standard ? false : undefined;
@@ -35,17 +34,6 @@ function prompt(run: Run, resume?: string) {
     { type: "text", text: `Earlier messages in this thread (for context):\n${JSON.stringify(run.history)}` },
     { type: "text", text: run.prompt },
   ];
-}
-
-function resultError(message: Frame) {
-  return (
-    message.errors?.find((error) => !error.startsWith("[ede_diagnostic]")) ??
-    (message.result || "Claude did not finish its reply.")
-  );
-}
-
-function isInterrupted(message: Frame) {
-  return message.terminal_reason === "aborted_streaming" || message.terminal_reason === "aborted_tools";
 }
 
 export async function turn(
@@ -81,7 +69,7 @@ class Turn {
   #steers: string[] = [];
   #ready = false;
   #done = false;
-  #sessionId?: string;
+  #session: ReplySession;
   stopping = false;
 
   constructor(
@@ -89,6 +77,7 @@ class Turn {
   ) {
     this.#ctx = ctx;
     this.#run = run;
+    this.#session = new ReplySession(run);
     this.#env = env;
     run.onSteer((text) => {
       if (this.#done || this.stopping) return;
@@ -107,7 +96,7 @@ class Turn {
         this.#steerInterrupt = true;
         this.#wire?.control("interrupt");
       }
-      this.#user(text, this.#sessionId ?? "", true);
+      this.#user(text, this.#session.id ?? "", true);
     });
     run.onStop(() => {
       if (this.#done || this.stopping) return;
@@ -132,7 +121,7 @@ class Turn {
 
   async play(resume?: string): Promise<TurnResult> {
     this.#ready = false;
-    this.#sessionId = resume;
+    this.#session = new ReplySession(this.#run, resume);
     this.#pending.clear();
     this.#steerInterrupt = false;
     const run = this.#run;
@@ -168,10 +157,7 @@ class Turn {
         if (timedOut) break;
         const frame = parse(line);
         if (!frame) continue;
-        if (frame.session_id && frame.session_id !== this.#sessionId) {
-          this.#sessionId = frame.session_id;
-          run.sessionChanged(frame.session_id);
-        }
+        this.#session.observe(frame);
         if (frame.type === "control_response" && frame.response?.request_id === init) {
           if (frame.response.subtype !== "success")
             throw failure("Claude", this.path, "handshake", wire.started, "AgentStartFailed",
@@ -212,18 +198,14 @@ class Turn {
     if (this.stopping) return;
     if (frame.type === "user" && frame.isReplay && frame.uuid && this.#pending.delete(frame.uuid))
       reports.steered();
-    if (frame.type === "control_request" && frame.request?.tool_name === "ExitPlanMode") {
-      reports.plan(frame.request.input?.plan);
-    }
-    permissions.frame(frame);
-    reports.frame(frame, this.#steerInterrupt);
+    reportFrame(frame, reports, permissions, this.#steerInterrupt);
   }
 
   #start(resume?: string) {
     if (this.#ready || this.stopping) return;
     this.#ready = true;
     this.#user(prompt(this.#run, resume), "");
-    for (const text of this.#steers.splice(0)) this.#user(text, this.#sessionId ?? "", true);
+    for (const text of this.#steers.splice(0)) this.#user(text, this.#session.id ?? "", true);
   }
 
   #result(
@@ -232,27 +214,13 @@ class Turn {
     cancelRequested: boolean,
     resume?: string,
   ): TurnResult | undefined {
-    if (
-      resume &&
-      !this.#ready &&
-      frame.is_error &&
-      frame.errors?.includes(`No conversation found with session ID: ${resume}`)
-    ) {
-      throw new MissingSession();
-    }
-    // A Cancel answer requests an interruption; Claude can still continue to reply.
-    const interrupted = isInterrupted(frame);
-    const stopped = this.stopping || (cancelRequested && interrupted);
-    // The old reply may have finished before the interrupt arrived. In that
-    // case its success still counts, and the pending echo holds the turn open.
-    const steered = this.#steerInterrupt && interrupted && !stopped;
+    const { interruption, final } = replyDisposition(frame, {
+      resume, ready: this.#ready, stopping: this.stopping, cancelRequested,
+      steerInterrupt: this.#steerInterrupt, pending: this.#pending.size > 0,
+    });
     this.#steerInterrupt = false;
-    const final = stopped || (!steered && (!!frame.is_error || this.#pending.size === 0));
-    reports.result(frame, stopped ? "stop" : steered ? "steer" : undefined, final);
-    if (!final) return;
-    if (frame.is_error && !stopped) throw new Error(resultError(frame));
-    if (!this.#sessionId) throw new Error("Claude finished without a session ID.");
-    return { sessionId: this.#sessionId, ...(stopped && { stopped: true }) };
+    reports.result(frame, interruption, final);
+    return replyResult(frame, this.#session.id, interruption, final);
   }
 
   finish() {

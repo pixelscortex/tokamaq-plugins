@@ -30,22 +30,9 @@ and the sender approves every other command and edit, which then lands. Codex's 
 tasks and proposed plan are separate reports. The interactive
 `item/tool/requestUserInput` request is not supported yet.
 
-`CARGO_BUILD_JOBS=2 cargo test --locked -p server --test codex_turns` runs
-the real server, build, and plugin process against recorded exchanges in
-[e2e/fake-agent/replays/codex](../../e2e/fake-agent/replays/codex). The files
-exclude personal data and shorten consecutive deltas. `history.jsonl` also
-exercises protocol shapes for tasks and multi-file edits. `helpers.jsonl`
-comes from a real `multi_agent_v2` run. The replay driver scans the tapes for
-private data; run just the scan with
-`proto run bun -- e2e/fake-agent/replay-privacy.mjs codex`.
-
-To verify with an installed, signed-in Codex, run locally:
-
-```sh
-CARGO_BUILD_JOBS=2 cargo build --locked -p server -p tokamaq-plugin-host
-env -u CI proto run bun -- plugins/codex/tests/e2e.mjs target/debug/tokamaq-runner --real
-```
-
-The second command makes paid turns against the local Codex login. The work
-folders and approval test files are disposable. The script rejects
-`--real` under CI. The Rust test never passes that flag.
+From this directory, `bun run test` feeds the [recordings](tests/replays/) into
+the production decoders. They contain existing anonymized CLI output. The
+old playback’s symbolic request IDs are stored as strings, and each file
+gives its CLI version and the date it first entered the repository. The
+privacy suite scans every recording. From the repository root, `bun run
+test:live` checks the installed, signed-in CLIs separately.

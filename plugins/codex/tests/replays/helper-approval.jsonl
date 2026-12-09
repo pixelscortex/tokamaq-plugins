@@ -1,0 +1,34 @@
+# Codex 0.170.0; recorded; first checked in 2026-11-27.
+# Codex 0.170.0 app-server recording in Ask first; local data removed and unrelated events omitted.
+{"id":"init.id","result":{"userAgent":"tokamaq/0.170.0 (example-platform)","codexHome":"/example/.codex","platformFamily":"unix","platformOs":"macos"}}
+{"id":"thread.id","result":{"model":"gpt-6.2-sol","reasoningEffort":"low","thread":{"id":"codex-session","parentThreadId":null,"agentRole":null,"preview":""}}}
+{"method":"thread/started","params":{"thread":{"id":"codex-session","parentThreadId":null,"agentRole":null,"preview":""}}}
+{"id":"turn.id","result":{"turn":{"id":"codex-wire-1","status":"inProgress"}}}
+{"method":"turn/started","params":{"threadId":"codex-session","turn":{"id":"codex-wire-1","status":"inProgress"}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"agentMessage","id":"codex-item-1","text":"","phase":"commentary"}}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"agentMessage","id":"codex-item-1","text":"I’ll launch one helper named `helper` and wait for its result.","phase":"commentary"}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"subAgentActivity","id":"codex-item-2","kind":"started","agentThreadId":"helper-thread","agentPath":"/root/helper"}}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"subAgentActivity","id":"codex-item-2","kind":"started","agentThreadId":"helper-thread","agentPath":"/root/helper"}}}
+{"id":"helper.id","result":{"thread":{"id":"helper-thread","parentThreadId":"codex-session","agentRole":null,"preview":""}}}
+{"method":"turn/started","params":{"threadId":"helper-thread","turn":{"id":"codex-wire-2","status":"inProgress"}}}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"codex-session","turnId":"codex-wire-1","tokenUsage":{"total":{"inputTokens":16503,"outputTokens":117,"cachedInputTokens":0}}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"collabAgentToolCall","id":"codex-item-3","tool":"wait","status":"inProgress","receiverThreadIds":[],"prompt":null,"agentsStates":{}}}}
+{"method":"item/started","params":{"threadId":"helper-thread","turnId":"codex-wire-2","item":{"type":"agentMessage","id":"codex-item-4","text":"","phase":"commentary"}}}
+{"method":"item/completed","params":{"threadId":"helper-thread","turnId":"codex-wire-2","item":{"type":"agentMessage","id":"codex-item-4","text":"I’ll run the requested command in the shared folder.","phase":"commentary"}}}
+{"method":"item/started","params":{"threadId":"helper-thread","turnId":"codex-wire-2","item":{"type":"commandExecution","id":"codex-item-5","command":"/bin/zsh -lc 'printf %s helper-approval > helper.txt'","cwd":"/example/project","source":"agent","status":"inProgress","exitCode":null}}}
+{"method":"item/commandExecution/requestApproval","params":{"threadId":"helper-thread","turnId":"codex-wire-2","kind":"command","itemId":"codex-item-5","command":"/bin/zsh -lc 'printf %s helper-approval > helper.txt'","cwd":"/example/project","availableDecisions":["accept",{"acceptWithExecpolicyAmendment":{"execpolicy_amendment":["/bin/zsh","-lc","printf %s helper-approval > helper.txt"]}},"cancel"]},"id":0}
+{"method":"serverRequest/resolved","params":{"threadId":"helper-thread","requestId":0}}
+{"method":"item/completed","params":{"threadId":"helper-thread","turnId":"codex-wire-2","item":{"type":"commandExecution","id":"codex-item-5","command":"/bin/zsh -lc 'printf %s helper-approval > helper.txt'","cwd":"/example/project","source":"unifiedExecStartup","status":"completed","exitCode":0}}}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"helper-thread","turnId":"codex-wire-2","tokenUsage":{"total":{"inputTokens":20348,"outputTokens":94,"cachedInputTokens":0}}}}
+{"method":"item/started","params":{"threadId":"helper-thread","turnId":"codex-wire-2","item":{"type":"agentMessage","id":"codex-item-6","text":"","phase":"final_answer"}}}
+{"method":"item/completed","params":{"threadId":"helper-thread","turnId":"codex-wire-2","item":{"type":"agentMessage","id":"codex-item-6","text":"The command exited successfully and wrote `helper-approval` to `helper.txt`.","phase":"final_answer"}}}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"helper-thread","turnId":"codex-wire-2","tokenUsage":{"total":{"inputTokens":40846,"outputTokens":114,"cachedInputTokens":20096}}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"subAgentActivity","id":"codex-item-7","kind":"completed","agentThreadId":"helper-thread","agentPath":"/root/helper"}}}
+{"method":"turn/completed","params":{"threadId":"helper-thread","turn":{"id":"codex-wire-2","status":"completed"}}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"subAgentActivity","id":"codex-item-7","kind":"completed","agentThreadId":"helper-thread","agentPath":"/root/helper"}}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"collabAgentToolCall","id":"codex-item-3","tool":"wait","status":"completed","receiverThreadIds":[],"prompt":null,"agentsStates":{}}}}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"codex-session","turnId":"codex-wire-1","tokenUsage":{"total":{"inputTokens":33211,"outputTokens":138,"cachedInputTokens":16256}}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"agentMessage","id":"codex-item-8","text":"","phase":"final_answer"}}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"agentMessage","id":"codex-item-8","text":"`helper` finished and reported that the command successfully wrote `helper-approval` to `helper.txt`. I did not run any shell commands or edit any files myself.","phase":"final_answer"}}}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"codex-session","turnId":"codex-wire-1","tokenUsage":{"total":{"inputTokens":50014,"outputTokens":176,"cachedInputTokens":32768}}}}
+{"method":"turn/completed","params":{"threadId":"codex-session","turn":{"id":"codex-wire-1","status":"completed"}}}

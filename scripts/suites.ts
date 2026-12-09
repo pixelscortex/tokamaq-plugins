@@ -5,7 +5,7 @@ import { accessSync, constants, mkdirSync, mkdtempSync, readdirSync, realpathSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-type Suite = { kind: "server" | "unit" | "browser"; script: string; mode?: "run" | "replay" | "vitest"; optIn?: boolean; linuxOnly?: boolean; files?: string[] };
+type Suite = { kind: "server" | "unit" | "browser"; script: string; mode?: "run" | "runner" | "replay" | "vitest"; optIn?: boolean; linuxOnly?: boolean; files?: string[] };
 const suites: Record<string, Suite> = {
   unit: { kind: "unit", script: "scripts/test.ts" },
   browser: { kind: "browser", script: "tests/e2e/browser.ts" },
@@ -23,15 +23,12 @@ const suites: Record<string, Suite> = {
   "code-sync-measure": { kind: "server", script: "tests/server/code-sync-measure-driver.mjs", mode: "run", optIn: true },
   "code-worktrees": { kind: "server", script: "tests/server/code-worktrees-driver.mjs", mode: "replay" },
   "code-snapshots": { kind: "server", script: "tests/server/code-snapshots-driver.mjs", mode: "replay" },
-  "claude-turns": { kind: "server", script: "plugins/claude/tests/turns.mjs", mode: "replay" },
-  "codex-turns": { kind: "server", script: "plugins/codex/tests/e2e.mjs", mode: "replay" },
-  "agent-routing": { kind: "server", script: "tests/runner/agent-routing.mjs", mode: "replay" },
+  "agent-routing": { kind: "server", script: "tests/runner/agent-routing.mjs", mode: "runner" },
   "agent-proxy-server": { kind: "server", script: "node_modules/vitest/vitest.mjs", mode: "vitest", files: proxyFiles },
   "ai-profiles-server": { kind: "server", script: "node_modules/vitest/vitest.mjs", mode: "vitest", files: ["plugins/ai-profiles/tests/profiles-server.test.ts"] },
   starter: { kind: "server", script: "tests/starter.mjs", mode: "run" },
   "chat-schema": { kind: "server", script: "tests/server/chat-schema-driver.mjs", mode: "run" },
-  "measure-first-text": { kind: "server", script: "tests/runner/measure-first-text.mjs", mode: "replay", optIn: true },
-  "measure-linux-memory": { kind: "server", script: "tests/runner/measure-linux-memory.mjs", mode: "replay", optIn: true, linuxOnly: true },
+  "measure-linux-memory": { kind: "server", script: "tests/runner/measure-linux-memory.mjs", mode: "runner", optIn: true, linuxOnly: true },
   "replay-privacy": { kind: "server", script: "tests/support/replay-privacy.mjs" },
 };
 

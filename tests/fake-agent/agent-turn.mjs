@@ -8,24 +8,6 @@ export function agentTurns({ h, client, agent, model, effort, timeout }) {
     client.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } });
 
   return {
-    // Give recovery a stored session that the CLI will refuse to resume.
-    async seedLostSession(folder, { prompt, text, sessionId }) {
-      const { threadId, messageId } = await start(folder, prompt);
-      const { turnId } = await client.mutation(ai.turns.begin, {
-        threadId,
-        messageId,
-        agent,
-        model,
-        access: "full",
-        // This seeded reply is finished here; no agent or window needs its capability.
-        replyToken: "ab".repeat(32),
-      });
-      assert.ok(turnId, "stored the earlier turn");
-      await client.mutation(ai.turns.write, { turnId, text });
-      await client.mutation(ai.turns.finish, { turnId, state: "done", sessionId, finishedAt: Date.now() });
-      return threadId;
-    },
-
     async run(folder, text, { threadId, during, state = "done", setupFailure, answers = 0, ...settings } = {}) {
       let messageId;
       if (threadId) messageId = await client.mutation(chat.messages.post, { threadId, text });
@@ -60,35 +42,6 @@ export function agentTurns({ h, client, agent, model, effort, timeout }) {
       }
     },
   };
-}
-
-/** Stop only once the fake CLI has reached the selected startup step. */
-export async function stopBeforePrompt(turns, folder, marker) {
-  let pid;
-  await turns.run(folder, "This prompt must not reach the CLI.", {
-    state: "stopped",
-    async during(controls) {
-      await within((async () => {
-        while (!(await Bun.file(marker).exists())) await Bun.sleep(20);
-        pid = Number(await Bun.file(marker).text());
-      })(), "fake CLI waiting during startup", 5_000);
-      assert.ok(pid > 0);
-      await controls.stop();
-    },
-  });
-  const alive = () => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch (error) {
-      if (error.code !== "ESRCH") throw error;
-      return false;
-    }
-  };
-  await within((async () => {
-    while (alive()) await Bun.sleep(20);
-  })(), "startup CLI to exit on Stop", 1_000);
-  assert.equal(await Bun.file(`${marker}.prompt`).exists(), false);
 }
 
 function turnControls({ client, ai, chat, args, label, isTurn }, running, cleanup, timeout) {

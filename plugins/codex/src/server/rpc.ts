@@ -150,27 +150,15 @@ export class AppServer {
     let error: Error;
     try {
       for await (const line of this.#process.stdout) {
-        if (!line.trim()) continue;
-        const frame: unknown = JSON.parse(line);
-        if (!isRecord(frame)) throw new Error("Invalid Codex app-server message");
-        const { id, method, params } = frame;
-        const requestId = typeof id === "number" || typeof id === "string" ? id : undefined;
-        if (typeof method === "string") {
-          const event = { method, params: isRecord(params) ? params : {}, id: requestId };
-          if (this.#onEvent) this.#onEvent(event);
-          else if (requestId !== undefined) this.reject(requestId, "Tokamaq is not running a turn");
-        } else if (requestId !== undefined) {
-          const pending = this.#pending.get(requestId);
-          if (isRecord(frame.error)) {
-            pending?.reject(
-              new RpcError(
-                typeof frame.error.code === "number" ? frame.error.code : -32603,
-                typeof frame.error.message === "string" ? frame.error.message : "Codex request failed",
-              ),
-            );
-          } else {
-            pending?.resolve(frame.result);
-          }
+        const frame = decodeFrame(line);
+        if (!frame) continue;
+        if ("method" in frame) {
+          if (this.#onEvent) this.#onEvent(frame);
+          else if (frame.id !== undefined) this.reject(frame.id, "Tokamaq is not running a turn");
+        } else {
+          const pending = this.#pending.get(frame.id);
+          if ("error" in frame) pending?.reject(frame.error);
+          else pending?.resolve(frame.result);
         }
       }
       error = new Error("Codex app-server closed before the request or turn ended");
@@ -181,6 +169,25 @@ export class AppServer {
     for (const pending of this.#pending.values()) pending.reject(error);
     return error;
   }
+}
+
+export function decodeFrame(line: string): Event | { id: RpcId; result: unknown } | { id: RpcId; error: RpcError } | undefined {
+  if (!line.trim()) return;
+  const frame: unknown = JSON.parse(line);
+  if (!isRecord(frame)) throw new Error("Invalid Codex app-server message");
+  const { id, method, params } = frame;
+  const requestId = typeof id === "number" || typeof id === "string" ? id : undefined;
+  if (typeof method === "string") return { method, params: isRecord(params) ? params : {}, id: requestId };
+  if (requestId === undefined) return;
+  if (isRecord(frame.error))
+    return {
+      id: requestId,
+      error: new RpcError(
+        typeof frame.error.code === "number" ? frame.error.code : -32603,
+        typeof frame.error.message === "string" ? frame.error.message : "Codex request failed",
+      ),
+    };
+  return { id: requestId, result: frame.result };
 }
 
 export function isRecord(value: unknown): value is Params {

@@ -1,0 +1,18 @@
+# Codex 0.170.0; recorded; first checked in 2026-11-27.
+# Codex 0.170.0 app-server recording in Ask first; local data removed and unrelated events omitted.
+{"id":"init.id","result":{"userAgent":"tokamaq/0.170.0 (example-platform)","codexHome":"/example/.codex","platformFamily":"unix","platformOs":"macos"}}
+{"id":"thread.id","result":{"model":"gpt-6.2-sol","reasoningEffort":"low","thread":{"id":"codex-session","parentThreadId":null,"agentRole":null,"preview":""}}}
+{"method":"thread/started","params":{"thread":{"id":"codex-session","parentThreadId":null,"agentRole":null,"preview":""}}}
+{"id":"turn.id","result":{"turn":{"id":"codex-wire-1","status":"inProgress"}}}
+{"method":"turn/started","params":{"threadId":"codex-session","turn":{"id":"codex-wire-1","status":"inProgress"}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"agentMessage","id":"codex-item-1","text":"","phase":"commentary"}}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"agentMessage","id":"codex-item-1","text":"I’ll run the command once in the current folder and report the result.","phase":"commentary"}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"commandExecution","id":"codex-item-2","command":"/bin/zsh -lc 'printf %s tokamaq-permission > command.txt'","cwd":"/example/project","source":"agent","status":"inProgress","exitCode":null}}}
+{"method":"item/commandExecution/requestApproval","params":{"threadId":"codex-session","turnId":"codex-wire-1","kind":"command","itemId":"codex-item-2","command":"/bin/zsh -lc 'printf %s tokamaq-permission > command.txt'","cwd":"/example/project","availableDecisions":["accept",{"acceptWithExecpolicyAmendment":{"execpolicy_amendment":["/bin/zsh","-lc","printf %s tokamaq-permission > command.txt"]}},"cancel"]},"id":0}
+{"method":"serverRequest/resolved","params":{"threadId":"codex-session","requestId":0}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"commandExecution","id":"codex-item-2","command":"/bin/zsh -lc 'printf %s tokamaq-permission > command.txt'","cwd":"/example/project","source":"unifiedExecStartup","status":"completed","exitCode":0}}}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"codex-session","turnId":"codex-wire-1","tokenUsage":{"total":{"inputTokens":16549,"outputTokens":58,"cachedInputTokens":0}}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"agentMessage","id":"codex-item-3","text":"","phase":"final_answer"}}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"agentMessage","id":"codex-item-3","text":"The command succeeded (exit code `0`) and wrote `tokamaq-permission` to `command.txt` in the current folder.","phase":"final_answer"}}}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"codex-session","turnId":"codex-wire-1","tokenUsage":{"total":{"inputTokens":33213,"outputTokens":89,"cachedInputTokens":16512}}}}
+{"method":"turn/completed","params":{"threadId":"codex-session","turn":{"id":"codex-wire-1","status":"completed"}}}
