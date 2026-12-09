@@ -11,6 +11,7 @@ test("managed environment gives each vendor its own home and never inherits over
   const parent = {
     PATH: "/usr/bin", HOME: "/personal", USER: "member", LC_CTYPE: "en_US.UTF-8",
     https_proxy: "http://localhost:3128", SSL_CERT_FILE: "/certs.pem",
+    SHELL: "/bin/zsh", SSH_AUTH_SOCK: "/tmp/ssh-agent.sock",
     XDG_CONFIG_HOME: "/personal/config", BASH_ENV: "/personal/init", ZDOTDIR: "/personal",
     TOKEN: "discard", OPENAI_API_KEY: "discard", CODEX_HOME: "/personal/codex",
     CLAUDE_CONFIG_DIR: "/personal/claude", ANTHROPIC_AUTH_TOKEN: "discard", AWS_BEARER_TOKEN_BEDROCK: "discard",
@@ -19,6 +20,7 @@ test("managed environment gives each vendor its own home and never inherits over
   const expected = {
     PATH: parent.PATH, USER: parent.USER, LC_CTYPE: parent.LC_CTYPE,
     https_proxy: parent.https_proxy, SSL_CERT_FILE: parent.SSL_CERT_FILE,
+    SHELL: parent.SHELL, SSH_AUTH_SOCK: parent.SSH_AUTH_SOCK,
   };
   for (const [cli, variable] of [["codex", "CODEX_HOME"], ["claude", "CLAUDE_CONFIG_DIR"]] as const) {
     const dir = `/data/managed/member/${cli}`;

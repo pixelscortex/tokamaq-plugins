@@ -39,7 +39,7 @@ export async function codexTurn(
   try {
     await app.initialize();
     if (controls.stopped()) return { stopped: true };
-    if (launch?.cwd) await checkManagedConfig(app, run.folder || launch.cwd, run.mcp);
+    if (launch?.cwd) await checkManagedConfig(app, run.folder || launch.cwd, launch.cwd, run.mcp);
     const early: Event[] = [];
     app.listen((event) => early.push(event));
     const { thread, resumed } = await openThread(app, run);

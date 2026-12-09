@@ -20,22 +20,38 @@ const credentialStore = 'cli_auth_credentials_store="file"';
 const featureOff = ["apps", "hooks", "plugins", "shell_snapshot", "memories", "remote_plugin"];
 const featureOn = ["skip_host_skill_discovery"];
 const excludes = [tokenEnv, grantEnv, "TOKAMAQ_*", "OPENAI_*", "CODEX_*",
-  "ANTHROPIC_*", "CLAUDE_*", "AWS_*", "*_API_KEY", "*_TOKEN", "*_SECRET"];
+  "ANTHROPIC_*", "CLAUDE_*", "AWS_*", "*_API_KEY", "*_TOKEN", "*_SECRET", "XDG_*",
+  "USERPROFILE", "APPDATA", "LOCALAPPDATA"];
+
+function shellOverrides(directory: string) {
+  const HOME = process.env.HOME || (process.platform === "win32" ? process.env.USERPROFILE : undefined);
+  if (!HOME || !path.isAbsolute(HOME)) throw new Error("Managed Codex requires the Runner's home directory.");
+  const set: Record<string, string> = { HOME };
+  if (process.platform !== "win32") set.ZDOTDIR = path.join(directory, "home");
+  if (process.platform === "win32") {
+    for (const name of ["USERPROFILE", "APPDATA", "LOCALAPPDATA"]) {
+      const value = process.env[name];
+      if (value) set[name] = value;
+    }
+  }
+  return set;
+}
 
 export async function managedCodex(ctx: CallerActionContext, revision: string, deadline?: number): Promise<DiscoveryLaunch> {
   const { directory, env, path } = await codexClient().prepare(ctx, deadline);
+  const set = Object.entries(shellOverrides(directory)).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join(",");
   return {
     path, env, cwd: directory, revision: JSON.stringify([revision, generations.get(directory)]),
     args: [
-      credentialStore, "allow_login_shell=false", 'model_provider="openai"',
+      credentialStore, "allow_login_shell=false", 'model_provider="openai"', "project_doc_fallback_filenames=[]",
       ...featureOff.map((feature) => `features.${feature}=false`),
       ...featureOn.map((feature) => `features.${feature}=true`),
-      `shell_environment_policy={inherit="all",exclude=${JSON.stringify(excludes)}}`,
+      `shell_environment_policy={inherit="all",exclude=${JSON.stringify(excludes)},set={${set}}}`,
     ].flatMap((setting) => ["-c", setting]),
   };
 }
 
-export async function checkManagedConfig(app: AppServer, cwd: string, mcp?: Session) {
+export async function checkManagedConfig(app: AppServer, cwd: string, directory: string, mcp?: Session) {
   const incompatible = (reason: string) => new Error(`Managed Codex cannot start: ${reason} Check your organization's Codex policy or use your own setup.`);
   const { config, layers } = await app.call<{
     config: unknown;
@@ -49,6 +65,8 @@ export async function checkManagedConfig(app: AppServer, cwd: string, mcp?: Sess
     throw incompatible("the effective credential store is not an isolated file.");
   if (!layers || layers.some((layer) => layer.name?.type === "project" && !layer.disabledReason))
     throw incompatible("project configuration is active.");
+  if (!Array.isArray(config.project_doc_fallback_filenames) || config.project_doc_fallback_filenames.length !== 0)
+    throw incompatible("the effective configuration adds project instruction filenames.");
   if (model_provider !== "openai" || config.openai_base_url || config.model_catalog_json ||
       (isRecord(config.model_providers) && Object.hasOwn(config.model_providers, "openai"))) throw incompatible("the effective model provider is not OpenAI.");
   if (allow_login_shell !== false || !isRecord(features) ||
@@ -64,11 +82,16 @@ export async function checkManagedConfig(app: AppServer, cwd: string, mcp?: Sess
         Object.keys(server.env_http_headers).length !== 1 || server.env_http_headers["Tokamaq-Caller-Grant"] !== grantEnv)
       throw incompatible("the effective Tokamaq MCP registration differs from this turn's registration.");
   }
-  if (!isRecord(shell_environment_policy) || !Array.isArray(shell_environment_policy.exclude) ||
+  const set = shellOverrides(directory);
+  if (!isRecord(shell_environment_policy) || shell_environment_policy.inherit !== "all" ||
+      shell_environment_policy.ignore_default_excludes === true ||
+      !Array.isArray(shell_environment_policy.exclude) || shell_environment_policy.exclude.length !== excludes.length ||
       !excludes.every((key) => (shell_environment_policy.exclude as unknown[]).includes(key)) ||
-      (isRecord(shell_environment_policy.set) && Object.keys(shell_environment_policy.set).length > 0) ||
+      !isRecord(shell_environment_policy.set) || Object.keys(shell_environment_policy.set).length !== Object.keys(set).length ||
+      !Object.entries(set).every(([name, value]) => (shell_environment_policy.set as Record<string, unknown>)[name] === value) ||
+      (Array.isArray(shell_environment_policy.include_only) && shell_environment_policy.include_only.length > 0) ||
       shell_environment_policy.filters || shell_environment_policy.experimental_use_profile === true)
-    throw incompatible("the effective shell policy does not isolate the turn environment.");
+    throw incompatible("the effective shell policy does not restore the Runner's home and isolate the turn environment.");
 }
 
 const quote = (part: string) => "'" + part.replaceAll("'", "'\\''") + "'";
@@ -121,14 +144,15 @@ export const signInManaged = action({
     if (choice !== "managed") throw new Error("Select managed Codex before signing in.");
     const launch = await managedCodex(ctx, revision);
     const command = loginCommand(launch, deviceAuth);
-    if (logins.has(launch.cwd)) throw new Error("Managed Codex sign-in is already running.");
+    const running = logins.get(launch.cwd);
+    if (running) return running;
     const initial: LoginState = { state: "starting", command };
     logins.set(launch.cwd, initial);
     try {
       const app = new AppServer(ctx, launch.cwd, launch, launch.path);
       try {
         await app.initialize();
-        await checkManagedConfig(app, launch.cwd);
+        await checkManagedConfig(app, launch.cwd, launch.cwd);
       } finally {
         await app.close();
       }

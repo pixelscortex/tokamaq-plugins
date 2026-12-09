@@ -35,7 +35,7 @@ export const readCodexInfo = createAgentInfo<Info>({
       await app.initialize(remaining(DISCOVERY_MS, end));
       if (managed) {
         try {
-          await checkManagedConfig(app, managed.cwd);
+          await checkManagedConfig(app, managed.cwd, managed.cwd);
         } catch (error) {
           throw failure("Codex", path, "sign-in check", Date.now(), "AgentStartFailed",
             error instanceof Error && error.message.startsWith("Managed Codex cannot start:") ? error.message

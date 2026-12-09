@@ -7,7 +7,7 @@ type Choice = "own" | "managed";
 type Env = Readonly<Record<string, string | undefined>>;
 
 const allowed = [
-  "PATH", "USER", "LOGNAME", "USERNAME", "LANG", "LANGUAGE", "TZ",
+  "PATH", "SHELL", "SSH_AUTH_SOCK", "USER", "LOGNAME", "USERNAME", "LANG", "LANGUAGE", "TZ",
   "TMPDIR", "TMP", "TEMP", "TERM", "COLORTERM",
   "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
   "http_proxy", "https_proxy", "all_proxy", "no_proxy",
