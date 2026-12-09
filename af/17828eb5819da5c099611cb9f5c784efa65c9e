@@ -1,0 +1,47 @@
+tests/runner/agent-routing.mjs
+  s_689b4e0b14d9dc::t_e527726bc3f73a 13,17
+  s_689b4e0b14d9dc::t_07ab21a1179142 11-12,85-86
+  s_689b4e0b14d9dc::t_9cd9ebbaa16205 2,5-7,10,18-24,26-32,34-35,37-40,45-49,51-53,55-58,62-64,66-73,75-79,81-84,91-92
+tests/support/routing.mjs
+  s_689b4e0b14d9dc::t_07ab21a1179142 94,110
+tests/fake-agent/replays/claude-info.jsonl
+  s_689b4e0b14d9dc::t_9cd9ebbaa16205 1
+README.md
+  s_689b4e0b14d9dc::t_9cd9ebbaa16205 101-102,106,115
+tests/runner/support/prompt-limits.mjs
+  s_689b4e0b14d9dc::t_5520a9e8800b20 1-37
+tests/runner/support/channel-limits.mjs
+  s_689b4e0b14d9dc::t_5520a9e8800b20 1-79
+tests/fake-agent/startup.mjs
+  s_689b4e0b14d9dc::t_2246579f102e56 1,4,11,15-30,33-34
+scripts/suites.ts
+  s_689b4e0b14d9dc::t_9cd9ebbaa16205 8,26,31
+tests/runner/support/report-limits.mjs
+  s_689b4e0b14d9dc::t_e527726bc3f73a 1-70
+plugins/claude/README.md
+  s_689b4e0b14d9dc::t_9cd9ebbaa16205 7,16
+  s_689b4e0b14d9dc::t_d77de780e5ef0b 17-21
+plugins/codex/README.md
+  s_689b4e0b14d9dc::t_9cd9ebbaa16205 33
+  s_689b4e0b14d9dc::t_82ecd4574bf840 34-38
+tests/fake-agent/launch-settings.mjs
+  s_689b4e0b14d9dc::t_2246579f102e56 2,9
+tests/fake-agent/replays/codex/info.jsonl
+  s_689b4e0b14d9dc::t_9cd9ebbaa16205 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "af17828eb5819da5c099611cb9f5c784efa65c9e",
+  "prompts": {},
+  "sessions": {
+    "s_689b4e0b14d9dc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25825-0831-7400-b921-8a4bdd080fc1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    }
+  }
+}
