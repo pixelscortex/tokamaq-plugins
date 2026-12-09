@@ -1,0 +1,16 @@
+plugins/claude/package.json
+  h_51b7a781d7f2c3 6
+plugins/claude/tests/managed.test.ts
+  h_51b7a781d7f2c3 1-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2db338015e633b1a4e79b395929441bfff35192c",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
