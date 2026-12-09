@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
 import { lstat, mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createApi } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
 import { managedEnvironment } from "../../../deps/plugin-support/managed-client.ts";
+import { PINNED_CODEX } from "../../../plugins/codex/src/server/managed.ts";
 import { runnerApp } from "../../support/runner-app.mjs";
 import { realModel } from "./scenarios.mjs";
 
 const codex = createApi("codex");
 const personalHome = homedir();
 const forbidden = join(personalHome, "Library", "Application Support").toLowerCase();
+
+function pathWithout(binary, search = process.env.PATH ?? "") {
+  return search.split(delimiter).filter((dir) => dir && !Bun.which(binary, { PATH: dir })).join(delimiter);
+}
 
 export async function managedDataDirectory(base = process.env.TOKAMAQ_LIVE_DATA_DIR ?? join(personalHome, ".local", "share")) {
   const requested = resolve(base);
@@ -35,10 +40,9 @@ export function managedApp(root, log, mcpFixture, appData) {
   return runnerApp(root, log, {
     appData, mcpFixture,
     async launch(env) {
-      const executable = Bun.which("codex");
-      assert.ok(executable, "Real codex is required on PATH");
       env.HOME = personalHome;
-      env.PATH = [dirname(executable), process.env.PATH ?? env.PATH].join(delimiter);
+      env.PATH = pathWithout("codex", process.env.PATH ?? env.PATH ?? "");
+      assert.equal(Bun.which("codex", { PATH: env.PATH }), null, "Managed Codex runner PATH must not contain codex");
       for (const name of ["SHELL", "SSH_AUTH_SOCK"]) {
         if (process.env[name]) env[name] = process.env[name];
       }
@@ -74,9 +78,14 @@ async function deviceSignIn(api, signal) {
 }
 
 export async function managedScenario({ app, step, root, signal, requireTurn, signIn, signOut, data }) {
-  const executable = Bun.which("codex");
+  const personalExecutable = Bun.which("codex");
+  assert.ok(personalExecutable, "The person's own codex is required on PATH to verify it stays signed in");
+  const pinned = PINNED_CODEX[`${process.platform}-${process.arch}`];
+  assert.ok(pinned, `No pinned Codex release for ${process.platform}-${process.arch}`);
+  const pinnedPath = join(data, "managed", "bin", "codex", pinned.version, "codex");
+  const beforeBinary = await stat(pinnedPath).then((entry) => ({ ino: entry.ino, mtimeMs: entry.mtimeMs }), () => null);
   const api = app.mcp.client;
-  const before = login(executable);
+  const before = login(personalExecutable);
   assert.equal(before, 0, "The person's own Codex must be signed in before this check");
   let home, signedInHere = false;
   try {
@@ -93,15 +102,28 @@ export async function managedScenario({ app, step, root, signal, requireTurn, si
         assert.ok(entry?.info.installed, "Managed Codex must be installed");
         assert.ok(!entry.info.updateRequired, entry.info.updateRequired);
         assert.ok(!entry.info.problem, entry.info.problem?.message);
-        status = login(executable, home);
+        const afterBinary = await stat(pinnedPath);
+        assert.ok(afterBinary.isFile() && (afterBinary.mode & 0o111) !== 0, "Pinned Codex binary must be executable");
+        if (beforeBinary) {
+          assert.equal(afterBinary.ino, beforeBinary.ino, "Existing pinned Codex binary must be reused without re-downloading");
+          assert.equal(afterBinary.mtimeMs, beforeBinary.mtimeMs, "Existing pinned Codex binary must be reused without re-downloading");
+        }
+        const versionRun = Bun.spawnSync([pinnedPath, "--version"], { stdout: "pipe", stderr: "pipe" });
+        assert.equal(versionRun.exitCode, 0, "Pinned Codex --version must succeed");
+        const versionOutput = new TextDecoder().decode(versionRun.stdout).trim();
+        assert.ok(versionOutput.includes(pinned.version), `Expected pinned version ${pinned.version}, got ${versionOutput}`);
+        console.log(`Pinned Codex: ${pinnedPath} (${versionOutput}, ${beforeBinary ? "cached" : "downloaded"})`);
+        status = login(pinnedPath, home);
         assert.ok(status === 0 || status === 1, "Managed login status was inconclusive");
         if (process.platform !== "win32") assert.equal((await stat(home)).mode & 0o777, 0o700);
         assert.equal(entry.info.signedIn, status === 0);
         if (status === 1) {
           if (process.platform !== "win32") assert.ok(entry.info.signIn.includes("env -i") &&
             entry.info.signIn.includes("CODEX_HOME=") && entry.info.signIn.includes(home) &&
+            entry.info.signIn.includes(pinnedPath) &&
             entry.info.signIn.includes(" login ") && entry.info.signIn.includes("--device-auth") &&
-            entry.info.signIn.includes('cli_auth_credentials_store="file"'), "Expected the copyable managed device sign-in command");
+            entry.info.signIn.includes('cli_auth_credentials_store="file"') &&
+            entry.info.signIn.includes("check_for_update_on_startup=false"), "Expected the copyable managed device sign-in command");
           assert.equal(entry.info.models.length, 0);
         }
         return entry.info;
@@ -112,7 +134,7 @@ export async function managedScenario({ app, step, root, signal, requireTurn, si
       await step("Wait for the requested vendor sign-in in the managed home", async () => {
         const result = await deviceSignIn(api, signal);
         assert.ok(result.state === "signedIn", "Managed Codex sign-in did not complete within five minutes");
-        status = login(executable, home);
+        status = login(pinnedPath, home);
         assert.equal(status, 0, "The managed home must be signed in after device authorization");
         signedInHere = true;
       });
@@ -176,13 +198,13 @@ export async function managedScenario({ app, step, root, signal, requireTurn, si
     try {
       if (signIn && signOut && signedInHere) {
         await step("Sign out of the managed home and verify vendor login status", async () => {
-          assert.equal(managedAuth(executable, home, "logout"), 0);
-          assert.equal(login(executable, home), 1);
+          assert.equal(managedAuth(pinnedPath, home, "logout"), 0);
+          assert.equal(login(pinnedPath, home), 1);
         });
       }
     } finally {
       await step("Verify the person's own Codex is still signed in", async () => {
-        assert.equal(login(executable), before);
+        assert.equal(login(personalExecutable), before);
       });
     }
   }

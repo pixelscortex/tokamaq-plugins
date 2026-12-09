@@ -50,8 +50,28 @@ agent picker (or through the `setClient` plugin action). A person with no
 remembered choice for Codex on this device gets managed; a person who already
 used Codex on this device keeps their own setup until they switch. Delegated
 children use the same device choice. Profile turns keep their existing launch
-path. Managed Codex uses the same installed CLI and minimum version, with one
-persistent, owner-only directory per member on the Runner:
+path. "My own setup" still uses the person's installed `codex`.
+
+Managed Codex fetches its own pinned copy of the Codex CLI from OpenAI's
+GitHub releases (`openai/codex`) and never falls back to a `codex` on `PATH`.
+The binary is kept at `<app data>/managed/bin/codex/<version>/codex`, shared
+by all members on the device. When that file is missing, general agent discovery
+returns a selectable Codex row immediately without downloading so other agents
+are not blocked; the download starts when the person signs in to or targets
+managed Codex. The first time managed Codex is prepared and
+that file is missing, Tokamaq downloads the platform archive to a temporary
+file in that folder, verifies its pinned SHA-256 digest, unpacks it with
+`tar`, marks it executable, and renames it into place; a wrong digest deletes
+the temporary file and fails with a retryable error. Once the file is present,
+no network is used. If the file is missing and there is no network, managed
+Codex fails with a retryable message. Managed Codex passes
+`check_for_update_on_startup=false` so the pinned copy does not prompt for
+updates. To change the version, update the pinned table (`PINNED_CODEX` in
+`src/server/managed.ts`) with the new version, release URL, and SHA-256
+digests; the next preparation fetches the new version into its own versioned
+folder.
+
+Each member still gets one persistent, owner-only directory on the Runner:
 `<app data>/managed/id-<SHA-256 of member ID>/codex`. Version, account and
 model discovery run there. A signed-out managed client stays signed out,
 even while the personal client is signed in.

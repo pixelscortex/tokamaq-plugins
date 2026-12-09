@@ -1,24 +1,59 @@
 /// <reference types="node" />
 import * as crypto from "node:crypto";
 import * as fs from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
 import { action, TIMED_OUT, v, within, type CallerActionContext, type RunningProcess } from "@tokamaq/sdk";
 import { DISCOVERY_MS, probe, type DiscoveryLaunch } from "@tokamaq-plugin/support/agent-start";
-import { managedClient, requireManagedPlatform } from "@tokamaq-plugin/support/managed-client";
+import { managedClient, requireManagedPlatform, type PinnedRelease } from "@tokamaq-plugin/support/managed-client";
 import { grantEnv, tokenEnv, type Session } from "@tokamaq-plugin/support/mcp";
 import { AppServer, isRecord } from "./rpc";
 
+export const PINNED_CODEX: Readonly<Record<string, PinnedRelease>> = {
+  "darwin-arm64": {
+    version: "0.175.0",
+    sha256: "256570f8e2078e860bf28b03edd0f4494f30423a7ac87dfd6c4ea1263b263c3d",
+    address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-aarch64-apple-darwin.tar.gz",
+    entry: "codex-aarch64-apple-darwin",
+  },
+  "darwin-x64": {
+    version: "0.175.0",
+    sha256: "35674209c472b04fb458ca4d02f46652b29de25d537cd7eea3cf21b8031e3356",
+    address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-x86_64-apple-darwin.tar.gz",
+    entry: "codex-x86_64-apple-darwin",
+  },
+  "linux-arm64": {
+    version: "0.175.0",
+    sha256: "c0a23098ae235cb4336e04fe86a19dc0ffc81bcbcc07f7c1cc5e39dc88e11bad",
+    address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-aarch64-unknown-linux-musl.tar.gz",
+    entry: "codex-aarch64-unknown-linux-musl",
+  },
+  "linux-x64": {
+    version: "0.175.0",
+    sha256: "9ed2110b4f0a2792faa7ee5a6bec2c56c14204470affbdef0f03c4c184299c42",
+    address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-x86_64-unknown-linux-musl.tar.gz",
+    entry: "codex-x86_64-unknown-linux-musl",
+  },
+};
+
 let client: ReturnType<typeof managedClient> | undefined;
 function codexClient() {
-  return client ??= managedClient("codex", fs, path, crypto);
+  return client ??= managedClient("codex", fs, path, crypto, process.platform, { arch: os.arch(), pinned: PINNED_CODEX });
 }
 export function codexChoice(ctx: CallerActionContext) {
   return codexClient().choice(ctx);
 }
+export function codexNeedsDownload() {
+  return codexClient().needsDownload();
+}
 const generations = new Map<string, string>();
 const credentialStore = 'cli_auth_credentials_store="file"';
 const chatgptBaseUrl = "https://chatgpt.com/backend-api/";
-const loginSettings = [credentialStore, `chatgpt_base_url=${JSON.stringify(chatgptBaseUrl)}`];
+const loginSettings = [
+  credentialStore,
+  `chatgpt_base_url=${JSON.stringify(chatgptBaseUrl)}`,
+  "check_for_update_on_startup=false",
+];
 const featureOff = ["apps", "hooks", "plugins", "shell_snapshot", "memories", "remote_plugin"];
 const featureOn = ["skip_host_skill_discovery"];
 const excludes = [tokenEnv, grantEnv, "TOKAMAQ_*", "OPENAI_*", "CODEX_*",
@@ -177,9 +212,9 @@ export const setClient = action({
 });
 
 export async function readCodexSignInStatus(ctx: CallerActionContext): Promise<LoginState | null> {
-  const { choice, revision } = await codexChoice(ctx);
+  const { choice } = await codexChoice(ctx);
   if (choice !== "managed") return null;
-  return logins.get((await managedCodex(ctx, revision)).cwd) ?? null;
+  return logins.get(codexClient().home(ctx)) ?? null;
 }
 
 export const managedSignInStatus = action({

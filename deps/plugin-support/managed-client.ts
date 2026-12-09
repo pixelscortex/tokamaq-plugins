@@ -37,25 +37,62 @@ export function managedEnvironment(
 }
 
 type Files = Pick<typeof import("node:fs/promises"),
-  "chmod" | "lstat" | "mkdir" | "readFile" | "rename" | "stat" | "unlink" | "writeFile">;
+  "chmod" | "lstat" | "mkdir" | "open" | "readFile" | "rename" | "rmdir" | "stat" | "unlink" | "writeFile">;
+
+export type PinnedRelease = {
+  readonly version: string;
+  readonly sha256: string;
+  readonly address: string;
+  /** Archive member inside a .tar.gz download; omit when the asset is a standalone executable. */
+  readonly entry?: string;
+};
+
+export type ManagedClientOptions = {
+  readonly arch?: string;
+  readonly pinned?: Readonly<Record<string, PinnedRelease>>;
+  readonly fetch?: typeof globalThis.fetch;
+  readonly downloadStallMs?: number;
+};
+
+const DOWNLOAD_STALL_MS = 60_000;
+const UNPACK_MS = 60_000;
+
+function isNoSpace(error: unknown) {
+  return (error as { code?: string } | null)?.code === "ENOSPC";
+}
 
 export function requireManagedPlatform(platform = process.platform) {
   if (platform === "win32") throw new Error("Managed clients are not available on Windows yet.");
 }
 
+async function drain(stream: AsyncIterable<string>) {
+  let first: string | undefined;
+  for await (const line of stream) if (line.trim()) first ??= line.trim();
+  return first;
+}
+
 export function managedClient(
   cli: Cli,
-  { chmod, lstat, mkdir, readFile, rename, stat, unlink, writeFile }: Files,
+  { chmod, lstat, mkdir, open, readFile, rename, rmdir, stat, unlink, writeFile }: Files,
   { isAbsolute, join }: Pick<typeof import("node:path"), "isAbsolute" | "join">,
   { randomUUID, createHash }: Pick<typeof import("node:crypto"), "randomUUID" | "createHash">,
   platform = process.platform,
+  options?: ManagedClientOptions,
 ) {
+  const arch = options?.arch ?? process.arch;
+  const pinned = options?.pinned;
+  const fetchImpl = options?.fetch ?? globalThis.fetch;
+  const downloadStallMs = options?.downloadStallMs ?? DOWNLOAD_STALL_MS;
   const idKey = (id: string) => createHash("sha256").update(id).digest("hex");
 
-  function memberFolder(ctx: CallerActionContext) {
+  function dataFolder() {
     const data = process.env.TOKAMAQ_APP_DATA_DIR;
     if (!data || !isAbsolute(data)) throw new Error("The Runner's data folder is unavailable.");
-    return join(data, "managed", "id-" + idKey(ctx.auth.user.id));
+    return data;
+  }
+
+  function memberFolder(ctx: CallerActionContext) {
+    return join(dataFolder(), "managed", "id-" + idKey(ctx.auth.user.id));
   }
 
   async function privateDir(path: string) {
@@ -114,6 +151,162 @@ export function managedClient(
   const home = (ctx: CallerActionContext) => join(memberFolder(ctx), cli);
   const name = cli === "codex" ? "Codex" : "Claude";
   let executable: { search: string; path: string } | undefined;
+  const downloads = new Map<string, Promise<string>>();
+
+  async function isExecutable(candidate: string) {
+    const entry = await stat(candidate).catch(() => undefined);
+    return Boolean(entry?.isFile() && (entry.mode & 0o111) !== 0);
+  }
+
+  async function downloadPinned(
+    ctx: CallerActionContext,
+    release: PinnedRelease,
+    versionDir: string,
+    target: string,
+    started: number,
+  ): Promise<string> {
+    const managed = join(dataFolder(), "managed");
+    const bin = join(managed, "bin");
+    const cliDir = join(bin, cli);
+    await privateDir(managed);
+    await privateDir(bin);
+    await privateDir(cliDir);
+    await privateDir(versionDir);
+    if (await isExecutable(target)) return target;
+
+    const token = randomUUID();
+    const archive = join(versionDir, `.${cli}.${token}.tmp`);
+    const extractDir = release.entry ? join(versionDir, `.${cli}.${token}.extract`) : undefined;
+    const controller = new AbortController();
+    let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearStall = () => {
+      if (stallTimer !== undefined) {
+        clearTimeout(stallTimer);
+        stallTimer = undefined;
+      }
+    };
+    const resetStall = () => {
+      clearStall();
+      stallTimer = setTimeout(() => controller.abort(), downloadStallMs);
+    };
+    resetStall();
+    try {
+      let response: Response;
+      try {
+        response = await fetchImpl(release.address, { signal: controller.signal });
+      } catch {
+        throw failure(name, target, "find program", started, "AgentStartFailed",
+          `Could not download managed ${name}. Check your internet connection`);
+      }
+      resetStall();
+      if (!response.ok || !response.body) {
+        throw failure(name, target, "find program", started, "AgentStartFailed",
+          `Could not download managed ${name} (HTTP ${response.status})`);
+      }
+
+      const hash = createHash("sha256");
+      let handle: Awaited<ReturnType<Files["open"]>>;
+      try {
+        handle = await open(archive, "wx", 0o600);
+      } catch (error) {
+        if (isNoSpace(error)) {
+          throw failure(name, target, "find program", started, "AgentStartFailed",
+            `Could not save managed ${name}. Free up disk space`);
+        }
+        throw error;
+      }
+      try {
+        const reader = response.body.getReader();
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            resetStall();
+            hash.update(value);
+            let offset = 0;
+            while (offset < value.byteLength) {
+              const { bytesWritten } = await handle.write(value, offset, value.byteLength - offset);
+              if (bytesWritten <= 0) throw new Error("Short write");
+              offset += bytesWritten;
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+      } catch (error) {
+        if (isNoSpace(error)) {
+          throw failure(name, target, "find program", started, "AgentStartFailed",
+            `Could not save managed ${name}. Free up disk space`);
+        }
+        throw failure(name, target, "find program", started, "AgentStartFailed",
+          `Could not download managed ${name}. Check your internet connection`);
+      } finally {
+        clearStall();
+        await handle.close();
+      }
+
+      if (hash.digest("hex") !== release.sha256.toLowerCase()) {
+        throw failure(name, target, "find program", started, "AgentStartFailed",
+          `Downloaded managed ${name} did not match its expected SHA-256 digest`);
+      }
+
+      if (extractDir && release.entry) {
+        await mkdir(extractDir, { mode: 0o700 });
+        const child = ctx.proc(["tar", "-xzf", archive, "-C", extractDir, release.entry], { cwd: versionDir });
+        child.closeInput();
+        const unpacked = await within(
+          Promise.all([child.exited, drain(child.stdout), drain(child.stderr)]),
+          UNPACK_MS,
+        );
+        if (unpacked === TIMED_OUT) {
+          child.stop("SIGKILL");
+          await within(child.exited.catch(() => undefined), 1_000);
+          throw failure(name, target, "find program", started, "AgentStartFailed", `Could not unpack managed ${name}`);
+        }
+        if (unpacked[0] !== 0) {
+          throw failure(name, target, "find program", started, "AgentStartFailed", `Could not unpack managed ${name}`);
+        }
+        const staged = join(extractDir, release.entry);
+        await chmod(staged, 0o755);
+        await rename(staged, target);
+      } else {
+        await chmod(archive, 0o755);
+        await rename(archive, target);
+      }
+      return target;
+    } finally {
+      clearStall();
+      await unlink(archive).catch(() => {});
+      if (extractDir && release.entry) {
+        await unlink(join(extractDir, release.entry)).catch(() => {});
+        await rmdir(extractDir).catch(() => {});
+      }
+    }
+  }
+
+  async function ensurePinned(ctx: CallerActionContext, deadline?: number): Promise<string> {
+    const started = Date.now();
+    const release = pinned![`${platform}-${arch}`];
+    if (!release) {
+      throw failure(name, undefined, "find program", started, "AgentStartFailed",
+        `Managed ${name} is not available for ${platform} (${arch})`, false);
+    }
+    const versionDir = join(dataFolder(), "managed", "bin", cli, release.version);
+    const target = join(versionDir, cli);
+    if (await isExecutable(target)) return target;
+
+    let task = downloads.get(target);
+    if (!task) {
+      task = downloadPinned(ctx, release, versionDir, target, started).finally(() => downloads.delete(target));
+      void task.catch(() => {});
+      downloads.set(target, task);
+    }
+    if (deadline === undefined) return task;
+    const result = await within(task, Math.max(0, deadline - Date.now()));
+    if (result === TIMED_OUT) throw failure(name, target, "find program", started, "SlowToStart");
+    return result;
+  }
+
   async function prepare(ctx: CallerActionContext, deadline?: number) {
     requireManagedPlatform(platform);
     const member = await privateMember(ctx);
@@ -121,6 +314,10 @@ export function managedClient(
     await privateDir(directory);
     await privateDir(join(directory, "home"));
     const env = managedEnvironment(cli, directory, join);
+    if (pinned) {
+      const path = await ensurePinned(ctx, deadline);
+      return { directory, env, path };
+    }
     const search = JSON.stringify([env.PATH, env.Path, env.PATHEXT]);
     const remembered = executable?.search === search ? executable.path : undefined;
     const entry = remembered ? await within(stat(remembered).catch(() => undefined), remaining(FIND_PROGRAM_MS, deadline)) : undefined;
@@ -130,5 +327,12 @@ export function managedClient(
     executable = { search, path };
     return { directory, env, path };
   }
-  return { choice, setChoice, prepare, home };
+  async function needsDownload(): Promise<boolean> {
+    if (!pinned || !process.env.TOKAMAQ_APP_DATA_DIR || platform === "win32") return false;
+    const release = pinned[`${platform}-${arch}`];
+    if (!release) return false;
+    return !(await isExecutable(join(dataFolder(), "managed", "bin", cli, release.version, cli)));
+  }
+
+  return { choice, setChoice, prepare, home, needsDownload };
 }
