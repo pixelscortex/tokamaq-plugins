@@ -143,13 +143,15 @@ export async function probe(
   args: string[],
   timeout: number,
   env?: Readonly<Record<string, string>>,
+  managed?: Pick<DiscoveryLaunch, "path" | "cwd">,
 ) {
   const started = Date.now();
   let child: RunningProcess | undefined;
   let exited = false;
   try {
     if (timeout <= 0) throw failure(name, path, step, started, "SlowToStart");
-    child = ctx.proc([name.toLowerCase(), ...args], env && { env });
+    const executable = managed?.path ?? name.toLowerCase();
+    child = ctx.proc([executable, ...args], env && { env, ...(managed && { cwd: managed.cwd }) });
     child.closeInput();
     const answer = await within(Promise.all([
       child.exited,
@@ -171,7 +173,7 @@ export async function probe(
     }
     exited = true;
     const [code, stderr, stdout] = answer;
-    const exec = execFailure(name.toLowerCase(), code, stderr, path);
+    const exec = execFailure(executable, code, stderr, path);
     if (exec) throw failure(name, path, step, started, exec);
     return { code, stdout, firstError: firstLine(stderr ?? stdout, env), started };
   } catch (cause) {
@@ -200,6 +202,7 @@ export function versionCheck(
     deadline?: number,
     env?: Readonly<Record<string, string>>,
     stat?: (path: string) => Promise<{ size: number; mtimeMs: number }>,
+    managed?: Pick<DiscoveryLaunch, "path" | "cwd">,
   ) => {
     const started = Date.now();
     const end = Math.min(started + VERSION_BUDGET_MS, deadline ?? Infinity);
@@ -211,7 +214,7 @@ export function versionCheck(
       let empty = false;
       try {
         const { code, stdout, firstError } =
-          await probe(ctx, name, path, "version check", ["--version"], remaining(attempt ? VERSION_BUDGET_MS : VERSION_CHECK_MS, end), env);
+          await probe(ctx, name, path, "version check", ["--version"], remaining(attempt ? VERSION_BUDGET_MS : VERSION_CHECK_MS, end), env, managed);
         const version = code === 0 ? parse(stdout) : undefined;
         empty = code === 0 && !stdout;
         if (empty)
@@ -249,6 +252,7 @@ export async function discoveryScope(
   stat: (path: string) => Promise<Stamp>,
   deadline?: number,
   env: Env = process.env,
+  generation?: string,
 ) {
   const home = env.HOME ?? env.USERPROFILE;
   const codex = name === "Codex";
@@ -270,7 +274,7 @@ export async function discoveryScope(
   if (stamps === TIMED_OUT || stamps.some((stamp) => stamp === false)) return { key };
   const auth = codex ? [env.OPENAI_API_KEY, env.CODEX_API_KEY]
     : [env.ANTHROPIC_API_KEY, env.ANTHROPIC_AUTH_TOKEN, env.CLAUDE_CODE_OAUTH_TOKEN, env.ANTHROPIC_BASE_URL];
-  const revision = bytesToHex(sha256(utf8ToBytes(JSON.stringify([path ?? env.PATH ?? env.Path, stamps, auth]))));
+  const revision = bytesToHex(sha256(utf8ToBytes(JSON.stringify([path ?? env.PATH ?? env.Path, stamps, auth, generation]))));
   return { key, revision };
 }
 
@@ -368,11 +372,26 @@ export async function discoverCatalog<T extends { models: readonly unknown[] }>(
   throw failure(name, path, "model list", started, "ModelsUnavailable");
 }
 
+type AgentInfoOptions = {
+  setupDeadline?: number;
+  startupDeadline?: number;
+  preferRemembered?: boolean;
+  choiceRevision?: string;
+};
+
 type AgentInfoBase = Ready & {
   installed: boolean;
   remembered?: true;
   updateRequired?: string;
   problem?: { kind: Exclude<Kind, "NotInstalled">; message: string; account?: true };
+};
+
+export type DiscoveryLaunch = {
+  path: string;
+  cwd: string;
+  env: Readonly<Record<string, string>>;
+  args: readonly string[];
+  revision: string;
 };
 
 export function createAgentInfo<T extends AgentInfoBase>(config: {
@@ -387,6 +406,7 @@ export function createAgentInfo<T extends AgentInfoBase>(config: {
     end: number,
     available: T,
     report: (account: string | undefined, answer: T) => void,
+    managed?: DiscoveryLaunch,
   ) => Promise<T>;
 }) {
   const discovery = agentDiscovery<T>(config.name);
@@ -394,15 +414,16 @@ export function createAgentInfo<T extends AgentInfoBase>(config: {
   const available = { ...config.unavailable, installed: true };
   async function read(
     ctx: CallerActionContext,
-    opts: { setupDeadline?: number; startupDeadline?: number; preferRemembered?: boolean },
+    opts: AgentInfoOptions,
     env?: Readonly<Record<string, string>>,
+    managed?: DiscoveryLaunch,
   ): Promise<T> {
     const deadline = opts.setupDeadline ?? opts.startupDeadline ?? Date.now() + DISCOVERY_MS;
-    const path = await locate(config.name, config.stat, env, deadline);
+    const path = managed?.path ?? await locate(config.name, config.stat, env, deadline);
     const checkVersion = async (end: number) =>
-      (await check(ctx, path, end, env, config.stat)) === "old" ? { ...available, ...config.outdated } : undefined;
-    if (env) return (await checkVersion(deadline)) ?? { ...available, signedIn: true };
-    const scope = await discoveryScope(config.name, path, config.stat, deadline);
+      (await check(ctx, path, end, env, config.stat, managed)) === "old" ? { ...available, ...config.outdated } : undefined;
+    if (env && !managed) return (await checkVersion(deadline)) ?? { ...available, signedIn: true };
+    const scope = await discoveryScope(config.name, path, config.stat, deadline, env, managed?.revision ?? opts.choiceRevision);
     if (opts.preferRemembered) {
       const answer = discovery.remembered(scope);
       if (answer) return { ...answer, remembered: true };
@@ -413,15 +434,20 @@ export function createAgentInfo<T extends AgentInfoBase>(config: {
         report(undefined, old);
         return old;
       }
-      return config.discover(ctx, path, end, available, report);
+      return config.discover(ctx, path, end, available, report, managed);
     }, { deadline, setup: opts.setupDeadline !== undefined, signal: ctx.signal });
   }
   return async (
     ctx: CallerActionContext,
-    opts: { setupDeadline?: number; startupDeadline?: number; preferRemembered?: boolean },
+    opts: AgentInfoOptions,
     runWithLaunch?: (fn: (env: Readonly<Record<string, string>>) => Promise<T>) => Promise<T>,
+    prepareManaged?: (deadline: number) => Promise<DiscoveryLaunch>,
   ): Promise<T> => {
     try {
+      if (prepareManaged) {
+        const managed = await prepareManaged(opts.setupDeadline ?? opts.startupDeadline ?? Date.now() + DISCOVERY_MS);
+        return await read(ctx, opts, managed.env, managed);
+      }
       return await (runWithLaunch ? runWithLaunch((env) => read(ctx, opts, env)) : read(ctx, opts));
     } catch (error) {
       if (!(error instanceof StartFailure) || ctx.signal?.aborted) throw error;

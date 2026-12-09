@@ -6,6 +6,7 @@
   "exports": {
     "./paths": "./paths.ts",
     "./mcp": "./mcp.ts",
-    "./agent-start": "./agent-start.ts"
+    "./agent-start": "./agent-start.ts",
+    "./managed-client": "./managed-client.ts"
   }
 }
