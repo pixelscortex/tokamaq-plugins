@@ -1,0 +1,22 @@
+deps/plugin-support/managed-client.ts
+  h_51b7a781d7f2c3 54,57,60-63,85,181-192,201,208-217,224,236-240,244,278,330-337
+plugins/codex/DESIGN.md
+  h_51b7a781d7f2c3 58-61
+plugins/codex/src/server/agent.ts
+  h_51b7a781d7f2c3 8,23-39
+plugins/codex/src/server/managed.ts
+  h_51b7a781d7f2c3 46-48,215,217
+plugins/codex/tests/managed-client.test.ts
+  h_51b7a781d7f2c3 317,319,329-430
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4d1ceb3d67e3c7c718dfad00953225a5216f04e6",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
