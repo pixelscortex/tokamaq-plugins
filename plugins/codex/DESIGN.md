@@ -49,7 +49,7 @@ The device can select managed Codex through its plugin action. Until the picker
 offers that choice, Codex defaults to the person's own setup. Profile turns
 keep their existing launch path. Managed Codex uses the same installed CLI
 and minimum version, with one persistent, owner-only directory per member
-on the Runner: `<app data>/managed/<member>/codex`. Version, account and
+on the Runner: `<app data>/managed/id-<SHA-256 of member ID>/codex`. Version, account and
 model discovery run there. A signed-out managed client stays signed out,
 even while the personal client is signed in.
 
@@ -63,31 +63,39 @@ working folder. No other instruction filenames are enabled. Codex can
 inspect inactive `.codex/config.toml` layers for diagnostics, but managed
 turns refuse active project configuration.
 Host skill discovery is disabled. Enterprise policy still
-applies. If it conflicts with managed isolation, discovery or the turn
+applies. Managed Codex pins OpenAI's ChatGPT endpoint. If enterprise policy
+conflicts with managed isolation, discovery or the turn
 reports the conflict and tells the person what to check.
 
 Tokamaq's MCP server is the only registration on managed turns with MCP.
 When the MCP plugin is absent there are no registrations. The CLI's shell
 runs non-login commands with the Runner user's real `HOME` and the allowed
 `PATH`, `SHELL` and `SSH_AUTH_SOCK` when present. On Unix, `ZDOTDIR` points
-to the managed OS home so non-login zsh skips the person's `.zshenv`. On
-Windows it restores the Runner's `USERPROFILE`, `APPDATA` and `LOCALAPPDATA` when present. The shell
-receives no managed `XDG_*` or `CODEX_HOME`, MCP bearer, caller grant or
-provider keys. Git and SSH see the user's usual home and configuration. The
+to the managed OS home so non-login zsh skips the person's `.zshenv`. The shell
+receives the managed `CODEX_HOME` so nested Codex commands stay there. It
+receives no managed `XDG_*`, MCP bearer, caller grant or provider keys.
+Git and SSH see the user's usual home and configuration. The
 Codex process itself keeps the managed home and receives the two turn
 credentials to connect to Tokamaq.
 
-Sign-in runs the vendor's `codex login` in the same home. The vendor opens the
-browser; the caller can poll for progress while login waits. There's a
-separate device-auth option and a copyable command for a terminal on that
-Runner. Tokamaq does not handle the subscription token. Run
+Sign-in runs the vendor's `codex login --device-auth` in the same home. The
+caller can poll for the vendor address and device code while login waits.
+The copyable terminal command also uses device authorization. An explicit
+browser sign-in interrupts any other Codex sign-in in progress on this
+computer. Tokamaq does not handle the subscription token. Managed clients
+are not available on Windows yet: Unix permissions do not enforce an
+owner-only Windows ACL.
+
+Run
 `bun run test:live managed-codex --agent codex` to check a private Runner.
-The harness stores its managed home under `TOKAMAQ_LIVE_DATA_DIR` when set,
-or `~/.local/share/tokamaq-solo-live` by default (mode 0700), and prints the
-actual home. A signed-out run checks discovery and the copyable command and
-stops without starting login. Add `--sign-in` to start real vendor login,
-finish it in the browser within five minutes, and continue to the managed
-turn. A second window can request sign-in and receive the current progress. The harness never prints the authorization URL, code or token.
+The harness uses the owner-only `tokamaq-solo-live` subfolder under the
+existing `TOKAMAQ_LIVE_DATA_DIR` or `~/.local/share`. A signed-out run checks
+discovery and the copyable command without starting login. Add `--sign-in`
+to print the vendor's device address and code, finish sign-in within five
+minutes, and continue to the managed turn. Add `--sign-out` with `--sign-in`
+to sign out afterward if this run signed in and verify that the person's
+own Codex stays signed in. The harness never prints the authorization query
+or any token.
 
 ## If you change X, check Y
 

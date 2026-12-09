@@ -14,15 +14,15 @@ const full = ["smoke", "stop", "permissions", "plugin-reload", "mcp-proxy", "del
 function options() {
   const { positionals, values } = parseArgs({
     args: process.argv.slice(2), allowPositionals: true,
-    options: { agent: { type: "string", default: "both" }, keep: { type: "boolean" }, "require-managed-turn": { type: "boolean" }, "sign-in": { type: "boolean" } },
+    options: { agent: { type: "string", default: "both" }, keep: { type: "boolean" }, "require-managed-turn": { type: "boolean" }, "sign-in": { type: "boolean" }, "sign-out": { type: "boolean" } },
   });
   const [scenario = "all"] = positionals;
   if (positionals.length > 1 || !["all", ...full].includes(scenario) ||
       !["claude", "codex", "both"].includes(values.agent) ||
       (["all", "delegate"].includes(scenario) && values.agent !== "both") ||
-      (scenario === "managed-codex" && values.agent === "claude") ||
+      (scenario === "managed-codex" && values.agent === "claude") || (values["sign-out"] && !values["sign-in"]) ||
       ((values["require-managed-turn"] || values["sign-in"]) && !["all", "managed-codex"].includes(scenario))) {
-    throw new Error(`Usage: bun run test:live [all|${full.join("|")}] [--agent claude|codex|both] [--keep] [--require-managed-turn] [--sign-in]`);
+    throw new Error(`Usage: bun run test:live [all|${full.join("|")}] [--agent claude|codex|both] [--keep] [--require-managed-turn] [--sign-in [--sign-out]]`);
   }
   return {
     names: scenario === "all" ? full : [scenario],
@@ -30,11 +30,12 @@ function options() {
     keep: values.keep,
     requireTurn: values["require-managed-turn"],
     signIn: values["sign-in"],
+    signOut: values["sign-out"],
   };
 }
 
 async function main() {
-  const { names, realAgents, keep, requireTurn, signIn } = options();
+  const { names, realAgents, keep, requireTurn, signIn, signOut } = options();
   const root = await mkdtemp(join(await realpath(tmpdir()), "tokamaq-solo-"));
   const mcpFixture = fixtures();
   const upstream = names.includes("mcp-proxy") ? proxyFixtures(join(root, "mcp-audit"), 600) : undefined;
@@ -82,7 +83,7 @@ async function main() {
       managed = managedApp(managedRoot, onLog, mcpFixture.captureUrl, managedData);
       await step("Build and install plugins for managed Codex", () => managed.prepare());
       await step("Start private managed Runner", () => managed.startApp());
-      prompts += await managedScenario({ app: managed, step, root: managedRoot, signal: interrupted.signal, requireTurn, signIn, data: managedData });
+      prompts += await managedScenario({ app: managed, step, root: managedRoot, signal: interrupted.signal, requireTurn, signIn, signOut, data: managedData });
     }
   } catch (error) {
     errors.push(error);
