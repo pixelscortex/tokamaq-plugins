@@ -77,10 +77,8 @@ export async function managedScenario({ app, step, root, signal, requireTurn }) 
         assert.equal(login(executable, home), 1, "Managed Codex must still be signed out");
       });
       console.log("managed Codex is not signed in: a person must sign in once");
-      await step("Run managed Codex turn", async () => {
-        if (requireTurn) throw new Error("--require-managed-turn requires a managed vendor login");
-        return "not run";
-      });
+      await step("Run managed Codex turn", async () => "not run");
+      if (requireTurn) throw new Error("--require-managed-turn requires a managed vendor login");
       return 0;
     }
 
