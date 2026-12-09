@@ -1,5 +1,7 @@
 import * as mcpFiles from "./mcp-files";
-import { execFailure, failure, firstLine, HANDSHAKE_MS, remaining } from "@tokamaq-plugin/support/agent-start";
+import {
+  execFailure, failure, firstLine, HANDSHAKE_MS, remaining, type DiscoveryLaunch,
+} from "@tokamaq-plugin/support/agent-start";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import type { Run, TurnResult } from "plugin:ai/contracts";
 import { ReplyEvents } from "./events";
@@ -7,14 +9,25 @@ import { Permissions } from "./permissions";
 import { MissingSession, replyDisposition, replyResult, ReplySession, reportFrame } from "./reply";
 import { open, parse, speeds, streamArgs, type Frame } from "./wire";
 
-function launchArgs(run: Run, resume?: string, mcp?: Awaited<ReturnType<typeof mcpFiles.claudeMcp>>) {
+export function launchArgs(
+  run: Pick<Run, "launchSettings" | "access" | "speed" | "model" | "effort">,
+  resume?: string,
+  mcp?: { args: string[] },
+  managed?: Pick<DiscoveryLaunch, "args">,
+) {
   const fastMode = run.speed === speeds.fast ? true : run.speed === speeds.standard ? false : undefined;
-  const settings = { env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" }, fastMode };
+  const settings = {
+    ...(managed && { disableAllHooks: true, autoMemoryEnabled: false }),
+    env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" },
+    fastMode,
+  };
   // oxfmt-ignore
   return [
     ...(run.launchSettings?.args ?? []),
+    ...(managed?.args ?? []),
     ...streamArgs(),
     ...(mcp?.args ?? []),
+    ...(managed ? ["--strict-mcp-config"] : []),
     "--include-partial-messages",
     "--replay-user-messages",
     "--permission-prompt-tool", "stdio",
@@ -41,8 +54,9 @@ export async function turn(
   run: Run,
   env?: Readonly<Record<string, string>>,
   path?: string,
+  managed?: DiscoveryLaunch,
 ): Promise<TurnResult> {
-  const lifecycle = new Turn(ctx, run, env, path);
+  const lifecycle = new Turn(ctx, run, env, path, managed);
   try {
     try {
       return await lifecycle.play(run.sessionId);
@@ -61,6 +75,7 @@ class Turn {
   readonly #ctx: CallerActionContext;
   readonly #run: Run;
   readonly #env?: Readonly<Record<string, string>>;
+  readonly #managed?: DiscoveryLaunch;
   #wire?: ReturnType<typeof open>;
   #permissions?: Permissions;
   #reports?: ReplyEvents;
@@ -73,12 +88,17 @@ class Turn {
   stopping = false;
 
   constructor(
-    ctx: CallerActionContext, run: Run, env?: Readonly<Record<string, string>>, private readonly path?: string,
+    ctx: CallerActionContext,
+    run: Run,
+    env?: Readonly<Record<string, string>>,
+    private readonly path?: string,
+    managed?: DiscoveryLaunch,
   ) {
     this.#ctx = ctx;
     this.#run = run;
     this.#session = new ReplySession(run);
     this.#env = env;
+    this.#managed = managed;
     run.onSteer((text) => {
       if (this.#done || this.stopping) return;
       if (!this.#ready) {
@@ -134,7 +154,14 @@ class Turn {
       }
       if (remaining(HANDSHAKE_MS, run.startupDeadline) === 0)
         throw failure("Claude", this.path, "handshake", Date.now(), "SlowToStart");
-      wire = open(this.#ctx, launchArgs(run, resume, mcp), run.folder, this.#env, this.path);
+      wire = open(
+        this.#ctx,
+        launchArgs(run, resume, mcp, this.#managed),
+        run.folder,
+        this.#env,
+        this.path,
+        this.#managed?.path,
+      );
     } catch (error) {
       await mcp?.close();
       throw error;

@@ -2,9 +2,13 @@
 /// <reference path="./svg.d.ts" />
 import { stat } from "node:fs/promises";
 import { withAgentLaunch } from "@tokamaq/sdk/agent-launch";
-import { createAgentInfo, discoverCatalog, DISCOVERY_MS, interruptibleLaunch, locate, remaining } from "@tokamaq-plugin/support/agent-start";
+import {
+  createAgentInfo, discoverCatalog, DISCOVERY_MS, interruptibleLaunch, locate, remaining,
+  type DiscoveryLaunch,
+} from "@tokamaq-plugin/support/agent-start";
 import { action, provide, type CallerActionContext } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
+import { claudeChoice, managedClaude, managedSignInCommand } from "./managed";
 import { killAfter, minimumVersion, open, parse, parseVersion, signedIn, speeds, streamArgs } from "./wire";
 import { turn } from "./turn";
 import * as mcpFiles from "./mcp-files";
@@ -28,26 +32,32 @@ const readClaudeInfo = createAgentInfo<ai.Info>({
     install: "claude update",
     updateRequired: `Claude needs Claude Code ${minimumVersion} or later. Update Claude, then try again.`,
   },
-  async discover(ctx, path, end, available, report) {
+  async discover(ctx, path, end, available, report, managed) {
     await mcpFiles.sweep().catch(() => {});
-    const ready = await signedIn(ctx, path, end);
+    if (managed) available = { ...available, signIn: managedSignInCommand(managed) };
+    const ready = await signedIn(ctx, path, end, managed);
     const answer = { ...available, signedIn: Boolean(ready) };
     report(ready?.identity, answer);
     if (!ready) return answer;
-    return { ...answer, ...(await discoverCatalog("Claude", path, end, (listDeadline) => choices(ctx, path, listDeadline))) };
+    return {
+      ...answer,
+      ...(await discoverCatalog("Claude", path, end, (listDeadline) => choices(ctx, path, listDeadline, managed))),
+    };
   },
 });
 
 const info = action({
   on: "caller",
-  handler: (
+  handler: async (
     ctx,
     { launchSettings, ...opts }: Parameters<ai.Agent["info"]>[0],
-  ): Promise<ai.Info> => readClaudeInfo(
-    ctx,
-    opts,
-    launchSettings ? (fn) => withAgentLaunch(launchSettings, "claude", ({ env }) => fn(env)) : undefined,
-  ),
+  ): Promise<ai.Info> => {
+    if (launchSettings)
+      return readClaudeInfo(ctx, opts, (fn) => withAgentLaunch(launchSettings, "claude", ({ env }) => fn(env)));
+    const { choice, revision } = await claudeChoice(ctx);
+    return readClaudeInfo(ctx, { ...opts, choiceRevision: revision }, undefined,
+      choice === "managed" ? (deadline) => managedClaude(ctx, revision, deadline) : undefined);
+  },
 });
 
 /**
@@ -73,20 +83,26 @@ export function modelName(model: { displayName: string; description?: unknown })
   return model.displayName.replace(/\s*\(recommended\)$/i, "");
 }
 
-async function choices(ctx: CallerActionContext, path?: string, deadline?: number): Promise<Pick<ai.Info, "models" | "speeds"> | undefined> {
+async function choices(
+  ctx: CallerActionContext,
+  path?: string,
+  deadline?: number,
+  managed?: DiscoveryLaunch,
+): Promise<Pick<ai.Info, "models" | "speeds"> | undefined> {
   // No user message is sent: initialize reveals model aliases and supported
   // effort levels without purchasing a turn. Avoid loading MCP servers just
   // to open the picker; keep Claude's account and gateway settings.
   const timeout = remaining(DISCOVERY_MS, deadline);
   if (timeout <= 0) return;
   const wire = open(ctx, [
+    ...(managed?.args ?? []),
     ...streamArgs(),
     "--strict-mcp-config",
     "--model",
     "opus",
     "--settings",
     JSON.stringify({ fastMode: true }),
-  ], undefined, undefined, path);
+  ], managed?.cwd, managed?.env, path, managed?.path);
   const cancelKill = killAfter(wire.proc, timeout);
   try {
     const id = wire.control("initialize");
@@ -123,16 +139,22 @@ async function choices(ctx: CallerActionContext, path?: string, deadline?: numbe
 
 const start = action({
   on: "caller",
-  handler: (ctx, run: ai.Run) => interruptibleLaunch<ai.Run, ai.TurnResult>(run, (launch) => {
-    const startTurn = async (env?: Readonly<Record<string, string>>) => {
-      const path = await locate("Claude", stat, env, run.startupDeadline);
-      if (env && !env.ANTHROPIC_API_KEY?.trim() && !env.ANTHROPIC_AUTH_TOKEN?.trim())
-        throw new Error("Claude launch settings must provide ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN. Check the profile settings, then try again.");
-      return launch((active) => turn(ctx, active, env, path));
-    };
-    return run.launchSettings
-      ? withAgentLaunch(run.launchSettings, "claude", ({ env }) => startTurn(env))
-      : startTurn();
+  handler: (ctx, run: ai.Run) => interruptibleLaunch<ai.Run, ai.TurnResult>(run, async (launch) => {
+    if (run.launchSettings) {
+      return withAgentLaunch(run.launchSettings, "claude", async ({ env }) => {
+        const path = await locate("Claude", stat, env, run.startupDeadline);
+        if (!env.ANTHROPIC_API_KEY?.trim() && !env.ANTHROPIC_AUTH_TOKEN?.trim())
+          throw new Error("Claude launch settings must provide ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN. Check the profile settings, then try again.");
+        return launch((active) => turn(ctx, active, env, path));
+      });
+    }
+    const { choice, revision } = await claudeChoice(ctx);
+    if (choice === "managed") {
+      const managed = await managedClaude(ctx, revision, run.startupDeadline);
+      return launch((active) => turn(ctx, active, managed.env, managed.path, managed));
+    }
+    const path = await locate("Claude", stat, undefined, run.startupDeadline);
+    return launch((active) => turn(ctx, active, undefined, path));
   }),
 });
 
