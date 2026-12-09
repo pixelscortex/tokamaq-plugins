@@ -99,7 +99,17 @@ export async function scanReplays(agent, folder = agent === "codex" ? join(repla
             check(owner === "user", "non-placeholder file owner");
         }
       }
-      scan(line.trimStart().startsWith("{") ? JSON.parse(line) : line);
+      let value = line;
+      if (line.trimStart().startsWith("{")) {
+        try {
+          value = JSON.parse(line);
+        } catch (error) {
+          if (!/^(?:claude-)?malformed\.jsonl$/.test(file)) throw error;
+          // Even intentionally broken JSON must pass the text privacy checks.
+        }
+      }
+      const rawFrame = value !== null && typeof value === "object" && typeof value.type === "string";
+      scan(value, undefined, agent === "claude" && rawFrame ? "out" : "");
     }
   }
 }

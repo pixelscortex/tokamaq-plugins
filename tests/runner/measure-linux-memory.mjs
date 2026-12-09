@@ -5,10 +5,6 @@ import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
-import { connect } from "../support/harness.mjs";
-import { startRunner } from "../support/start-runner.ts";
-import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
-import { prepareReplayAgents } from "./support/agents.mjs";
 import { cleanScratch } from "../support/scratch.mjs";
 
 // See the Runner README for the release build and measurement procedure.
@@ -17,7 +13,6 @@ const binary = resolve(process.argv[2] ?? "target/release/tokamaq-runner");
 const scratch = await mkdtemp(join(testTemp, "tkm246-memory-"));
 try {
   await syntheticHosts();
-  await productionHosts();
 } finally {
   if (!process.env.TOKAMAQ_TEST_TEMP) await cleanScratch(scratch);
 }
@@ -38,45 +33,6 @@ async function childrenOf(pid) {
 
 async function command(pid) {
   return (await readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "")).split("\0");
-}
-
-async function productionHosts() {
-  const dir = join(scratch, "production");
-  await mkdir(dir);
-  const { plugins, env } = await prepareReplayAgents(dir);
-  const runner = await startRunner({ binary, plugins, directory: join(dir, "runner"), env });
-  const cleanup = [];
-  try {
-    const client = await connect(runner.endpoint.ws, {
-      token: runner.endpoint.token,
-      launch: runner.launch,
-      cleanup,
-    });
-    const row = await client.action(createApi("ai").agents.list, { windowId: "measure-linux-memory" });
-    assert.deepEqual(row.map(({ id }) => id).sort(), ["claude", "codex"]);
-    assert.ok(row.every(({ info }) => info.installed && info.signedIn));
-    await Bun.sleep(400);
-    const {
-      endpoint: { http, token },
-    } = runner;
-    const { pid } = await (
-      await fetch(http + "/health", {
-        headers: { Authorization: "Bearer " + token },
-      })
-    ).json();
-    const hosts = [];
-    for (const child of await childrenOf(pid)) {
-      const args = await command(child);
-      if (args[1] === "--local-plugin") hosts.push({ id: args[2], child });
-    }
-    assert.deepEqual(hosts.map(({ id }) => id).sort(), ["ai", "claude", "codex"]);
-    for (const { id, child } of hosts) {
-      console.log(`Production ${id} host: ${JSON.stringify(await sample(child))}`);
-    }
-  } finally {
-    for (const close of cleanup.reverse()) await close();
-    assert.equal(await runner.stop(), 0);
-  }
 }
 
 async function syntheticHosts() {

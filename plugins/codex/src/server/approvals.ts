@@ -17,7 +17,7 @@ const approvalKinds = new Map<string, ApprovalKind>([
 
 /** Reply to server requests without blocking the stdout reader. Stop and
  * serverRequest/resolved still need to work while the person is thinking. */
-export function approvals(app: AppServer, run: Pick<Run, "access" | "ask">) {
+export function approvals(app: Pick<AppServer, "answer" | "call" | "reject">, run: Pick<Run, "access" | "ask">) {
   const active = new Set<RpcId>();
   let stopped = false;
   let cancelled = false;

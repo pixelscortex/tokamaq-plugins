@@ -98,11 +98,12 @@ The runner prints the checkout commit and builds missing debug binaries there.
 Set `TOKAMAQ_SERVER_BIN`, `TOKAMAQ_RUNNER_BIN`, or `TOKAMAQ_PLUGIN_HOST_BIN`
 to use a different build.
 
-Suites run one at a time and use fake agents. Each gets a fresh folder under
+The Claude and Codex unit tests feed recorded lines to the production decoders.
+Legacy server and browser suites still use their own playback fixtures. Each suite gets a fresh folder under
 the system temp directory for data, plugins and CLI configuration. The
 runner removes it on success and prints its path on failure.
 
-- `agent-routing`: Runner host isolation, reloads, channel routing and turn limits.
+- `agent-routing`: Runner host isolation, incompatible providers, reloads and crash recovery with no CLI.
 - `agent-proxy-server`: sign-in, company management and proxy requests against the Runner and cloud server builds.
 - `ai-profiles-server`: profile management and persistence against both server builds.
 - `code-sync`: records the creator’s Git base, clones or adopts member copies, and runs turns in those copies.
@@ -111,8 +112,7 @@ runner removes it on success and prints its path on failure.
 - `code-sync-measure` (opt-in): measures catch-up for many files and large packs, including before a turn.
 - `starter`: loads all eight plugins and stores a Chat message in a fresh installation.
 - `chat-schema`: upgrades the legacy Chat schema and reads the original assistant message after restart.
-- `measure-first-text` (opt-in): measures time to first text with replay agents.
-- `measure-linux-memory` (opt-in, Linux only): samples Runner plugin host memory from `/proc`.
+- `measure-linux-memory` (opt-in, Linux only): samples idle Runner plugin host memory from `/proc`.
 
 The Runner and cloud Vitest suites build the cloud server and plugin host on
 demand. Set `TOKAMAQ_CLOUD_SERVER_BIN` and `TOKAMAQ_CLOUD_PLUGIN_HOST_BIN` to

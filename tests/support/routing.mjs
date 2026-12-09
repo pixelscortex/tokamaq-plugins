@@ -91,7 +91,7 @@ export async function reload({ endpoint: { http } }, directory, id) {
 }
 
 /** A protocol client for tests that need explicit versions or nested routes. */
-export async function rawWindow(runner, artifact, handle, origin) {
+export async function rawWindow(runner, artifact, handle, origin, auth = () => ({})) {
   let next = 0;
   const calls = new Map();
   const worker = await runner.launch(
@@ -107,7 +107,7 @@ export async function rawWindow(runner, artifact, handle, origin) {
       const call = calls.get(frame.call);
       const respond = (value) => worker.send({ type: "opResult", id: frame.id, value });
       void Promise.resolve()
-        .then(() => (frame.name === "auth.current" ? respond({}) : handle(frame, worker, respond)))
+        .then(async () => (frame.name === "auth.current" ? respond(await auth(frame)) : handle(frame, worker, respond)))
         .catch((error) => call?.reject(error));
     },
     (reason) => {
