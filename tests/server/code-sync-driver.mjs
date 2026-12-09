@@ -1095,7 +1095,8 @@ async function readTurnNotes(client, args, folder) {
   const messages = await client.query(chat.messages.list, args);
   const original = messages.find((message) => message._id === turn.messageId);
   assert.deepEqual(original.parts, [{ type: "text", text: "Share changes" }]);
-  return { ended, prompt: [turn.prompt, ...turn.notes].join("\n\n") };
+  assert.equal(turn.prompt, "Share changes");
+  return { ended, notes: turn.notes };
 }
 
 async function handEdits(owner, member, address) {
@@ -1142,11 +1143,12 @@ async function handEdits(owner, member, address) {
   pass("hand edits: disjoint regions merge, with only the member's part unstaged relative to the incoming version");
 
   const next = await readTurnNotes(member, args, folder);
-  assert.match(next.prompt, /was set aside/);
-  assert.ok(next.prompt.includes(ref + ":project.txt"));
+  assert.equal(next.notes.length, 1);
+  assert.match(next.notes[0], /was set aside/);
+  assert.ok(next.notes[0].includes(ref + ":project.txt"));
   const nextVersion = await versionFor(owner, args, next.ended);
   const following = await readTurnNotes(member, args, folder);
-  assert.equal(following.prompt, "Share changes");
+  assert.deepEqual(following.notes, []);
   assert.deepEqual(await member.query(sync["set-asides"].mine, args), [notice]);
   pass("hand edits: the next agent gets a private note once, while its recovery notice stays");
 
@@ -1199,7 +1201,7 @@ async function deleteAndRename(owner, member) {
   assert.equal(await member.action(sync["set-asides"].drop, { ...args, number: setAside.number }), null);
   assert.equal(git(folder, "for-each-ref", setAside.ref), "");
   assert.deepEqual(await member.query(sync["set-asides"].mine, args), []);
-  assert.equal((await readTurnNotes(member, args, folder)).prompt, "Reading your message. You wrote: Run echo");
+  assert.deepEqual((await readTurnNotes(member, args, folder)).notes, []);
   pass("hand edits: dropping the set-aside removes its ref, record and undelivered note");
 }
 

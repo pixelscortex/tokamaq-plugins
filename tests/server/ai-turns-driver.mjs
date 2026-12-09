@@ -29,6 +29,7 @@ try {
   await refusedReports(await h.connect(await h.serve("refused-reports"), { local: true }));
   await steerTurn();
   await noSteerHandler();
+  await notesReachTheAgent();
   await stopTurns();
   await permissions();
   await memberSignsInAndRuns(await h.serve("member-process", { shared: true }));
@@ -1015,7 +1016,26 @@ async function noteHooks(h, owner) {
     else assert.equal(result.hookNotice, undefined);
     assert.equal(await readFile(join(folder, "after-" + turn._id.split(":").at(-1)), "utf8"), turn._id);
   }
-  console.log("ai turns: notes run after before hooks, reach only the agent prompt, and throwing notes leave the turn and after hooks running");
+  console.log("ai turns: notes run after before hooks, leave Chat unchanged, and after hooks still run when a note throws");
+}
+
+async function notesReachTheAgent() {
+  const pluginsDir = await installMemberFolderProbe(h);
+  const address = await h.serve("note-delivery", { pluginsDir });
+  const desk = await h.connect(address, { local: true, pluginsDir });
+  for (const outcome of ["provided", "throws"]) {
+    const folder = await h.folder("note-probe-" + outcome);
+    await h.gate(folder, "go");
+    const text = "The original chat message";
+    const { threadId, messageId } = await desk.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } });
+    const result = await desk.action(ai.run.turn, { threadId, messageId, folder, agentId: AGENT.id, model: "echo" });
+    assert.equal(result.state, "done", JSON.stringify(result));
+    const [turn] = await desk.query(ai.turns.list, { threadId });
+    const reply = replyOf(turn)(await desk.query(chat.messages.list, { threadId }));
+    const note = outcome === "provided" ? "\n\nnote from the provider" : "";
+    assert.equal(reply.parts[0].text, "Reading your message. You wrote: " + text + note);
+  }
+  console.log("ai turns: the agent receives only the notes that succeeded");
 }
 
 async function memberTurnControls({ h, owner, member, outsider, threadId, ownerFolder, folder, device, user }) {
