@@ -1,51 +1,58 @@
 import { mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { cleanScratch } from "../../support/scratch.mjs";
 import { fixtures } from "../../support/mcp-fixtures.mjs";
 import { soloApp } from "./app.mjs";
 import { runScenarios } from "./scenarios.mjs";
 import { proxyFixtures } from "./proxy-fixtures.mjs";
+import { managedApp, managedData, managedScenario } from "./managed-codex.mjs";
 import { redact } from "./tool-activity.mjs";
 
-const full = ["smoke", "stop", "permissions", "plugin-reload", "mcp-proxy", "delegate"];
+const full = ["smoke", "stop", "permissions", "plugin-reload", "mcp-proxy", "delegate", "managed-codex"];
 function options() {
   const { positionals, values } = parseArgs({
     args: process.argv.slice(2), allowPositionals: true,
-    options: { agent: { type: "string", default: "both" }, keep: { type: "boolean" } },
+    options: { agent: { type: "string", default: "both" }, keep: { type: "boolean" }, "require-managed-turn": { type: "boolean" } },
   });
   const [scenario = "all"] = positionals;
   if (positionals.length > 1 || !["all", ...full].includes(scenario) ||
       !["claude", "codex", "both"].includes(values.agent) ||
-      (["all", "delegate"].includes(scenario) && values.agent !== "both")) {
-    throw new Error(`Usage: bun run test:live [all|${full.join("|")}] [--agent claude|codex|both] [--keep]`);
+      (["all", "delegate"].includes(scenario) && values.agent !== "both") ||
+      (scenario === "managed-codex" && values.agent === "claude") ||
+      (values["require-managed-turn"] && !["all", "managed-codex"].includes(scenario))) {
+    throw new Error(`Usage: bun run test:live [all|${full.join("|")}] [--agent claude|codex|both] [--keep] [--require-managed-turn]`);
   }
   return {
     names: scenario === "all" ? full : [scenario],
     realAgents: values.agent === "both" ? ["codex", "claude"] : [values.agent],
     keep: values.keep,
+    requireTurn: values["require-managed-turn"],
   };
 }
 
 async function main() {
-  const { names, realAgents, keep } = options();
+  const { names, realAgents, keep, requireTurn } = options();
   const root = await mkdtemp(join(await realpath(tmpdir()), "tokamaq-solo-"));
   const mcpFixture = fixtures();
   const upstream = names.includes("mcp-proxy") ? proxyFixtures(join(root, "mcp-audit"), 600) : undefined;
   const logs = [];
   let logLeak = false;
-  const app = soloApp(root, realAgents, (line) => {
+  const managedOnly = names.length === 1 && names[0] === "managed-codex";
+  const onLog = (line) => {
     try { upstream?.assertClean(line, "Runner log"); } catch { logLeak = true; }
     logs.push(line);
-  }, { pluginReload: names.includes("plugin-reload"), mcpFixture: mcpFixture.captureUrl });
+  };
+  const normal = managedOnly ? undefined : soloApp(root, realAgents, onLog,
+    { pluginReload: names.includes("plugin-reload"), mcpFixture: mcpFixture.captureUrl });
   const steps = [];
   const step = async (label, action) => {
     const record = { label, status: "FAIL", start: performance.now() };
     steps.push(record);
     try {
       const result = await action();
-      record.status = "PASS";
+      record.status = result === "not run" ? "NOT RUN" : "PASS";
       return result;
     } finally {
       record.seconds = (performance.now() - record.start) / 1000;
@@ -58,17 +65,30 @@ async function main() {
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", interrupt);
   let prompts = 0;
+  let managed, managedRoot;
   try {
-    await step("Build and install plugins", () => app.prepare());
-    interrupted.signal.throwIfAborted();
-    await step("Start private Runner", () => app.startApp());
-    await runScenarios({ app, step, root, realAgents, mcpFixture, upstream, logs, signal: interrupted.signal }, names);
+    if (normal) {
+      await step("Build and install plugins", () => normal.prepare());
+      interrupted.signal.throwIfAborted();
+      await step("Start private Runner", () => normal.startApp());
+      await runScenarios({ app: normal, step, root, realAgents, mcpFixture, upstream, logs, signal: interrupted.signal },
+        names.filter((name) => name !== "managed-codex"));
+    }
+    if (names.includes("managed-codex")) {
+      await normal?.stopApp();
+      managedRoot = normal ? await mkdtemp(join(await realpath(tmpdir()), "tokamaq-managed-")) : root;
+      managed = managedApp(managedRoot, onLog, mcpFixture.captureUrl);
+      await step("Build and install plugins for managed Codex", () => managed.prepare());
+      await step("Start private managed Runner", () => managed.startApp());
+      prompts += await managedScenario({ app: managed, step, root: managedRoot, signal: interrupted.signal, requireTurn });
+    }
   } catch (error) {
     errors.push(error);
   } finally {
     try {
-      await app.stopApp();
-      prompts = await app.promptsSent();
+      await managed?.stopApp();
+      await normal?.stopApp();
+      prompts += await normal?.promptsSent() ?? 0;
       for (const { token, grant } of mcpFixture.captures.values()) {
         if (logs.some((line) => line.includes(token) || line.includes(grant))) logLeak = true;
       }
@@ -79,9 +99,19 @@ async function main() {
     upstream?.service.stop(true);
     mcpFixture.service.stop(true);
     try {
-      await app.removeSignInLink();
-      if (keep) console.log(`Scratch: ${root}`);
-      else await cleanScratch(root);
+      await normal?.removeSignInLink();
+      if (managed && !keep) {
+        await cleanScratch(join(managedData, basename(managedRoot))).catch((error) => {
+          if (error.code !== "ENOENT") throw error;
+        });
+      }
+      if (keep) {
+        console.log(`Scratch: ${root}`);
+        if (managedRoot && managedRoot !== root) console.log(`Managed scratch: ${managedRoot}`);
+      } else {
+        if (managedRoot && managedRoot !== root) await cleanScratch(managedRoot);
+        await cleanScratch(root);
+      }
     } catch (error) {
       errors.push(error);
     }
