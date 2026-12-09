@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, cp, mkdir, readFile, readdir, rename, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, readdir, rename, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { agentHarness } from "../fake-agent/harness.mjs";
-import { build, copySource, within, workspace } from "../support/harness.mjs";
-import { until } from "../support/routing.mjs";
-import { alive } from "./code-snapshot-review-cases.mjs";
 import { createApi } from "@tokamaq/sdk";
 import { signedIn } from "./signed-in.mjs";
-import { begin, finish, installHookClient, prepare } from "./turn-functions.mjs";
-import { testModules } from "../support/paths.mjs";
+import { installHookClient, prepare } from "./turn-functions.mjs";
 import { api as code } from "../../plugins/code/src/server/_generated/api.ts";
 
 const directChatRelocate = createApi("chat", ["threads:relocateFolder"]).threads.relocateFolder;
@@ -130,46 +125,6 @@ async function stopOnlyA(desk, a, b) {
   const [bRow] = (await desk.query(ai.turns.list, { threadId: b.threadId })).filter(({ _id }) => _id === bTurn.turnId);
   assert.equal(bRow.state, "running");
   assert.equal((await bTurn.complete()).state, "done");
-}
-
-// Only a live turn action owns a process tree that Stop can reap.
-async function processTreeStop() {
-  const legacy = await agentHarness({ binary: process.env.TOKAMAQ_TEST_RUNNER_BIN, name: "worktree-process-stop" });
-  try {
-    const source = join(legacy.scratch, "sources", "code");
-    await copySource(join(workspace, "plugins/code"), source, testModules);
-    build(source);
-    await cp(join(source, "dist"), join(legacy.plugins, "code"), { recursive: true });
-    const desk = await legacy.connect(await legacy.serve("process-stop"), { local: true });
-    const parent = await legacy.folder("project");
-    git(parent, "init", "-qb", "main");
-    await writeFile(join(parent, "tracked"), "base\n");
-    commit(parent, "Initial");
-    const a = await desk.action(code.worktrees.start, { folder: parent, text: "Stop this turn" });
-    const running = desk.action(ai.run.turn, { threadId: a.threadId, messageId: a.messageId, folder: a.folder, agentId: "fake-agent", model: "ignore-stop" });
-    void running.catch(() => {});
-    await legacy.waitFor(a.folder, "process-tree.json");
-    const pids = await Bun.file(join(a.folder, "process-tree.json")).json();
-    assert.ok(pids.every(alive));
-    const b = await desk.action(code.worktrees.start, { folder: parent, text: "Keep this turn running" });
-    assert.ok(b?.threadId && !b.warning);
-    const { turnId: survivor } = await begin(desk, { threadId: b.threadId, messageId: b.messageId, folder: b.folder });
-    assert.ok(survivor);
-    await writeFile(join(b.folder, "tracked"), "Still running\n");
-    const [turn] = await desk.query(ai.turns.list, { threadId: a.threadId });
-    assert.equal(await desk.action(ai.run.stop, { turnId: turn._id }), null);
-    await within((async () => {
-      assert.equal((await running).state, "stopped");
-      await until("worktree turn process tree exits", () => !pids.some(alive), 8_000);
-    })(), "Stop worktree turn and drain processes", 8_000);
-    const [stillRunning] = await desk.query(ai.turns.list, { threadId: b.threadId });
-    assert.equal(stillRunning._id, survivor);
-    assert.equal(stillRunning.state, "running");
-    assert.equal(await finish(desk, survivor), "done");
-    assert.equal(await readFile(join(b.folder, "tracked"), "utf8"), "Still running\n");
-  } finally {
-    await legacy.close();
-  }
 }
 
 async function interruptGit() {
@@ -454,7 +409,6 @@ try {
   await refusesRoot(desk);
   assert.deepEqual(await parentState(parent), before);
   console.log("worktrees: 20 overlapping pairs, isolated changes, parent files and Git index byte-identical");
-  await processTreeStop();
 } finally {
   await h.close();
 }

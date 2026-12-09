@@ -11,7 +11,6 @@ import { startRunner } from "./start-runner.ts";
 import { buildPlugin, buildPluginsIn, copyPluginSources } from "./build-plugins.ts";
 import { onFolderStart, startWithFolder } from "../../plugins/chat/src/client/lib/sent.ts";
 import { defaultWorktreeChoice, worktreeStarter } from "../../plugins/code/src/client/lib/worktree-start.ts";
-import { installLaunchHook } from "../fake-agent/launch-settings.mjs";
 import { runnerBinaries } from "./runner-binaries.mjs";
 
 const ai = createApi("ai");
@@ -21,7 +20,7 @@ const ping = createApi("abc").hello.ping;
 const terminal = new Set(["done", "stopped", "failed", "interrupted"]);
 const mainIds = ["chat", "ai", "code", "claude", "codex"];
 
-export function runnerApp(root, onLogLine, { launch, appData = root, removeSignIn = false, pluginReload = false, mcpFixture, proxy = false, auditMcp = true, delegate = false, taskFixtures = false, proxyTiming = false, sharedTaskFixture = false } = {}) {
+export function runnerApp(root, onLogLine, { launch, appData = root, removeSignIn = false, pluginReload = false, mcpFixture, proxy = false, auditMcp = true, delegate = false, sharedTaskFixture = false } = {}) {
   const ids = mcpFixture ? [...mainIds, "mcp", ...(sharedTaskFixture ? ["basic-auth"] : [])] : mainIds;
   const home = join(root, "home");
   const plugins = join(root, "plugins");
@@ -50,8 +49,7 @@ export function runnerApp(root, onLogLine, { launch, appData = root, removeSignI
   const stoppingTurns = new WeakMap();
   let runner, client, binary, launches, cliEnvNames = {}, stopping;
   const mcpRequests = [];
-  const runnerLogs = [];
-  let delegationLaunch, pluginServer;
+  let pluginServer;
 
   async function startApp() {
     await stopping;
@@ -65,7 +63,6 @@ export function runnerApp(root, onLogLine, { launch, appData = root, removeSignI
           const [, source, http, method, tool, status] = request;
           mcpRequests.push({ source, http, method, tool, status: Number(status) });
         }
-        if (taskFixtures) runnerLogs.push(line);
         onLogLine?.(line);
       },
     });
@@ -127,9 +124,8 @@ export function runnerApp(root, onLogLine, { launch, appData = root, removeSignI
         const code = await readFile(hub, "utf8");
         const marker = "const folder = await ctx.runQuery(internal.sessions.hubFolder, { id });";
         assert.ok(code.includes(marker), "MCP hub failure fixture could not locate startup");
-        const audit = !proxyTiming ? "" : `await writeFile(${JSON.stringify(join(root, "hub-starts"))}, String(++fixtureStarts));\n      `;
-        await writeFile(hub, `import { stat, writeFile } from "node:fs/promises";\nlet fixtureStarts = 0;\n${code.replace(marker,
-          audit + 'if (await stat(process.env.TOKAMAQ_APP_DATA_DIR + "/fail-proxy-hub").catch(() => null)) throw new Error("Fixture hub startup failure");\n      ' + marker)}`);
+        await writeFile(hub, `import { stat } from "node:fs/promises";\n${code.replace(marker,
+          'if (await stat(process.env.TOKAMAQ_APP_DATA_DIR + "/fail-proxy-hub").catch(() => null)) throw new Error("Fixture hub startup failure");\n      ' + marker)}`);
       }
       if (delegate) await cp(join(import.meta.dirname, "../server/fixtures/ai-task-probe.ts"), join(mcpServer, "task-probe.ts"));
       await appendFile(join(mcpServer, "api.ts"), '\nexport { count, endedWithoutClose, expire, fullGrants, grantOnce, sessionOwner } from "./session-probe";\n');
@@ -148,7 +144,6 @@ export function runnerApp(root, onLogLine, { launch, appData = root, removeSignI
       }
     } else await buildPluginsIn(sources, ids, env);
     for (const id of ids) await cp(join(sources, id, "dist"), join(plugins, id, "dist"), { recursive: true });
-    if (taskFixtures) delegationLaunch = await installLaunchHook({ scratch: root, home, plugins }, "delegation-launch");
     ({ launches, cliEnvNames } = await launch(env, binaries));
   }
 
@@ -428,8 +423,6 @@ export function runnerApp(root, onLogLine, { launch, appData = root, removeSignI
   const mcp = {
     get client() { return client; },
     get origin() { return runner.endpoint.http; },
-    get delegationLaunch() { return delegationLaunch; },
-    runnerLogs: () => runnerLogs.join("\n"),
     otherWindow: () => connect(runner.endpoint.ws, { token: runner.endpoint.token, launch: runner.launch, cleanup: cleanups }),
     kill: () => runner.kill(),
     reload: reloadMcp,

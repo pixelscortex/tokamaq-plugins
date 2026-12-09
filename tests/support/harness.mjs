@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -28,6 +29,11 @@ export async function within(promise, label, ms = TIMEOUT_MS) {
 
 /** Builds a plugin from source with the real build. */
 export function build(folder) {
+  const prebuild = join(folder, "bundle-client.ts");
+  if (existsSync(prebuild)) {
+    const pre = Bun.spawnSync([bunPath(), prebuild], { cwd: folder, stdout: "inherit", stderr: "inherit" });
+    assert.equal(pre.exitCode, 0, `prebuild ${folder}`);
+  }
   const result = Bun.spawnSync([bunPath(), testBuilder, folder], {
     stdout: "inherit",
     stderr: "inherit",

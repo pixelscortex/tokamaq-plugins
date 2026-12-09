@@ -99,7 +99,7 @@ Set `TOKAMAQ_SERVER_BIN`, `TOKAMAQ_RUNNER_BIN`, or `TOKAMAQ_PLUGIN_HOST_BIN`
 to use a different build.
 
 The Claude and Codex unit tests feed recorded lines to the production decoders.
-Legacy server and browser suites still use their own playback fixtures. Each suite gets a fresh folder under
+The server and browser suites seed turns through the plugins' own production functions. Each suite gets a fresh folder under
 the system temp directory for data, plugins and CLI configuration. The
 runner removes it on success and prints its path on failure.
 

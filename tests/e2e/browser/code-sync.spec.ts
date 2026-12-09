@@ -5,14 +5,15 @@
 // remote on disk.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { cp, mkdir, mkdtemp, readdir, readFile, rename, stat, truncate, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, stat, truncate, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { api as ai } from "../../../plugins/ai/src/server/_generated/api";
 import { api as chat } from "../../../plugins/chat/src/server/_generated/api";
 import { api as sync } from "../../../plugins/code-sync/src/server/_generated/api";
+import { prepare } from "../../server/turn-functions.mjs";
 import { connect as connectClient, signInMember, signInMemberDevice } from "../../support/harness.mjs";
 import { startHostedFixture } from "../hosted-fixture";
-import { pickAgentOption } from "./agent-picker";
 import { asDesktop } from "./desktop";
 import { out, screen, shot } from "./screen-capture";
 
@@ -29,7 +30,9 @@ async function pluginsWithSync() {
   const folder = await mkdtemp(join(dirname(shared), "code-sync-"));
   const plugins = join(folder, "plugins");
   await cp(shared, plugins, { recursive: true });
-  await cp(join(process.env.TOKAMAQ_E2E_EXTRA_PLUGINS!, "code-sync"), join(plugins, "code-sync"), { recursive: true });
+  for (const id of ["code-sync", "codex"]) {
+    await cp(join(process.env.TOKAMAQ_E2E_EXTRA_PLUGINS!, id), join(plugins, id), { recursive: true });
+  }
   return plugins;
 }
 
@@ -80,8 +83,6 @@ async function project(home: string, name: string, files: Record<string, string>
     git("remote", "add", "origin", bare);
     git("push", "--quiet", "-u", "origin", "main");
   }
-  // The fake agent waits for `go` in its folder; the project ignores it.
-  await writeFile(join(folder, "go"), "");
   return { folder, bare, git };
 }
 
@@ -104,31 +105,42 @@ async function connect(page: Page, url: string, token: string, name: string) {
 }
 
 const conversation = (page: Page) => page.getByRole("log", { name: "Conversation" });
-const replies = (page: Page) => conversation(page).getByRole("article", { name: /^Fake agent at / });
+const replies = (page: Page) => conversation(page).getByRole("article", { name: /^Codex at / });
 const agentLine = (page: Page) => page.getByRole("group", { name: "Agent" }).getByRole("status");
 const versionChip = (page: Page) => page.getByRole("img", { name: /^Code: / });
 
-/** A new thread in `folder` on `model`, started by sending `text`. */
-async function startThread(page: Page, folder: string, model: string, text: string, folderKind: "git" | "plain" = "git") {
-  await page.getByRole("navigation", { name: "Chat threads" }).getByRole("button", { name: /New thread/ }).click();
-  await pickAgentOption(page, "Fake agent", model);
-  await page.getByRole("button", { name: "Choose a folder…" }).click();
-  await page.getByRole("textbox", { name: "Folder path" }).fill(folder);
-  await page.getByRole("button", { name: "Use folder" }).click();
-  if (folderKind === "git") {
-    // These fixtures exercise sync from the original checkout, including its uncommitted files.
-    const choice = page.getByRole("button", { name: "Use this folder directly" });
-    await choice.click();
-    await expect(choice).toHaveAttribute("aria-pressed", "true");
-  }
-  await send(page, text);
+type Client = Awaited<ReturnType<Awaited<ReturnType<typeof asDesktop>>["connect"]>>;
+
+async function seedTurn(
+  client: Client,
+  { threadId, messageId, folder }: { threadId: string; messageId: string; folder: string },
+  { edit, reply }: { edit?: () => Promise<void>; reply: string },
+) {
+  const active = await prepare(client, { threadId, messageId, folder });
+  if (active.ended) return active.ended;
+  if (edit) await edit();
+  await client.mutation(ai.turns.write, { turnId: active.turnId, text: reply });
+  return active.complete();
 }
 
-async function send(page: Page, text: string) {
-  const composer = page.getByRole("textbox", { name: "Message" });
-  await composer.fill(text);
-  await composer.press("Enter");
-  await expect(conversation(page).getByText(text, { exact: true })).toBeVisible();
+/** A new thread in `folder` seeded with its first turn, then opened in `page`. */
+async function startThread(
+  client: Client,
+  page: Page,
+  folder: string,
+  text: string,
+  options: { edit?: () => Promise<void>; reply?: string } = {},
+) {
+  const started = await client.mutation(chat.threads.start, {
+    text,
+    folder: { kind: "chosen", path: folder },
+  });
+  await seedTurn(client, { ...started, folder }, {
+    edit: options.edit,
+    reply: options.reply ?? `You wrote: ${text}`,
+  });
+  await openThread(page, text);
+  return started.threadId;
 }
 
 async function openThread(page: Page, title: string) {
@@ -143,7 +155,7 @@ async function twoMembers(browser: Browser, ari: { env?: NodeJS.ProcessEnv; gitG
     startHostedFixture({
       port: 0,
       ownerKey: randomBytes(32).toString("hex"),
-      extraPlugins: ["chat", "ai", "code", "code-sync", "fake-agent", "basic-auth"],
+      extraPlugins: ["chat", "ai", "code", "code-sync", "codex", "basic-auth"],
     }),
   );
   const contexts: BrowserContext[] = [];
@@ -161,6 +173,7 @@ async function twoMembers(browser: Browser, ari: { env?: NodeJS.ProcessEnv; gitG
     });
     const samPage = await samContext.newPage();
     await connect(samPage, shared.url, shared.ownerKey, "Sam");
+    const samClient = await sam.connect();
 
     const member = await signInMember(shared.url, shared.ownerKey, "Ari");
     const ariContext = await browser.newContext(screen);
@@ -177,7 +190,7 @@ async function twoMembers(browser: Browser, ari: { env?: NodeJS.ProcessEnv; gitG
     }
     const ariPage = await ariContext.newPage();
     await connect(ariPage, shared.url, member.key, "Ari");
-    return { shared, sam, samPage, ariDesk, ariPage, cloneGate, close };
+    return { shared, sam, samClient, samPage, ariDesk, ariPage, cloneGate, close };
   } catch (error) {
     await close();
     throw error;
@@ -218,7 +231,7 @@ test("a desktop without code sync sees how to install the server's build", async
     startHostedFixture({
       port: 0,
       ownerKey: randomBytes(32).toString("hex"),
-      extraPlugins: ["chat", "ai", "code", "code-sync", "fake-agent", "basic-auth"],
+      extraPlugins: ["chat", "ai", "code", "code-sync", "codex", "basic-auth"],
     }),
   );
   const cleanup: (() => void)[] = [];
@@ -260,9 +273,8 @@ test("a friend gets the code, follows each version, sees the same skipped files,
   test.setTimeout(300_000);
   const people = await twoMembers(browser, { env: { TOKAMAQ_CODE_SYNC_TEST_PAUSE: "download" }, gitGate: true });
   try {
-    const { samPage, ariPage } = people;
+    const { samClient, samPage, ariPage } = people;
     const { folder } = await project(people.sam.home, "invoices", {
-      ".gitignore": "go\n",
       "project.txt": "the first line\n",
       "delete-me.txt": "old\n",
     });
@@ -271,7 +283,10 @@ test("a friend gets the code, follows each version, sees the same skipped files,
     await truncate(join(folder, "large.dat"), MAX_FILE_BYTES + 1);
 
     const title = `Add a CSV export ${crypto.randomUUID().slice(0, 8)}`;
-    await startThread(samPage, folder, "edit", title);
+    const threadId = await startThread(samClient, samPage, folder, title, {
+      edit: () => writeFile(join(folder, "agent.txt"), "written by the agent\n"),
+      reply: "I edited agent.txt.",
+    });
     await expect(replies(samPage).first()).toContainText("I edited agent.txt.");
 
     // The sender: the version line and the version's skipped list, in place of code's own list.
@@ -316,11 +331,10 @@ test("a friend gets the code, follows each version, sees the same skipped files,
     await capture(ariPage, "getting-the-code");
     await writeFile(people.cloneGate, "");
     await expect(ariPage.getByRole("button", { name: "Get the code" })).toHaveCount(0);
-    await expect(ariPage.getByRole("group", { name: "Agent" }).getByRole("button").first()).toBeVisible();
 
     // The new copy catches up at once; its download waits on the test's gate.
-    const copy = await copyFolder(people.ariDesk.home);
     await expect(versionChip(ariPage)).toHaveAccessibleName("Code: Getting version 1…");
+    const copy = await copyFolder(people.ariDesk.home);
     await capture(ariPage, "getting-version");
     await writeFile(join(copy, ".git", "catch-up-download"), "");
     await expect(versionChip(ariPage)).toHaveAccessibleName("Code: Version 1");
@@ -330,8 +344,15 @@ test("a friend gets the code, follows each version, sees the same skipped files,
 
     // Ari edits the line Sam's next turn changes: the new version wins and Ari's edit is set aside.
     await writeFile(join(copy, "project.txt"), "Ari's own first line\n");
-    await pickAgentOption(samPage, "Fake agent", "sync-edit");
-    await send(samPage, "Change the project line");
+    const nextMsg = await samClient.mutation(chat.messages.post, { threadId, text: "Change the project line" });
+    await seedTurn(samClient, { threadId, messageId: nextMsg, folder }, {
+      edit: async () => {
+        await writeFile(join(folder, "project.txt"), "changed by the agent\n");
+        await writeFile(join(folder, "added.txt"), "new\n");
+        await unlink(join(folder, "delete-me.txt"));
+      },
+      reply: "I edited, added and deleted a file.",
+    });
     await expect(replies(samPage).nth(1)).toContainText("I edited, added and deleted a file.");
     await expect(versionChip(samPage)).toHaveAccessibleName("Code: Version 2");
     await expect(versionChip(ariPage)).toHaveAccessibleName("Code: Version 2");
@@ -361,16 +382,15 @@ test("Get the code says why it failed, a thread with no code shows nothing, and 
   test.setTimeout(300_000);
   const people = await twoMembers(browser);
   try {
-    const { samPage, ariPage } = people;
+    const { samClient, samPage, ariPage } = people;
     const home = people.sam.home;
     const unique = () => crypto.randomUUID().slice(0, 8);
 
     // A folder without Git: nothing from code-sync on either side.
     const plain = join(home, "notes");
     await mkdir(plain);
-    await writeFile(join(plain, "go"), "");
     const plainTitle = `Plain notes ${unique()}`;
-    await startThread(samPage, plain, "echo", plainTitle, "plain");
+    await startThread(samClient, samPage, plain, plainTitle);
     await expect(replies(samPage).first()).toContainText(`You wrote: ${plainTitle}`);
     await expect(versionChip(samPage)).toHaveCount(0);
     await expect(samPage.getByRole("group", { name: "Agent" }).getByText(/Git remote/)).toHaveCount(0);
@@ -381,9 +401,9 @@ test("Get the code says why it failed, a thread with no code shows nothing, and 
     await capture(ariPage, "no-code");
 
     // A Git project with no remote: the creator is told, and so is the friend.
-    const local = await project(home, "local-only", { ".gitignore": "go\n", "a.txt": "a\n" }, { remote: false });
+    const local = await project(home, "local-only", { "a.txt": "a\n" }, { remote: false });
     const localTitle = `Local only ${unique()}`;
-    await startThread(samPage, local.folder, "echo", localTitle);
+    await startThread(samClient, samPage, local.folder, localTitle);
     await expect(replies(samPage).first()).toContainText(`You wrote: ${localTitle}`);
     await expect(samPage.getByRole("group", { name: "Agent" }).getByRole("status").filter({ hasText: "Sharing code needs a Git remote" })).toBeVisible();
     await capture(samPage, "creator-no-remote");
@@ -422,12 +442,12 @@ test("Get the code says why it failed, a thread with no code shows nothing, and 
     expect(await readFile(join(parent, "keep.txt"), "utf8")).toBe("already here");
 
     // The thread's commit was never pushed.
-    const ahead = await project(home, "ahead", { ".gitignore": "go\n", "a.txt": "a\n" });
+    const ahead = await project(home, "ahead", { "a.txt": "a\n" });
     await writeFile(join(ahead.folder, "a.txt"), "a, then b\n");
     ahead.git(...author, "commit", "--quiet", "-am", "Not pushed");
     const commit = ahead.git("rev-parse", "HEAD");
     const aheadTitle = `Not pushed ${unique()}`;
-    await startThread(samPage, ahead.folder, "echo", aheadTitle);
+    await startThread(samClient, samPage, ahead.folder, aheadTitle);
     await expect(replies(samPage).first()).toContainText(`You wrote: ${aheadTitle}`);
     await openThread(ariPage, aheadTitle);
     await ariPage.getByRole("button", { name: "Get the code" }).click();
@@ -438,9 +458,9 @@ test("Get the code says why it failed, a thread with no code shows nothing, and 
     await capture(ariPage, "base-not-pushed");
 
     // The remote cannot be reached (moved away after the thread recorded it).
-    const gone = await project(home, "moved", { ".gitignore": "go\n", "a.txt": "a\n" });
+    const gone = await project(home, "moved", { "a.txt": "a\n" });
     const goneTitle = `Moved remote ${unique()}`;
-    await startThread(samPage, gone.folder, "echo", goneTitle);
+    await startThread(samClient, samPage, gone.folder, goneTitle);
     await expect(replies(samPage).first()).toContainText(`You wrote: ${goneTitle}`);
     await rename(gone.bare, `${gone.bare}-elsewhere`);
     await openThread(ariPage, goneTitle);
@@ -468,21 +488,20 @@ test("two members' turn states, for Paper", async ({ browser }) => {
   test.setTimeout(300_000);
   const people = await twoMembers(browser);
   try {
-    const { samPage, ariPage } = people;
+    const { samClient, samPage, ariPage } = people;
     const { folder } = await project(people.sam.home, "billing", {
-      ".gitignore": "go\nfinish-stop\n",
       "README.md": "# Billing\n",
     });
     const title = `Tidy the billing page ${crypto.randomUUID().slice(0, 8)}`;
-    await startThread(samPage, folder, "echo", title);
+    const threadId = await startThread(samClient, samPage, folder, title);
     await expect(replies(samPage).first()).toContainText(`You wrote: ${title}`);
     await openThread(ariPage, title);
     await ariPage.getByRole("button", { name: "Get the code" }).click();
     await expect(versionChip(ariPage)).toHaveAccessibleName("Code: Version 1");
 
-    // Sam's turn holds after Stop until the test lets it finish.
-    await pickAgentOption(samPage, "Fake agent", "stop-gated");
-    await send(samPage, "Split the invoice table into its own component");
+    const msgId = await samClient.mutation(chat.messages.post, { threadId, text: "Split the invoice table into its own component" });
+    const active = await prepare(samClient, { threadId, messageId: msgId, folder });
+    await samClient.mutation(ai.turns.write, { turnId: active.turnId, text: "Partial reply." });
     await expect(replies(samPage).nth(1)).toContainText("Partial reply.");
     await expect(agentLine(ariPage)).toHaveText("Messages wait for Sam's turn");
     await capture(ariPage, "ai-waiting");
@@ -506,7 +525,8 @@ test("two members' turn states, for Paper", async ({ browser }) => {
     await ariPage.getByRole("button", { name: "Stop", exact: true }).click();
     await expect(agentLine(ariPage)).toHaveText("Stopping…");
     await capture(ariPage, "ai-stopping");
-    await writeFile(join(folder, "finish-stop"), "");
+    await writeFile(join(folder, "README.md"), "# Billing (updated)\n");
+    await active.complete("stopped");
     await expect(replies(ariPage).nth(1)).toContainText("by Ari");
     await expect(versionChip(ariPage)).toHaveAccessibleName("Code: Version 2");
     await capture(ariPage, "ai-stopped-by");

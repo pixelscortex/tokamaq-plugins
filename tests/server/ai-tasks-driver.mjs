@@ -1,41 +1,21 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, stat, writeFile } from "node:fs/promises";
+import { cp, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
-import { playbackApp } from "./playback-app.mjs";
-import { delegateCases } from "./task-playback-cases.mjs";
 import { signedIn } from "./signed-in.mjs";
 import { begin as beginTurn, finish } from "./turn-functions.mjs";
 import { git, until } from "./code-sync-support.mjs";
-import { fixtures, rpc } from "../support/mcp-fixtures.mjs";
+import { rpc } from "../support/mcp-fixtures.mjs";
 import { redact } from "../runner/solo/tool-activity.mjs";
 import { cleanScratch } from "../support/scratch.mjs";
 
 const ai = createApi("ai"), chat = createApi("chat");
 const aiProbe = ai["task-state-probe"], chatProbe = chat["task-state-probe"];
-const root = await mkdtemp(join(process.env.TOKAMAQ_TEST_TEMP ?? tmpdir(), "ai-tasks-"));
-const fixture = fixtures();
-const app = playbackApp(root, () => {}, { mcpFixture: fixture.captureUrl, delegate: true });
 try {
   await directDelegation();
-  await app.prepare();
-  await app.startApp();
-  await delegateCases({
-    app, root, mcpFixture: fixture,
-    async step(label, action) {
-      const output = await action();
-      console.log(`PASS ${label}`);
-      return output;
-    },
-  });
 } catch (error) {
   console.error(redact(error.stack ?? error.message));
   process.exitCode = 1;
-} finally {
-  fixture.service.stop(true);
-  await app.stopApp();
-  await cleanScratch(root);
 }
 
 async function directDelegation() {

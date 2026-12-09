@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { BrowserContext, Page } from "@playwright/test";
-import { installFakeAgent } from "../../fake-agent/local.mjs";
+import { connect as connectClient } from "../../support/harness.mjs";
 import { startRunner } from "../../support/local.mjs";
 
 /** What the test desktop adds to the page. */
@@ -15,8 +15,8 @@ interface DesktopWindow {
 /**
  * Makes the app in `context` run as the desktop app does: the window's Tauri
  * calls are answered by this test process, which starts a private Runner with
- * a disposable workspace and every fake agent's command on its PATH. Returns the person's home folder
- * and the PATH folder holding those commands (unlink one to "uninstall" it).
+ * a disposable workspace. Returns the person's home folder and a PATH folder
+ * for test shims.
  */
 export async function asDesktop(
   context: BrowserContext,
@@ -30,6 +30,8 @@ export async function asDesktop(
   home: string;
   bin: string;
   readonly endpoint: { ws: string; token: string };
+  /** Connects a client that dispatches caller-side plugin actions through this desktop's Runner. */
+  connect(url?: string, token?: string): ReturnType<typeof connectClient>;
   /** Reopens the same workspace after the simulated app quit. */
   restart(): Promise<void>;
   /** Quits the app as the menu or Cmd+Q would (app/src-tauri/src/quit.rs). */
@@ -47,7 +49,7 @@ export async function asDesktop(
   const home = join(scratch, "home");
   const bin = join(scratch, "bin");
   await mkdir(home);
-  await installFakeAgent(bin);
+  await mkdir(bin);
   const binary = process.env.TOKAMAQ_TEST_RUNNER_BIN!;
   const boot = () =>
     startRunner({
@@ -57,8 +59,13 @@ export async function asDesktop(
       env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, ...options.env },
     });
   let runner = await boot();
-  context.once("close", () => void runner.stop());
+  const cleanup: (() => void)[] = [];
+  context.once("close", () => {
+    for (const close of cleanup.splice(0).reverse()) close();
+    void runner.stop();
+  });
   let quitChannel: ((message: unknown) => Promise<void>) | undefined;
+  let remote: { origin: string; key: string } | null = null;
   const quitAnswers: string[] = [];
   const opened: string[] = [];
   let revealed = 0;
@@ -77,6 +84,7 @@ export async function asDesktop(
         case "tokamaq_endpoint":
           return runner.endpoint;
         case "tokamaq_set_remote_runner":
+          remote = args.remote;
           return runner.setRemote(args.remote);
         case "tokamaq_wait_remote_runner":
           return runner.waitRemote(args.revision);
@@ -163,6 +171,15 @@ export async function asDesktop(
     bin,
     get endpoint() {
       return runner.endpoint;
+    },
+    connect(url?: string, token?: string) {
+      const ws = url ?? (remote ? new URL("/ws", remote.origin.replace(/^http/, "ws")).href : runner.endpoint.ws);
+      const key = token ?? (remote ? remote.key : runner.endpoint.token);
+      return connectClient(ws, {
+        token: key,
+        launch: runner.launch,
+        cleanup,
+      });
     },
     async restart() {
       await runner.stop();

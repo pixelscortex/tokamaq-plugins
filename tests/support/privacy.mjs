@@ -5,7 +5,6 @@ import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const replays = fileURLToPath(new URL("../fake-agent/replays/", import.meta.url));
 const exampleAccountId = "00000000-0000-4000-8000-000000000000";
 const exampleMissingThreadId = "00000000-0000-4000-8000-000000000001";
 const uuid = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi;
@@ -55,7 +54,7 @@ function localPrivacy() {
   };
 }
 
-export async function scanReplays(agent, folder = agent === "codex" ? join(replays, "codex") : replays) {
+export async function scanReplays(agent, folder) {
   const { homePath, privateWords, loginPattern } = localPrivacy();
   const files = (await readdir(folder)).filter((file) =>
     agent === "codex" ? file.endsWith(".jsonl") : /^claude-.*\.jsonl$/.test(file),

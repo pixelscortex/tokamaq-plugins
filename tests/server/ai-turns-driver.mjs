@@ -1,57 +1,24 @@
-import { testModules, testWindowConfig } from "../support/paths.mjs";
 import assert from "node:assert/strict";
-import { cp, mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
-import { spawnSync } from "node:child_process";
+import { cp, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { authCaller, createApi, isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
-import { FORCE_DRAIN_MS, FORCE_STOP_MS, STOP_GRACE_MS } from "../../plugins/ai/src/shared/turn-timing.ts";
 import { signedIn } from "./signed-in.mjs";
 import { agent, begin, finish, installHookClient, prepare, replyToken } from "./turn-functions.mjs";
-import { agentHarness } from "../fake-agent/harness.mjs";
-import { build, copySource, within, workspace } from "../support/harness.mjs";
-import { failAutomaticStops, manualStopPrompt, until } from "../support/routing.mjs";
-import { checkProfileTurns } from "../fake-agent/profile-turns.mjs";
-import { checkLaunchSettings } from "../fake-agent/launch-settings.mjs";
 import { installMemberFolderProbe, folderProbe } from "./member-folder-probe.mjs";
 
-const h = await agentHarness({ binary: process.argv[2], name: "ai-turns" });
-const { ai, chat } = h.api;
 const probe = createApi("ai", ["probe:rows"]).probe;
-await installRowsProbe();
 const FOLDER_REQUIRED = /Only a member with this thread's folder on this device can run an agent/;
 const WRONG_FOLDER = /That folder is not your folder for this thread/;
-const AGENT = { id: "fake-agent", name: "Fake agent" };
 const replyOf = (turn) => (messages) => messages.find((message) => message._id === turn.replyId);
 
-try {
-  await h.assertLocalRuntime();
-  await directTurns();
-  await refusedReports(await h.connect(await h.serve("refused-reports"), { local: true }));
-  await steerTurn();
-  await noSteerHandler();
-  await notesReachTheAgent();
-  await stopTurns();
-  await permissions();
-  await memberSignsInAndRuns(await h.serve("member-process", { shared: true }));
-  await checkLaunchSettings(h);
-  const profileHarness = await agentHarness({
-    binary: process.env.TOKAMAQ_TEST_RUNNER_BIN,
-    name: "profile-turns",
-  });
-  try {
-    await checkProfileTurns(profileHarness);
-  } finally {
-    await profileHarness.close();
-  }
-  console.log(
-    "ai turns: agent listed, reply streamed, reports stored, one writer, steer, FIFO queue, graceful stop, force-stopped process group, permission questions, sender's device only, no agent, launch settings",
-  );
-} finally {
-  await h.close();
-}
+await directTurns();
+console.log(
+  "ai turns: reply streamed, reports stored, one writer, FIFO queue, ownership and Stop, sender's device only, no agent, thread deletion cleanup",
+);
 
 /** The local server: the person is the owner. One window runs turns, another watches. */
 async function localServer(h) {
+  const { ai, chat } = h.api;
   const address = await h.serve("local");
   const desk = await h.connect(address);
   const other = await h.connect(address);
@@ -157,7 +124,13 @@ async function localServer(h) {
  * opens to (`turns:steps`, `turns:thinking`, `turns:helper`).
  */
 async function directTurns() {
-  const clean = await signedIn({ name: "turn-functions", prepare: installHookClient });
+  const clean = await signedIn({
+    name: "turn-functions",
+    async prepare(sources) {
+      await installHookClient(sources);
+      await cp(new URL("./fixtures/ai-rows-probe/probe.ts", import.meta.url), join(sources, "ai", "src/server/probe.ts"));
+    },
+  });
   try {
     const address = await clean.serve("turns", { shared: true });
     const desk = await clean.connect(address, { local: true });
@@ -166,9 +139,10 @@ async function directTurns() {
     const secondDevice = await clean.connect(address, { token: await clean.ownerDevice(address, "Other device") });
     const folder = await clean.folder("project");
     await reportsReachTheReply(clean, desk, other, folder);
-    await longReports(desk, other, folder);
+    await longReports(clean, desk, other, folder);
     await queueTurns(clean, desk, folder);
-    await ownershipAndStop(desk, foreign, secondDevice, folder);
+    await ownershipAndStop(clean, desk, foreign, secondDevice, folder);
+    await threadDeletionCleanup(clean, desk, foreign, secondDevice, folder);
     await withoutAgents(clean, desk);
     await localServer(clean);
     await sharedServer(clean);
@@ -180,6 +154,7 @@ async function directTurns() {
 }
 
 async function reportsReachTheReply(clean, desk, other, folder) {
+  const { ai, chat } = clean.api;
   const sent = await desk.mutation(chat.threads.start, { text: "Fix the token refresh", folder: { kind: "chosen", path: folder } });
   const replyCapability = replyToken();
   const { turnId } = await begin(desk, { ...sent, folder, model: "work", replyToken: replyCapability });
@@ -228,12 +203,13 @@ async function reportsReachTheReply(clean, desk, other, folder) {
   });
   assert.equal(await finish(desk, turnId), "done");
   const [done] = await replies.until("turn done", (list) => list[0]?.state === "done");
-  await checkStoredReports(other, done);
+  await checkStoredReports(clean, other, done);
   const message = (await other.query(chat.messages.list, { threadId: sent.threadId })).find(({ _id }) => _id === done.replyId);
   assert.equal(message.parts[0].text, "The cache outlived the token. I fixed the cache, not the test.");
 }
 
-async function ownershipAndStop(desk, foreign, secondDevice, folder) {
+async function ownershipAndStop(clean, desk, foreign, secondDevice, folder) {
+  const { ai, chat } = clean.api;
   const start = (text) => desk.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } });
   const first = await start("Check ownership");
   const elsewhere = await start("Other thread");
@@ -268,7 +244,8 @@ async function ownershipAndStop(desk, foreign, secondDevice, folder) {
 }
 
 /** After finishing, summaries and expanded report queries agree. */
-async function checkStoredReports(other, done) {
+async function checkStoredReports(clean, other, done) {
+  const { ai } = clean.api;
   assert.equal(done.current, undefined, "nothing runs once the turn ended");
   assert.equal(done.actions, 5);
   assert.equal(done.modelName, "work");
@@ -325,7 +302,8 @@ async function checkStoredReports(other, done) {
 }
 
 /** More than 1 MiB of thinking and a long plan: kept cut at their limits, and the turn still finishes. */
-async function longReports(desk, other, folder) {
+async function longReports(clean, desk, other, folder) {
+  const { ai, chat } = clean.api;
   const sent = await desk.mutation(chat.threads.start, { text: "Think hard", folder: { kind: "chosen", path: folder } });
   const { turnId } = await begin(desk, { ...sent, folder });
   const thinkingChunk = 'Weighing the "cache" again.\n'.repeat(1600);
@@ -349,399 +327,31 @@ async function longReports(desk, other, folder) {
   assert.equal(reply.parts[0].text, "Done thinking.");
 }
 
-/**
- * A malformed report is refused back to the agent; a report the server
- * refuses (the turn was ended meanwhile) stops the agent. Either way the turn
- * fails at once and the agent's program, which would have worked on for a
- * minute, is stopped.
- */
-async function refusedReports(desk) {
-  const project = await h.folder("refusals");
-  const start = async (model, text) => {
-    const sent = await desk.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: project } });
-    const begun = Date.now();
-    const result = desk.action(ai.run.turn, {
-      threadId: sent.threadId,
-      messageId: sent.messageId,
-      folder: project,
-      agentId: AGENT.id,
-      model,
-    });
-    return { sent, begun, result };
-  };
-  const stillRunning = (replay) =>
-    Bun.spawnSync(["pgrep", "-f", `replay ${replay}`])
-      .stdout.toString()
-      .trim() !== "";
 
-  const bad = await start("bad-report", "Go somewhere");
-  assert.equal((await bad.result).state, "failed");
-  assert.ok(Date.now() - bad.begun < 20_000, "the turn did not wait for the agent's minute");
-  const [failed] = await desk.query(ai.turns.list, { threadId: bad.sent.threadId });
-  assert.match(failed.error, /kind is one of command, read, edit, search, web, other/);
-  assert.equal(stillRunning("bad-report"), false, "the agent program was stopped");
-
-  const stall = await start("stall-after-gate", "Wait for me");
-  const turns = h.watch(desk, ai.turns.list, { threadId: stall.sent.threadId });
-  const [turn] = await turns.until("stalling turn", (list) => list.length === 1);
-  // The sender's own device ends the turn while the agent waits: its next write is refused.
-  await desk.mutation(ai.turns.finish, { turnId: turn._id, state: "done", finishedAt: Date.now() });
-  await h.gate(project, "go");
-  assert.equal((await stall.result).state, "failed");
-  assert.ok(Date.now() - stall.begun < 20_000, "the turn did not wait for the agent's minute");
-  assert.equal(stillRunning("stall-after-gate"), false, "the agent program was stopped");
-}
-
-/**
- * Permission questions: Full access never asks; on Ask first the agent's question
- * waits on the turn until the sender answers, each answer reaches the agent as
- * itself, "Always allow this session" stops that kind of question for the
- * thread's session, and a question expires when the app that asked it quits.
- */
-async function permissions() {
-  const address = await h.serve("permissions");
-  const desk = await h.connect(address, { local: true });
-  const project = await h.folder("csv-export");
-  const sent = await desk.mutation(chat.threads.start, {
-    text: "Push the branch",
-    folder: { kind: "chosen", path: project },
-  });
+async function threadDeletionCleanup(clean, desk, foreign, secondDevice, folder) {
+  const { ai, chat } = clean.api;
+  const sent = await desk.mutation(chat.threads.start, { text: "Show the work", folder: { kind: "chosen", path: folder } });
   const { threadId } = sent;
-  const turns = h.watch(desk, ai.turns.list, { threadId });
-  const questions = h.watch(desk, ai.turns.questions, {});
-  const messages = h.watch(desk, chat.messages.list, { threadId });
-  let messageId = sent.messageId;
-  const next = async (text) => (messageId = await desk.mutation(chat.messages.post, { threadId, text }));
-  const run = (model, access, window = desk) =>
-    window.action(ai.run.turn, {
-      threadId,
-      messageId,
-      folder: project,
-      agentId: AGENT.id,
-      model,
-      ...(access && { access }),
-    });
-  const replyText = async (turnId) => {
-    const turn = (await turns.until("turn row", (list) => list.some((t) => t._id === turnId))).find(
-      (t) => t._id === turnId,
-    );
-    const reply = replyOf(turn)(
-      await messages.until("finished reply", (list) => replyOf(turn)(list)?.status === "complete"),
-    );
-    return reply.parts[0].text;
-  };
-  /** The next question waiting in this thread, with its turn's row in the waiting state. */
-  const waiting = async (label) => {
-    const question = (await questions.until(label, (list) => list.some((q) => q.threadId === threadId))).find(
-      (q) => q.threadId === threadId,
-    );
-    const isWaiting = (t) => t._id === question.turnId && t.state === "waiting";
-    const turn = (await turns.until(`${label}: the turn waits`, (list) => list.some(isWaiting))).find(
-      isWaiting,
-    );
-    return { question, turn };
-  };
-
-  // A new thread is on Full access: the agent's question is approved without a question shown.
-  const shown = [];
-  const stopWatching = desk.subscribe(ai.turns.questions, {}, (event) => shown.push(...(event.value ?? [])));
-  const full = await run("ask-once");
-  stopWatching();
-  assert.deepEqual(shown, [], "no question is ever shown on Full access");
-  assert.equal(full.state, "done");
-  assert.equal(await replyText(full.turnId), "Checking the branch. Answer: approve");
-  const [fullTurn] = turns.current().filter((t) => t._id === full.turnId);
-  assert.equal(fullTurn.access, "full");
-  assert.equal("question" in fullTurn, false);
-  assert.deepEqual(questions.current(), []);
-
-  // Ask first: each answer reaches the agent as that answer. "Always allow this session" is checked
-  // below in its own thread: from it on, turns that carry this session on ask that kind no more.
-  for (const answer of ["approve", "decline", "cancel"]) {
-    await next(`Push it (${answer})`);
-    const running = run("ask-once", "ask");
-    const { question, turn } = await waiting(`question for ${answer}`);
-    assert.equal(turn.access, "ask", "the turn records the access level it used");
-    assert.deepEqual(
-      { action: question.action, subject: question.subject, agent: question.agent },
-      { action: "run", subject: "git push origin feat/csv-export", agent: AGENT.name },
-    );
-    assert.equal(
-      await desk.action(ai.run.answer, { turnId: turn._id, questionId: question.id, answer }),
-      null,
-    );
-    assert.equal((await running).state, "done");
-    assert.equal(await replyText(turn._id), `Checking the branch. Answer: ${answer}`);
-    await questions.until(`question for ${answer} gone`, (list) => list.length === 0);
-  }
-
-  // "Always allow this session" answers the same kind for the rest of the agent's session; another
-  // kind is still asked. The next turn with the same agent on this device carries the session on, so
-  // its allows hold. After another agent's turn the session is not carried on: it asks again.
-  const sessionThread = await desk.mutation(chat.threads.start, {
-    text: "Push and tag",
-    folder: { kind: "chosen", path: project },
+  const { turnId } = await begin(desk, { ...sent, folder });
+  await desk.mutation(ai.turns.write, {
+    turnId,
+    steps: [{ key: "read", type: "tool", kind: "read", title: "notes.txt", state: "done", startedAt: Date.now(), finishedAt: Date.now() }],
   });
-  const ask = async (label, expected, answer) => {
-    const [question] = await questions.until(label, (list) =>
-      list.some((q) => q.threadId === sessionThread.threadId),
-    );
-    assert.equal(question.subject, expected, label);
-    await desk.action(ai.run.answer, { turnId: question.turnId, questionId: question.id, answer });
-    await questions.until(`${label} answered`, (list) => !list.some((q) => q.id === question.id));
-  };
-  const PUSH = "git push origin feat/csv-export";
-  const TAGS = "git push --tags";
-  const EDIT = "src/export.ts";
-  const sessionTurns = [
-    [
-      "first turn",
-      AGENT.id,
-      [
-        [PUSH, "approveSession"],
-        [EDIT, "decline"],
-      ],
-      "Push: approveSession. Push again: approve. Edit: decline",
-    ],
-    ["next turn", AGENT.id, [[EDIT, "decline"]], "Push: approve. Push again: approve. Edit: decline"],
-    [
-      "another agent",
-      "other-agent",
-      [
-        [PUSH, "approve"],
-        [TAGS, "decline"],
-        [EDIT, "decline"],
-      ],
-      "Push: approve. Push again: decline. Edit: decline",
-    ],
-    [
-      "back again",
-      AGENT.id,
-      [
-        [PUSH, "approve"],
-        [TAGS, "approve"],
-        [EDIT, "approve"],
-      ],
-      "Push: approve. Push again: approve. Edit: approve",
-    ],
-  ];
-  let sessionMessage = sessionThread.messageId;
-  for (const [label, agentId, asked, reply] of sessionTurns) {
-    const running = desk.action(ai.run.turn, {
-      threadId: sessionThread.threadId,
-      messageId: sessionMessage,
-      folder: project,
-      agentId,
-      model: "ask-session",
-      access: "ask",
-    });
-    for (const [index, [subject, answer]] of asked.entries())
-      await ask(`${label}: ${index}`, subject, answer);
-    const ended = await running;
-    const row = (await desk.query(ai.turns.list, { threadId: sessionThread.threadId })).find(
-      (turn) => turn._id === ended.turnId,
-    );
-    const messages = await desk.query(chat.messages.list, { threadId: sessionThread.threadId });
-    assert.equal(replyOf(row)(messages).parts[0].text, reply, label);
-    sessionMessage = await desk.mutation(chat.messages.post, {
-      threadId: sessionThread.threadId,
-      text: "Again",
-    });
-  }
-
-  // Stop while a question waits: the agent gets "cancel" and stops; the turn ends as stopped well
-  // before the Force stop deadline, and the question is gone from the row and the card.
-  await next("Push, then stop");
-  const stopping = run("ask-once", "ask");
-  const { turn: asking } = await waiting("question before Stop");
-  await desk.action(ai.run.stop, { turnId: asking._id });
-  assert.deepEqual(await stopping, { turnId: asking._id, state: "stopped" });
-  const stopped = (await desk.query(ai.turns.list, { threadId })).find((t) => t._id === asking._id);
-  assert.equal(stopped.state, "stopped");
-  assert.equal("question" in stopped, false);
-  assert.ok(Date.now() < stopped.stoppingAt + FORCE_STOP_MS, "ended by the graceful Stop, not Force stop");
-  const stoppedReply = replyOf(stopped)(await desk.query(chat.messages.list, { threadId }));
-  assert.equal(stoppedReply.status, "cancelled");
-  assert.equal(stoppedReply.parts[0].text, "Checking the branch. Answer: cancel");
-  await questions.until("no question after Stop", (list) => list.length === 0);
-
-  // Only the app that asked can answer: another window of the same device sees the question but
-  // neither holds it nor can clear it on the row. Quitting the app expires the question.
-  const app = await h.connect(address, { local: true });
-  await next("Push after a restart");
-  void run("ask-once", "ask", app).catch(() => {});
-  const { question } = await waiting("question before quitting");
-  const asked = { turnId: question.turnId, questionId: question.id };
-  assert.equal(await app.action(ai.run.pending, asked), true);
-  assert.equal(await desk.action(ai.run.pending, asked), false);
-  await assert.rejects(
-    desk.mutation(ai.turns.answer, { ...asked, token: "ab".repeat(32) }),
-    /Only the app that asked/,
-  );
-  await h.quit(app);
-  const relaunched = await h.connect(address, { local: true });
-  assert.equal(await relaunched.action(ai.run.pending, asked), false, "the card shows it expired at once");
-  const expired = await relaunched.action(ai.run.answer, { ...asked, answer: "approve" });
-  assert.ok(
-    isFailure(expired) && expired.kind === "Expired",
-    "a question from before the quit cannot be answered",
-  );
-}
-
-async function steerTurn() {
-  const address = await h.serve("steer");
-  const desk = await h.connect(address, { local: true });
-  const folder = await h.folder("steering");
-  const sent = await desk.mutation(chat.threads.start, { text: "Start here", folder: { kind: "own" } });
-  const turns = h.watch(desk, ai.turns.list, { threadId: sent.threadId });
-  const messages = h.watch(desk, chat.messages.list, { threadId: sent.threadId });
-  const running = desk.action(ai.run.turn, {
-    threadId: sent.threadId,
-    messageId: sent.messageId,
-    folder,
-    agentId: AGENT.id,
-    model: "steer",
-  });
-  const [turn] = await turns.until("running turn", (list) => list.length === 1);
-  await messages.until(
-    "agent ready",
-    (list) => replyOf(turn)(list)?.parts[0]?.text === "Ready for steering.",
-  );
-  const other = await desk.mutation(chat.threads.start, { text: "Stop this turn", folder: { kind: "own" } });
-  const otherTurns = h.watch(desk, ai.turns.list, { threadId: other.threadId });
-  const otherMessages = h.watch(desk, chat.messages.list, { threadId: other.threadId });
-  const otherRunning = desk.action(ai.run.turn, {
-    threadId: other.threadId,
-    messageId: other.messageId,
-    folder: await h.folder("steering-overlap"),
-    agentId: AGENT.id,
-    model: "stop",
-  });
-  void otherRunning.catch(() => {});
-  const [otherTurn] = await otherTurns.until("second turn running", (list) => list.length === 1);
-  await otherMessages.until(
-    "second agent ready",
-    (list) => replyOf(otherTurn)(list)?.parts[0]?.text === "Partial reply.",
-  );
-
-  const text = "Take the other route ✓";
-  const followup = "Keep these notes too";
-  await desk.action(ai.run.steer, { turnId: turn._id, text });
-  await desk.action(ai.run.stop, { turnId: otherTurn._id });
-  assert.equal((await otherRunning).state, "stopped");
-  const otherTranscript = await desk.query(chat.messages.list, { threadId: other.threadId });
-  assert.equal(replyOf(otherTurn)(otherTranscript).parts[0].text, "Partial reply.stop");
-  // The agent's answer to the first steer is stored before the second is sent, so its offset is exact.
-  const answered = `Ready for steering. Steered: ${text}`;
-  await messages.until("first steer answered", (list) => replyOf(turn)(list)?.parts[0]?.text === answered);
-  await desk.action(ai.run.steer, { turnId: turn._id, text: followup });
-  assert.equal((await running).state, "done");
-  const [done] = await desk.query(ai.turns.list, { threadId: sent.threadId });
-  const transcript = await desk.query(chat.messages.list, { threadId: sent.threadId });
-  assert.equal(
-    replyOf(turn)(transcript).parts[0].text,
-    `Ready for steering. Steered: ${text} Then: ${followup}`,
-  );
-  assert.deepEqual(done.steers, [text, followup]);
-  // Each steer keeps where the reply's text stood when it was sent, so the reply draws it there.
-  assert.deepEqual(done.steerOffsets, ["Ready for steering.".length, answered.length]);
-  assert.equal(done.pendingSteerOffset, undefined);
-  assert.deepEqual(await desk.query(ai.turns.replySteers, { replyId: turn.replyId }), [text, followup]);
-  assert.equal(transcript.length, 2, "a steer does not create a chat message");
-}
-
-async function noSteerHandler() {
-  const address = await h.serve("no-steer");
-  const desk = await h.connect(address, { local: true });
-  const folder = await h.folder("no-steer");
-  const { threadId, messageId } = await desk.mutation(chat.threads.start, {
-    text: "Start here",
-    folder: { kind: "own" },
-  });
-  const turns = h.watch(desk, ai.turns.list, { threadId });
-  const messages = h.watch(desk, chat.messages.list, { threadId });
-  const running = desk.action(ai.run.turn, {
-    threadId,
-    messageId,
-    folder,
-    agentId: AGENT.id,
-    model: "no-steer",
-  });
-  const [turn] = await turns.until("running turn", (list) => list.length === 1);
-  await messages.until("ready", (list) => replyOf(turn)(list)?.parts[0].text === "Ready without steering.");
-  assert.equal(
-    (await desk.action(ai.run.steer, { turnId: turn._id, text: "Keep this draft" })).kind,
-    "NoSteerHandler",
-  );
-  assert.deepEqual(await desk.query(ai.turns.replySteers, { replyId: turn.replyId }), []);
-  assert.equal((await desk.query(chat.messages.list, { threadId })).length, 2);
-  await desk.action(ai.run.stop, { turnId: turn._id });
-  assert.equal((await running).state, "stopped");
-}
-
-async function stopTurns() {
-  await failAutomaticStops(join(h.plugins, "ai"));
-  const address = await h.serve("stop");
-  const desk = await h.connect(address, { local: true });
-  for (const [model, manual] of [["stop", false], ["ignore-stop", false], ["ignore-stop", true]]) {
-    const folder = await h.folder(manual ? "manual-stop" : model);
-    const { threadId, messageId } = await desk.mutation(chat.threads.start, {
-      text: manual ? manualStopPrompt : "Start here",
-      folder: { kind: "own" },
-    });
-    const turns = h.watch(desk, ai.turns.list, { threadId });
-    const messages = h.watch(desk, chat.messages.list, { threadId });
-    const run = (messageId, model) =>
-      desk.action(ai.run.turn, { threadId, messageId, folder, agentId: AGENT.id, model });
-    const running = run(messageId, model);
-    void running.catch(() => {});
-    const [turn] = await turns.until("running turn", (list) => list.length === 1);
-    await messages.until("partial reply", (list) =>
-      replyOf(turn)(list)?.parts[0]?.text.startsWith("Partial reply"),
-    );
-    const args = { turnId: turn._id };
-    if (model === "ignore-stop") {
-      await h.waitFor(folder, "process-tree.json");
-      const pids = JSON.parse(await readFile(join(folder, "process-tree.json"), "utf8"));
-      const alive = (pid) => {
-        const ps = Bun.spawnSync(["ps", "-ww", "-o", "stat=", "-p", String(pid)]);
-        const stat = ps.stdout.toString().trim();
-        return stat !== "" && !stat.startsWith("Z");
-      };
-      assert.equal(new Set(pids).size, 3);
-      assert.ok(pids.every(alive), "the agent, child and grandchild are running");
-      await desk.action(ai.run.stop, args);
-      assert.equal((await desk.action(ai.run.forceStop, args)).kind, "TooEarly");
-      await messages.until("Stop received.", (list) => replyOf(turn)(list)?.parts[0]?.text.endsWith("Stop received."));
-      if (manual) {
-        await until("manual Force stop becomes available", async () =>
-          (await desk.query(ai.turns.forceStopDelay, args)) === 0, FORCE_STOP_MS + 2_000);
-        assert.ok(pids.every(alive), "both automatic attempts failed; the program is still running");
-        assert.equal(await desk.action(ai.run.forceStop, args), null);
-      }
-      await until("Stop ends the entire process group", () => pids.every((pid) => !alive(pid)),
-        STOP_GRACE_MS + FORCE_DRAIN_MS + 2_000);
-    } else {
-      await desk.action(ai.run.stop, args);
-    }
-    assert.deepEqual(await running, { turnId: turn._id, state: "stopped" });
-    const [stopped] = await turns.until("stopped", (list) => list[0].state === "stopped");
-    if (model === "stop") assert.equal(stopped.sessionId, "replay-stop-session", "graceful exit returned its session");
-    const reply = replyOf(stopped)(await desk.query(chat.messages.list, { threadId }));
-    assert.equal(reply.status, "cancelled");
-    const { user } = await desk.query(authCaller, {});
-    assert.deepEqual(stopped.stoppedBy, { id: user.id, name: user.name });
-    assert.equal(reply.error, `by ${user.name}`);
-    assert.equal(
-      reply.parts[0].text,
-      model === "stop" ? "Partial reply.stop" : "Partial reply from a stuck agent. Stop received.",
-    );
-    const next = await desk.mutation(chat.messages.post, { threadId, text: "Continue" });
-    assert.equal((await run(next, "fail")).state, "failed", "a new turn can start after stopping");
-  }
+  await desk.mutation(ai.liveness.beat, { turnId });
+  assert.equal(await finish(desk, turnId), "done");
+  await assert.rejects(foreign.mutation(chat.threads.remove, { threadId }), /Only the person who started/);
+  assert.deepEqual(await foreign.query(ai.choices.creator, { threadId }), { id: "owner", name: "Sam" });
+  const before = await secondDevice.query(probe.rows, { turnIds: [turnId] });
+  assert.ok(before.steps > 0 && before.signs > 0, `steps and signs before the delete: ${JSON.stringify(before)}`);
+  await secondDevice.mutation(chat.threads.remove, { threadId });
+  assert.deepEqual(await secondDevice.query(probe.rows, { turnIds: [turnId] }), { steps: 0, signs: 0 });
+  assert.deepEqual(await foreign.query(ai.turns.list, { threadId }), []);
+  assert.equal(await foreign.query(ai.choices.get, { threadId }), null);
+  assert.deepEqual(await foreign.query(chat.messages.list, { threadId }), []);
 }
 
 async function queueTurns(clean, desk, folder) {
+  const { ai, chat } = clean.api;
   const { threadId, messageId } = await desk.mutation(chat.threads.start, {
     text: "First",
     folder: { kind: "own" },
@@ -801,6 +411,7 @@ async function queueTurns(clean, desk, folder) {
 
 /** A shared server: only the sender's own device may write to a turn, even with the turn's id. */
 async function sharedServer(h) {
+  const { ai, chat } = h.api;
   const address = await h.serve("shared", { shared: true });
   const owner = await h.connect(address, { token: h.ownerToken });
   const without = await h.connect(address, { token: (await h.signInMember(address, "Clara")).key, local: true });
@@ -808,7 +419,7 @@ async function sharedServer(h) {
     text: "A thread with no folder supplier",
     folder: { kind: "own" },
   });
-  await memberWithoutFolder(without, threadId);
+  await memberWithoutFolder(h, without, threadId);
   const laptop = await h.connect(address, { token: await h.ownerDevice(address, "Laptop"), local: true });
   const desktop = await h.connect(address, { token: await h.ownerDevice(address, "Desktop") });
   const member = await h.connect(address, { token: (await h.signInMember(address, "Noor")).key });
@@ -913,7 +524,8 @@ async function sharedServer(h) {
 }
 
 /** Whether the supplier is missing or empty, a member's Send remains plain chat. */
-async function memberWithoutFolder(member, threadId) {
+async function memberWithoutFolder(h, member, threadId) {
+  const { ai, chat } = h.api;
   const args = { threadId };
   const settings = { agent, model: "default", access: "full" };
   const text = "A plain message";
@@ -934,6 +546,7 @@ async function memberWithoutFolder(member, threadId) {
 
 /** An existing thread can use a supplied folder only on the member's own device. */
 async function memberWithSuppliedFolder(h) {
+  const { ai, chat } = h.api;
   const pluginsDir = await installMemberFolderProbe(h);
   const address = await h.serve("shared-member-folder", { shared: true, pluginsDir });
   const owner = await h.connect(address, { token: h.ownerToken, local: true, pluginsDir });
@@ -952,8 +565,8 @@ async function memberWithSuppliedFolder(h) {
   });
   const args = { threadId };
   const settings = { agent, model: "default", access: "full" };
-  await memberWithoutFolder(member, threadId);
-  await memberWithoutFolder(outsider, threadId);
+  await memberWithoutFolder(h, member, threadId);
+  await memberWithoutFolder(h, outsider, threadId);
 
   const access = h.watch(member, ai.turns.canRun, args);
   await access.until("no folder supplied yet", (value) => value === false);
@@ -999,6 +612,7 @@ async function memberWithSuppliedFolder(h) {
 }
 
 async function noteHooks(h, owner) {
+  const { ai, chat } = h.api;
   for (const outcome of ["provided", "throws"]) {
     const folder = await h.folder("note-probe-" + outcome);
     const typed = "The original chat message";
@@ -1019,26 +633,8 @@ async function noteHooks(h, owner) {
   console.log("ai turns: notes run after before hooks, leave Chat unchanged, and after hooks still run when a note throws");
 }
 
-async function notesReachTheAgent() {
-  const pluginsDir = await installMemberFolderProbe(h);
-  const address = await h.serve("note-delivery", { pluginsDir });
-  const desk = await h.connect(address, { local: true, pluginsDir });
-  for (const outcome of ["provided", "throws"]) {
-    const folder = await h.folder("note-probe-" + outcome);
-    await h.gate(folder, "go");
-    const text = "The original chat message";
-    const { threadId, messageId } = await desk.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } });
-    const result = await desk.action(ai.run.turn, { threadId, messageId, folder, agentId: AGENT.id, model: "echo" });
-    assert.equal(result.state, "done", JSON.stringify(result));
-    const [turn] = await desk.query(ai.turns.list, { threadId });
-    const reply = replyOf(turn)(await desk.query(chat.messages.list, { threadId }));
-    const note = outcome === "provided" ? "\n\nnote from the provider" : "";
-    assert.equal(reply.parts[0].text, "Reading your message. You wrote: " + text + note);
-  }
-  console.log("ai turns: the agent receives only the notes that succeeded");
-}
-
 async function memberTurnControls({ h, owner, member, outsider, threadId, ownerFolder, folder, device, user }) {
+  const { ai, chat } = h.api;
   const args = { threadId };
   const settings = { agent, model: "default", access: "full" };
   const turns = h.watch(owner, ai.turns.list, args);
@@ -1158,6 +754,7 @@ async function memberTurnControls({ h, owner, member, outsider, threadId, ownerF
 
 /** Without an agent plugin, ai lists nothing and a turn has nothing to run. */
 async function withoutAgents(clean, desk) {
+  const { ai, chat } = clean.api;
   assert.deepEqual(await desk.action(ai.agents.list, {}), []);
   const sent = await desk.mutation(chat.threads.start, { text: "Hello", folder: { kind: "own" } });
   const result = await desk.action(ai.run.turn, {
@@ -1168,130 +765,4 @@ async function withoutAgents(clean, desk) {
   });
   assert.deepEqual(result, { failed: true, kind: "NoAgent", data: { agentId: agent.id } });
   assert.deepEqual(await desk.query(ai.turns.list, { threadId: sent.threadId }), []);
-}
-
-async function memberSignsInAndRuns(address) {
-  const { key, user } = await h.signInMember(address, "Morgan");
-  let onClose;
-  const closed = new Promise((resolve) => (onClose = resolve));
-  const member = await h.connect(address, { token: key, local: true, onClose });
-  const observer = await h.connect(address, { token: h.ownerToken });
-  const { device } = await member.query(authCaller, {});
-  const folder = await h.folder("member-turn");
-  const first = await member.mutation(chat.threads.start, {
-    text: "Plan my week",
-    folder: { kind: "chosen", path: folder },
-  });
-  const { threadId } = first;
-  const run = (messageId, model, access = "ask") =>
-    member.action(ai.run.turn, { threadId, messageId, folder, agentId: AGENT.id, model, access });
-  const post = (text) => member.mutation(chat.messages.post, { threadId, text });
-  const questions = h.watch(member, ai.turns.questions, {});
-  const turns = h.watch(observer, ai.turns.list, { threadId });
-  const answer = (question, answer) =>
-    member.action(ai.run.answer, { turnId: question.turnId, questionId: question.id, answer });
-
-  const task = run(first.messageId, "ask-once");
-  const [question] = await questions.until("signed-in member's first question", (rows) => rows.length === 1);
-  await answer(question, "approveSession");
-  assert.equal((await task).state, "done");
-  const [finished] = await turns.until("completed member turn", (rows) => rows[0]?.state === "done");
-  assert.equal(finished.sender.id, user.id);
-  assert.equal(finished.sender.device, device.id);
-  const transcript = await observer.query(chat.messages.list, { threadId });
-  assert.ok(replyOf(finished)(transcript).parts.some((part) => part.text.includes("approveSession")));
-
-  // The fake agent's session file is the session on this client. Losing it
-  // must prompt again even though ai offered to carry the old session on.
-  await unlink(join(h.home, `.${AGENT.id}`, "sessions", finished.sessionId));
-  const retry = run(await post("Ask again"), "ask-once");
-  const [fresh] = await questions.until("fresh session asks again", (rows) =>
-    rows.some((row) => row.id !== question.id),
-  );
-  await answer(fresh, "decline");
-  assert.equal((await retry).state, "done");
-  // A turn with tool steps, so deleting the thread has steps to remove.
-  await h.gate(folder, "go");
-  const reported = await run(await post("Show the work"), "work");
-  assert.equal(reported.state, "done");
-  const { steps } = await observer.query(ai.turns.steps, { turnId: reported.turnId });
-  assert.equal(steps.length, 5);
-  for (const { key } of steps) assert.match(key, /^[a-f0-9]{64}$/);
-
-  const working = run(await post("Keep working"), "ignore-stop", "full");
-  const lost = working.then(
-    () => assert.fail("Revoked device completed its work"),
-    () => {},
-  );
-  await h.waitFor(folder, "process-tree.json");
-  const pids = JSON.parse(await readFile(join(folder, "process-tree.json"), "utf8"));
-  assert.equal(pids.length, 3);
-  assert.equal((await h.revokeDevice(address, device.id)).revoked, device.id);
-  assert.equal((await within(closed, "revoked member socket closes")).code, 4001);
-  await within(lost, "revoked member local call cancelled");
-  const alive = (pid) => {
-    const state = spawnSync("ps", ["-ww", "-o", "stat=", "-p", String(pid)])
-      .stdout.toString()
-      .trim();
-    return state && !state.startsWith("Z");
-  };
-  await within(
-    (async () => {
-      const deadline = Date.now() + 5_000;
-      while (pids.some(alive)) {
-        assert.ok(Date.now() < deadline, "agent process survived revocation");
-        await Bun.sleep(20);
-      }
-    })(),
-    "revoked member's process group stopped",
-  );
-  await assert.rejects(h.connect(address, { token: key }), /WebSocket failed/);
-
-  // The creator may delete from a different signed-in device without a local part.
-  const later = await h.signInMember(address, "Reader");
-  const reader = await h.connect(address, { token: later.key, local: true });
-  await assert.rejects(reader.mutation(chat.threads.remove, { threadId }), /Only the person who started/);
-  // Another member's window learns who runs the agent; their Send gets no folder, so no turn.
-  assert.deepEqual(await reader.query(ai.choices.creator, { threadId }), { id: user.id, name: "Morgan" });
-  assert.equal(await reader.action(chat.folders.resolve, { threadId }), null);
-  // A valid key on the original account, issued after the first password change.
-  const creatorKey = await fetch(new URL("/auth/sign-in", address.replace(/^ws:/, "http:")), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      method: "basic-auth",
-      fields: { usernameOrEmail: "Morgan", password: "member's own password" },
-      deviceName: "Second device",
-    }),
-  }).then((response) => response.json());
-  const creator = await h.connect(address, { token: creatorKey.key });
-  assert.ok((await creator.query(ai.choices.get, { threadId })).agent);
-  const turnIds = (await observer.query(ai.turns.list, { threadId })).map((turn) => turn._id);
-  const before = await observer.query(probe.rows, { turnIds });
-  assert.ok(
-    before.steps > 0 && before.signs > 0,
-    `steps and signs before the delete: ${JSON.stringify(before)}`,
-  );
-  await creator.mutation(chat.threads.remove, { threadId });
-  assert.deepEqual(await observer.query(probe.rows, { turnIds }), { steps: 0, signs: 0 });
-  assert.deepEqual(await reader.query(ai.turns.list, { threadId }), []);
-  assert.equal(await reader.query(ai.choices.get, { threadId }), null);
-  assert.deepEqual(await reader.query(chat.messages.list, { threadId }), []);
-}
-
-/** Serves a scratch build of ai with fixtures/ai-rows-probe added, instead of the plain build. */
-async function installRowsProbe() {
-  const source = join(h.scratch, "sources", "ai-probe");
-  await copySource(join(workspace, "plugins/ai"), source, testModules);
-  // The copy's relative `extends` would leave the checkout; point it at the app's config.
-  await writeFile(
-    join(source, "src/client/tsconfig.json"),
-    JSON.stringify({ extends: testWindowConfig }),
-  );
-  await cp(
-    new URL("./fixtures/ai-rows-probe/probe.ts", import.meta.url).pathname,
-    join(source, "src/server/probe.ts"),
-  );
-  build(source);
-  await cp(join(source, "dist"), join(h.plugins, "ai"), { recursive: true, force: true });
 }

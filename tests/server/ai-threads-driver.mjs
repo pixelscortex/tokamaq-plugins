@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { authCaller, isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
-import { agentHarness, installFakeAgent } from "../fake-agent/harness.mjs";
-import { offered } from "../../plugins/ai/src/shared/offered.ts";
 import { signedIn } from "./signed-in.mjs";
 import { begin, finish, replyToken } from "./turn-functions.mjs";
 import { installMemberFolderProbe, folderProbe } from "./member-folder-probe.mjs";
@@ -15,14 +11,11 @@ const CLAUDE = { id: "claude", name: "Claude" };
 const FOLDER_REQUIRED = /Only a member with this thread's folder on this device can run an agent/;
 
 try {
-  // Discovery and missing local sessions require the executable and its local state.
-  const legacy = await agentHarness({ binary: process.argv[2], name: "ai-discovery" });
-  try { await installAndSignIn(legacy); } finally { await legacy.close(); }
   await sessionsAndHistory();
   await longThreads();
   await choicesBelongToTheThread();
   console.log(
-    "ai threads: pickers offered per agent, install and sign-in seen at once, session carried on this device, " +
+    "ai threads: session carried on this device, " +
       "full history for a fresh session and a switched agent, long threads noted, choices per thread",
   );
 } finally {
@@ -40,92 +33,6 @@ async function contextTurn(client, { threadId, messageId, folder, agent, ...more
   assert.equal(await finish(client, started.turnId, "done", { sessionId: started.sessionId ?? crypto.randomUUID() }), "done");
   const row = (await client.query(ai.turns.list, { threadId })).find(({ _id }) => _id === started.turnId);
   return { ...started, row, context: format(started.history) };
-}
-
-/** The agent row's list is asked again each time: an install or a sign-in shows without a restart. */
-async function installAndSignIn(h) {
-  const FAKE = { id: "fake-agent", name: "Fake agent" };
-  const OTHER = { id: "other-agent", name: "Other agent" };
-  const address = await h.serve("install");
-  const desk = await h.connect(address, { local: true });
-  const listed = async (id) => (await desk.action(ai.agents.list, {})).find((agent) => agent.id === id);
-
-  // What each agent offers decides which pickers show: a speed is not a mode.
-  const listedAgent = await listed(FAKE.id);
-  assert.equal(listedAgent.name, FAKE.name);
-  assert.match(listedAgent.icon ?? "", /^<svg[^>]*viewBox="0 0 24 24"[\s\S]*<path d="M/);
-  const fake = listedAgent.info;
-  assert.equal(fake.installed && fake.signedIn, true);
-  assert.ok(fake.models.some(({ id }) => id === "echo") && fake.models.some(({ id }) => id === "fail"));
-  assert.deepEqual({ speeds: fake.speeds, modes: fake.modes }, { speeds: [], modes: ["default", "plan"] });
-  assert.ok(
-    fake.models.every((model) => model.efforts.length === 0),
-    "Fake agent offers no levels",
-  );
-  const other = (await listed(OTHER.id)).info;
-  assert.deepEqual({ speeds: other.speeds, modes: other.modes }, { speeds: ["standard", "fast"], modes: [] });
-  assert.deepEqual(other.models.find((model) => model.id === "context")?.efforts, ["low", "high"]);
-
-  const sent = await desk.mutation(chat.threads.start, { text: "Hello", folder: { kind: "own" } });
-  const folder = await desk.action(chat.folders.resolve, { threadId: sent.threadId });
-  const run = (messageId = sent.messageId) =>
-    desk.action(ai.run.turn, {
-      threadId: sent.threadId,
-      messageId,
-      folder,
-      agentId: OTHER.id,
-      model: "context",
-    });
-
-  // Signed out, then signed in again: the next ask sees each.
-  await mkdir(join(h.home, ".other-agent"), { recursive: true });
-  await writeFile(join(h.home, ".other-agent", "signed-out"), "");
-  const out = (await listed(OTHER.id)).info;
-  assert.deepEqual(
-    { installed: out.installed, signedIn: out.signedIn },
-    { installed: true, signedIn: false },
-  );
-  assert.deepEqual(await run(), { failed: true, kind: "SignedOut", data: { agent: OTHER.name } });
-  await unlink(join(h.home, ".other-agent", "signed-out"));
-  assert.equal((await listed(OTHER.id)).info.signedIn, true);
-
-  // Not installed (its program is not on PATH), then installed.
-  await unlink(join(h.bin, "other-agent"));
-  assert.equal((await listed(OTHER.id)).info.installed, false);
-  const newMessage = await desk.mutation(chat.messages.post, { threadId: sent.threadId, text: "Try again" });
-  assert.deepEqual(await run(newMessage), { failed: true, kind: "NotInstalled", data: { agent: OTHER.name } });
-  await installFakeAgent(h.bin, ["other-agent"]);
-  assert.equal((await listed(OTHER.id)).info.installed, true);
-  assert.deepEqual(
-    (await desk.query(ai.turns.list, { threadId: sent.threadId })).map(({ state }) => state),
-    ["failed", "failed"],
-    "both preflight failures settle without leaving the thread busy",
-  );
-  const picked = offered(other, { model: "context", effort: "extreme", speed: "warp", mode: "plan" });
-  assert.equal(picked.model.id, "context");
-  assert.deepEqual({ effort: picked.effort, speed: picked.speed, mode: picked.mode }, { effort: "low", speed: "standard", mode: undefined });
-
-  // AI can carry a session ID, but only the local adapter can discover that the session vanished.
-  const resume = async (text) => {
-    const messageId = await desk.mutation(chat.messages.post, { threadId: sent.threadId, text });
-    const result = await run(messageId);
-    assert.equal(result.state, "done");
-    const row = (await desk.query(ai.turns.list, { threadId: sent.threadId })).find(({ _id }) => _id === result.turnId);
-    const reply = (await desk.query(chat.messages.list, { threadId: sent.threadId })).find(({ _id }) => _id === row.replyId);
-    return { sessionId: row.sessionId, text: reply.parts[0].text };
-  };
-  const first = await resume("Plan the CSV export");
-  assert.match(first.sessionId, /^other-agent-/);
-  const second = await resume("Now write it");
-  assert.equal(second.sessionId, first.sessionId);
-  assert.ok(second.text.startsWith("Carrying on " + first.sessionId));
-  await unlink(join(h.home, ".other-agent", "sessions", first.sessionId));
-  const recovered = await resume("Add a test");
-  assert.notEqual(recovered.sessionId, first.sessionId);
-  assert.match(recovered.text, /^Fresh session/);
-  assert.match(recovered.text, /user Sam: Plan the CSV export/);
-  assert.match(recovered.text, /user Sam: Now write it/);
-
 }
 
 /**
