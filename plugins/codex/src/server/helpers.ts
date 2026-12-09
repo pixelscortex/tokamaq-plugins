@@ -18,7 +18,7 @@ const agents = {
 } as const;
 const turns = { inProgress: "running", completed: "done", interrupted: "failed", failed: "failed" } as const;
 
-export function turnHelpers(app: AppServer, sessionId: string, report: (helper: Helper) => void) {
+export function turnHelpers(app: Pick<AppServer, "call">, sessionId: string, report: (helper: Helper) => void) {
   const known = new Set<string>();
   const displayed = new Map<string, Helper>();
   const reads = new Map<string, Promise<void>>();

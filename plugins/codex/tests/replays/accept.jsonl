@@ -1,0 +1,23 @@
+# Codex 0.170.0; recorded; first checked in 2026-11-27.
+# Codex 0.170.0 app-server recording in Ask first; local data removed and unrelated events omitted.
+{"id":"init.id","result":{"userAgent":"tokamaq/0.170.0 (example-platform)","codexHome":"/example/.codex","platformFamily":"unix","platformOs":"macos"}}
+{"id":"thread.id","result":{"model":"gpt-6.2-sol","reasoningEffort":"low","thread":{"id":"codex-session","parentThreadId":null,"agentRole":null,"preview":""}}}
+{"method":"thread/started","params":{"thread":{"id":"codex-session","parentThreadId":null,"agentRole":null,"preview":""}}}
+{"id":"turn.id","result":{"turn":{"id":"codex-wire-1","status":"inProgress"}}}
+{"method":"turn/started","params":{"threadId":"codex-session","turn":{"id":"codex-wire-1","status":"inProgress"}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"agentMessage","id":"codex-item-1","text":"","phase":"commentary"}}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"agentMessage","id":"codex-item-1","text":"I’ll patch `existing.txt` with the native patch tool, then run the shell command once and report both outcomes.","phase":"commentary"}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"fileChange","id":"codex-item-2","changes":[{"path":"/example/project/existing.txt","kind":{"type":"update","move_path":null},"diff":"@@ -1 +1 @@\n-unchanged\n+patched\n"}],"status":"inProgress"}}}
+{"method":"item/fileChange/requestApproval","params":{"threadId":"codex-session","turnId":"codex-wire-1","itemId":"codex-item-2","reason":null,"grantRoot":null},"id":0}
+{"method":"serverRequest/resolved","params":{"threadId":"codex-session","requestId":0}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"fileChange","id":"codex-item-2","changes":[{"path":"/example/project/existing.txt","kind":{"type":"update","move_path":null},"diff":"@@ -1 +1 @@\n-unchanged\n+patched\n"}],"status":"completed"}}}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"codex-session","turnId":"codex-wire-1","tokenUsage":{"total":{"inputTokens":16555,"outputTokens":71,"cachedInputTokens":0}}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"commandExecution","id":"codex-item-3","command":"/bin/zsh -lc 'printf %s tokamaq-permission > command.txt'","cwd":"/example/project","source":"agent","status":"inProgress","exitCode":null}}}
+{"method":"item/commandExecution/requestApproval","params":{"threadId":"codex-session","turnId":"codex-wire-1","kind":"command","itemId":"codex-item-3","command":"/bin/zsh -lc 'printf %s tokamaq-permission > command.txt'","cwd":"/example/project","availableDecisions":["accept",{"acceptWithExecpolicyAmendment":{"execpolicy_amendment":["/bin/zsh","-lc","printf %s tokamaq-permission > command.txt"]}},"cancel"]},"id":1}
+{"method":"serverRequest/resolved","params":{"threadId":"codex-session","requestId":1}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"commandExecution","id":"codex-item-3","command":"/bin/zsh -lc 'printf %s tokamaq-permission > command.txt'","cwd":"/example/project","source":"unifiedExecStartup","status":"completed","exitCode":0}}}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"codex-session","turnId":"codex-wire-1","tokenUsage":{"total":{"inputTokens":33229,"outputTokens":101,"cachedInputTokens":16512}}}}
+{"method":"item/started","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"agentMessage","id":"codex-item-4","text":"","phase":"final_answer"}}}
+{"method":"item/completed","params":{"threadId":"codex-session","turnId":"codex-wire-1","item":{"type":"agentMessage","id":"codex-item-4","text":"The native patch tool replaced `unchanged` with `patched` in `existing.txt`. The shell command ran once without escalation, exited successfully, and wrote `tokamaq-permission` to `command.txt`.","phase":"final_answer"}}}
+{"method":"thread/tokenUsage/updated","params":{"threadId":"codex-session","turnId":"codex-wire-1","tokenUsage":{"total":{"inputTokens":49989,"outputTokens":147,"cachedInputTokens":33024}}}}
+{"method":"turn/completed","params":{"threadId":"codex-session","turn":{"id":"codex-wire-1","status":"completed"}}}

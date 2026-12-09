@@ -2,9 +2,7 @@ import { failure, remaining, HANDSHAKE_MS } from "@tokamaq-plugin/support/agent-
 import type { CallerActionContext } from "@tokamaq/sdk";
 import { codexMcp } from "@tokamaq-plugin/support/mcp";
 import type { Run, TurnResult } from "plugin:ai/contracts";
-import { approvals } from "./approvals";
-import { turnHelpers } from "./helpers";
-import { turnReports } from "./reports";
+import { decodeTurn, type Turn } from "./reply";
 import { AppServer, isMissingRollout, isRecord, type Event } from "./rpc";
 
 type Thread = {
@@ -13,7 +11,6 @@ type Thread = {
   reasoningEffort: string | null;
   collaborationMode?: { mode: "default" | "plan" };
 };
-type Turn = { id: string; status: string; error?: { message?: string } | null };
 function input(text: string) {
   return [{ type: "text", text, text_elements: [] }];
 }
@@ -154,64 +151,20 @@ async function waitForTurn(
   early: Event[],
   controls: ReturnType<typeof registerTurnControls>,
 ): Promise<TurnResult> {
-  const reports = turnReports(run, resumed);
-  const helpers = turnHelpers(app, sessionId, (helper) => run.helper(helper));
-  const permission = approvals(app, run);
-  let finish!: (turn: Turn) => void;
-  const completed = new Promise<Turn>((resolve) => (finish = resolve));
-  let finished = false;
-  let error: string | undefined;
-  function dispatch({ id, method, params }: Event) {
-    const ownThread = params.threadId === sessionId;
-    const ownTurn = ownThread && (params.turnId === undefined || params.turnId === turn.id);
-    const helper =
-      typeof params.threadId === "string" && helpers.has(params.threadId) ? params.threadId : undefined;
-    if (id !== undefined) {
-      if ((ownTurn || helper) && !finished) permission.request(id, method, params);
-      else app.reject(id, "No matching Tokamaq turn");
-      return;
-    }
-    if (finished) return;
-    if (method === "thread/started" && isRecord(params.thread)) helpers.thread(params.thread);
-    if ((ownTurn || helper) && method === "serverRequest/resolved") permission.resolved(params.requestId);
-    // The parent's helper item is its report. Do not stream the child thread's own work into this reply.
-    if (helper) helpers.childEvent(helper, method, params);
-    if (!ownThread) return;
-    if (!ownTurn) {
-      if (method === "thread/tokenUsage/updated") reports.previousUsage(params);
-      return;
-    }
-    if ((method === "item/started" || method === "item/completed") && isRecord(params.item))
-      helpers.parentItem(params.item);
-    if (method === "error" && params.willRetry === false && isRecord(params.error))
-      error = typeof params.error.message === "string" ? params.error.message : error;
-    if (method === "turn/completed" && isRecord(params.turn) && params.turn.id === turn.id) {
-      finished = true;
-      controls.close();
-      permission.close();
-      finish(params.turn as Turn);
-      return;
-    }
-    reports.report(method, params);
-  }
+  const decoder = decodeTurn(app, run, sessionId, turn.id, resumed, controls.close);
   const raise = (cause: Error): never => {
     throw cause;
   };
   let result: Turn | undefined;
   try {
-    app.listen(dispatch);
-    for (const event of early) dispatch(event);
+    app.listen(decoder.dispatch);
+    for (const event of early) decoder.dispatch(event);
     early.length = 0;
-    result = await Promise.race([completed, permission.failed.then(raise), app.closed.then(raise)]);
+    result = await Promise.race([decoder.completed, decoder.permissionFailed.then(raise), app.closed.then(raise)]);
   } finally {
-    permission.close();
-    await helpers.finish(result?.status === "completed" ? "done" : "failed");
+    await decoder.close(result);
   }
-  if (result.status === "interrupted" && (controls.stopped() || permission.cancelled()))
-    return { sessionId, stopped: true };
-  if (result.status !== "completed")
-    throw new Error(result.error?.message ?? error ?? `Codex turn ${result.status}`);
-  return { sessionId };
+  return decoder.result(result, controls.stopped());
 }
 
 async function openThread(app: AppServer, run: Run) {
