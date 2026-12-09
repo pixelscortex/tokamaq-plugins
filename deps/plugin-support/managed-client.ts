@@ -118,4 +118,3 @@ export function managedClient(
   }
   return { choice, setChoice, prepare, home };
 }
-
