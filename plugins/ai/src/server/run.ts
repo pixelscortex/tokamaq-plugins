@@ -21,7 +21,7 @@ import { controlFor, noRunningTurn, turnControl } from "./controls";
 import { api } from "./_generated/api";
 import { internal } from "./_generated/internal";
 import { offered } from "../shared/offered";
-import { ensureDefaultClient, infoAfterStartFailure, infoOf } from "./agents";
+import { discoverForTurn, infoAfterStartFailure, infoOf } from "./agents";
 import { ownedAgentLaunchArg } from "./launch-args";
 import { launchSecrets, startAgent, type PrivateLaunchSettings } from "./agent-turn";
 import {
@@ -206,26 +206,16 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     skipAfter: hooks.skipAfter,
   });
   try {
-    const startupDeadline = Date.now() + STARTUP_MS;
+    let startupDeadline = Date.now() + STARTUP_MS;
     let setupError: string | undefined;
     let setupFailure;
     if (!launchError && !discovery.signal.aborted) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const info = await Promise.race([
-          new Promise<never>((_, reject) => {
-            discovery.signal.addEventListener("abort", () => reject(new Error(slowStart(provider.name))), { once: true });
-            timer = setTimeout(() => {
-              console.warn(`[agent startup] ${provider.name}: discovery; ${STARTUP_MS} ms; program "(not resolved on PATH)"; SlowToStart`);
-              discovery.abort();
-            }, STARTUP_MS);
-          }),
-          agent.get(selectedAgent, ctx, { signal: discovery.signal }).then(async (scoped) => {
-            if (!scoped) throw new Error(`Could not find ${provider.name}. Install it, then try again.`);
-            if (!launchSettings) await ensureDefaultClient(ctx, scoped);
-            return infoOf(scoped, true, launchSettings, startupDeadline);
-          }),
-        ]);
+        const scoped = await agent.get(selectedAgent, ctx, { signal: discovery.signal });
+        if (!scoped) throw new Error(`Could not find ${provider.name}. Install it, then try again.`);
+        const discovered = await discoverForTurn(ctx, scoped, discovery, STARTUP_MS, launchSettings);
+        startupDeadline = discovered.startupDeadline;
+        const { info } = discovered;
         if (info.remembered && !control.stopping) {
           // A separate provider call owns the refresh while this turn runs.
           void infoOf(provider).catch(() => {});
@@ -258,8 +248,6 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
         }
       } catch (cause) {
         if (!control.stopping && lost === undefined) setupError = errorText(cause);
-      } finally {
-        clearTimeout(timer);
       }
     }
     let ending: Pick<ArgsOf<typeof api.turns.finish>, "state" | "error" | "sessionId">;

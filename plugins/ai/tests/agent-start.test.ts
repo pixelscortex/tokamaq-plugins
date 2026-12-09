@@ -1,4 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
+import type { Agent, Info } from "../src/contracts";
+import { discoverForTurn } from "../src/server/agents";
 import { AppServer } from "../../codex/src/server/rpc";
 import { signedIn } from "../../claude/src/server/wire";
 import type { CallerActionContext, RunningProcess } from "@tokamaq/sdk";
@@ -189,4 +191,90 @@ test("copies the startup step, elapsed time and program path without logging raw
   expect(logger).toHaveBeenCalledExactlyOnceWith(
     '[agent startup] Codex: handshake; 23 ms; program "/fixture/bin/codex"; AgentStartFailed',
   );
+});
+
+const readyInfo: Info = {
+  installed: true,
+  signedIn: true,
+  client: "managed",
+  install: "",
+  signIn: "",
+  models: [{ id: "m", name: "M", efforts: [] }],
+  speeds: [],
+  modes: [],
+};
+
+test("discoverForTurn waits for managed preparation before starting the turn startup clock", async () => {
+  vi.useFakeTimers();
+  const ctx = {
+    auth: { user: { id: "u1" }, device: { id: "d1" } },
+    runQuery: vi.fn().mockResolvedValue(false),
+  } as unknown as CallerActionContext;
+  let infoDeadline: number | undefined;
+  const provider: Agent = {
+    id: "claude",
+    name: "Claude",
+    prepareManaged: () => new Promise<void>((resolve) => setTimeout(resolve, 150_000)),
+    info: vi.fn(async ({ startupDeadline }) => {
+      infoDeadline = startupDeadline;
+      return readyInfo;
+    }),
+    start: vi.fn(),
+  };
+
+  const pending = discoverForTurn(ctx, provider, new AbortController(), 60_000);
+  await vi.advanceTimersByTimeAsync(150_000);
+  const { info, startupDeadline } = await pending;
+
+  expect(info.signedIn).toBe(true);
+  expect(infoDeadline).toBe(startupDeadline);
+  expect(startupDeadline).toBe(Date.now() + 60_000);
+});
+
+test("discoverForTurn still enforces the startup clock once managed preparation finishes", async () => {
+  vi.useFakeTimers();
+  const logger = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const ctx = {
+    auth: { user: { id: "u1" }, device: { id: "d1" } },
+    runQuery: vi.fn().mockResolvedValue(false),
+  } as unknown as CallerActionContext;
+  const provider: Agent = {
+    id: "codex",
+    name: "Codex",
+    prepareManaged: () => new Promise<void>((resolve) => setTimeout(resolve, 90_000)),
+    info: () => new Promise<Info>(() => {}),
+    start: vi.fn(),
+  };
+
+  const controller = new AbortController();
+  const pending = expect(discoverForTurn(ctx, provider, controller, 60_000))
+    .rejects.toThrow("Codex is slow to start. Try again.");
+  await vi.advanceTimersByTimeAsync(90_000);
+  expect(controller.signal.aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(60_000);
+  await pending;
+  expect(controller.signal.aborted).toBe(true);
+  expect(logger).toHaveBeenCalledTimes(1);
+});
+
+test("discoverForTurn aborts immediately when stopped during managed preparation", async () => {
+  vi.useFakeTimers();
+  const ctx = {
+    auth: { user: { id: "u1" }, device: { id: "d1" } },
+    runQuery: vi.fn().mockResolvedValue(false),
+  } as unknown as CallerActionContext;
+  const provider: Agent = {
+    id: "claude",
+    name: "Claude",
+    prepareManaged: () => new Promise<void>(() => {}),
+    info: vi.fn(),
+    start: vi.fn(),
+  };
+
+  const controller = new AbortController();
+  const pending = expect(discoverForTurn(ctx, provider, controller, 60_000))
+    .rejects.toThrow("Claude is slow to start. Try again.");
+  controller.abort();
+  await pending;
+  expect(provider.info).not.toHaveBeenCalled();
 });

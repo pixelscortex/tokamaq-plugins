@@ -5,7 +5,7 @@ import { withAgentLaunch } from "@tokamaq/sdk/agent-launch";
 import { action, provide } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
 import { interruptibleLaunch, locate } from "@tokamaq-plugin/support/agent-start";
-import { applyCodexClient, codexChoice, codexNeedsDownload, managedCodex, readCodexSignInStatus, startCodexSignIn } from "./managed";
+import { applyCodexClient, codexChoice, codexNeedsDownload, managedCodex, prepareManagedCodex, readCodexSignInStatus, startCodexSignIn } from "./managed";
 import { readCodexInfo } from "./info";
 import { codexTurn } from "./turn";
 // The agent's mark, vendored from LobeHub icons (MIT; see icons/LICENSE.md).
@@ -20,11 +20,11 @@ const info = action({
     if (launchSettings)
       return readCodexInfo(ctx, opts, (fn) => withAgentLaunch(launchSettings, "codex", ({ env }) => fn(env)));
     const { choice, revision } = await codexChoice(ctx);
+    const missing = choice === "managed" && await codexNeedsDownload();
     if (
-      choice === "managed" &&
+      missing &&
       opts.startupDeadline === undefined &&
-      opts.setupDeadline === undefined &&
-      await codexNeedsDownload()
+      opts.setupDeadline === undefined
     ) {
       return {
         installed: true,
@@ -37,8 +37,15 @@ const info = action({
         speeds: [],
       };
     }
-    const answer = await readCodexInfo(ctx, { ...opts, choiceRevision: revision }, undefined,
-      choice === "managed" ? (deadline) => managedCodex(ctx, revision, deadline) : undefined);
+    const downloading = missing && opts.setupDeadline === undefined;
+    const answer = await readCodexInfo(
+      ctx,
+      { ...opts, choiceRevision: revision, ...(downloading && { startupDeadline: undefined }) },
+      undefined,
+      choice === "managed"
+        ? (deadline) => managedCodex(ctx, revision, downloading ? undefined : deadline)
+        : undefined,
+    );
     return process.env.TOKAMAQ_APP_DATA_DIR && process.platform !== "win32"
       ? { ...answer, client: choice }
       : answer;
@@ -84,6 +91,10 @@ const setClient = action({
   handler: (ctx, { client, onlyIfMissing }: { client: ai.ClientChoice; onlyIfMissing?: boolean }) =>
     applyCodexClient(ctx, client, onlyIfMissing),
 });
+const prepareManaged = action({
+  on: "caller",
+  handler: (ctx) => prepareManagedCodex(ctx),
+});
 const signInManaged = action({
   on: "caller",
   handler: (ctx) => startCodexSignIn(ctx),
@@ -93,4 +104,4 @@ const managedSignInStatus = action({
   handler: (ctx) => readCodexSignInStatus(ctx),
 });
 
-export default provide(ai.agent, { id: "codex", name: "Codex", icon, info, start, setClient, signInManaged, managedSignInStatus });
+export default provide(ai.agent, { id: "codex", name: "Codex", icon, info, start, setClient, prepareManaged, signInManaged, managedSignInStatus });

@@ -6,8 +6,9 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import { managedClient, managedEnvironment } from "@tokamaq-plugin/support/managed-client";
-import { managedClaudeArgs, managedClaudeEnv, managedSignInCommand } from "../src/server/managed";
+import { managedClaudeArgs, managedClaudeEnv, managedSignInCommand, PINNED_CLAUDE } from "../src/server/managed";
 import { launchArgs } from "../src/server/turn";
+import { parseVersion } from "../src/server/wire";
 
 const caller = (id: string, device = "desk") =>
   ({ auth: { user: { id }, device: { id: device } } }) as CallerActionContext;
@@ -46,6 +47,7 @@ test("managed Claude environment keeps real HOME, isolates CLAUDE_CONFIG_DIR, an
     https_proxy: parent.https_proxy,
     CLAUDE_CONFIG_DIR: dir,
     CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
+    DISABLE_UPDATES: "1",
   });
   expect(() => managedClaudeEnv(prepared, "")).toThrow("Runner's home directory");
   expect(() => managedClaudeEnv(prepared, "relative/home")).toThrow("Runner's home directory");
@@ -91,6 +93,7 @@ test("managed sign-in command clears the environment, sets CLAUDE_CONFIG_DIR and
       HOME: "/Users/person",
       CLAUDE_CONFIG_DIR: "/data/managed/id-abc/claude",
       CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
+      DISABLE_UPDATES: "1",
       https_proxy: "http://secret:pass@proxy.internal:3128",
     },
   });
@@ -98,6 +101,7 @@ test("managed sign-in command clears the environment, sets CLAUDE_CONFIG_DIR and
   expect(cmd).toContain("'HOME=/Users/person'");
   expect(cmd).toContain("'CLAUDE_CONFIG_DIR=/data/managed/id-abc/claude'");
   expect(cmd).toContain("'CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1'");
+  expect(cmd).toContain("'DISABLE_UPDATES=1'");
   expect(cmd).toContain('${PATH+"PATH=${PATH}"}');
   expect(cmd).toContain('${https_proxy+"https_proxy=${https_proxy}"}');
   expect(cmd).not.toContain("secret:pass");
@@ -120,5 +124,78 @@ test("Windows refuses managed Claude with the same message as Codex", async () =
   } finally {
     if (previous === undefined) delete process.env.TOKAMAQ_APP_DATA_DIR;
     else process.env.TOKAMAQ_APP_DATA_DIR = previous;
+  }
+});
+
+test("PINNED_CLAUDE pins standalone releases from Anthropic's release host at or above minimumVersion", () => {
+  for (const target of ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"]) {
+    const release = PINNED_CLAUDE[target];
+    expect(release).toBeDefined();
+    expect(release!.entry).toBeUndefined();
+    expect(release!.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(release!.address).toBe(
+      `https://downloads.claude.ai/claude-code-releases/${release!.version}/${target}/claude`,
+    );
+    expect(parseVersion(`${release!.version} (Claude Code)`)).toBe("ready");
+  }
+});
+
+test.skipIf(process.platform === "win32")("pinned Claude fetches into managed/bin/claude/<version>/claude, never falls back to PATH, and reuses without network", async () => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), "managed-claude-pinned-"));
+  const pathDir = path.join(root, "on-path");
+  await fs.mkdir(pathDir, { mode: 0o700 });
+  await fs.writeFile(path.join(pathDir, "claude"), "personal-claude", { mode: 0o755 });
+  const previousData = process.env.TOKAMAQ_APP_DATA_DIR;
+  const previousPath = process.env.PATH;
+  process.env.TOKAMAQ_APP_DATA_DIR = root;
+  process.env.PATH = pathDir;
+
+  const bytes = new TextEncoder().encode("pinned-claude-binary\n");
+  const digest = crypto.createHash("sha256").update(bytes).digest("hex");
+  const key = `${process.platform}-${process.arch}`;
+  const version = PINNED_CLAUDE[key]?.version ?? "2.1.332";
+  let fetches = 0;
+  const client = managedClient("claude", fs, path, crypto, process.platform, {
+    pinned: {
+      [key]: {
+        version,
+        sha256: digest,
+        address: `https://downloads.claude.ai/claude-code-releases/${version}/${key}/claude`,
+      },
+    },
+    fetch: (async () => {
+      fetches++;
+      return new Response(bytes, { status: 200 });
+    }) as typeof fetch,
+  });
+
+  async function emptyDir(dir: string) {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) await emptyDir(full);
+      else await fs.unlink(full);
+    }
+    await fs.rmdir(dir).catch(() => {});
+  }
+
+  try {
+    expect(await client.needsDownload()).toBe(true);
+    const first = await client.prepare(caller("alice"));
+    const expected = path.join(root, "managed", "bin", "claude", version, "claude");
+    expect(first.path).toBe(expected);
+    expect(fetches).toBe(1);
+    expect(await client.needsDownload()).toBe(false);
+    expect(await fs.readFile(expected, "utf8")).toBe("pinned-claude-binary\n");
+    expect((await fs.stat(expected)).mode & 0o111).not.toBe(0);
+
+    const second = await client.prepare(caller("bob"));
+    expect(second.path).toBe(expected);
+    expect(fetches).toBe(1);
+  } finally {
+    if (previousData === undefined) delete process.env.TOKAMAQ_APP_DATA_DIR;
+    else process.env.TOKAMAQ_APP_DATA_DIR = previousData;
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+    await emptyDir(root);
   }
 });

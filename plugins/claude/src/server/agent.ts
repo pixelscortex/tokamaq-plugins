@@ -8,7 +8,7 @@ import {
 } from "@tokamaq-plugin/support/agent-start";
 import { action, provide, type CallerActionContext } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
-import { applyClaudeClient, claudeChoice, managedClaude, managedSignInCommand, startClaudeSignIn } from "./managed";
+import { applyClaudeClient, claudeChoice, claudeNeedsDownload, managedClaude, managedSignInCommand, prepareManagedClaude, startClaudeSignIn } from "./managed";
 import { killAfter, minimumVersion, open, parse, parseVersion, signedIn, speeds, streamArgs } from "./wire";
 import { turn } from "./turn";
 import * as mcpFiles from "./mcp-files";
@@ -55,8 +55,32 @@ const info = action({
     if (launchSettings)
       return readClaudeInfo(ctx, opts, (fn) => withAgentLaunch(launchSettings, "claude", ({ env }) => fn(env)));
     const { choice, revision } = await claudeChoice(ctx);
-    const answer = await readClaudeInfo(ctx, { ...opts, choiceRevision: revision }, undefined,
-      choice === "managed" ? (deadline) => managedClaude(ctx, revision, deadline) : undefined);
+    const missing = choice === "managed" && await claudeNeedsDownload();
+    if (
+      missing &&
+      opts.startupDeadline === undefined &&
+      opts.setupDeadline === undefined
+    ) {
+      return {
+        installed: true,
+        signedIn: false,
+        client: "managed",
+        install: "",
+        signIn: "",
+        models: [],
+        modes: [],
+        speeds: [],
+      };
+    }
+    const downloading = missing && opts.setupDeadline === undefined;
+    const answer = await readClaudeInfo(
+      ctx,
+      { ...opts, choiceRevision: revision, ...(downloading && { startupDeadline: undefined }) },
+      undefined,
+      choice === "managed"
+        ? (deadline) => managedClaude(ctx, revision, downloading ? undefined : deadline)
+        : undefined,
+    );
     return process.env.TOKAMAQ_APP_DATA_DIR && process.platform !== "win32"
       ? { ...answer, client: choice }
       : answer;
@@ -153,7 +177,8 @@ const start = action({
     }
     const { choice, revision } = await claudeChoice(ctx);
     if (choice === "managed") {
-      const managed = await managedClaude(ctx, revision, run.startupDeadline);
+      const deadline = await claudeNeedsDownload() ? undefined : run.startupDeadline;
+      const managed = await managedClaude(ctx, revision, deadline);
       return launch((active) => turn(ctx, active, managed.env, managed.path, managed));
     }
     const path = await locate("Claude", stat, undefined, run.startupDeadline);
@@ -166,9 +191,13 @@ const setClient = action({
   handler: (ctx, { client, onlyIfMissing }: { client: ai.ClientChoice; onlyIfMissing?: boolean }) =>
     applyClaudeClient(ctx, client, onlyIfMissing),
 });
+const prepareManaged = action({
+  on: "caller",
+  handler: (ctx) => prepareManagedClaude(ctx),
+});
 const signInManaged = action({
   on: "caller",
   handler: (ctx) => startClaudeSignIn(ctx),
 });
 
-export default provide(ai.agent, { id: "claude", name: "Claude", icon, info, start, setClient, signInManaged });
+export default provide(ai.agent, { id: "claude", name: "Claude", icon, info, start, setClient, prepareManaged, signInManaged });

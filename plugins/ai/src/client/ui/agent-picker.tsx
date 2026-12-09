@@ -344,7 +344,11 @@ function ManagedSignInRow(props: {
                   fallback={
                     <Show
                       when={current().url}
-                      fallback="Finish sign-in in your browser, or copy the command to sign in from a terminal."
+                      fallback={
+                        command()
+                          ? "Finish sign-in in your browser, or copy the command to sign in from a terminal."
+                          : `Preparing ${props.agent.name}. The first download may take a few minutes; sign-in will open if needed.`
+                      }
                     >
                       {(url) => (
                         <>

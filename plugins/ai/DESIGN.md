@@ -120,7 +120,10 @@ The agent row holds one picker, drawn by the owner in the Paper file "Tokamaq â€
   sign in. When managed is on and the agent is installed but signed out, a Sign-in row sits
   under it with the next step and a "Sign in" button (`signInManaged`, polling
   `managedSignInStatus` for Codex's device address and code, with a copyable terminal command
-  fallback).
+  fallback; while a first managed download is still running and no command exists yet, it says
+  "Preparing &lt;agent&gt;. The first download may take a few minutes; sign-in will open if needed.").
+  On Send, `ai` awaits `prepareManaged` (when offered) before starting the 60-second turn
+  start-up clock so a first download does not trip the start-up timeout.
 - **Bar** under the columns (40 tall, tray tone, radius 8): Speed and Mode (with the quiet
   word "Mode") when the agent offers them, the access level (Full access, Ask first), and on
   the right "Runs on" with this computer's name. Each is a row of radio items. Left out while

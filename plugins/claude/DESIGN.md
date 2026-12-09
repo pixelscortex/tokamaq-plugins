@@ -48,17 +48,36 @@ agent picker (or through the `setClient` plugin action). A person with no
 remembered choice for Claude on this device gets managed; a person who already
 used Claude on this device keeps their own setup until they switch. Delegated
 children use the same device choice. Profile turns keep their existing launch
-path (and Anthropic key check); managed turns do not require an API key.
+path (and Anthropic key check); managed turns do not require an API key. "My own
+setup" still uses the person's installed `claude`.
 
-Managed Claude uses the same installed CLI and minimum version with one
-persistent, owner-only folder per member on the Runner:
+Managed Claude fetches its own pinned copy of the Claude Code CLI from
+Anthropic's release host (`downloads.claude.ai`) and never falls back to a
+`claude` on `PATH`. The standalone executable is kept at
+`<app data>/managed/bin/claude/<version>/claude`, shared by all members on the
+device. When that file is missing, general agent discovery returns a selectable
+Claude row immediately without downloading so other agents are not blocked; the
+download starts when the person signs in to or targets managed Claude. The first
+time managed Claude is prepared and that file is missing, Tokamaq downloads the
+platform binary to a temporary file in that folder, verifies its pinned SHA-256
+digest from Anthropic's release manifest, marks it executable, and renames it
+into place; a wrong digest deletes the temporary file and fails with a retryable
+error. Once the file is present, no network is used. If the file is missing and
+there is no network, managed Claude fails with a retryable message. Managed
+Claude sets `DISABLE_UPDATES=1` so the pinned copy does not self-update or write
+into the person's own folders. To change the version, update the pinned table
+(`PINNED_CLAUDE` in `src/server/managed.ts`) with the new version, release URL,
+and SHA-256 digests; the next preparation fetches the new version into its own
+versioned folder.
+
+Each member still gets one persistent, owner-only folder on the Runner:
 `<app data>/managed/id-<SHA-256 of member ID>/claude`, passed via
 `CLAUDE_CONFIG_DIR`. The environment starts from the shared managed allowlist
 (dropping all `ANTHROPIC_*`, `CLAUDE_*`, `AWS_*`, `OPENAI_*`, `TOKAMAQ_*`,
 gateway, and token variables), sets `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1` so
-project settings files cannot override provider routing or auth, and restores
-the Runner user's real `HOME` without managed `XDG_*` overrides so shell
-commands keep working with `git` and `ssh`.
+project settings files cannot override provider routing or auth, sets
+`DISABLE_UPDATES=1`, and restores the Runner user's real `HOME` without managed
+`XDG_*` overrides so shell commands keep working with `git` and `ssh`.
 
 Managed launches pass `--setting-sources project`, `--no-chrome`,
 `--strict-mcp-config`, and `--settings` with `disableAllHooks: true` and
@@ -91,8 +110,8 @@ and project `CLAUDE.md`.
   (`modelLabel`), so "Claude Opus 5.5" shows as "Opus 5.5".
 - Offering a picker list (speeds, efforts) makes that picker appear in the
   agent row; an empty list hides it. The row's width changes with it.
-- `client` on `Info` and the `setClient` / `signInManaged` contract methods
-  drive ai's picker setup row, `managed` tag, and Sign-in row (`plugins/ai/src/client/ui/agent-picker.tsx`).
+- `client` on `Info` and the `setClient` / `prepareManaged` / `signInManaged` contract methods
+  drive ai's picker setup row, `managed` tag, pre-clock download preparation, and Sign-in row (`plugins/ai/src/client/ui/agent-picker.tsx`, `plugins/ai/src/server/agents.ts`).
 
 ## Primitives used
 
