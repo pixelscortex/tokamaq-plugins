@@ -1,0 +1,21 @@
+tests/server/ai-threads-driver.mjs
+  s_00547b154cdf0e::t_6f774fb2866e86 7-8,11,13-14,18-20,32-42,46,150-153,155-157,160-163,168,170-171,174,177-183,188,208,210,221-224,264-266,268,270-277,280,291,304,309-311,347,351-352
+  s_00547b154cdf0e::t_6997c957a25352 54-59
+  s_00547b154cdf0e::t_6199ce0d15b494 6,47-48,104-128,149,165,167,172,175,186-187,231-237,267,316,337-338,341,346
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "22b423720d6ab3c1ce44c70ade06e821b06a5178",
+  "prompts": {},
+  "sessions": {
+    "s_00547b154cdf0e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258e6-145e-7a10-98bf-5dcb6ea4c0f0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
