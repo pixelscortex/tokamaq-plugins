@@ -1,0 +1,57 @@
+deps/plugin-support/agent-start.ts
+  s_5ae574a305341e::t_f31f1b703b5ac1 146,153-154,176,205,217,255,277,375-381,389-396,409,417,419,422,424-426,437,442,444,447-450
+deps/plugin-support/managed-client.ts
+  s_5ae574a305341e::t_428b7142a80e64 1-131
+deps/plugin-support/package.json
+  s_5ae574a305341e::t_c8d80d836a4000 9-10
+plugins/ai/DESIGN.md
+  s_5ae574a305341e::t_2df6deb3bcc2e7 49-57
+plugins/codex/DESIGN.md
+  s_5ae574a305341e::t_af84268a84c866 46-99
+plugins/codex/package.json
+  s_5ae574a305341e::t_36a587a5e1059b 6-8
+plugins/codex/src/server/_generated/api.ts
+  s_5ae574a305341e::t_40a2a63d248771 2-14
+plugins/codex/src/server/agent.ts
+  s_5ae574a305341e::t_7a217ed7aa2653 8,16,19-25,31-35
+plugins/codex/src/server/api.ts
+  s_5ae574a305341e::t_e7de5ea1dfd5a2 1
+plugins/codex/src/server/info.ts
+  s_5ae574a305341e::t_371f25ba74f114 8,32-33,36-45
+plugins/codex/src/server/managed.ts
+  s_5ae574a305341e::t_65cc86a91631fd 1-236
+plugins/codex/src/server/rpc.ts
+  s_5ae574a305341e::t_f326cc004a0e0d 42,50,92
+plugins/codex/src/server/turn.ts
+  s_5ae574a305341e::t_87a7ec4c6e686b 5,22,28-29,39,46-53
+plugins/codex/tests/managed-client.test.ts
+  s_5ae574a305341e::t_83458e23b5d267 1-140
+plugins/codex/tests/managed-live-options.test.ts
+  s_5ae574a305341e::t_9cfdc591404850 1-37
+plugins/codex/tests/managed-policy.test.ts
+  s_5ae574a305341e::t_5b5df76bb2ad89 1-105
+tests/runner/solo/main.mjs
+  s_5ae574a305341e::t_9239e6a3480dec 3,10,13,17,22-25,31-33,38,44-45,48-50,57,70,72-87,92-94,105-117
+tests/runner/solo/managed-codex.mjs
+  s_5ae574a305341e::t_79377bb150c685 1-184
+tests/support/runner-app.mjs
+  s_5ae574a305341e::t_c6762742953034 5,24-25,44,61-62
+tests/support/start-runner.ts
+  s_5ae574a305341e::t_cc93f5ed5c9223 16,26,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "32587fc747c2d4684a739f072ebef710f55902d6",
+  "prompts": {},
+  "sessions": {
+    "s_5ae574a305341e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "636e0820-6154-41ec-98eb-13f717a1d3fb",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
