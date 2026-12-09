@@ -204,8 +204,8 @@ async function snapshotDeadlines({ desk, code, project, start, refs }) {
     [after, afterThread],
   ]) {
     await unlink(join(project.folder, ".git/info/attributes"));
-    const next = await thread.save(await thread.post(), { state: "failed", content: "partial change\n" });
-    assert.equal((await thread.reply(next.turnId)).error, "rate limited", "the next turn starts normally");
+    const next = await thread.save(await thread.post(), { state: "failed", content: "partial change\n", error: "Could not finish the edit" });
+    assert.equal((await thread.reply(next.turnId)).error, "Could not finish the edit", "the next turn starts normally");
   }
   console.log("code snapshots: both hook deadlines reaped Git and its filter");
 }
