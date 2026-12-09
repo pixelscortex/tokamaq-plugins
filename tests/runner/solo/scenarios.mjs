@@ -141,6 +141,8 @@ export async function runScenarios(context, names) {
   const agents = [];
   for (const id of realAgents) {
     agents.push(await step(`Discover signed-in ${id} CLI and select a cheap model`, async () => {
+      // These scenarios check the person's installed CLIs; a new device would otherwise start on managed.
+      await app.mcp.client.action(createApi(id).managed.setClient, { client: "own" });
       const model = realModel(id, (await app.agents(id)).find((candidate) => candidate.id === id)?.info);
       console.log(`${id}: ${model.model} (${model.effort ?? "CLI default effort"})`);
       return model;
