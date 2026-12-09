@@ -90,8 +90,8 @@ try {
   console.log("ok     registration views omit both types of secrets");
 
   const secondWindow = await app.window();
-  const a = await begin(owner, "MCP hold");
-  const b = await begin(secondWindow, "MCP hold");
+  const a = await begin(owner, "First active session");
+  const b = await begin(secondWindow, "Second active session");
   for (const name of ["ai/choices:get", "ai/choices:creator"]) {
     const tool = catalog.functions.find((fn) => fn.name === name);
     assert.deepEqual(tool?.args.fields.threadId, { kind: "id", table: "threads" });
@@ -171,7 +171,7 @@ try {
   assert.equal(await grantStatus(b.capture), 401, "The grant itself is invalid after Runner restart");
   console.log("ok     stop and Runner restart invalidate the affected bearer");
 
-  const fail = await begin(app.client, "MCP fail");
+  const fail = await begin(app.client, "Failed turn");
   assert.equal(await fail.finish("failed"), "failed");
   assert.equal(await app.client.action(mcp["session-probe"].hubs, {}), 0);
   assert.equal(await app.client.query(mcp["session-probe"].count, { turnId: fail.turn.turnId }), 0);
@@ -208,7 +208,7 @@ try {
 
   console.log("ok     split text and the path in a step key do not expose the bearer");
 
-  const abandoned = await begin(app.client, "MCP hold");
+  const abandoned = await begin(app.client, "Abandoned session");
   await app.client.mutation(mcp["session-probe"].endedWithoutClose, { turnId: abandoned.turn.turnId });
   await refused(abandoned.capture);
   assert.equal(await grantStatus(abandoned.capture), 204);
@@ -218,7 +218,7 @@ try {
   await abandoned.finish("stopped");
   console.log("ok     the next signed-in MCP action revokes a closed turn’s abandoned grant");
 
-  const expired = await begin(app.client, "MCP hold");
+  const expired = await begin(app.client, "Expired session");
   await app.client.mutation(mcp["session-probe"].expire, { turnId: expired.turn.turnId });
   await refused(expired.capture);
   await until("maintenance drops expired session", async () =>
@@ -229,7 +229,7 @@ try {
   console.log("ok     expired sessions refuse tools, maintenance removes their rows, and core expires grants");
   await expired.finish("stopped");
 
-  const live = await begin(app.client, "MCP hold");
+  const live = await begin(app.client, "Live session");
   assert.equal(await grantStatus(live.capture), 204);
   const hub = live.hold();
   await until("turn hub is registered", async () => await app.client.action(mcp["session-probe"].hubs, {}) === 1);
