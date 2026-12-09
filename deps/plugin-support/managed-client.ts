@@ -72,16 +72,17 @@ export function managedClient(
     return join(memberFolder(ctx), `${cli}-${idKey(ctx.auth.device.id)}.json`);
   }
 
-  async function choice(ctx: CallerActionContext): Promise<{ choice: Choice; revision: string }> {
-    if (!process.env.TOKAMAQ_APP_DATA_DIR) return { choice: "own", revision: "" };
+  async function choice(ctx: CallerActionContext): Promise<{ choice: Choice; revision: string; remembered: boolean }> {
+    if (!process.env.TOKAMAQ_APP_DATA_DIR || platform === "win32")
+      return { choice: "own", revision: "", remembered: false };
     return readFile(settingPath(ctx), "utf8").then((text) => {
       const { choice, revision } = JSON.parse(text);
       if ((choice !== "managed" && choice !== "own") || typeof revision !== "string")
         throw new Error("Invalid client setting.");
-      return { choice, revision } as { choice: Choice; revision: string };
-    }, (error): { choice: Choice; revision: string } => {
+      return { choice, revision, remembered: true } as { choice: Choice; revision: string; remembered: boolean };
+    }, (error): { choice: Choice; revision: string; remembered: boolean } => {
       if (error.code !== "ENOENT") throw error;
-      return { choice: "own", revision: "" };
+      return { choice: "managed", revision: "", remembered: false };
     });
   }
 
@@ -92,10 +93,12 @@ export function managedClient(
     return member;
   }
 
-  async function setChoice(ctx: CallerActionContext, selection: Choice) {
+  async function setChoice(ctx: CallerActionContext, selection: Choice, onlyIfMissing = false) {
+    if (onlyIfMissing && (!process.env.TOKAMAQ_APP_DATA_DIR || platform === "win32")) return;
     const target = settingPath(ctx);
     if (selection === "managed") requireManagedPlatform(platform);
-    if ((await choice(ctx)).choice === selection) return;
+    const current = await choice(ctx);
+    if (current.remembered && (onlyIfMissing || current.choice === selection)) return;
     await privateMember(ctx);
     const revision = randomUUID();
     const staging = target + "." + revision;

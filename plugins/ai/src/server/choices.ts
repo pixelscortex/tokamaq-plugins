@@ -67,6 +67,20 @@ export const rememberedModel = internalQuery({
   handler: async (ctx, { agentId }) => (await deviceModel(ctx, agentId))?.model ?? null,
 });
 
+export const usedOnDevice = internalQuery({
+  args: { agentId: v.string() },
+  handler: async (ctx, { agentId }) => {
+    if (await deviceModel(ctx, agentId)) return true;
+    const turns = await ctx.db.query("turns").collect();
+    return turns.some(
+      (turn) =>
+        turn.sender.id === ctx.auth.user.id &&
+        turn.sender.device === ctx.auth.device.id &&
+        turn.agent.id === agentId,
+    );
+  },
+});
+
 export const rememberModel = mutation({
   args: { agentId: v.string(), model: v.string(), onlyIfMissing: v.optional(v.boolean()) },
   async handler(ctx, { agentId, model, onlyIfMissing }) {

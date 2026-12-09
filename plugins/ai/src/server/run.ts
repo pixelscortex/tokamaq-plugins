@@ -21,7 +21,7 @@ import { controlFor, noRunningTurn, turnControl } from "./controls";
 import { api } from "./_generated/api";
 import { internal } from "./_generated/internal";
 import { offered } from "../shared/offered";
-import { infoAfterStartFailure, infoOf } from "./agents";
+import { ensureDefaultClient, infoAfterStartFailure, infoOf } from "./agents";
 import { ownedAgentLaunchArg } from "./launch-args";
 import { launchSecrets, startAgent, type PrivateLaunchSettings } from "./agent-turn";
 import {
@@ -220,8 +220,9 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
               discovery.abort();
             }, STARTUP_MS);
           }),
-          agent.get(selectedAgent, ctx, { signal: discovery.signal }).then((scoped) => {
+          agent.get(selectedAgent, ctx, { signal: discovery.signal }).then(async (scoped) => {
             if (!scoped) throw new Error(`Could not find ${provider.name}. Install it, then try again.`);
+            if (!launchSettings) await ensureDefaultClient(ctx, scoped);
             return infoOf(scoped, true, launchSettings, startupDeadline);
           }),
         ]);

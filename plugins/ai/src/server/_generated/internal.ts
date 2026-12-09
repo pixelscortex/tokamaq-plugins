@@ -3,6 +3,7 @@ import { createApi, type ReferenceFromDefinition } from "@tokamaq/sdk";
 type References = {
   readonly "choices": {
     readonly "rememberedModel": ReferenceFromDefinition<typeof import("../choices")["rememberedModel"]>;
+    readonly "usedOnDevice": ReferenceFromDefinition<typeof import("../choices")["usedOnDevice"]>;
   };
   readonly "liveness": {
     readonly "sweep": ReferenceFromDefinition<typeof import("../liveness")["sweep"]>;
@@ -23,6 +24,7 @@ type References = {
 };
 export const internal: References = createApi("ai", [
   "choices:rememberedModel",
+  "choices:usedOnDevice",
   "liveness:sweep",
   "mcpTicket:clear",
   "mcpTicket:issue",

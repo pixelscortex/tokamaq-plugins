@@ -1,9 +1,30 @@
 /// <reference types="node" />
-import { action, TIMED_OUT, v, within } from "@tokamaq/sdk";
+import { action, fail, TIMED_OUT, v, within, type CallerActionContext } from "@tokamaq/sdk";
 import { localProviders } from "@tokamaq/sdk/agent-turn";
 import { agent, type Agent, type Info, type LaunchSettings } from "../contracts";
 import { DISCOVERY_MS } from "@tokamaq-plugin/support/agent-start";
 import { MAX_ICON_LENGTH } from "../shared/icon";
+import { internal } from "./_generated/internal";
+
+const defaultApplied = new Set<string>();
+
+/**
+ * First time an agent runs on this device without a remembered choice, lock in
+ * "own" if the person already used it here, or "managed" otherwise. Once stored
+ * on disk, nothing switches silently.
+ */
+export async function ensureDefaultClient(ctx: CallerActionContext, provider: Agent): Promise<void> {
+  if (!provider.setClient) return;
+  const key = `${ctx.auth.user.id}:${ctx.auth.device.id}:${provider.id}`;
+  if (defaultApplied.has(key)) return;
+  try {
+    const used = await ctx.runQuery(internal.choices.usedOnDevice, { agentId: provider.id });
+    await provider.setClient({ client: used ? "own" : "managed", onlyIfMissing: true });
+    defaultApplied.add(key);
+  } catch {
+    // Unsupported platform or unavailable Runner data folder: leave as own.
+  }
+}
 
 /** An inconclusive probe must not count as a missing executable or a signed-out account. */
 const UNKNOWN: Info = {
@@ -28,13 +49,16 @@ export const list = action({
     const { providers, incompatible } = await localProviders(agent, ctx);
     const deadline = agentId ? Date.now() + DISCOVERY_MS : undefined;
     const available = await Promise.all(
-      providers.filter((provider) => !agentId || provider.id === agentId).map(async (provider) => ({
-        id: provider.id,
-        name: provider.name,
-        ...(typeof provider.icon === "string" &&
-          provider.icon.length <= MAX_ICON_LENGTH && { icon: provider.icon }),
-        info: await infoOf(provider, false, undefined, deadline, preferRemembered),
-      })),
+      providers.filter((provider) => !agentId || provider.id === agentId).map(async (provider) => {
+        await ensureDefaultClient(ctx, provider);
+        return {
+          id: provider.id,
+          name: provider.name,
+          ...(typeof provider.icon === "string" &&
+            provider.icon.length <= MAX_ICON_LENGTH && { icon: provider.icon }),
+          info: await infoOf(provider, false, undefined, deadline, preferRemembered),
+        };
+      }),
     );
     return [
       ...available,
@@ -47,6 +71,36 @@ export const list = action({
         },
       })),
     ];
+  },
+});
+
+export const setClient = action({
+  on: "caller",
+  args: { windowId: v.string(), agentId: v.string(), client: v.union(v.literal("own"), v.literal("managed")) },
+  handler: async (ctx, { agentId, client }) => {
+    const provider = await agent.get(agentId, ctx);
+    if (!provider?.setClient) return fail("NoAgent", { agentId });
+    return provider.setClient({ client });
+  },
+});
+
+export const signInManaged = action({
+  on: "caller",
+  args: { windowId: v.string(), agentId: v.string() },
+  handler: async (ctx, { agentId }) => {
+    const provider = await agent.get(agentId, ctx);
+    if (!provider?.signInManaged) return fail("NoAgent", { agentId });
+    return provider.signInManaged({});
+  },
+});
+
+export const managedSignInStatus = action({
+  on: "caller",
+  args: { windowId: v.string(), agentId: v.string() },
+  handler: async (ctx, { agentId }) => {
+    const provider = await agent.get(agentId, ctx);
+    if (!provider?.managedSignInStatus) return null;
+    return provider.managedSignInStatus({});
   },
 });
 

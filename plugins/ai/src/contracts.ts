@@ -24,6 +24,15 @@ export interface McpSession {
 export type Run = CoreRun & { readonly mcp?: McpSession; readonly startupDeadline?: number };
 export type TurnResult = CoreTurnResult | { readonly stopped: true; readonly sessionId?: string };
 
+export type ClientChoice = "managed" | "own";
+
+export interface ManagedSignInState {
+  readonly state: "starting" | "browser" | "device" | "terminal" | "signedIn";
+  readonly command: string;
+  readonly url?: string;
+  readonly code?: string;
+}
+
 /**
  * What an agent plugin (`claude`, `codex`, a test fake) tells the agent row,
  * in one answer because the pickers need it together. Asked again every time
@@ -32,6 +41,8 @@ export type TurnResult = CoreTurnResult | { readonly stopped: true; readonly ses
 export interface Info {
   readonly installed: boolean;
   readonly signedIn: boolean;
+  /** Which client setup this device uses when managed clients are supported here. */
+  readonly client?: ClientChoice;
   /** A successful probe may be reused for turns until this wall clock time. */
   readonly cacheUntil?: number;
   /** Discovery returned an existing snapshot without refreshing it. */
@@ -90,6 +101,12 @@ export interface Agent {
   info(options: { setupDeadline?: number; startupDeadline?: number; launchSettings?: LaunchSettings; preferRemembered?: boolean }): Promise<Info>;
   /** Runs one turn to its end and reports its outcome. */
   start(run: Run): Promise<TurnResult>;
+  /** Switches this device between Tokamaq's managed folder and the person's own CLI setup. */
+  setClient?(options: { client: ClientChoice; onlyIfMissing?: boolean }): Promise<{ client: ClientChoice; home?: string }>;
+  /** Starts the vendor's own sign-in inside the managed folder. */
+  signInManaged?(options: Record<string, never>): Promise<ManagedSignInState>;
+  /** Reads the in-progress managed sign-in instructions (e.g. device address and code). */
+  managedSignInStatus?(options: Record<string, never>): Promise<ManagedSignInState | null>;
 }
 
 /**

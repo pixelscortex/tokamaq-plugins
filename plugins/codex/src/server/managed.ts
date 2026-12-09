@@ -164,73 +164,80 @@ export async function stopManagedLogin(child: Pick<RunningProcess, "exited" | "s
   }
 }
 
+export async function applyCodexClient(ctx: CallerActionContext, client: "own" | "managed", onlyIfMissing = false) {
+  await codexClient().setChoice(ctx, client, onlyIfMissing);
+  const current = await codexChoice(ctx);
+  return { client: current.choice, ...(current.choice === "managed" && { home: codexClient().home(ctx) }) };
+}
+
 export const setClient = action({
   on: "caller",
-  args: { client: v.union(v.literal("own"), v.literal("managed")) },
-  async handler(ctx, { client }) {
-    await codexClient().setChoice(ctx, client);
-    return { client, ...(client === "managed" && { home: codexClient().home(ctx) }) };
-  },
+  args: { client: v.union(v.literal("own"), v.literal("managed")), onlyIfMissing: v.optional(v.boolean()) },
+  handler: (ctx, { client, onlyIfMissing }) => applyCodexClient(ctx, client, onlyIfMissing),
 });
+
+export async function readCodexSignInStatus(ctx: CallerActionContext): Promise<LoginState | null> {
+  const { choice, revision } = await codexChoice(ctx);
+  if (choice !== "managed") return null;
+  return logins.get((await managedCodex(ctx, revision)).cwd) ?? null;
+}
 
 export const managedSignInStatus = action({
   on: "caller",
   args: {},
-  async handler(ctx): Promise<LoginState | null> {
-    const { choice, revision } = await codexChoice(ctx);
-    if (choice !== "managed") return null;
-    return logins.get((await managedCodex(ctx, revision)).cwd) ?? null;
-  },
+  handler: (ctx): Promise<LoginState | null> => readCodexSignInStatus(ctx),
 });
+
+export async function startCodexSignIn(ctx: CallerActionContext, deviceAuth = defaultDeviceAuth): Promise<LoginState> {
+  requireManagedPlatform();
+  const { choice, revision } = await codexChoice(ctx);
+  if (choice !== "managed") throw new Error("Select managed Codex before signing in.");
+  const launch = await managedCodex(ctx, revision);
+  const command = loginCommand(launch, deviceAuth);
+  const running = logins.get(launch.cwd);
+  if (running) return running;
+  const initial: LoginState = { state: "starting", command };
+  logins.set(launch.cwd, initial);
+  try {
+    const app = new AppServer(ctx, launch.cwd, launch, launch.path);
+    try {
+      await app.initialize();
+      await checkManagedConfig(app, launch.cwd, launch.cwd);
+    } finally {
+      await app.close();
+    }
+    const status = await probe(ctx, "Codex", launch.path, "sign-in check",
+      ["login", "status", ...loginConfigArgs], DISCOVERY_MS, launch.env, launch);
+    if (status.code === 0) return { state: "signedIn", command };
+    if (status.code !== 1 || !/^not logged in\b/i.test(status.firstError ?? status.stdout))
+      throw new Error("Could not check the managed Codex login. Check your organization's Codex policy.");
+    generations.set(launch.cwd, crypto.randomUUID());
+    const child = ctx.proc([launch.path, ...managedLoginArgs(deviceAuth)],
+      { cwd: launch.cwd, env: launch.env });
+    const output = async (lines: AsyncIterable<string>) => {
+      for await (const line of lines) {
+        // Only expose vendor instructions, never log or return CLI output.
+        const current = logins.get(launch.cwd);
+        if (current) logins.set(launch.cwd, managedLoginProgress(current, line, deviceAuth));
+      }
+    };
+    try {
+      child.closeInput();
+      const result = await within(Promise.all([child.exited, output(child.stdout), output(child.stderr)]), 5 * 60_000);
+      if (result !== TIMED_OUT && result[0] === 0) return { state: "signedIn", command };
+      return { state: "terminal", command };
+    } finally {
+      await stopManagedLogin(child);
+    }
+  } finally {
+    logins.delete(launch.cwd);
+    generations.set(launch.cwd, crypto.randomUUID());
+  }
+}
 
 export const signInManaged = action({
   on: "caller",
   description: "Sign in with a device code by default. Set deviceAuth to false for browser sign-in, which interrupts any other Codex sign-in in progress on this computer.",
   args: { deviceAuth: v.optional(v.boolean()) },
-  async handler(ctx, { deviceAuth = defaultDeviceAuth }): Promise<LoginState> {
-    requireManagedPlatform();
-    const { choice, revision } = await codexChoice(ctx);
-    if (choice !== "managed") throw new Error("Select managed Codex before signing in.");
-    const launch = await managedCodex(ctx, revision);
-    const command = loginCommand(launch, deviceAuth);
-    const running = logins.get(launch.cwd);
-    if (running) return running;
-    const initial: LoginState = { state: "starting", command };
-    logins.set(launch.cwd, initial);
-    try {
-      const app = new AppServer(ctx, launch.cwd, launch, launch.path);
-      try {
-        await app.initialize();
-        await checkManagedConfig(app, launch.cwd, launch.cwd);
-      } finally {
-        await app.close();
-      }
-      const status = await probe(ctx, "Codex", launch.path, "sign-in check",
-        ["login", "status", ...loginConfigArgs], DISCOVERY_MS, launch.env, launch);
-      if (status.code === 0) return { state: "signedIn", command };
-      if (status.code !== 1 || !/^not logged in\b/i.test(status.firstError ?? status.stdout))
-        throw new Error("Could not check the managed Codex login. Check your organization's Codex policy.");
-      generations.set(launch.cwd, crypto.randomUUID());
-      const child = ctx.proc([launch.path, ...managedLoginArgs(deviceAuth)],
-        { cwd: launch.cwd, env: launch.env });
-      const output = async (lines: AsyncIterable<string>) => {
-        for await (const line of lines) {
-          // Only expose vendor instructions, never log or return CLI output.
-          const current = logins.get(launch.cwd);
-          if (current) logins.set(launch.cwd, managedLoginProgress(current, line, deviceAuth));
-        }
-      };
-      try {
-        child.closeInput();
-        const result = await within(Promise.all([child.exited, output(child.stdout), output(child.stderr)]), 5 * 60_000);
-        if (result !== TIMED_OUT && result[0] === 0) return { state: "signedIn", command };
-        return { state: "terminal", command };
-      } finally {
-        await stopManagedLogin(child);
-      }
-    } finally {
-      logins.delete(launch.cwd);
-      generations.set(launch.cwd, crypto.randomUUID());
-    }
-  },
+  handler: (ctx, { deviceAuth = defaultDeviceAuth }): Promise<LoginState> => startCodexSignIn(ctx, deviceAuth),
 });
