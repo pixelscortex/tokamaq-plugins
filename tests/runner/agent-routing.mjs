@@ -46,6 +46,8 @@ try {
     const ai = createApi("ai");
     const row = (client) => within(client.action(ai.agents.list, {}), "agent discovery");
     const first = await open();
+    // Keep Codex on PATH lookup here so this routing test does not fetch the pinned release.
+    await within(first.action(ai.agents.setClient, { windowId: "routing", agentId: "codex", client: "own" }), "codex setup");
     const agents = await row(first);
     for (const id of ["claude", "codex"]) {
       const info = agents.find((agent) => agent.id === id)?.info;

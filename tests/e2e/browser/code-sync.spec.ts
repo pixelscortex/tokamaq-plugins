@@ -174,6 +174,7 @@ async function twoMembers(browser: Browser, ari: { env?: NodeJS.ProcessEnv; gitG
     const samPage = await samContext.newPage();
     await connect(samPage, shared.url, shared.ownerKey, "Sam");
     const samClient = await sam.connect();
+    await samClient.action(ai.agents.setClient, { windowId: "code-sync", agentId: "codex", client: "own" });
 
     const member = await signInMember(shared.url, shared.ownerKey, "Ari");
     const ariContext = await browser.newContext(screen);
@@ -190,6 +191,8 @@ async function twoMembers(browser: Browser, ari: { env?: NodeJS.ProcessEnv; gitG
     }
     const ariPage = await ariContext.newPage();
     await connect(ariPage, shared.url, member.key, "Ari");
+    const ariClient = await ariDesk.connect();
+    await ariClient.action(ai.agents.setClient, { windowId: "code-sync", agentId: "codex", client: "own" });
     return { shared, sam, samClient, samPage, ariDesk, ariPage, cloneGate, close };
   } catch (error) {
     await close();
