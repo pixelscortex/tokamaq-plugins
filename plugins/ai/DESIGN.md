@@ -47,12 +47,15 @@ Force stop stay in the window that runs the turn. Other windows get Stop
 only, disabled as “Stopping…” once somebody asks.
 
 An agent plugin can use a managed client on the sender's device. Managed
-Codex runs the installed CLI with its own persistent login and configuration
-home for that member. It reads workspace instructions and enforced
-organisation policy, and it gets only Tokamaq's MCP server when MCP is
-available. Personal settings and tools stay in the person's own setup.
-Discovery reports a missing managed login and gives a vendor sign-in step.
-This phase leaves the picker and its default unchanged; see
+Claude and Codex run the installed CLI in a persistent, owner-only folder
+Tokamaq owns for that member, free of personal settings, hooks, memory,
+skills and MCP servers. Each agent is chosen per device in the agent picker
+("Managed by Tokamaq" or "My own setup"). A person with no remembered choice
+for an agent on this device gets managed; a person who already used that agent
+on this device keeps their own setup until they switch. Delegated children use
+the same device choice. Discovery reports a missing managed login and never
+falls back to the person's own setup; see
+[Managed Claude](../claude/DESIGN.md#managed-claude) and
 [Managed Codex](../codex/DESIGN.md#managed-codex).
 
 ## Screens
@@ -105,10 +108,19 @@ The agent row holds one picker, drawn by the owner in the Paper file "Tokamaq �
   agent row's parent). It is the standard `Menu.Content` card (padding 4, radius 12).
 - **Columns** (`PickerColumns`, one element, side by side, 4 apart):
   - "Agent and model" (at least 344 wide): each agent's mark and name as a quiet title
-    (28 tall), then its models as radio items (32 tall), indented past the mark. Picking
-    another agent's model switches agent and takes this device's last picks for it.
-    An agent that offers no model (signed out, not installed) is one item with its name.
+    (28 tall), with a small `managed` `Chip` beside the name when managed is on, then its
+    models as radio items (32 tall), indented past the mark. Picking another agent's model
+    switches agent and takes this device's last picks for it. An agent that offers no model
+    (signed out, not installed) is one item with its name (and `managed` chip when on).
   - "Effort" (152 wide): the picked model's levels; left out when it has none.
+- **Setup tray** (`ClientSection`, when the selected agent supports managed clients): a tray
+  box (`bg-tray`, radius 8) with a radio choice between "Managed by Tokamaq" and "My own
+  setup" for this agent on this device, and one quiet line noting that switching starts a
+  fresh CLI session. Shown even while the agent is signed out so the person can switch or
+  sign in. When managed is on and the agent is installed but signed out, a Sign-in row sits
+  under it with the next step and a "Sign in" button (`signInManaged`, polling
+  `managedSignInStatus` for Codex's device address and code, with a copyable terminal command
+  fallback).
 - **Bar** under the columns (40 tall, tray tone, radius 8): Speed and Mode (with the quiet
   word "Mode") when the agent offers them, the access level (Full access, Ask first), and on
   the right "Runs on" with this computer's name. Each is a row of radio items. Left out while
@@ -231,6 +243,11 @@ the program path with the home prefix and email components obscured.
   look (32 rows, the check, padding 4, radius 12) is `@tokamaq/ui`'s menu.
 - The column widths (`--container-models` 344, `--container-effort` 152 in
   `src/client/styles.css`) set the popover's width; the bar can make it wider.
+- The `managed` `Chip` (`size="sm"`) sits beside the agent's name in `AgentModels`;
+  `ClientSection` sits between `PickerColumns` and `PickerSettings` and stays visible while
+  the agent is signed out, with copyable sign-in commands constrained to `max-w-models` so
+  they do not widen the popover. Check `AI · picker open` and [AI Profiles](../ai-profiles/DESIGN.md)
+  when changing picker layout.
 - The Stop and send button shares the chat composer's Send row. Keep
   room for its draft action beside Stop and keep the agent row's status line clear.
 - The queued editor keeps chat's body and dashed outline. Check chat's
@@ -260,7 +277,7 @@ replace that check.
 
 ## Primitives used
 
-`Avatar` (steers), `Button`, `Collapsible` (Thinking uses its `quiet` trigger), `Icon`, `icons`, `Kbd`, `Menu` (the picker: `Trigger`, `Content`, `RadioGroup`, `RadioItem`), `rowVariants`,
+`Avatar` (steers), `Button`, `Chip` (`managed` tag in the picker), `Collapsible` (Thinking uses its `quiet` trigger), `Icon`, `icons`, `Kbd`, `Menu` (the picker: `Trigger`, `Content`, `RadioGroup`, `RadioItem`), `rowVariants`,
 `StatusIcon`, `Textarea` (queued editor), `Tooltip`; its own `AgentMark` and `Spinning`.
 
 ## Open questions
