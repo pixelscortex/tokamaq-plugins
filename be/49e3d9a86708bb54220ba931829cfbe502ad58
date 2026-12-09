@@ -1,0 +1,127 @@
+README.md
+  s_5ae574a305341e::t_ea08dc01bf2217 101-102,106,115
+plugins/claude/README.md
+  s_5ae574a305341e::t_da6dcc5b77349e 7,16-21
+plugins/claude/package.json
+  s_5ae574a305341e::t_c1403606488879 5-7
+plugins/claude/src/server/reply.ts
+  s_5ae574a305341e::t_aa49d83ac78165 1-70
+plugins/claude/src/server/turn.ts
+  s_5ae574a305341e::t_5df2310612f4bd 7,72,80,99,124,160,201,208,217-220,222-223
+plugins/claude/tests/parser.test.ts
+  s_5ae574a305341e::t_c56205bd27dc97 1-214
+plugins/claude/tests/replays/claude-cancel.jsonl
+  s_5ae574a305341e::t_7f8938e72e756e 1,3-11
+plugins/claude/tests/replays/claude-hello.jsonl
+  s_5ae574a305341e::t_426a43d8230f5d 1-11
+plugins/claude/tests/replays/claude-history.jsonl
+  s_5ae574a305341e::t_eb7a88391ece8d 1,3-11
+plugins/claude/tests/replays/claude-lost.jsonl
+  s_5ae574a305341e::t_350079e6227f58 1,3
+plugins/claude/tests/replays/claude-malformed.jsonl
+  s_5ae574a305341e::t_72b4f865965be9 1-4
+plugins/claude/tests/replays/claude-permit.jsonl
+  s_5ae574a305341e::t_9751153ff23717 1,3-26
+plugins/claude/tests/replays/claude-plan.jsonl
+  s_5ae574a305341e::t_26d977bf737910 1,3-25
+plugins/claude/tests/replays/claude-refuse.jsonl
+  s_5ae574a305341e::t_de29ce060c27ce 1,3-16
+plugins/claude/tests/replays/claude-remember.jsonl
+  s_5ae574a305341e::t_b9c55a200dd5b4 1,3-21
+plugins/claude/tests/replays/claude-resume.jsonl
+  s_5ae574a305341e::t_f5bbb549a3a20f 1,3-10
+plugins/claude/tests/replays/claude-scope.jsonl
+  s_5ae574a305341e::t_f230a23107cb7d 1,3-19
+plugins/claude/tests/replays/claude-steer-tools.jsonl
+  s_5ae574a305341e::t_d9a58507968f80 1-19
+plugins/claude/tests/replays/claude-steer.jsonl
+  s_5ae574a305341e::t_ba330dbc343dd4 1,3-23
+plugins/claude/tests/replays/claude-stop-asking.jsonl
+  s_5ae574a305341e::t_26514172df5678 1,3-13
+plugins/claude/tests/replays/claude-stop-tools.jsonl
+  s_5ae574a305341e::t_4b6261b4f63af2 1,3-9
+plugins/claude/tests/replays/claude-stop.jsonl
+  s_5ae574a305341e::t_11d8e6b3d952f5 1-11
+plugins/claude/tests/replays/claude-todo-list.jsonl
+  s_5ae574a305341e::t_6a9eaf3edfc01c 1,3-133
+plugins/codex/README.md
+  s_5ae574a305341e::t_55819744caec3d 33-38
+plugins/codex/src/server/approvals.ts
+  s_5ae574a305341e::t_2e495c52ca6fc9 20
+plugins/codex/src/server/helpers.ts
+  s_5ae574a305341e::t_4e4b1d7a5fdbb1 21
+plugins/codex/src/server/reply.ts
+  s_5ae574a305341e::t_ac34c026486788 1-5,7-38,40-51,54-59,61-66
+plugins/codex/src/server/rpc.ts
+  s_5ae574a305341e::t_a2ccb8fec981ca 153-161,174-192
+plugins/codex/src/server/turn.ts
+  s_5ae574a305341e::t_49fe9199149db6 6,165,171-172,174,176,178
+plugins/codex/tests/parser.test.ts
+  s_5ae574a305341e::t_395c860eb7ec17 1-206
+plugins/codex/tests/replays/accept.jsonl
+  s_5ae574a305341e::t_08a4c4fe020f43 1,3-23
+plugins/codex/tests/replays/acceptForSession.jsonl
+  s_5ae574a305341e::t_b2e59c0ea2710e 1,3-18
+plugins/codex/tests/replays/cancel.jsonl
+  s_5ae574a305341e::t_5e179edf278601 1,3-14
+plugins/codex/tests/replays/decline.jsonl
+  s_5ae574a305341e::t_9c7f58b046ca81 1,3-18
+plugins/codex/tests/replays/edit.jsonl
+  s_5ae574a305341e::t_812ad69a64b773 1,3-26
+plugins/codex/tests/replays/helper-approval.jsonl
+  s_5ae574a305341e::t_ec1817befa48c2 1-34
+plugins/codex/tests/replays/helpers.jsonl
+  s_5ae574a305341e::t_76c22252873582 1,3-18
+plugins/codex/tests/replays/malformed.jsonl
+  s_5ae574a305341e::t_c1420032a4acc1 1-3
+plugins/codex/tests/replays/missing-rollout.jsonl
+  s_5ae574a305341e::t_7b579b7d170d8e 1-3
+plugins/codex/tests/replays/plan.jsonl
+  s_5ae574a305341e::t_6857cf63fdb856 1,3-19
+plugins/codex/tests/replays/signed-out.jsonl
+  s_5ae574a305341e::t_55481fca7adb57 1,3-4
+plugins/codex/tests/replays/steer.jsonl
+  s_5ae574a305341e::t_f11633bdd0941a 1,3-14
+plugins/codex/tests/replays/stop.jsonl
+  s_5ae574a305341e::t_42fc519e0e7b0a 1,3-12
+scripts/suites.ts
+  s_5ae574a305341e::t_141d6cffe952ba 8,26,31
+tests/fake-agent/launch-settings.mjs
+  s_5ae574a305341e::t_60aede7b3fb0cf 2,9
+tests/fake-agent/replays/claude-info.jsonl
+  s_5ae574a305341e::t_f1c03d6dcee867 1
+tests/fake-agent/replays/codex/info.jsonl
+  s_5ae574a305341e::t_913342c4a499a4 1
+tests/fake-agent/startup.mjs
+  s_5ae574a305341e::t_ffc9d62e4c424f 1,4,11,15-30,33-34
+tests/runner/agent-routing.mjs
+  s_5ae574a305341e::t_412a6d532ba3e1 2,5-7,10-13,17-24,26-32,34-35,37-40,45-49,51-53,55-58,62-64,66-73,75-79,81-86,91-92
+tests/runner/support/channel-limits.mjs
+  s_5ae574a305341e::t_fa9c5d8368e1ab 3,5-21,23-29,31-47,49-76,78
+tests/runner/support/prompt-limits.mjs
+  s_5ae574a305341e::t_26eff20ae6944f 2,4,10,12-25,27-36
+tests/runner/support/report-limits.mjs
+  s_5ae574a305341e::t_8bd241702fbcb9 2-3,5-16,19-48,51-52,54,56-61,63-66,68-69
+tests/support/privacy.mjs
+  s_5ae574a305341e::t_9a7dc735673bca 102-112
+tests/support/recorded-lines.ts
+  s_5ae574a305341e::t_367b87501cdae7 1-7
+tests/support/routing.mjs
+  s_5ae574a305341e::t_fa574fb5f265d6 94,110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "be49e3d9a86708bb54220ba931829cfbe502ad58",
+  "prompts": {},
+  "sessions": {
+    "s_5ae574a305341e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "636e0820-6154-41ec-98eb-13f717a1d3fb",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
