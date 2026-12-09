@@ -227,6 +227,7 @@ function Row(props: {
           class="flex h-8 shrink-0 items-center pe-3"
         >
           <AgentPicker
+            client={props.client}
             current={current()}
             threadId={props.threadId}
             agents={catalog() ?? agents()}

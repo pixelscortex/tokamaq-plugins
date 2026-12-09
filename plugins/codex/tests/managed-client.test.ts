@@ -54,13 +54,20 @@ test.skipIf(process.platform === "win32")("client choice stays local to the auth
     for (const id of ["member", "MEMBER", "CON", "member/other"]) {
       expect(codex.home(caller(id))).toBe(path.join(root, "managed", hashMember(id), "codex"));
     }
+    expect(await codex.choice(desk)).toEqual({ choice: "managed", revision: "", remembered: false });
+    await codex.setChoice(desk, "own", true);
+    const initialOwn = await managedClient("codex", fs, path, crypto).choice(desk);
+    expect(initialOwn.choice).toBe("own");
+    expect(initialOwn.remembered).toBe(true);
+    await codex.setChoice(desk, "managed", true);
     expect((await codex.choice(desk)).choice).toBe("own");
     await codex.setChoice(desk, "managed");
     const managed = await managedClient("codex", fs, path, crypto).choice(desk);
     expect(managed.choice).toBe("managed");
-    expect((await codex.choice(caller("member", "laptop"))).choice).toBe("own");
-    expect((await codex.choice(caller("other-member", "desk"))).choice).toBe("own");
-    expect((await claude.choice(desk)).choice).toBe("own");
+    expect(managed.remembered).toBe(true);
+    expect((await codex.choice(caller("member", "laptop"))).choice).toBe("managed");
+    expect((await codex.choice(caller("other-member", "desk"))).choice).toBe("managed");
+    expect((await claude.choice(desk)).choice).toBe("managed");
     await codex.setChoice(desk, "own");
     await codex.setChoice(desk, "managed");
     expect((await codex.choice(desk)).revision).not.toBe(managed.revision);
@@ -80,7 +87,7 @@ test("own setup is available without a Runner data folder, but writes and prepar
   const client = managedClient("codex", fs, path, crypto, "linux");
   const member = caller("member");
   try {
-    expect(await client.choice(member)).toEqual({ choice: "own", revision: "" });
+    expect(await client.choice(member)).toEqual({ choice: "own", revision: "", remembered: false });
     await expect(client.setChoice(member, "own")).rejects.toThrow("data folder is unavailable");
     await expect(client.setChoice(member, "managed")).rejects.toThrow("data folder is unavailable");
     await expect(client.prepare(member)).rejects.toThrow("data folder is unavailable");

@@ -45,11 +45,14 @@ can be retried within that same startup budget.
 
 ## Managed Codex
 
-The device can select managed Codex through its plugin action. Until the picker
-offers that choice, Codex defaults to the person's own setup. Profile turns
-keep their existing launch path. Managed Codex uses the same installed CLI
-and minimum version, with one persistent, owner-only directory per member
-on the Runner: `<app data>/managed/id-<SHA-256 of member ID>/codex`. Version, account and
+The device chooses between "Managed by Tokamaq" and "My own setup" in the
+agent picker (or through the `setClient` plugin action). A person with no
+remembered choice for Codex on this device gets managed; a person who already
+used Codex on this device keeps their own setup until they switch. Delegated
+children use the same device choice. Profile turns keep their existing launch
+path. Managed Codex uses the same installed CLI and minimum version, with one
+persistent, owner-only directory per member on the Runner:
+`<app data>/managed/id-<SHA-256 of member ID>/codex`. Version, account and
 model discovery run there. A signed-out managed client stays signed out,
 even while the personal client is signed in.
 
@@ -104,6 +107,9 @@ or any token.
 - Codex is the agent that offers Mode; a new mode adds a menu item, a
   removed one hides the picker when none are left.
 - Plan mode's proposed plan is drawn by ai's plan card (`ui/reply-cards.tsx`).
+- `client` on `Info` and the `setClient` / `signInManaged` / `managedSignInStatus`
+  contract methods drive ai's picker setup row, `managed` tag, and device sign-in
+  instructions (`plugins/ai/src/client/ui/agent-picker.tsx`).
 
 ## Primitives used
 

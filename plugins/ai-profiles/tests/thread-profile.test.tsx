@@ -8,6 +8,7 @@ import { Menu } from "@tokamaq/ui";
 import { isHeld } from "../../chat/src/client/lib/hold";
 import type { ComposerProps } from "plugin:chat/client";
 import { PickerProfileChip, PickerProfileColumn, PickerProfileStatus } from "../src/client/ui/thread-profile";
+import { profileInfo } from "../src/server/profile-info";
 
 const profile = {
   id: "ai-profiles/profiles:test",
@@ -116,4 +117,19 @@ test("with no profiles, the composer adds no column, chip or Send hold", async (
   } finally {
     mounted.close();
   }
+});
+
+test("profileInfo omits the device client choice so profile threads do not show the managed tag or switch", () => {
+  const result = profileInfo(
+    {
+      installed: true,
+      signedIn: false,
+      client: "managed",
+      models: [{ id: "opus", efforts: ["low", "high"] }],
+    },
+    [{ id: "opus", name: "Opus" }],
+  );
+  expect("client" in result).toBe(false);
+  expect(result.signedIn).toBe(true);
+  expect(result.models).toEqual([{ id: "opus", name: "Opus", efforts: ["low", "high"] }]);
 });

@@ -86,49 +86,54 @@ async function drain(lines: AsyncIterable<string>) {
 type LoginResult = { state: "signedIn" | "terminal"; command: string };
 const logins = new Map<string, Promise<LoginResult>>();
 
+export async function applyClaudeClient(ctx: CallerActionContext, client: "own" | "managed", onlyIfMissing = false) {
+  await claudeClient().setChoice(ctx, client, onlyIfMissing);
+  const current = await claudeChoice(ctx);
+  return { client: current.choice, ...(current.choice === "managed" && { home: claudeClient().home(ctx) }) };
+}
+
 export const setClient = action({
   on: "caller",
-  args: { client: v.union(v.literal("own"), v.literal("managed")) },
-  async handler(ctx, { client }) {
-    await claudeClient().setChoice(ctx, client);
-    return { client, ...(client === "managed" && { home: claudeClient().home(ctx) }) };
-  },
+  args: { client: v.union(v.literal("own"), v.literal("managed")), onlyIfMissing: v.optional(v.boolean()) },
+  handler: (ctx, { client, onlyIfMissing }) => applyClaudeClient(ctx, client, onlyIfMissing),
 });
+
+export async function startClaudeSignIn(ctx: CallerActionContext): Promise<LoginResult> {
+  requireManagedPlatform();
+  const { choice, revision } = await claudeChoice(ctx);
+  if (choice !== "managed") throw new Error("Select managed Claude before signing in.");
+  const launch = await managedClaude(ctx, revision);
+  const running = logins.get(launch.cwd);
+  if (running) return running;
+  const command = managedSignInCommand(launch);
+  const run = (async (): Promise<LoginResult> => {
+    try {
+      if (await signedIn(ctx, launch.path, undefined, launch)) return { state: "signedIn", command };
+      generations.set(launch.cwd, crypto.randomUUID());
+      const child = ctx.proc([launch.path, "auth", "login"], { cwd: launch.cwd, env: launch.env });
+      try {
+        child.closeInput();
+        const result = await within(
+          Promise.all([child.exited, drain(child.stdout), drain(child.stderr)]),
+          5 * 60_000,
+        );
+        if (result !== TIMED_OUT && result[0] === 0) return { state: "signedIn", command };
+        return { state: "terminal", command };
+      } finally {
+        await stopManagedLogin(child);
+      }
+    } finally {
+      logins.delete(launch.cwd);
+      generations.set(launch.cwd, crypto.randomUUID());
+    }
+  })();
+  logins.set(launch.cwd, run);
+  return run;
+}
 
 export const signInManaged = action({
   on: "caller",
   description: "Run Claude Code's own sign-in in the managed configuration folder.",
   args: {},
-  async handler(ctx): Promise<LoginResult> {
-    requireManagedPlatform();
-    const { choice, revision } = await claudeChoice(ctx);
-    if (choice !== "managed") throw new Error("Select managed Claude before signing in.");
-    const launch = await managedClaude(ctx, revision);
-    const running = logins.get(launch.cwd);
-    if (running) return running;
-    const command = managedSignInCommand(launch);
-    const run = (async (): Promise<LoginResult> => {
-      try {
-        if (await signedIn(ctx, launch.path, undefined, launch)) return { state: "signedIn", command };
-        generations.set(launch.cwd, crypto.randomUUID());
-        const child = ctx.proc([launch.path, "auth", "login"], { cwd: launch.cwd, env: launch.env });
-        try {
-          child.closeInput();
-          const result = await within(
-            Promise.all([child.exited, drain(child.stdout), drain(child.stderr)]),
-            5 * 60_000,
-          );
-          if (result !== TIMED_OUT && result[0] === 0) return { state: "signedIn", command };
-          return { state: "terminal", command };
-        } finally {
-          await stopManagedLogin(child);
-        }
-      } finally {
-        logins.delete(launch.cwd);
-        generations.set(launch.cwd, crypto.randomUUID());
-      }
-    })();
-    logins.set(launch.cwd, run);
-    return run;
-  },
+  handler: (ctx): Promise<LoginResult> => startClaudeSignIn(ctx),
 });

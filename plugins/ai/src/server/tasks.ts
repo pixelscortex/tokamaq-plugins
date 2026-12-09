@@ -4,7 +4,7 @@ import { agent } from "../contracts";
 import { offered } from "../shared/offered";
 import { setupReason } from "../shared/turn-shared";
 import { internal } from "./_generated/internal";
-import { infoOf } from "./agents";
+import { ensureDefaultClient, infoOf } from "./agents";
 import { taskWorkspace } from "./schema";
 import type { Task } from "./task-data";
 import { promptRefusal, taskIsOpen, TASK_WAIT_MS, workspaceRefusal, taskWait } from "./task-limits";
@@ -47,6 +47,7 @@ export const delegate = action({
       return refused("Shared folders require Full access for the parent turn.");
     const provider = await agent.get(input.agent, ctx);
     if (!provider) return refused("That agent is not installed.");
+    await ensureDefaultClient(ctx, provider);
     const info = await infoOf(provider, true, undefined, Date.now() + 30_000);
     if (setupReason(provider.name, info, false)) return refused(`${provider.name} is not ready to run.`);
     const preferred = input.model ?? await ctx.runQuery(internal.choices.rememberedModel, { agentId: provider.id });

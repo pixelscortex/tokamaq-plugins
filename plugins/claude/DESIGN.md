@@ -43,10 +43,12 @@ startup budget.
 
 ## Managed Claude
 
-The device can select managed Claude through its plugin action (`setClient`).
-Until the picker offers that choice, Claude defaults to the person's own setup.
-Profile turns keep their existing launch path (and Anthropic key check); managed
-turns do not require an API key.
+The device chooses between "Managed by Tokamaq" and "My own setup" in the
+agent picker (or through the `setClient` plugin action). A person with no
+remembered choice for Claude on this device gets managed; a person who already
+used Claude on this device keeps their own setup until they switch. Delegated
+children use the same device choice. Profile turns keep their existing launch
+path (and Anthropic key check); managed turns do not require an API key.
 
 Managed Claude uses the same installed CLI and minimum version with one
 persistent, owner-only folder per member on the Runner:
@@ -89,6 +91,8 @@ and project `CLAUDE.md`.
   (`modelLabel`), so "Claude Opus 5.5" shows as "Opus 5.5".
 - Offering a picker list (speeds, efforts) makes that picker appear in the
   agent row; an empty list hides it. The row's width changes with it.
+- `client` on `Info` and the `setClient` / `signInManaged` contract methods
+  drive ai's picker setup row, `managed` tag, and Sign-in row (`plugins/ai/src/client/ui/agent-picker.tsx`).
 
 ## Primitives used
 

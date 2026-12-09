@@ -1,10 +1,13 @@
-import { For, Show } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import type { TokamaqClient } from "@tokamaq/sdk";
 import { auth } from "@tokamaq/sdk/client";
-import { Icon, Menu } from "@tokamaq/ui";
+import { Button, Chip, Icon, Menu } from "@tokamaq/ui";
+import type { ClientChoice } from "../../contracts";
 import { modelLabel, type AgentEntry } from "../lib/agents";
 import { ACCESS_LABEL, label, type Access, type Change, type Resolved } from "../lib/choices";
 import { computerIcon, expandIcon } from "../lib/icons";
+import { clearSignIn, signInOf, startManagedSignIn, switchClient } from "../lib/managed";
 import { AgentMark } from "./agent-mark";
 
 /**
@@ -21,11 +24,12 @@ import { AgentMark } from "./agent-mark";
  * `shared/offered.ts`), here and in the turn alike.
  */
 export function AgentPicker(props: {
+  client: TokamaqClient;
   current: Resolved;
   threadId: string | undefined;
   agents: readonly AgentEntry[];
   notOffered: boolean;
-  refreshCatalog: () => void;
+  refreshCatalog: (check?: boolean) => void;
   resetCatalog: () => void;
   /** What the popover sits above: the whole composer, as drawn, rather than the chip alone. */
   anchor: () => HTMLElement | undefined;
@@ -56,6 +60,13 @@ export function AgentPicker(props: {
             notOffered={props.notOffered}
             threadId={props.threadId}
           />
+          <Show when={props.current.agent.info.client && !props.notOffered}>
+            <ClientSection
+              client={props.client}
+              agent={props.current.agent}
+              onUpdated={() => props.refreshCatalog(false)}
+            />
+          </Show>
           <Show when={props.missing === undefined}>
             <PickerSettings current={props.current} change={props.change} />
           </Show>
@@ -203,13 +214,19 @@ function AgentModels(props: { agent: AgentEntry }): JSX.Element {
         fallback={
           <Menu.RadioItem value={modelKey(props.agent.id)}>
             <AgentMark agentId={props.agent.id} class="text-ink-2" />
-            {props.agent.name}
+            <span>{props.agent.name}</span>
+            <Show when={props.agent.info.client === "managed"}>
+              <Chip size="sm">managed</Chip>
+            </Show>
           </Menu.RadioItem>
         }
       >
         <ColumnTitle>
           <AgentMark agentId={props.agent.id} class="text-ink-2" />
           <span class="text-ink-2">{props.agent.name}</span>
+          <Show when={props.agent.info.client === "managed"}>
+            <Chip size="sm">managed</Chip>
+          </Show>
         </ColumnTitle>
         <For each={props.agent.info.models}>
           {(model) => (
@@ -222,6 +239,194 @@ function AgentModels(props: { agent: AgentEntry }): JSX.Element {
         </For>
       </Show>
     </div>
+  );
+}
+
+const CLIENT_OPTIONS: readonly { id: ClientChoice; label: string }[] = [
+  { id: "managed", label: "Managed by Tokamaq" },
+  { id: "own", label: "My own setup" },
+];
+
+/**
+ * Per-agent device setup ("Managed by Tokamaq" or "My own setup") and, when a
+ * managed agent is signed out, its vendor sign-in row.
+ */
+function ClientSection(props: {
+  client: TokamaqClient;
+  agent: AgentEntry;
+  onUpdated: () => void;
+}): JSX.Element {
+  createEffect(
+    () => [props.agent.id, props.agent.info.signedIn] as const,
+    ([id, signedIn]) => {
+      if (signedIn) clearSignIn(id);
+    },
+  );
+  const needsSignIn = () =>
+    props.agent.info.client === "managed" &&
+    props.agent.info.installed &&
+    !props.agent.info.signedIn &&
+    !props.agent.info.updateRequired &&
+    !props.agent.info.problem;
+  return (
+    <div class="flex shrink-0 flex-col gap-1 rounded-sm bg-tray p-1">
+      <Choice
+        name={`${props.agent.name} setup`}
+        title="Setup"
+        options={CLIENT_OPTIONS}
+        value={props.agent.info.client!}
+        onPick={(next) =>
+          void switchClient(props.client, props.agent.id, next as ClientChoice, props.onUpdated)
+        }
+      />
+      <p class="px-2 pb-1 text-label text-ink-3">
+        Switching between managed and your own setup starts a fresh CLI session.
+      </p>
+      <Show when={needsSignIn()}>
+        <ManagedSignInRow client={props.client} agent={props.agent} onSignedIn={props.onUpdated} />
+      </Show>
+    </div>
+  );
+}
+
+function ManagedSignInRow(props: {
+  client: TokamaqClient;
+  agent: AgentEntry;
+  onSignedIn: () => void;
+}): JSX.Element {
+  const progress = () => signInOf(props.agent.id);
+  const start = () =>
+    startManagedSignIn(
+      props.client,
+      props.agent.id,
+      props.agent.info.signIn || undefined,
+      props.onSignedIn,
+    );
+  const command = () => {
+    const state = progress();
+    return state?.command || props.agent.info.signIn || undefined;
+  };
+  const signingIn = () => {
+    const s = progress();
+    return s?.phase === "signingIn" ? s : undefined;
+  };
+  const terminal = () => {
+    const s = progress();
+    return s?.phase === "terminal" ? s : undefined;
+  };
+  const failed = () => {
+    const s = progress();
+    return s?.phase === "error" ? s : undefined;
+  };
+  return (
+    <div class="flex min-w-0 flex-col gap-2 border-t border-edge px-2 py-2">
+      <Show
+        when={progress()}
+        fallback={
+          <div class="flex items-center gap-2">
+            <span class="text-label text-ink-2">Sign in to managed {props.agent.name} to use it here.</span>
+            <span class="flex-1" />
+            <Show when={props.agent.info.signIn}>
+              {(cmd) => <CopyButton label="Copy command" text={cmd()} />}
+            </Show>
+            <Button size="sm" variant="outline" onClick={start}>
+              Sign in
+            </Button>
+          </div>
+        }
+      >
+        <Show when={signingIn()}>
+          {(current) => (
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-label text-ink-2">
+                <Show
+                  when={current().url && current().code}
+                  fallback={
+                    <Show
+                      when={current().url}
+                      fallback="Finish sign-in in your browser, or copy the command to sign in from a terminal."
+                    >
+                      {(url) => (
+                        <>
+                          Finish sign-in at{" "}
+                          <a href={url()} target="_blank" rel="noreferrer" class="text-ink underline">
+                            {url()}
+                          </a>
+                        </>
+                      )}
+                    </Show>
+                  }
+                >
+                  Open{" "}
+                  <a href={current().url} target="_blank" rel="noreferrer" class="text-ink underline">
+                    {current().url}
+                  </a>{" "}
+                  and enter code <code class="text-data text-ink select-all">{current().code}</code>
+                </Show>
+              </span>
+              <span class="flex-1" />
+              <Show when={current().code}>
+                {(code) => <CopyButton label="Copy code" text={code()} />}
+              </Show>
+              <Show when={command()}>
+                {(cmd) => <CopyButton label="Copy command" text={cmd()} />}
+              </Show>
+            </div>
+          )}
+        </Show>
+        <Show when={terminal()}>
+          <div class="flex min-w-0 flex-col gap-1.5">
+            <div class="flex items-center gap-2">
+              <span class="text-label text-ink-2">
+                Run this command in your terminal to sign in, then reopen the picker:
+              </span>
+              <span class="flex-1" />
+              <Show when={command()}>
+                {(cmd) => <CopyButton label="Copy command" text={cmd()} />}
+              </Show>
+              <Button size="sm" variant="quiet" onClick={start}>
+                Try again
+              </Button>
+            </div>
+            <Show when={command()}>
+              {(cmd) => (
+                <code class="block max-w-models overflow-x-auto text-data text-ink-3 select-all">
+                  {cmd()}
+                </code>
+              )}
+            </Show>
+          </div>
+        </Show>
+        <Show when={failed()}>
+          {(err) => (
+            <div class="flex items-center gap-2">
+              <span class="text-label text-ink-2">{err().message}</span>
+              <span class="flex-1" />
+              <Show when={command()}>
+                {(cmd) => <CopyButton label="Copy command" text={cmd()} />}
+              </Show>
+              <Button size="sm" variant="quiet" onClick={start}>
+                Try again
+              </Button>
+            </div>
+          )}
+        </Show>
+      </Show>
+    </div>
+  );
+}
+
+function CopyButton(props: { label: string; text: string }): JSX.Element {
+  const [copied, setCopied] = createSignal(false);
+  const copy = () => {
+    void navigator.clipboard?.writeText(props.text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2_000);
+  };
+  return (
+    <Button size="sm" variant="quiet" onClick={copy}>
+      {copied() ? "Copied" : props.label}
+    </Button>
   );
 }
 

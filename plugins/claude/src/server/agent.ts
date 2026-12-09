@@ -8,7 +8,7 @@ import {
 } from "@tokamaq-plugin/support/agent-start";
 import { action, provide, type CallerActionContext } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
-import { claudeChoice, managedClaude, managedSignInCommand } from "./managed";
+import { applyClaudeClient, claudeChoice, managedClaude, managedSignInCommand, startClaudeSignIn } from "./managed";
 import { killAfter, minimumVersion, open, parse, parseVersion, signedIn, speeds, streamArgs } from "./wire";
 import { turn } from "./turn";
 import * as mcpFiles from "./mcp-files";
@@ -55,8 +55,11 @@ const info = action({
     if (launchSettings)
       return readClaudeInfo(ctx, opts, (fn) => withAgentLaunch(launchSettings, "claude", ({ env }) => fn(env)));
     const { choice, revision } = await claudeChoice(ctx);
-    return readClaudeInfo(ctx, { ...opts, choiceRevision: revision }, undefined,
+    const answer = await readClaudeInfo(ctx, { ...opts, choiceRevision: revision }, undefined,
       choice === "managed" ? (deadline) => managedClaude(ctx, revision, deadline) : undefined);
+    return process.env.TOKAMAQ_APP_DATA_DIR && process.platform !== "win32"
+      ? { ...answer, client: choice }
+      : answer;
   },
 });
 
@@ -158,4 +161,14 @@ const start = action({
   }),
 });
 
-export default provide(ai.agent, { id: "claude", name: "Claude", icon, info, start });
+const setClient = action({
+  on: "caller",
+  handler: (ctx, { client, onlyIfMissing }: { client: ai.ClientChoice; onlyIfMissing?: boolean }) =>
+    applyClaudeClient(ctx, client, onlyIfMissing),
+});
+const signInManaged = action({
+  on: "caller",
+  handler: (ctx) => startClaudeSignIn(ctx),
+});
+
+export default provide(ai.agent, { id: "claude", name: "Claude", icon, info, start, setClient, signInManaged });
