@@ -56,26 +56,38 @@ even while the personal client is signed in.
 Codex stores the managed login in that directory using its file credential
 store. The managed directory gets its own OS home and XDG directories. It
 does not load the person's Codex settings, skills, hooks, plugins, shell
-startup files or MCP registrations. Codex still loads project `AGENTS.md`
-and `AGENTS.override.md`. It can inspect inactive `.codex/config.toml` layers
-for diagnostics, but managed turns refuse active project configuration.
+startup files or MCP registrations. Codex reads `AGENTS.override.md` in
+preference to `AGENTS.md` in the working folder and at each level from
+the repository root to that folder. Outside a repository, it checks the
+working folder. No other instruction filenames are enabled. Codex can
+inspect inactive `.codex/config.toml` layers for diagnostics, but managed
+turns refuse active project configuration.
 Host skill discovery is disabled. Enterprise policy still
 applies. If it conflicts with managed isolation, discovery or the turn
 reports the conflict and tells the person what to check.
 
 Tokamaq's MCP server is the only registration on managed turns with MCP.
 When the MCP plugin is absent there are no registrations. The CLI's shell
-policy excludes the MCP bearer, caller grant, and provider keys. The CLI
-itself receives the two turn credentials so it can connect to Tokamaq.
+runs non-login commands with the Runner user's real `HOME` and the allowed
+`PATH`, `SHELL` and `SSH_AUTH_SOCK` when present. On Unix, `ZDOTDIR` points
+to the managed OS home so non-login zsh skips the person's `.zshenv`. On
+Windows it restores the Runner's `USERPROFILE`, `APPDATA` and `LOCALAPPDATA` when present. The shell
+receives no managed `XDG_*` or `CODEX_HOME`, MCP bearer, caller grant or
+provider keys. Git and SSH see the user's usual home and configuration. The
+Codex process itself keeps the managed home and receives the two turn
+credentials to connect to Tokamaq.
 
 Sign-in runs the vendor's `codex login` in the same home. The vendor opens the
 browser; the caller can poll for progress while login waits. There's a
 separate device-auth option and a copyable command for a terminal on that
 Runner. Tokamaq does not handle the subscription token. Run
 `bun run test:live managed-codex --agent codex` to check a private Runner.
-The harness stores its managed home in
-`~/Library/Application Support/Tokamaq Solo Live/managed/<member>/codex`
-between runs. It prints the actual home and never signs the managed client in.
+The harness stores its managed home under `TOKAMAQ_LIVE_DATA_DIR` when set,
+or `~/.local/share/tokamaq-solo-live` by default (mode 0700), and prints the
+actual home. A signed-out run checks discovery and the copyable command and
+stops without starting login. Add `--sign-in` to start real vendor login,
+finish it in the browser within five minutes, and continue to the managed
+turn. A second window can request sign-in and receive the current progress. The harness never prints the authorization URL, code or token.
 
 ## If you change X, check Y
 

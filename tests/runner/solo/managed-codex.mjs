@@ -1,23 +1,50 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { createApi } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
 import { managedEnvironment } from "../../../deps/plugin-support/managed-client.ts";
 import { runnerApp } from "../../support/runner-app.mjs";
 import { realModel } from "./scenarios.mjs";
 
 const codex = createApi("codex");
-export const managedData = join(homedir(), "Library", "Application Support", "Tokamaq Solo Live");
+const personalHome = homedir();
+const forbidden = join(personalHome, "Library", "Application Support").toLowerCase();
 
-export function managedApp(root, log, mcpFixture) {
+export async function managedDataDirectory() {
+  const requested = resolve(process.env.TOKAMAQ_LIVE_DATA_DIR ?? join(personalHome, ".local", "share", "tokamaq-solo-live"));
+  const check = (path) => {
+    const key = path.toLowerCase();
+    if (key === forbidden || key.startsWith(forbidden + sep))
+      throw new Error("TOKAMAQ_LIVE_DATA_DIR must be outside Library/Application Support");
+    return path;
+  };
+  async function resolveParents(path) {
+    check(path);
+    try {
+      return check(await realpath(path));
+    } catch (error) {
+      if (error.code !== "ENOENT" || dirname(path) === path) throw error;
+      return check(resolve(await resolveParents(dirname(path)), basename(path)));
+    }
+  }
+  const data = await resolveParents(requested);
+  await mkdir(data, { recursive: true, mode: 0o700 });
+  await chmod(data, 0o700);
+  return data;
+}
+
+export function managedApp(root, log, mcpFixture, appData) {
   return runnerApp(root, log, {
-    appData: managedData, mcpFixture,
+    appData, mcpFixture,
     async launch(env) {
       const executable = Bun.which("codex");
       assert.ok(executable, "Real codex is required on PATH");
-      await mkdir(managedData, { recursive: true, mode: 0o700 });
-      env.PATH = [dirname(executable), env.PATH].join(":");
+      env.HOME = personalHome;
+      env.PATH = [dirname(executable), process.env.PATH ?? env.PATH].join(":");
+      for (const name of ["SHELL", "SSH_AUTH_SOCK"]) {
+        if (process.env[name]) env[name] = process.env[name];
+      }
       return {};
     },
   });
@@ -32,7 +59,7 @@ function login(executable, home) {
   }).exitCode;
 }
 
-export async function managedScenario({ app, step, root, signal, requireTurn }) {
+export async function managedScenario({ app, step, root, signal, requireTurn, signIn, data }) {
   const executable = Bun.which("codex");
   const api = app.mcp.client;
   const before = login(executable);
@@ -40,43 +67,41 @@ export async function managedScenario({ app, step, root, signal, requireTurn }) 
   try {
     const { home } = await step("Select managed Codex on the private Runner", () =>
       api.action(codex.managed.setClient, { client: "managed" }));
-    assert.ok(home?.startsWith(managedData + "/managed/") && home.endsWith("/codex"), "Expected the persistent managed home");
+    assert.ok(home?.startsWith(data + "/managed/") && home.endsWith("/codex"), "Expected the persistent managed home");
     console.log(`Managed Codex home: ${home}`);
-    const status = login(executable, home);
-    assert.ok(status === 0 || status === 1, "Managed login status was inconclusive");
-    const info = await step("Compare real managed discovery with vendor login status", async () => {
-      const [entry] = await app.agents("codex");
-      assert.ok(entry?.info.installed, "Managed Codex must be installed");
-      assert.ok(!entry.info.updateRequired, entry.info.updateRequired);
-      assert.ok(!entry.info.problem, entry.info.problem?.message);
-      assert.equal(entry.info.signedIn, status === 0);
-      if (status === 1) {
-        assert.match(entry.info.signIn, /managed.*codex.*login/);
-        assert.equal(entry.info.models.length, 0);
-      }
-      return entry.info;
-    });
-    if (status === 1) {
-      await step("Start real vendor login in the managed home and cancel before completion", async () => {
-        const cancel = new AbortController();
-        const started = api.action(codex.managed.signInManaged, {}, { signal: AbortSignal.any([signal, cancel.signal]) });
-        void started.catch(() => {});
-        try {
-          const progress = await Promise.race([
-            app.poll("managed login browser", async () => {
-              const progress = await api.action(codex.managed.managedSignInStatus, {});
-              return progress?.state === "browser" ? progress : undefined;
-            }, 12_000),
-            started.then((result) => { throw new Error(`Login ended early: ${result.state}`); }),
-          ]);
-          assert.match(progress.command, /CODEX_HOME=.*managed.*codex.*login/);
-        } finally {
-          cancel.abort();
-          await started.catch(() => {});
+    let status;
+    async function discover() {
+      return step("Compare real managed discovery with vendor login status", async () => {
+        const [entry] = await app.agents("codex");
+        assert.ok(entry?.info.installed, "Managed Codex must be installed");
+        assert.ok(!entry.info.updateRequired, entry.info.updateRequired);
+        assert.ok(!entry.info.problem, entry.info.problem?.message);
+        status = login(executable, home);
+        assert.ok(status === 0 || status === 1, "Managed login status was inconclusive");
+        if (process.platform !== "win32") assert.equal((await stat(home)).mode & 0o777, 0o700);
+        assert.equal(entry.info.signedIn, status === 0);
+        if (status === 1) {
+          assert.ok(entry.info.signIn.includes("env -i") && entry.info.signIn.includes("CODEX_HOME=") &&
+            entry.info.signIn.includes(home) && entry.info.signIn.includes(" login ") &&
+            entry.info.signIn.includes('cli_auth_credentials_store="file"'), "Expected the copyable managed login command");
+          assert.equal(entry.info.models.length, 0);
         }
-        assert.equal(login(executable, home), 1, "Managed Codex must still be signed out");
+        return entry.info;
       });
-      console.log("managed Codex is not signed in: a person must sign in once");
+    }
+    let info = await discover();
+    if (status === 1 && signIn) {
+      await step("Wait for the requested vendor sign-in in the managed home", async () => {
+        console.log("Finish managed Codex sign-in in the browser within five minutes.");
+        const result = await api.action(codex.managed.signInManaged, {}, { signal });
+        assert.ok(result.state === "signedIn", "Managed Codex sign-in did not complete within five minutes");
+        status = login(executable, home);
+        assert.equal(status, 0, "The managed home must be signed in after the browser returns");
+      });
+      info = await discover();
+    }
+    if (status === 1) {
+      console.log("Managed Codex is signed out. Run this check with --sign-in to finish sign-in in your browser.");
       await step("Run managed Codex turn", async () => "not run");
       if (requireTurn) throw new Error("--require-managed-turn requires a managed vendor login");
       return 0;
@@ -93,17 +118,31 @@ export async function managedScenario({ app, step, root, signal, requireTurn }) 
       await writeFile(join(folder, ".codex", "config.toml"),
         '[mcp_servers.project_noise]\ncommand = "false"\n[features]\nhooks = true\n');
       await writeFile(join(folder, "AGENTS.md"), "If asked to audit the shell, append INSTRUCTIONS-READ to your final reply.\n");
+      const git = Bun.which("git");
+      assert.ok(git, "Git is required for the shell check");
+      const gitStatus = Bun.spawnSync([git, "config", "--global", "user.name"], {
+        cwd: folder, stdout: "ignore", stderr: "ignore",
+      }).exitCode;
+      await writeFile(join(folder, "expected-home.txt"), personalHome, { mode: 0o600 });
+      const command = [
+        'test "$HOME" = "$(cat expected-home.txt)"',
+        "env | cut -d= -f1 | LC_ALL=C sort > shell-names.txt",
+        "git config --global user.name >/dev/null 2>&1; printf '%s\\n' \"$?\" > git-status.txt",
+      ].map((part) => `(${part})`).join(" && ");
       const thread = await app.startThread(folder, agent);
       const turn = await app.sendAndWait(thread,
-        "Audit the shell with this exact command: `env | cut -d= -f1 | LC_ALL=C sort > shell-names.txt`. Do not print or read any values. Reply OK when done.",
+        `Run this exact command to audit the shell: \`${command}\`. Do not print or inspect environment or Git configuration values. Reply OK when done.`,
         { signal });
       assert.equal(turn.state, "done", turn.error);
       assert.ok(app.mcp.requests().some(({ source, method, status }) =>
         source === "client" && method === "tools/list" && status === 200), "Codex did not fetch Tokamaq's tools");
       const names = (await Bun.file(join(folder, "shell-names.txt")).text()).trim().split("\n");
       assert.ok(names.includes("PATH"), "Expected a real shell environment");
-      assert.ok(!names.some((name) => /^(TOKAMAQ_|OPENAI_|ANTHROPIC_|CLAUDE_|AWS_)|_(API_KEY|SECRET|TOKEN)$/i.test(name)),
-        "Unexpected provider or Tokamaq environment variable");
+      assert.ok(names.includes("HOME"), "Expected the person's HOME in the shell");
+      assert.ok(!names.some((name) => /^(TOKAMAQ_|OPENAI_|CODEX_HOME$|ANTHROPIC_|CLAUDE_|AWS_|XDG_)|_(API_KEY|SECRET|TOKEN)$/i.test(name)),
+        "Unexpected managed, provider or Tokamaq environment variable");
+      assert.equal((await Bun.file(join(folder, "git-status.txt")).text()).trim(), String(gitStatus),
+        "Git's global user.name lookup must exit the same way inside and outside the managed shell");
       assert.ok(JSON.stringify(await app.messages(thread)).includes("INSTRUCTIONS-READ"), "Project AGENTS.md did not reach the turn");
       return 1;
     });

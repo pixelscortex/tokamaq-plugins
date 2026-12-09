@@ -7,33 +7,34 @@ import { fixtures } from "../../support/mcp-fixtures.mjs";
 import { soloApp } from "./app.mjs";
 import { runScenarios } from "./scenarios.mjs";
 import { proxyFixtures } from "./proxy-fixtures.mjs";
-import { managedApp, managedData, managedScenario } from "./managed-codex.mjs";
+import { managedApp, managedDataDirectory, managedScenario } from "./managed-codex.mjs";
 import { redact } from "./tool-activity.mjs";
 
 const full = ["smoke", "stop", "permissions", "plugin-reload", "mcp-proxy", "delegate", "managed-codex"];
 function options() {
   const { positionals, values } = parseArgs({
     args: process.argv.slice(2), allowPositionals: true,
-    options: { agent: { type: "string", default: "both" }, keep: { type: "boolean" }, "require-managed-turn": { type: "boolean" } },
+    options: { agent: { type: "string", default: "both" }, keep: { type: "boolean" }, "require-managed-turn": { type: "boolean" }, "sign-in": { type: "boolean" } },
   });
   const [scenario = "all"] = positionals;
   if (positionals.length > 1 || !["all", ...full].includes(scenario) ||
       !["claude", "codex", "both"].includes(values.agent) ||
       (["all", "delegate"].includes(scenario) && values.agent !== "both") ||
       (scenario === "managed-codex" && values.agent === "claude") ||
-      (values["require-managed-turn"] && !["all", "managed-codex"].includes(scenario))) {
-    throw new Error(`Usage: bun run test:live [all|${full.join("|")}] [--agent claude|codex|both] [--keep] [--require-managed-turn]`);
+      ((values["require-managed-turn"] || values["sign-in"]) && !["all", "managed-codex"].includes(scenario))) {
+    throw new Error(`Usage: bun run test:live [all|${full.join("|")}] [--agent claude|codex|both] [--keep] [--require-managed-turn] [--sign-in]`);
   }
   return {
     names: scenario === "all" ? full : [scenario],
     realAgents: values.agent === "both" ? ["codex", "claude"] : [values.agent],
     keep: values.keep,
     requireTurn: values["require-managed-turn"],
+    signIn: values["sign-in"],
   };
 }
 
 async function main() {
-  const { names, realAgents, keep, requireTurn } = options();
+  const { names, realAgents, keep, requireTurn, signIn } = options();
   const root = await mkdtemp(join(await realpath(tmpdir()), "tokamaq-solo-"));
   const mcpFixture = fixtures();
   const upstream = names.includes("mcp-proxy") ? proxyFixtures(join(root, "mcp-audit"), 600) : undefined;
@@ -65,7 +66,7 @@ async function main() {
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", interrupt);
   let prompts = 0;
-  let managed, managedRoot;
+  let managed, managedRoot, managedData;
   try {
     if (normal) {
       await step("Build and install plugins", () => normal.prepare());
@@ -77,10 +78,11 @@ async function main() {
     if (names.includes("managed-codex")) {
       await normal?.stopApp();
       managedRoot = normal ? await mkdtemp(join(await realpath(tmpdir()), "tokamaq-managed-")) : root;
-      managed = managedApp(managedRoot, onLog, mcpFixture.captureUrl);
+      managedData = await managedDataDirectory();
+      managed = managedApp(managedRoot, onLog, mcpFixture.captureUrl, managedData);
       await step("Build and install plugins for managed Codex", () => managed.prepare());
       await step("Start private managed Runner", () => managed.startApp());
-      prompts += await managedScenario({ app: managed, step, root: managedRoot, signal: interrupted.signal, requireTurn });
+      prompts += await managedScenario({ app: managed, step, root: managedRoot, signal: interrupted.signal, requireTurn, signIn, data: managedData });
     }
   } catch (error) {
     errors.push(error);
