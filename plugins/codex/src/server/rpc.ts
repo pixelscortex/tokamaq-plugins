@@ -39,7 +39,7 @@ export class AppServer {
   constructor(
     ctx: CallerActionContext,
     cwd?: string,
-    private readonly launch?: { args: readonly string[]; env: Readonly<Record<string, string>> },
+    private readonly launch?: { args: readonly string[]; env: Readonly<Record<string, string>>; path?: string },
     readonly path?: string,
     readonly deadline?: number,
   ) {
@@ -47,7 +47,7 @@ export class AppServer {
     // user's PATH, home, and any forwarded CODEX_HOME.
     try {
       this.#process = launch
-        ? ctx.proc(["codex", "app-server", ...launch.args], { cwd, env: launch.env })
+        ? ctx.proc([launch.path ?? "codex", "app-server", ...launch.args], { cwd, env: launch.env })
         : ctx.proc(["codex", "app-server"], cwd === undefined ? undefined : { cwd });
     } catch (cause) {
       throw failure("Codex", path, "handshake", this.#started, spawnFailure(cause, path) ?? "AgentStartFailed");
@@ -89,7 +89,7 @@ export class AppServer {
       );
       const [code, stderr] = exit && exit !== TIMED_OUT ? exit : [];
       throw failure("Codex", this.path, step, started,
-        (code === undefined ? undefined : execFailure("codex", code, stderr, this.path)) ?? "AgentStartFailed",
+        (code === undefined ? undefined : execFailure(this.launch?.path ?? "codex", code, stderr, this.path)) ?? "AgentStartFailed",
         firstLine(stderr ?? asError(cause).message, this.launch?.env));
     }
   }

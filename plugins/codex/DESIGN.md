@@ -43,6 +43,40 @@ budget. For a ChatGPT account, Codex may look up workspace routing over the
 network even though the app requests no token refresh. A routing timeout
 can be retried within that same startup budget.
 
+## Managed Codex
+
+The device can select managed Codex through its plugin action. Until the picker
+offers that choice, Codex defaults to the person's own setup. Profile turns
+keep their existing launch path. Managed Codex uses the same installed CLI
+and minimum version, with one persistent, owner-only directory per member
+on the Runner: `<app data>/managed/<member>/codex`. Version, account and
+model discovery run there. A signed-out managed client stays signed out,
+even while the personal client is signed in.
+
+Codex stores the managed login in that directory using its file credential
+store. The managed directory gets its own OS home and XDG directories. It
+does not load the person's Codex settings, skills, hooks, plugins, shell
+startup files or MCP registrations. Codex still loads project `AGENTS.md`
+and `AGENTS.override.md`. It can inspect inactive `.codex/config.toml` layers
+for diagnostics, but managed turns refuse active project configuration.
+Host skill discovery is disabled. Enterprise policy still
+applies. If it conflicts with managed isolation, discovery or the turn
+reports the conflict and tells the person what to check.
+
+Tokamaq's MCP server is the only registration on managed turns with MCP.
+When the MCP plugin is absent there are no registrations. The CLI's shell
+policy excludes the MCP bearer, caller grant, and provider keys. The CLI
+itself receives the two turn credentials so it can connect to Tokamaq.
+
+Sign-in runs the vendor's `codex login` in the same home. The vendor opens the
+browser; the caller can poll for progress while login waits. There's a
+separate device-auth option and a copyable command for a terminal on that
+Runner. Tokamaq does not handle the subscription token. Run
+`bun run test:live managed-codex --agent codex` to check a private Runner.
+The harness stores its managed home in
+`~/Library/Application Support/Tokamaq Solo Live/managed/<member>/codex`
+between runs. It prints the actual home and never signs the managed client in.
+
 ## If you change X, check Y
 
 - The icon file: ai keeps only the viewBox and path outlines and paints them
