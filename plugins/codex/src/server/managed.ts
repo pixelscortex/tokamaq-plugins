@@ -4,7 +4,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { action, TIMED_OUT, v, within, type CallerActionContext, type RunningProcess } from "@tokamaq/sdk";
 import { DISCOVERY_MS, probe, type DiscoveryLaunch } from "@tokamaq-plugin/support/agent-start";
-import { managedClient } from "@tokamaq-plugin/support/managed-client";
+import { managedClient, requireManagedPlatform } from "@tokamaq-plugin/support/managed-client";
 import { grantEnv, tokenEnv, type Session } from "@tokamaq-plugin/support/mcp";
 import { AppServer, isRecord } from "./rpc";
 
@@ -113,7 +113,8 @@ function matchesShellName(name: string, pattern: unknown) {
 
 const quote = (part: string) => "'" + part.replaceAll("'", "'\\''") + "'";
 const loginConfigArgs = loginSettings.flatMap((setting) => ["-c", setting]);
-export function managedLoginArgs(deviceAuth = true) {
+const defaultDeviceAuth = true;
+export function managedLoginArgs(deviceAuth = defaultDeviceAuth) {
   return ["login", ...loginConfigArgs, ...(deviceAuth ? ["--device-auth"] : [])] as const;
 }
 
@@ -132,7 +133,7 @@ function loginCommand(launch: DiscoveryLaunch, deviceAuth: boolean) {
 }
 
 export function managedSignInCommand(launch: DiscoveryLaunch) {
-  return loginCommand(launch, true);
+  return loginCommand(launch, defaultDeviceAuth);
 }
 
 type LoginState = { state: "starting" | "browser" | "device" | "terminal" | "signedIn"; command: string; url?: string; code?: string };
@@ -186,7 +187,8 @@ export const signInManaged = action({
   on: "caller",
   description: "Sign in with a device code by default. Set deviceAuth to false for browser sign-in, which interrupts any other Codex sign-in in progress on this computer.",
   args: { deviceAuth: v.optional(v.boolean()) },
-  async handler(ctx, { deviceAuth = true }): Promise<LoginState> {
+  async handler(ctx, { deviceAuth = defaultDeviceAuth }): Promise<LoginState> {
+    requireManagedPlatform();
     const { choice, revision } = await codexChoice(ctx);
     if (choice !== "managed") throw new Error("Select managed Codex before signing in.");
     const launch = await managedCodex(ctx, revision);

@@ -39,6 +39,10 @@ export function managedEnvironment(
 type Files = Pick<typeof import("node:fs/promises"),
   "chmod" | "lstat" | "mkdir" | "readFile" | "rename" | "stat" | "unlink" | "writeFile">;
 
+export function requireManagedPlatform(platform = process.platform) {
+  if (platform === "win32") throw new Error("Managed clients are not available on Windows yet.");
+}
+
 export function managedClient(
   cli: Cli,
   { chmod, lstat, mkdir, readFile, rename, stat, unlink, writeFile }: Files,
@@ -47,10 +51,6 @@ export function managedClient(
   platform = process.platform,
 ) {
   const idKey = (id: string) => createHash("sha256").update(id).digest("hex");
-
-  function requirePrivateHome() {
-    if (platform === "win32") throw new Error("Managed clients are not available on Windows yet.");
-  }
 
   function memberFolder(ctx: CallerActionContext) {
     const data = process.env.TOKAMAQ_APP_DATA_DIR;
@@ -94,7 +94,7 @@ export function managedClient(
 
   async function setChoice(ctx: CallerActionContext, selection: Choice) {
     const target = settingPath(ctx);
-    if (selection === "managed") requirePrivateHome();
+    if (selection === "managed") requireManagedPlatform(platform);
     if ((await choice(ctx)).choice === selection) return;
     await privateMember(ctx);
     const revision = randomUUID();
@@ -112,7 +112,7 @@ export function managedClient(
   const name = cli === "codex" ? "Codex" : "Claude";
   let executable: { search: string; path: string } | undefined;
   async function prepare(ctx: CallerActionContext, deadline?: number) {
-    requirePrivateHome();
+    requireManagedPlatform(platform);
     const member = await privateMember(ctx);
     const directory = join(member, cli);
     await privateDir(directory);
