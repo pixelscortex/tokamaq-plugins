@@ -8,7 +8,7 @@ import { until } from "../support/routing.mjs";
 import { alive } from "./code-snapshot-review-cases.mjs";
 import { createApi } from "@tokamaq/sdk";
 import { signedIn } from "./signed-in.mjs";
-import { installHookClient, prepare } from "./turn-functions.mjs";
+import { begin, finish, installHookClient, prepare } from "./turn-functions.mjs";
 import { testModules } from "../support/paths.mjs";
 import { api as code } from "../../plugins/code/src/server/_generated/api.ts";
 
@@ -151,12 +151,22 @@ async function processTreeStop() {
     await legacy.waitFor(a.folder, "process-tree.json");
     const pids = await Bun.file(join(a.folder, "process-tree.json")).json();
     assert.ok(pids.every(alive));
+    const b = await desk.action(code.worktrees.start, { folder: parent, text: "Keep this turn running" });
+    assert.ok(b?.threadId && !b.warning);
+    const { turnId: survivor } = await begin(desk, { threadId: b.threadId, messageId: b.messageId, folder: b.folder });
+    assert.ok(survivor);
+    await writeFile(join(b.folder, "tracked"), "Still running\n");
     const [turn] = await desk.query(ai.turns.list, { threadId: a.threadId });
     assert.equal(await desk.action(ai.run.stop, { turnId: turn._id }), null);
     await within((async () => {
       assert.equal((await running).state, "stopped");
       await until("worktree turn process tree exits", () => !pids.some(alive), 8_000);
     })(), "Stop worktree turn and drain processes", 8_000);
+    const [stillRunning] = await desk.query(ai.turns.list, { threadId: b.threadId });
+    assert.equal(stillRunning._id, survivor);
+    assert.equal(stillRunning.state, "running");
+    assert.equal(await finish(desk, survivor), "done");
+    assert.equal(await readFile(join(b.folder, "tracked"), "utf8"), "Still running\n");
   } finally {
     await legacy.close();
   }
