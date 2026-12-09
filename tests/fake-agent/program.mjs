@@ -12,14 +12,11 @@
 //                                optional "expect" checks a subset of the input
 //                                ("exact": true checks the entire message)
 //   {"out": <json>}              writes <json> as one line; {"$": "prompt.text"} inside
-//                                it is replaced by that value from what was read, and
-//                                {"$repeat": "ab", "times": 3} by "ababab" (long reports)
+//                                it is replaced by that value from what was read,
 //   {"sleep": 50}                waits 50 ms
 //   {"write": "file", "text": ""} writes a file under the current folder
 //   {"run": ["command", "arg"]}  runs a fixed replay command and requires exit 0
-//   {"readFile": "file", "as": "contents"} reads a UTF-8 file for later steps
 //   {"delete": "file"}           deletes a file under the current folder
-//   {"apply": "prompt.text"}     reads the CODE_SYNC_OPS JSON line and applies file edits
 //   {"gate": "go", "ms": 30000}  waits until a file named `go` exists in the current
 //                                folder; gives up after `ms` (default 60 s) with exit 124
 //   {"signals": "ignore"}        from here on ignores SIGTERM and SIGINT, like an agent
@@ -34,7 +31,7 @@
 // The program exits 0 after the last step. It also exits (code 141) when stdin
 // closes, and on SIGTERM/SIGINT unless told to ignore them, so a failed test
 // never leaves it behind.
-import { appendFile, lstat, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { execFileSync, spawn } from "node:child_process";
 import { dirname } from "node:path";
 import { createInterface } from "node:readline";
@@ -91,7 +88,6 @@ function fill(value) {
   if (Array.isArray(value)) return value.map(fill);
   if (value === null || typeof value !== "object") return value;
   if (typeof value.$ === "string") return value.$.split(".").reduce((at, key) => at?.[key], read);
-  if (typeof value.$repeat === "string") return value.$repeat.repeat(value.times);
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, fill(inner)]));
 }
 
@@ -101,45 +97,7 @@ function replayPath(path) {
   return path;
 }
 
-// Prompt-driven steps must stay in the fixture, including through symlinks.
-async function operationPath(input) {
-  const path = replayPath(input);
-  const parts = path.split("/");
-  for (let i = 0; i < parts.length; i++) {
-    if (parts[i].toLowerCase() === ".git") throw new Error("Replay cannot edit Git data");
-    const file = await lstat(parts.slice(0, i + 1).join("/")).catch((error) => {
-      if (error.code !== "ENOENT") throw error;
-    });
-    if (file?.isSymbolicLink()) throw new Error("Replay cannot follow symlinks");
-  }
-  return path;
-}
-
 const steps = {
-  async apply(step) {
-    const prompt = fill({ $: step.apply });
-    const line = prompt.split("\n").find((text) => text.startsWith("CODE_SYNC_OPS "));
-    if (!line) throw new Error("Expected a CODE_SYNC_OPS line in the prompt");
-    for (const { op, path: input, text, to, ref } of JSON.parse(line.slice("CODE_SYNC_OPS ".length))) {
-      const path = await operationPath(input);
-      if (op === "delete") await unlink(path);
-      else if (op === "rename") {
-        const target = await operationPath(to);
-        await mkdir(dirname(target), { recursive: true });
-        await rename(path, target);
-      } else if (op === "write" || op === "append") {
-        await mkdir(dirname(path), { recursive: true });
-        await (op === "write" ? writeFile : appendFile)(path, text);
-      } else if (op === "combine") {
-        const source = ref + ":" + path;
-        if (!/^refs\/tokamaq\/threads\/[\w-]+\/set-aside\/\d+$/.test(ref) ||
-            !prompt.split("\n").some((line) => line.startsWith("- ") && line.includes(JSON.stringify(source))))
-          throw new Error("Expected a set-aside note for " + source);
-        const saved = execFileSync("git", ["show", source]);
-        await appendFile(path, saved);
-      } else throw new Error("Unknown replay operation " + op);
-    }
-  },
   async read(step) {
     read[step.read] = JSON.parse(await input.next());
     if (step.expect)
@@ -160,9 +118,6 @@ const steps = {
   async run(step) {
     const [command, ...args] = step.run;
     execFileSync(command, args, { stdio: ["ignore", "ignore", "inherit"], timeout: 40_000 });
-  },
-  async readFile(step) {
-    read[step.as] = await readFile(replayPath(step.readFile), "utf8");
   },
   async delete(step) {
     await unlink(replayPath(step.delete));
