@@ -115,6 +115,11 @@ export async function managedClaudeScenario({ app, step, root, signal, requireTu
       if (requireTurn) throw new Error("--require-managed-turn requires a managed vendor login");
       return 0;
     }
+    if (!signIn && !requireTurn) {
+      console.log("Managed Claude is already signed in. Run this check with --sign-in or --require-managed-turn to send a turn.");
+      await step("Run managed Claude turn", async () => "not run");
+      return 0;
+    }
 
     return await step("Run managed Haiku turn with Tokamaq-only MCP and project CLAUDE.md", async () => {
       const agent = haikuModel(info);

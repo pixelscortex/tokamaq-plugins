@@ -124,6 +124,11 @@ export async function managedScenario({ app, step, root, signal, requireTurn, si
       if (requireTurn) throw new Error("--require-managed-turn requires a managed vendor login");
       return 0;
     }
+    if (!signIn && !requireTurn) {
+      console.log("Managed Codex is already signed in. Run this check with --sign-in or --require-managed-turn to send a turn.");
+      await step("Run managed Codex turn", async () => "not run");
+      return 0;
+    }
 
     return await step("Run cheapest managed Codex turn with a clean shell and Tokamaq-only MCP", async () => {
       assert.ok(info.models.length && info.models.every(({ id }) => /^(?:gpt-|o[134](?:-|$)|codex-)/i.test(id)),
