@@ -7,7 +7,8 @@ import { blockingProxy } from "../../plugins/agent-proxy/tests/cli-sandbox.ts";
 import { startFakeCompanies } from "../../plugins/agent-proxy/tests/fake-companies/index.ts";
 import { api } from "../../plugins/ai-profiles/src/server/_generated/api.ts";
 import { agentTurns } from "./agent-turn.mjs";
-import { build, bunPath, copySource, workspace } from "./harness.mjs";
+import { build, copySource, workspace } from "../support/harness.mjs";
+import { bunPath } from "../support/local.mjs";
 import { installAgentFixture } from "./launch-settings.mjs";
 
 const model = "claude-sonnet-4-6";

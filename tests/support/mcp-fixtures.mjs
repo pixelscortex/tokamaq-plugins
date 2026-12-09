@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { createApi } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
+import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 
 const ai = createApi("ai");
 const terminal = new Set(["done", "stopped", "failed", "interrupted"]);

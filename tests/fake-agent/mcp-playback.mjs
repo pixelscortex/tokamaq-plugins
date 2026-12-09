@@ -1,7 +1,7 @@
 import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
 import { appendFile, readFile } from "node:fs/promises";
-import { rpc } from "./mcp-fixtures.mjs";
+import { rpc } from "../support/mcp-fixtures.mjs";
 
 const args = process.argv.slice(2);
 const claude = args[0] === "-p";
@@ -53,7 +53,7 @@ async function start(prompt) {
   }
   const session = { token: token(tokamaq), grant: headers(tokamaq)["Tokamaq-Caller-Grant"] };
   const taskPrompt = prompt.match(/^TASK-PARENT (.+)$/m);
-  const childPrompt = prompt.match(/^TASK-CHILD (EDIT|HOLD|FAIL|NOOP|SECRET|PATHS|LONG)$/m);
+  const childPrompt = prompt.match(/^TASK-CHILD (EDIT|HOLD|FAIL|NOOP|SECRET)$/m);
   const replyId = randomUUID();
   const reply = (text) => {
     if (claude) send({ type: "assistant", message: { content: [{ type: "text", text }] } });
@@ -88,11 +88,6 @@ async function start(prompt) {
       const change = { id: randomUUID(), type: "fileChange", status: "completed",
         changes: [{ path: `/workspace/${secret}/notes.txt`, kind: { type: "update" }, diff: "" }] };
       notify("item/completed", { item: change });
-      return end("completed");
-    }
-    if (childPrompt[1] === "PATHS" || childPrompt[1] === "LONG") {
-      for (let i = 0; i < 53; i++) await Bun.write(`changed-${String(i).padStart(2, "0")}.txt`, "change");
-      reply(childPrompt[1] === "LONG" ? "😀".repeat(2200) : "Files changed.");
       return end("completed");
     }
     if (childPrompt[1] !== "NOOP") await appendFile("notes.txt", "DELEGATE-OK\n");

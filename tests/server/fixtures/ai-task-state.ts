@@ -23,8 +23,8 @@ export const orphan = mutation({
 });
 
 export const seedQueued = mutation({
-  args: { parentTurnId: v.id("turns"), messageId: v.string(), childThreadId: v.string(), folder: v.string() },
-  async handler(ctx, { parentTurnId, messageId, childThreadId, folder }) {
+  args: { parentTurnId: v.id("turns"), messageId: v.string(), childThreadId: v.string(), folder: v.string(), branch: v.optional(v.string()) },
+  async handler(ctx, { parentTurnId, messageId, childThreadId, folder, branch }) {
     const parent = await ctx.db.get(parentTurnId);
     if (!parent || parent.state !== "running") throw new Error("Missing test parent");
     const { turnId: childTurnId } = await queueMessage(ctx, childThreadId, messageId, {
@@ -32,7 +32,8 @@ export const seedQueued = mutation({
     }, Date.now());
     await ctx.db.insert("tasks", {
       parentTurnId, parentThreadId: parent.threadId, childThreadId, childTurnId, owner: parent.sender.id,
-      workspace: "shared", folder, access: parent.access, agent: parent.agent, depth: 1, state: "starting",
+      workspace: branch ? "worktree" : "shared", folder, ...(branch && { branch }),
+      access: parent.access, agent: parent.agent, depth: 1, state: "starting",
       createdAt: Date.now(),
     });
     return childTurnId;

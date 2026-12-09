@@ -378,3 +378,26 @@ test("launch redaction preserves ordinary settings and session ids", () => {
   expect(text.mock.calls.flat().join("")).toBe(`${reply} [redacted] [redacted]`);
   expect(sessionChanged).toHaveBeenCalledWith("session-1-true");
 });
+
+test("turn credentials are redacted across split reports and hidden in step keys", () => {
+  const token = "a".repeat(64), grant = "b".repeat(64);
+  const text = vi.fn(), tool = vi.fn();
+  const output = privateReports({
+    text, tool, sessionChanged: vi.fn(), thinking: vi.fn(), plan: vi.fn(),
+    tasks: vi.fn(), helper: vi.fn(), usage: vi.fn(),
+  }, { token, grant, url: "http://127.0.0.1:1234/", tools: [] });
+  const title = `/workspace/${token}/notes.txt`;
+  output.reports.text(`Public ${token.slice(0, 20)}`);
+  output.reports.text(token.slice(20) + " reply.");
+  output.reports.tool({ id: title, title, kind: "edit", state: "done", detail: grant });
+  output.finish();
+  expect(text.mock.calls.flat().join("")).toBe("Public [redacted] reply.");
+  expect(tool).toHaveBeenCalledWith({
+    id: expect.stringMatching(/^[a-f0-9]{64}$/),
+    title: "/workspace/[redacted]/notes.txt",
+    kind: "edit", state: "done", detail: "[redacted]",
+  });
+  const encoded = JSON.stringify([text.mock.calls, tool.mock.calls]);
+  expect(encoded).not.toContain(token);
+  expect(encoded).not.toContain(grant);
+});

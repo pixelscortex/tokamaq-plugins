@@ -3,7 +3,7 @@ import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { FORCE_DRAIN_MS, STOP_GRACE_MS } from "../../../plugins/ai/src/shared/turn-timing.ts";
 import { agentTurns } from "../../fake-agent/agent-turn.mjs";
-import { within } from "../../fake-agent/harness.mjs";
+import { within } from "../../support/harness.mjs";
 import { editBundle, until } from "../../support/routing.mjs";
 
 const unknown = "@unknown-report";

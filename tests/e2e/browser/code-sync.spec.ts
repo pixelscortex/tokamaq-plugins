@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { api as chat } from "../../../plugins/chat/src/server/_generated/api";
 import { api as sync } from "../../../plugins/code-sync/src/server/_generated/api";
-import { connect as connectClient, signInMember, signInMemberDevice } from "../../fake-agent/harness.mjs";
+import { connect as connectClient, signInMember, signInMemberDevice } from "../../support/harness.mjs";
 import { startHostedFixture } from "../hosted-fixture";
 import { pickAgentOption } from "./agent-picker";
 import { asDesktop } from "./desktop";

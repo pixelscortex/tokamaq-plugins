@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { chmod, cp, mkdir, mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentHarness, build, within, workspace } from "../fake-agent/harness.mjs";
+import { agentHarness } from "../fake-agent/harness.mjs";
+import { build, within, workspace } from "../support/harness.mjs";
 
 // What a turn changed, as `code`'s local part reads it from Git for the change
 // card, the review panel and the branch chip. Expected values come from the

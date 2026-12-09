@@ -2,14 +2,14 @@ import { testTemp } from "../support/paths.mjs";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { connect, within } from "../fake-agent/harness.mjs";
+import { connect, within } from "../support/harness.mjs";
 import { agentTurns } from "../fake-agent/agent-turn.mjs";
-import { startRunner } from "../fake-agent/start-runner.ts";
+import { startRunner } from "../support/start-runner.ts";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { channelFixtures, checkSkew, exerciseChannels } from "./support/agent-channel.mjs";
 import { prepareReplayAgents } from "./support/agents.mjs";
 import { editBundle, inspectHosts, reload, until } from "../support/routing.mjs";
-import { cleanScratch } from "./support/scratch.mjs";
+import { cleanScratch } from "../support/scratch.mjs";
 
 const scratch = await mkdtemp(join(testTemp, "agent-routing-"));
 const helloClaude = "Remember the code word TIDAL. Reply only: Hello Tokamaq.";

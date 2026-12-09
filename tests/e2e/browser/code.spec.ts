@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { createApi, type FunctionReference } from "../../../node_modules/@tokamaq/sdk/src/index";
 import type { TurnView } from "../../../plugins/ai/src/server/_functions";
-import { connect } from "../../fake-agent/harness.mjs";
+import { connect } from "../../support/harness.mjs";
 import { startHostedFixture } from "../hosted-fixture";
 import { pickAgentOption } from "./agent-picker";
 import { asDesktop } from "./desktop";

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { within } from "../fake-agent/harness.mjs";
+import { within } from "./harness.mjs";
 
 const hash = (code) => createHash("sha256").update(code).digest("hex");
 

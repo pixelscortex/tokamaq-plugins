@@ -12,7 +12,7 @@
     "test:server": "bun scripts/suites.ts server",
     "test:e2e": "bun scripts/suites.ts browser",
     "test:all": "bun scripts/suites.ts all",
-    "solo:live": "bun tests/runner/solo/main.mjs",
+    "test:live": "bun tests/runner/solo/main.mjs",
     "test:suite": "bun scripts/suites.ts"
   }
 }

@@ -7,15 +7,17 @@ import { cp, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/p
 import { delimiter, join } from "node:path";
 import { homedir } from "node:os";
 import { agentTurns, stopBeforePrompt } from "../../../tests/fake-agent/agent-turn.mjs";
-import { agentHarness, build, bunPath, connect, within, workspace } from "../../../tests/fake-agent/harness.mjs";
+import { agentHarness } from "../../../tests/fake-agent/harness.mjs";
+import { build, connect, within, workspace } from "../../../tests/support/harness.mjs";
+import { bunPath } from "../../../tests/support/local.mjs";
 import {
   CODEX_PERSONAL_ENV,
   inheritPersonalEnv,
   installLaunchHook,
   LAUNCH_VALUE,
 } from "../../../tests/fake-agent/launch-settings.mjs";
-import { startRunner } from "../../../tests/fake-agent/local.mjs";
-import { scanReplays } from "../../../tests/fake-agent/replay-privacy.mjs";
+import { startRunner } from "../../../tests/support/local.mjs";
+import { scanReplays } from "../../../tests/support/privacy.mjs";
 
 const real = process.argv[3] === "--real" && !process.env.CI;
 if (process.argv[3] && !real) throw new Error("Real Codex tests run locally with --real only.");

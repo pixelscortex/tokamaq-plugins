@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { connect, watchQuery } from "../fake-agent/harness.mjs";
-import { startRunner } from "../fake-agent/start-runner.ts";
+import { connect, watchQuery } from "../support/harness.mjs";
+import { startRunner } from "../support/start-runner.ts";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { prepareReplayAgents } from "./support/agents.mjs";
-import { cleanScratch } from "./support/scratch.mjs";
+import { cleanScratch } from "../support/scratch.mjs";
 
 const [path, mode] = process.argv.slice(2);
 assert.ok(path && (mode === undefined || mode === "--real"), "Pass a Runner path and optionally --real");

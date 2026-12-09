@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApi, TokamaqClient, WebSocketTransport } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { LocalFunctions } from "../../node_modules/@tokamaq/runtime/js/local.ts";
-import { startRunner } from "./start-runner.ts";
+import { startRunner } from "../support/start-runner.ts";
 
 const probe = createApi("no-bun-action");
 const chat = createApi("chat");

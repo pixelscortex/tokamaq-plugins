@@ -2,12 +2,12 @@ import { spawnSync } from "node:child_process";
 import { constants } from "node:fs";
 import { access, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { testModules, workspace } from "../../support/paths.mjs";
+import { testModules, workspace } from "./paths.mjs";
 
 export async function runnerBinaries({ pluginReload }) {
   const linked = resolve(await realpath(join(testModules, "@tokamaq/sdk")), "../..");
   const checkout = process.env.TOKAMAQ_DIR ? await realpath(resolve(process.env.TOKAMAQ_DIR)) : linked;
-  if (linked !== checkout) throw new Error("Run ./setup.sh with the same TOKAMAQ_DIR before running solo:live.");
+  if (linked !== checkout) throw new Error("Run ./setup.sh with the same TOKAMAQ_DIR before running test:live.");
   if (process.env.TOKAMAQ_TEST_RUNNER_BIN) {
     const runner = process.env.TOKAMAQ_TEST_RUNNER_BIN;
     const server = process.env.TOKAMAQ_TEST_SERVER_BIN;

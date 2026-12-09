@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { toCatalog } from "../../plugins/mcp/src/server/catalog.ts";
 import { excludedFunction } from "../../plugins/mcp/src/server/excluded-functions.ts";
-import { soloApp } from "../runner/solo/app.mjs";
+import { playbackApp } from "./playback-app.mjs";
 import { redact } from "../runner/solo/tool-activity.mjs";
-import { fixtures, rpc } from "../runner/solo/mcp-fixtures.mjs";
+import { fixtures, rpc } from "../support/mcp-fixtures.mjs";
 
 const mcp = createApi("mcp");
 const chat = createApi("chat");
@@ -14,7 +14,7 @@ const ai = createApi("ai");
 const root = process.env.TOKAMAQ_TEST_TEMP;
 const fixture = fixtures();
 const diagnostics = [];
-const app = soloApp(root, [], (line) => {
+const app = playbackApp(root, (line) => {
   if (/^(?:HTTP action for mcp:|Plugin mcp |MCP unavailable:|.*No MCP environment at CLI startup)/.test(line))
     diagnostics.push(redact(line));
 }, { mcpFixture: fixture.captureUrl });

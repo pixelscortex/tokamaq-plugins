@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { authCaller, createApi, isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { PACK_MAX_BYTES, packPath, packPrefix } from "../../plugins/code-sync/src/pack.ts";
 import { watchVersions } from "../../plugins/code-sync/src/client/lib/catch-up.ts";
-import { agentHarness, build, copySource, workspace } from "../fake-agent/harness.mjs";
+import { agentHarness } from "../fake-agent/harness.mjs";
+import { build, copySource, workspace } from "../support/harness.mjs";
 
 const h = await agentHarness({ binary: process.argv[2], name: "code-sync" });
 const { ai, chat } = h.api;

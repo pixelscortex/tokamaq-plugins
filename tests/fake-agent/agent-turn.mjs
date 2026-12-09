@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { watchQuery, within } from "./harness.mjs";
+import { watchQuery, within } from "../support/harness.mjs";
 
 /** Send through chat, run the installed agent through ai, and read what the window sees. */
 export function agentTurns({ h, client, agent, model, effort, timeout }) {

@@ -51,7 +51,7 @@ keeping its `factory.ts` link, and change its id and name in `plugin.ts` and
 `agent.ts`); tests find agents by id, never by count.
 
 Before committing a recording, replace personal data with neutral examples and
-run `proto run bun -- tests/fake-agent/replay-privacy.mjs`. Both agent suites use
+run `proto run bun -- tests/support/privacy.mjs`. Both agent suites use
 this scanner. Run without arguments (as CI's lint step does), it also checks
 every tracked or new text file (tests, fixtures, docs) for the local login,
 the home folder and the private words; lockfiles and three existing app names

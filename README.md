@@ -121,59 +121,22 @@ use prebuilt cloud binaries. Run the measurements by name; they do not run in
 
 ### Solo live tests
 
-After setup, run a private desktop Runner on loopback with a temporary store,
-plugin builds, and a one-commit Git repository. The default uses the replay
-agent, with no account or API calls.
+After setup, run the signed-in Claude Code and Codex CLIs against a private
+macOS desktop Runner. The suite picks inexpensive models and runs serially.
+Offline suites do not contact these CLIs.
 
 ```sh
-bun run solo:live smoke
-bun run solo:live restart
-bun run solo:live stop
-bun run solo:live gate
-bun run solo:live plugin-reload
-bun run solo:live plugin-reload --real both
-bun run solo:live smoke --real codex   # or claude
-bun run solo:live smoke --real both
-bun run solo:live gate --real both
-bun run solo:live gate --real both --reverse
-bun run solo:live smoke --keep
+bun run test:live
+bun run test:live stop --agent claude
+bun run test:live smoke --keep
 ```
 
-`smoke` checks that the turn finished, the agent added `SOLO-OK` to `notes.txt`,
-and Code lists the edit. `restart` repeats smoke with the replay agent and
-checks the thread, messages and change after reopening the same store. `stop`
-runs two replay turns in the same repository, stops the one that has a child
-and grandchild, and checks that the other turn still finishes and writes its
-edit. If the first turn ignores Stop, the harness requests Force stop after
-the app's deadline. `gate` starts two threads through Chat's default worktree
-hook, stops A and checks its process tree is gone within eight seconds, and
-verifies B can finish and run again after a restart. It also checks each turn's
-patch, the untouched parent checkout, and the notice when deleting dirty B.
-The evidence includes both worktree paths, branches, and final file contents.
-With `--real both`, Codex runs A and Claude runs B; the gate waits for A to
-launch `sleep 300` before starting B. Add `--reverse` to swap the two CLIs.
-
-`plugin-reload` needs core [PR #377](https://github.com/pixelscortex/tokamak/pull/377).
-It uses an empty folder directly. The agent scaffolds and loads `abc`, the
-harness checks that a syntax error and an unversioned permission change leave
-the installed build working, then restarts the Runner. The agent fixes the
-source and the restored query subscription updates without another restart.
-The evidence includes PIDs, revision hashes, problem diagnostics and query
-results. The harness checks the agent's loader exit and success line against
-the private Runner's catalog before calling `abc/hello:ping`. A failed real
-turn step lists its tools, commands and exit codes, recognized output tails,
-plugin files and catalog functions. `--real both` runs the whole scenario
-once per CLI with separate private Runners.
-
-Real mode uses the signed-in CLIs on macOS and requires a model on the harness's
-inexpensive allowlist. It may incur provider charges. The CLI can write in its
-fixture or worktree, its scratch state, and its temporary directory. Runner
-diagnostics print only recognized status events. Other error text is scrubbed
-for common credential formats and field names, but redaction
-cannot recognize arbitrary secrets. A failed real agent step also prints the
-names of variables passed to the CLI. Use `--keep` to save the scratch folder
-for inspection. The temporary link to the Codex sign-in file is removed even
-when keeping the folder.
+The full run checks edits and Code diffs, Stop and descendant processes,
+Ask first approvals, plugin loading and MCP calls on both revisions, OAuth
+proxy calls, credential isolation, delegation in both directions, and state
+after restart. It prints a step table and how many prompts reached the CLIs.
+An unavailable login or failed assertion exits nonzero. Use `--keep` to retain
+the private Runner's files; the temporary Codex login link is always removed.
 
 ### Browser suite
 
