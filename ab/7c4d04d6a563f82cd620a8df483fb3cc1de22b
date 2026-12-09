@@ -1,0 +1,28 @@
+plugins/codex/src/server/info.ts
+  s_a9f401db699793::t_b6759820400de4 38
+plugins/codex/src/server/managed.ts
+  s_a9f401db699793::t_b6759820400de4 26-38,42,46,49,54,68-69,85-88,90-92,94,147-148,155
+  s_a9f401db699793::t_93420dcb51b597 23-25
+plugins/codex/src/server/turn.ts
+  s_a9f401db699793::t_b6759820400de4 42
+deps/plugin-support/managed-client.ts
+  s_a9f401db699793::t_98a8d819300b94 10
+plugins/codex/tests/managed-client.test.ts
+  s_a9f401db699793::t_099247725d9cc3 14,23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ab7c4d04d6a563f82cd620a8df483fb3cc1de22b",
+  "prompts": {},
+  "sessions": {
+    "s_a9f401db699793": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258af-0b28-7f71-ba87-3074a4b2f30d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
