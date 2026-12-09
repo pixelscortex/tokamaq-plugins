@@ -103,6 +103,8 @@ export interface Agent {
   start(run: Run): Promise<TurnResult>;
   /** Switches this device between Tokamaq's managed folder and the person's own CLI setup. */
   setClient?(options: { client: ClientChoice; onlyIfMissing?: boolean }): Promise<{ client: ClientChoice; home?: string }>;
+  /** Prepares a missing managed CLI copy before the turn start-up clock begins. */
+  prepareManaged?(options: Record<string, never>): Promise<void>;
   /** Starts the vendor's own sign-in inside the managed folder. */
   signInManaged?(options: Record<string, never>): Promise<ManagedSignInState>;
   /** Reads the in-progress managed sign-in instructions (e.g. device address and code). */

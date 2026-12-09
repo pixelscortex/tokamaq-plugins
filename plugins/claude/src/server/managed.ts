@@ -44,6 +44,13 @@ export function claudeNeedsDownload() {
   return claudeClient().needsDownload();
 }
 
+export async function prepareManagedClaude(ctx: CallerActionContext): Promise<void> {
+  const { choice, revision } = await claudeChoice(ctx);
+  if (choice === "managed" && await claudeNeedsDownload()) {
+    await managedClaude(ctx, revision);
+  }
+}
+
 const generations = new Map<string, string>();
 export const managedClaudeArgs = ["--setting-sources", "project", "--no-chrome"] as const;
 

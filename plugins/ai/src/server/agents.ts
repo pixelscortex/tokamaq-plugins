@@ -146,3 +146,46 @@ export async function infoOf(
     }),
   );
 }
+
+/**
+ * Awaits missing managed-client preparation before starting the turn's
+ * discovery and launch clock, while still letting Stop abort immediately.
+ */
+export async function discoverForTurn(
+  ctx: CallerActionContext,
+  provider: Agent,
+  discovery: AbortController,
+  startupMs: number,
+  launchSettings?: LaunchSettings,
+): Promise<{ info: Info; startupDeadline: number }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slowStart = () => new Error(`${provider.name} is slow to start. Try again.`);
+  const aborted = new Promise<never>((_, reject) => {
+    if (discovery.signal.aborted) reject(slowStart());
+    else discovery.signal.addEventListener("abort", () => reject(slowStart()), { once: true });
+  });
+  void aborted.catch(() => {});
+  try {
+    if (!launchSettings) {
+      await Promise.race([
+        aborted,
+        (async () => {
+          await ensureDefaultClient(ctx, provider);
+          if (provider.prepareManaged) await provider.prepareManaged({});
+        })(),
+      ]);
+    }
+    const startupDeadline = Date.now() + startupMs;
+    timer = setTimeout(() => {
+      console.warn(`[agent startup] ${provider.name}: discovery; ${startupMs} ms; program "(not resolved on PATH)"; SlowToStart`);
+      discovery.abort();
+    }, startupMs);
+    const info = await Promise.race([
+      aborted,
+      infoOf(provider, true, launchSettings, startupDeadline),
+    ]);
+    return { info, startupDeadline };
+  } finally {
+    clearTimeout(timer);
+  }
+}

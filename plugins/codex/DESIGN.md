@@ -127,9 +127,9 @@ or any token.
 - Codex is the agent that offers Mode; a new mode adds a menu item, a
   removed one hides the picker when none are left.
 - Plan mode's proposed plan is drawn by ai's plan card (`ui/reply-cards.tsx`).
-- `client` on `Info` and the `setClient` / `signInManaged` / `managedSignInStatus`
-  contract methods drive ai's picker setup row, `managed` tag, and device sign-in
-  instructions (`plugins/ai/src/client/ui/agent-picker.tsx`).
+- `client` on `Info` and the `setClient` / `prepareManaged` / `signInManaged` / `managedSignInStatus`
+  contract methods drive ai's picker setup row, `managed` tag, pre-clock download preparation,
+  and device sign-in instructions (`plugins/ai/src/client/ui/agent-picker.tsx`, `plugins/ai/src/server/agents.ts`).
 
 ## Primitives used
 

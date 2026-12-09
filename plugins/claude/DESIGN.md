@@ -110,8 +110,8 @@ and project `CLAUDE.md`.
   (`modelLabel`), so "Claude Opus 5.5" shows as "Opus 5.5".
 - Offering a picker list (speeds, efforts) makes that picker appear in the
   agent row; an empty list hides it. The row's width changes with it.
-- `client` on `Info` and the `setClient` / `signInManaged` contract methods
-  drive ai's picker setup row, `managed` tag, and Sign-in row (`plugins/ai/src/client/ui/agent-picker.tsx`).
+- `client` on `Info` and the `setClient` / `prepareManaged` / `signInManaged` contract methods
+  drive ai's picker setup row, `managed` tag, pre-clock download preparation, and Sign-in row (`plugins/ai/src/client/ui/agent-picker.tsx`, `plugins/ai/src/server/agents.ts`).
 
 ## Primitives used
 

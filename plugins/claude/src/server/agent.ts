@@ -8,7 +8,7 @@ import {
 } from "@tokamaq-plugin/support/agent-start";
 import { action, provide, type CallerActionContext } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
-import { applyClaudeClient, claudeChoice, claudeNeedsDownload, managedClaude, managedSignInCommand, startClaudeSignIn } from "./managed";
+import { applyClaudeClient, claudeChoice, claudeNeedsDownload, managedClaude, managedSignInCommand, prepareManagedClaude, startClaudeSignIn } from "./managed";
 import { killAfter, minimumVersion, open, parse, parseVersion, signedIn, speeds, streamArgs } from "./wire";
 import { turn } from "./turn";
 import * as mcpFiles from "./mcp-files";
@@ -191,9 +191,13 @@ const setClient = action({
   handler: (ctx, { client, onlyIfMissing }: { client: ai.ClientChoice; onlyIfMissing?: boolean }) =>
     applyClaudeClient(ctx, client, onlyIfMissing),
 });
+const prepareManaged = action({
+  on: "caller",
+  handler: (ctx) => prepareManagedClaude(ctx),
+});
 const signInManaged = action({
   on: "caller",
   handler: (ctx) => startClaudeSignIn(ctx),
 });
 
-export default provide(ai.agent, { id: "claude", name: "Claude", icon, info, start, setClient, signInManaged });
+export default provide(ai.agent, { id: "claude", name: "Claude", icon, info, start, setClient, prepareManaged, signInManaged });

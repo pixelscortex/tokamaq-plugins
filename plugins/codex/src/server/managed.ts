@@ -46,6 +46,12 @@ export function codexChoice(ctx: CallerActionContext) {
 export function codexNeedsDownload() {
   return codexClient().needsDownload();
 }
+export async function prepareManagedCodex(ctx: CallerActionContext): Promise<void> {
+  const { choice, revision } = await codexChoice(ctx);
+  if (choice === "managed" && await codexNeedsDownload()) {
+    await managedCodex(ctx, revision);
+  }
+}
 const generations = new Map<string, string>();
 const credentialStore = 'cli_auth_credentials_store="file"';
 const chatgptBaseUrl = "https://chatgpt.com/backend-api/";
