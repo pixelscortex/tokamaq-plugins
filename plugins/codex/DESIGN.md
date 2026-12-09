@@ -55,7 +55,10 @@ path. "My own setup" still uses the person's installed `codex`.
 Managed Codex fetches its own pinned copy of the Codex CLI from OpenAI's
 GitHub releases (`openai/codex`) and never falls back to a `codex` on `PATH`.
 The binary is kept at `<app data>/managed/bin/codex/<version>/codex`, shared
-by all members on the device. The first time managed Codex is prepared and
+by all members on the device. When that file is missing, general agent discovery
+returns a selectable Codex row immediately without downloading so other agents
+are not blocked; the download starts when the person signs in to or targets
+managed Codex. The first time managed Codex is prepared and
 that file is missing, Tokamaq downloads the platform archive to a temporary
 file in that folder, verifies its pinned SHA-256 digest, unpacks it with
 `tar`, marks it executable, and renames it into place; a wrong digest deletes

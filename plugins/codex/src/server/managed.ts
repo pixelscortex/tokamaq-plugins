@@ -43,6 +43,9 @@ function codexClient() {
 export function codexChoice(ctx: CallerActionContext) {
   return codexClient().choice(ctx);
 }
+export function codexNeedsDownload() {
+  return codexClient().needsDownload();
+}
 const generations = new Map<string, string>();
 const credentialStore = 'cli_auth_credentials_store="file"';
 const chatgptBaseUrl = "https://chatgpt.com/backend-api/";
@@ -209,9 +212,9 @@ export const setClient = action({
 });
 
 export async function readCodexSignInStatus(ctx: CallerActionContext): Promise<LoginState | null> {
-  const { choice, revision } = await codexChoice(ctx);
+  const { choice } = await codexChoice(ctx);
   if (choice !== "managed") return null;
-  return logins.get((await managedCodex(ctx, revision)).cwd) ?? null;
+  return logins.get(codexClient().home(ctx)) ?? null;
 }
 
 export const managedSignInStatus = action({

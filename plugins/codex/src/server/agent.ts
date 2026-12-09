@@ -5,7 +5,7 @@ import { withAgentLaunch } from "@tokamaq/sdk/agent-launch";
 import { action, provide } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
 import { interruptibleLaunch, locate } from "@tokamaq-plugin/support/agent-start";
-import { applyCodexClient, codexChoice, managedCodex, readCodexSignInStatus, startCodexSignIn } from "./managed";
+import { applyCodexClient, codexChoice, codexNeedsDownload, managedCodex, readCodexSignInStatus, startCodexSignIn } from "./managed";
 import { readCodexInfo } from "./info";
 import { codexTurn } from "./turn";
 // The agent's mark, vendored from LobeHub icons (MIT; see icons/LICENSE.md).
@@ -20,6 +20,23 @@ const info = action({
     if (launchSettings)
       return readCodexInfo(ctx, opts, (fn) => withAgentLaunch(launchSettings, "codex", ({ env }) => fn(env)));
     const { choice, revision } = await codexChoice(ctx);
+    if (
+      choice === "managed" &&
+      opts.startupDeadline === undefined &&
+      opts.setupDeadline === undefined &&
+      await codexNeedsDownload()
+    ) {
+      return {
+        installed: true,
+        signedIn: false,
+        client: "managed",
+        install: "",
+        signIn: "",
+        models: [],
+        modes: [],
+        speeds: [],
+      };
+    }
     const answer = await readCodexInfo(ctx, { ...opts, choiceRevision: revision }, undefined,
       choice === "managed" ? (deadline) => managedCodex(ctx, revision, deadline) : undefined);
     return process.env.TOKAMAQ_APP_DATA_DIR && process.platform !== "win32"

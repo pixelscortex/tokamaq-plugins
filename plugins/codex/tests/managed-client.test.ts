@@ -314,11 +314,115 @@ test.skipIf(process.platform === "win32")("pinned standalone executable works wi
     fetch: (async () => new Response(bytes, { status: 200 })) as typeof fetch,
   });
   try {
+    expect(await client.needsDownload()).toBe(true);
     const result = await client.prepare(caller("member"));
+    expect(await client.needsDownload()).toBe(false);
     const expected = path.join(root, "managed", "bin", "claude", "1.0.0", "claude");
     expect(result.path).toBe(expected);
     expect(await fs.readFile(expected, "utf8")).toBe("standalone-payload\n");
     expect((await fs.stat(expected)).mode & 0o111).not.toBe(0);
+  } finally {
+    restore("TOKAMAQ_APP_DATA_DIR", previous);
+    await emptyDir(root);
+  }
+});
+
+test.skipIf(process.platform === "win32")("pinned download resets stall timer on chunks and aborts only when stalled", async () => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), "managed-stall-"));
+  const previous = process.env.TOKAMAQ_APP_DATA_DIR;
+  process.env.TOKAMAQ_APP_DATA_DIR = root;
+  const chunks = ["part-1-", "part-2-", "part-3-", "part-4"].map((s) => new TextEncoder().encode(s));
+  const full = Buffer.concat(chunks);
+  const digest = crypto.createHash("sha256").update(full).digest("hex");
+  const key = `${process.platform}-${process.arch}`;
+  const release: PinnedRelease = {
+    version: "1.0.0",
+    sha256: digest,
+    address: "https://downloads.example/slow",
+  };
+  const slowClient = managedClient("codex", fs, path, crypto, process.platform, {
+    pinned: { [key]: release },
+    downloadStallMs: 80,
+    fetch: (async (_url: string | URL | Request, init?: RequestInit) => {
+      const signal = init?.signal;
+      const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          for (const chunk of chunks) {
+            await new Promise((resolve) => setTimeout(resolve, 35));
+            if (signal?.aborted) {
+              controller.error(new Error("aborted"));
+              return;
+            }
+            controller.enqueue(chunk);
+          }
+          controller.close();
+        },
+      });
+      return new Response(body, { status: 200 });
+    }) as typeof fetch,
+  });
+
+  const stalledClient = managedClient("codex", fs, path, crypto, process.platform, {
+    pinned: { [key]: { ...release, version: "1.0.1" } },
+    downloadStallMs: 50,
+    fetch: (async (_url: string | URL | Request, init?: RequestInit) => {
+      const signal = init?.signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal?.addEventListener("abort", () => controller.error(new Error("stalled")), { once: true });
+        },
+      });
+      return new Response(body, { status: 200 });
+    }) as typeof fetch,
+  });
+
+  try {
+    // 4 chunks * 35ms = 140ms > 80ms stall timeout, yet succeeds because chunks keep arriving.
+    const result = await slowClient.prepare(caller("member"));
+    expect(await fs.readFile(result.path, "utf8")).toBe("part-1-part-2-part-3-part-4");
+
+    await expect(stalledClient.prepare(caller("member"))).rejects.toMatchObject({
+      kind: "AgentStartFailed",
+      message: expect.stringContaining("Check your internet connection"),
+    });
+  } finally {
+    restore("TOKAMAQ_APP_DATA_DIR", previous);
+    await emptyDir(root);
+  }
+});
+
+test.skipIf(process.platform === "win32")("pinned download reports ENOSPC as disk space instead of network failure", async () => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), "managed-enospc-"));
+  const previous = process.env.TOKAMAQ_APP_DATA_DIR;
+  process.env.TOKAMAQ_APP_DATA_DIR = root;
+  const key = `${process.platform}-${process.arch}`;
+  const enospc = Object.assign(new Error("no space left on device"), { code: "ENOSPC" });
+  const client = managedClient("codex", {
+    ...fs,
+    open: (async (target: string, flags: string, mode?: number) => {
+      const handle = await fs.open(target, flags, mode);
+      return {
+        write: async () => { throw enospc; },
+        close: () => handle.close(),
+      } as unknown as Awaited<ReturnType<typeof fs.open>>;
+    }) as typeof fs.open,
+  }, path, crypto, process.platform, {
+    pinned: {
+      [key]: {
+        version: "1.0.0",
+        sha256: "0".repeat(64),
+        address: "https://downloads.example/codex",
+      },
+    },
+    fetch: (async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 })) as typeof fetch,
+  });
+
+  try {
+    await expect(client.prepare(caller("member"))).rejects.toMatchObject({
+      kind: "AgentStartFailed",
+      retryable: true,
+      message: expect.stringContaining("Free up disk space"),
+    });
   } finally {
     restore("TOKAMAQ_APP_DATA_DIR", previous);
     await emptyDir(root);

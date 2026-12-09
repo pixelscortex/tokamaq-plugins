@@ -51,10 +51,15 @@ export type ManagedClientOptions = {
   readonly arch?: string;
   readonly pinned?: Readonly<Record<string, PinnedRelease>>;
   readonly fetch?: typeof globalThis.fetch;
+  readonly downloadStallMs?: number;
 };
 
-const DOWNLOAD_MS = 5 * 60_000;
+const DOWNLOAD_STALL_MS = 60_000;
 const UNPACK_MS = 60_000;
+
+function isNoSpace(error: unknown) {
+  return (error as { code?: string } | null)?.code === "ENOSPC";
+}
 
 export function requireManagedPlatform(platform = process.platform) {
   if (platform === "win32") throw new Error("Managed clients are not available on Windows yet.");
@@ -77,6 +82,7 @@ export function managedClient(
   const arch = options?.arch ?? process.arch;
   const pinned = options?.pinned;
   const fetchImpl = options?.fetch ?? globalThis.fetch;
+  const downloadStallMs = options?.downloadStallMs ?? DOWNLOAD_STALL_MS;
   const idKey = (id: string) => createHash("sha256").update(id).digest("hex");
 
   function dataFolder() {
@@ -172,7 +178,18 @@ export function managedClient(
     const archive = join(versionDir, `.${cli}.${token}.tmp`);
     const extractDir = release.entry ? join(versionDir, `.${cli}.${token}.extract`) : undefined;
     const controller = new AbortController();
-    const downloadTimer = setTimeout(() => controller.abort(), DOWNLOAD_MS);
+    let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearStall = () => {
+      if (stallTimer !== undefined) {
+        clearTimeout(stallTimer);
+        stallTimer = undefined;
+      }
+    };
+    const resetStall = () => {
+      clearStall();
+      stallTimer = setTimeout(() => controller.abort(), downloadStallMs);
+    };
+    resetStall();
     try {
       let response: Response;
       try {
@@ -181,19 +198,30 @@ export function managedClient(
         throw failure(name, target, "find program", started, "AgentStartFailed",
           `Could not download managed ${name}. Check your internet connection`);
       }
+      resetStall();
       if (!response.ok || !response.body) {
         throw failure(name, target, "find program", started, "AgentStartFailed",
           `Could not download managed ${name} (HTTP ${response.status})`);
       }
 
       const hash = createHash("sha256");
-      const handle = await open(archive, "wx", 0o600);
+      let handle: Awaited<ReturnType<Files["open"]>>;
+      try {
+        handle = await open(archive, "wx", 0o600);
+      } catch (error) {
+        if (isNoSpace(error)) {
+          throw failure(name, target, "find program", started, "AgentStartFailed",
+            `Could not save managed ${name}. Free up disk space`);
+        }
+        throw error;
+      }
       try {
         const reader = response.body.getReader();
         try {
           for (;;) {
             const { done, value } = await reader.read();
             if (done) break;
+            resetStall();
             hash.update(value);
             let offset = 0;
             while (offset < value.byteLength) {
@@ -205,10 +233,15 @@ export function managedClient(
         } finally {
           reader.releaseLock();
         }
-      } catch {
+      } catch (error) {
+        if (isNoSpace(error)) {
+          throw failure(name, target, "find program", started, "AgentStartFailed",
+            `Could not save managed ${name}. Free up disk space`);
+        }
         throw failure(name, target, "find program", started, "AgentStartFailed",
           `Could not download managed ${name}. Check your internet connection`);
       } finally {
+        clearStall();
         await handle.close();
       }
 
@@ -242,7 +275,7 @@ export function managedClient(
       }
       return target;
     } finally {
-      clearTimeout(downloadTimer);
+      clearStall();
       await unlink(archive).catch(() => {});
       if (extractDir && release.entry) {
         await unlink(join(extractDir, release.entry)).catch(() => {});
@@ -294,5 +327,12 @@ export function managedClient(
     executable = { search, path };
     return { directory, env, path };
   }
-  return { choice, setChoice, prepare, home };
+  async function needsDownload(): Promise<boolean> {
+    if (!pinned || !process.env.TOKAMAQ_APP_DATA_DIR || platform === "win32") return false;
+    const release = pinned[`${platform}-${arch}`];
+    if (!release) return false;
+    return !(await isExecutable(join(dataFolder(), "managed", "bin", cli, release.version, cli)));
+  }
+
+  return { choice, setChoice, prepare, home, needsDownload };
 }
