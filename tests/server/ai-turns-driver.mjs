@@ -1192,7 +1192,11 @@ async function memberSignsInAndRuns(address) {
   assert.equal((await retry).state, "done");
   // A turn with tool steps, so deleting the thread has steps to remove.
   await h.gate(folder, "go");
-  assert.equal((await run(await post("Show the work"), "work")).state, "done");
+  const reported = await run(await post("Show the work"), "work");
+  assert.equal(reported.state, "done");
+  const { steps } = await observer.query(ai.turns.steps, { turnId: reported.turnId });
+  assert.equal(steps.length, 5);
+  for (const { key } of steps) assert.match(key, /^[a-f0-9]{64}$/);
 
   const working = run(await post("Keep working"), "ignore-stop", "full");
   const lost = working.then(
