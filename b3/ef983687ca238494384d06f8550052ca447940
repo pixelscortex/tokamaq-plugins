@@ -1,0 +1,20 @@
+tests/server/ai-liveness-driver.mjs
+  s_00547b154cdf0e::t_23f1fc1973fea9 1,7-8,191-198,200-213,215-241,243-248,250-252,254-267,269-275,277-280,282-286,288-301,303-310
+  s_00547b154cdf0e::t_a933ffaf8c779f 311,314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b3ef983687ca238494384d06f8550052ca447940",
+  "prompts": {},
+  "sessions": {
+    "s_00547b154cdf0e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258e6-145e-7a10-98bf-5dcb6ea4c0f0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
