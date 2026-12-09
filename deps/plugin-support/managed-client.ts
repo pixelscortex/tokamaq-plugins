@@ -1,6 +1,6 @@
 /// <reference types="node" />
-import type { CallerActionContext } from "@tokamaq/sdk";
-import { failure, locate } from "./agent-start";
+import { within, TIMED_OUT, type CallerActionContext } from "@tokamaq/sdk";
+import { failure, FIND_PROGRAM_MS, locate, remaining } from "./agent-start";
 
 type Cli = "claude" | "codex";
 type Choice = "own" | "managed";
@@ -16,8 +16,10 @@ const allowed = [
   "SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "SYSTEMDRIVE",
 ] as const;
 
-export function managedEnvironment(cli: Cli, directory: string, inherited: Env = process.env): Record<string, string> {
-  const home = directory + "/home";
+export function managedEnvironment(
+  cli: Cli, directory: string, join: typeof import("node:path").join, inherited: Env = process.env,
+): Record<string, string> {
+  const home = join(directory, "home");
   const env = Object.fromEntries(Object.entries(inherited).filter(
     ([key, value]) => value !== undefined &&
       ((allowed as readonly string[]).includes(key) || /^LC_[A-Z_]+$/.test(key) ||
@@ -27,10 +29,10 @@ export function managedEnvironment(cli: Cli, directory: string, inherited: Env =
     ...env, HOME: home,
     ...(process.platform === "win32" ? { USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home } : {}),
     [cli === "codex" ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR"]: directory,
-    XDG_CONFIG_HOME: home + "/config",
-    XDG_DATA_HOME: home + "/data",
-    XDG_STATE_HOME: home + "/state",
-    XDG_CACHE_HOME: home + "/cache",
+    XDG_CONFIG_HOME: join(home, "config"),
+    XDG_DATA_HOME: join(home, "data"),
+    XDG_STATE_HOME: join(home, "state"),
+    XDG_CACHE_HOME: join(home, "cache"),
   };
 }
 
@@ -42,15 +44,18 @@ export function managedClient(
   { chmod, lstat, mkdir, readFile, rename, stat, unlink, writeFile }: Files,
   { isAbsolute, join }: Pick<typeof import("node:path"), "isAbsolute" | "join">,
   { randomUUID, createHash }: Pick<typeof import("node:crypto"), "randomUUID" | "createHash">,
+  platform = process.platform,
 ) {
   const idKey = (id: string) => createHash("sha256").update(id).digest("hex");
+
+  function requirePrivateHome() {
+    if (platform === "win32") throw new Error("Managed clients are not available on Windows yet.");
+  }
 
   function memberFolder(ctx: CallerActionContext) {
     const data = process.env.TOKAMAQ_APP_DATA_DIR;
     if (!data || !isAbsolute(data)) throw new Error("The Runner's data folder is unavailable.");
-    const member = ctx.auth.user.id;
-    const segment = /^[\w-]+$/.test(member) && !member.startsWith("id-") ? member : "id-" + idKey(member);
-    return join(data, "managed", segment);
+    return join(data, "managed", "id-" + idKey(ctx.auth.user.id));
   }
 
   async function privateDir(path: string) {
@@ -67,7 +72,8 @@ export function managedClient(
     return join(memberFolder(ctx), `${cli}-${idKey(ctx.auth.device.id)}.json`);
   }
 
-  async function choice(ctx: CallerActionContext) {
+  async function choice(ctx: CallerActionContext): Promise<{ choice: Choice; revision: string }> {
+    if (!process.env.TOKAMAQ_APP_DATA_DIR) return { choice: "own", revision: "" };
     return readFile(settingPath(ctx), "utf8").then((text) => {
       const { choice, revision } = JSON.parse(text);
       if ((choice !== "managed" && choice !== "own") || typeof revision !== "string")
@@ -87,9 +93,10 @@ export function managedClient(
   }
 
   async function setChoice(ctx: CallerActionContext, selection: Choice) {
+    const target = settingPath(ctx);
+    if (selection === "managed") requirePrivateHome();
     if ((await choice(ctx)).choice === selection) return;
     await privateMember(ctx);
-    const target = settingPath(ctx);
     const revision = randomUUID();
     const staging = target + "." + revision;
     await writeFile(staging, JSON.stringify({ choice: selection, revision }), { flag: "wx", mode: 0o600 });
@@ -105,13 +112,17 @@ export function managedClient(
   const name = cli === "codex" ? "Codex" : "Claude";
   let executable: { search: string; path: string } | undefined;
   async function prepare(ctx: CallerActionContext, deadline?: number) {
+    requirePrivateHome();
     const member = await privateMember(ctx);
     const directory = join(member, cli);
     await privateDir(directory);
     await privateDir(join(directory, "home"));
-    const env = managedEnvironment(cli, directory);
+    const env = managedEnvironment(cli, directory, join);
     const search = JSON.stringify([env.PATH, env.Path, env.PATHEXT]);
-    const path = executable?.search === search ? executable.path : await locate(name, stat, env, deadline);
+    const remembered = executable?.search === search ? executable.path : undefined;
+    const entry = remembered ? await within(stat(remembered).catch(() => undefined), remaining(FIND_PROGRAM_MS, deadline)) : undefined;
+    const path = entry !== TIMED_OUT && entry?.isFile() && (entry.mode & 0o111) !== 0
+      ? remembered : await locate(name, stat, env, deadline);
     if (!path) throw failure(name, undefined, "find program", Date.now(), "NotInstalled");
     executable = { search, path };
     return { directory, env, path };
