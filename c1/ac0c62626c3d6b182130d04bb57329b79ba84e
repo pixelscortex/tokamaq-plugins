@@ -1,0 +1,21 @@
+deps/plugin-support/managed-client.ts
+  s_17ab8f26dd7cdc::t_9e816c0535dffe 42-45,97,115
+plugins/codex/src/server/managed.ts
+  s_17ab8f26dd7cdc::t_7bf97d4eaf9487 7,116-117,136,190-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c1ac0c62626c3d6b182130d04bb57329b79ba84e",
+  "prompts": {},
+  "sessions": {
+    "s_17ab8f26dd7cdc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258ea-5ac8-7bd3-916c-982cc2c21b24",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
