@@ -8,7 +8,7 @@ export async function snapshotReviewCases(fixture) {
   await snapshotsDuringMerge(fixture);
   await scopesSnapshotsToFolder(fixture);
   await skipsRepositoryHooks(fixture);
-  await Promise.all([snapshotDeadlines(fixture), fixture.stopIsolation()]);
+  await snapshotDeadlines(fixture);
 }
 
 async function skipsRepositoryHooks({ desk, project, start, removeThread, refs, turnRef }) {
@@ -30,7 +30,7 @@ async function skipsRepositoryHooks({ desk, project, start, removeThread, refs, 
     git("-c", "core.hooksPath=/dev/null", "update-ref", "-d", "refs/test/hook-probe");
     if (directory === ".git/hooks") git("config", "--unset", "core.hooksPath");
     const message = directory === ".git/hooks" ? thread.messageId : await thread.post();
-    const { turnId } = await thread.run(message, "edit-fail");
+    const { turnId } = await thread.save(message, { state: "failed", content: "partial change\n" });
     const prefix = turnRef(thread.threadId, turnId);
     assert.deepEqual(refs(git, prefix), [`${prefix}/after`, `${prefix}/before`]);
     await assert.rejects(stat(hookMarker), { code: "ENOENT" });
@@ -50,7 +50,7 @@ async function filtersOnlyChangedFiles({ desk, project, start, turnRef }) {
   await write(".git/clean-calls", "");
   await write("agent.txt", "before the turn\n");
   const thread = await start(desk, folder);
-  const { state, turnId } = await thread.run(thread.messageId, "edit-fail");
+  const { state, turnId } = await thread.save(thread.messageId, { state: "failed", content: "partial change\n" });
   assert.equal(state, "failed");
   const prefix = turnRef(thread.threadId, turnId);
   assert.equal(git("show", `${prefix}/before:agent.txt`), "before the turn");
@@ -79,7 +79,7 @@ async function snapshotsDuringMerge({ desk, project, start, turnRef }) {
   const index = await readFile(join(folder, ".git/index"));
   const conflict = await readFile(join(folder, "staged.txt"), "utf8");
   const thread = await start(desk, folder);
-  const { turnId } = await thread.run(thread.messageId, "edit-fail");
+  const { turnId } = await thread.save(thread.messageId, { state: "failed", content: "partial change\n" });
   const prefix = turnRef(thread.threadId, turnId);
   assert.equal(git("show", `${prefix}/before:staged.txt`), conflict.trimEnd());
   assert.equal(git("show", `${prefix}/after:agent.txt`), "partial change");
@@ -106,7 +106,7 @@ async function scopesSnapshotsToFolder({ desk, code, project, start, turnRef, ma
   await write("ignored/private.txt", "an ignored, untracked file\n");
 
   const thread = await start(desk, join(root, scope));
-  const { turnId } = await thread.run(thread.messageId, "edit-fail");
+  const { turnId } = await thread.save(thread.messageId, { state: "failed", content: "partial change\n" });
   const prefix = turnRef(thread.threadId, turnId);
   assert.equal(git("diff", "--name-only", "HEAD", `${prefix}/before`), `${scope}/new.txt`);
   assert.equal(git("diff", "--name-only", `${prefix}/before`, `${prefix}/after`), `${scope}/agent.txt`);
@@ -116,7 +116,7 @@ async function scopesSnapshotsToFolder({ desk, code, project, start, turnRef, ma
   });
 
   const ignored = await start(desk, join(root, "ignored"));
-  const ignoredTurn = await ignored.run(ignored.messageId, "edit-fail");
+  const ignoredTurn = await ignored.save(ignored.messageId, { state: "failed", content: "partial change\n" });
   const ignoredPrefix = turnRef(ignored.threadId, ignoredTurn.turnId);
   assert.equal(git("diff", "--name-only", "HEAD", `${ignoredPrefix}/before`), "");
   assert.equal(
@@ -154,7 +154,7 @@ export async function gitPids({ folder }) {
   return pids;
 }
 
-async function snapshotDeadlines({ desk, code, project, start, refs, gate }) {
+async function snapshotDeadlines({ desk, code, project, start, refs }) {
   const before = await project("slow-before");
   const after = await project("slow-after");
   await stall(before);
@@ -164,7 +164,7 @@ async function snapshotDeadlines({ desk, code, project, start, refs, gate }) {
 
   const [blocked, finished] = await Promise.all([
     (async () => {
-      const running = beforeThread.run(beforeThread.messageId, "edit-fail", 75_000);
+      const running = beforeThread.save(beforeThread.messageId, { state: "failed", content: "partial change\n" });
       const pids = await gitPids(before);
       const result = await running;
       await until("the timed-out before hook reaps Git and its filter", () =>
@@ -173,10 +173,9 @@ async function snapshotDeadlines({ desk, code, project, start, refs, gate }) {
       return result;
     })(),
     (async () => {
-      const running = afterThread.run(afterThread.messageId, "edit", 75_000);
-      await afterThread.edited();
+      const turn = await afterThread.edit(afterThread.messageId);
       await stall(after);
-      await gate(after.folder, "go");
+      const running = turn.complete();
       const pids = await gitPids(after);
       const result = await running;
       await until("the timed-out after hook reaps Git and its filter", () =>
@@ -205,7 +204,7 @@ async function snapshotDeadlines({ desk, code, project, start, refs, gate }) {
     [after, afterThread],
   ]) {
     await unlink(join(project.folder, ".git/info/attributes"));
-    const next = await thread.run(await thread.post(), "edit-fail");
+    const next = await thread.save(await thread.post(), { state: "failed", content: "partial change\n" });
     assert.equal((await thread.reply(next.turnId)).error, "rate limited", "the next turn starts normally");
   }
   console.log("code snapshots: both hook deadlines reaped Git and its filter");

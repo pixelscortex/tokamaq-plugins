@@ -4,18 +4,16 @@ import { execFileSync } from "node:child_process";
 import {
   cp,
   mkdir,
-  mkdtemp,
   readFile,
   readdir,
   rename,
-  rm,
+  rmdir,
   stat,
   symlink,
   truncate,
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { editBundle } from "../support/routing.mjs";
 import {
@@ -32,53 +30,68 @@ import {
 import { snapshotReviewCases } from "./code-snapshot-review-cases.mjs";
 import { agentHarness } from "../fake-agent/harness.mjs";
 import { build, copySource, within, workspace } from "../support/harness.mjs";
+import { signedIn } from "./signed-in.mjs";
+import { installHookClient, prepare } from "./turn-functions.mjs";
+import { api as code } from "../../plugins/code/src/server/_generated/api.ts";
 
-const h = await agentHarness({ binary: process.argv[2], name: "code-snapshots" });
+let h = await signedIn({ name: "code-snapshots", plugins: ["code"], prepare: installHookClient });
 const { ai, chat } = h.api;
 const source = join(workspace, "plugins/code");
 const maxNewFileBytes = 1_000_000;
 const threadRef = (id) => `refs/tokamaq/threads/${id.split(":")[1]}`;
 const turnRef = (threadId, turnId) => `${threadRef(threadId)}/turns/${turnId.split(":")[1]}`;
 
+const limits = { TOKAMAQ_SYNC_MAX_FILE_BYTES: String(maxNewFileBytes) };
+
 try {
-  build(source);
-  await cp(join(source, "dist"), join(h.plugins, "code"), { recursive: true });
-  const { api: code } = await import(join(source, "src/server/_generated/api.ts"));
   await installThirdPartyHook();
-  const address = await h.serve("snapshots", {
-    env: { TOKAMAQ_SYNC_MAX_FILE_BYTES: String(maxNewFileBytes) },
-  });
-  const runner = h.runner(address);
-  assert.ok(runner, "Code process tests require the Runner");
-  const desk = await h.connect(address, { local: true });
+  const address = await h.serve("snapshots");
+  let desk = await h.connect(address, { local: true, runnerName: "snapshot-window", env: limits });
   await preservesWorktree(desk, code);
   await snapshotFailures(desk, code);
   await changedWorktree(desk);
-  await prunesWhenReopened(address, desk, code);
+  desk = await prunesWhenReopened(address, desk, code);
   await withoutDataFolder();
-  const fixture = { h, runner, desk, code, project, start, refs, turnRef };
-  await stopDuringAfter(fixture);
-  await separateProcesses(fixture);
-  await unavailableProviders(fixture);
   await thirdPartyNotice(desk);
-  await cancelledCleanup(fixture);
-  await windowOwnership(fixture);
-  await reloadManager(fixture);
-  await reloadManagerTimeout(fixture);
   await snapshotReviewCases({
-    ...fixture,
-    maxNewFileBytes,
-    gate: h.gate,
+    desk, code, project, start, refs, turnRef, maxNewFileBytes,
     removeThread: (threadId) => desk.action(chat.threads.removeLocal, { threadId }),
-    stopIsolation: () => stopIsolation(fixture),
   });
   await gitAppearsMidTurn(desk);
   await stoppedTurn(desk);
   await withoutAi(code);
+  const bin = await h.folder("git-shims");
+  const app = await h.privateRunner("snapshot-routing", { env: {
+    ...limits, HOME: h.home, PATH: `${bin}:/usr/bin:/bin`,
+    TOKAMAQ_APP_DATA_DIR: join(h.scratch, "app-data"),
+  } });
+  const routing = { h, desk: app.client, runner: app.runner, runnerDir: join(h.scratch, "snapshot-routing"),
+    bin, code, project, start, refs, turnRef };
+  await separateProcesses(routing);
+  await cancelledCleanup(routing);
+  console.log("code snapshots: passed direct turn, Git and snapshot failure cases");
+} finally {
+  await h.close();
+}
+
+// These cases observe the processes and cancellation scope of an active run action.
+h = await agentHarness({ binary: process.env.TOKAMAQ_TEST_RUNNER_BIN, name: "snapshot-processes" });
+try {
+  const localSource = join(h.scratch, "sources", "code");
+  await copySource(source, localSource, testModules);
+  build(localSource);
+  await cp(join(localSource, "dist"), join(h.plugins, "code"), { recursive: true });
+  const address = await h.serve("snapshots", { env: limits });
+  const runner = h.runner(address);
+  const desk = await h.connect(address, { local: true });
+  const fixture = { h, runner, desk, code, project, start: startLegacy, refs, turnRef };
+  await stopDuringAfter(fixture);
+  await unavailableProviders(fixture);
+  await windowOwnership(fixture);
+  await reloadManager(fixture);
+  await reloadManagerTimeout(fixture);
+  await stopIsolation(fixture);
   await managerCrash(fixture);
-  console.log(
-    "code snapshots: refs, parent chain, unchanged user Git state, clean filters, ignored files, folder scope, merge conflicts, disabled Git hooks, hook deadlines, deletion, Git added mid-thread, standalone code",
-  );
 } finally {
   await h.close();
 }
@@ -100,11 +113,9 @@ async function changedWorktree(desk) {
     "Track subfolder",
   );
   const nested = await start(desk, folder);
-  const running = nested.run(nested.messageId, "edit");
-  await nested.edited();
+  const active = await nested.edit(nested.messageId);
   gitAt(folder)("init", "--quiet");
-  await h.gate(folder, "go");
-  const result = await running;
+  const result = await active.complete();
   const prefix = turnRef(nested.threadId, result.turnId);
   assert.equal(result.state, "done");
   assert.equal(result.hookNotice, undefined);
@@ -113,12 +124,10 @@ async function changedWorktree(desk) {
 
   const moved = await project("before-folder-vanished");
   const thread = await start(desk, moved.folder);
-  const ending = thread.run(thread.messageId, "edit");
-  await thread.edited();
+  const activeMoved = await thread.edit(thread.messageId);
   const other = moved.folder + "-moved";
   await rename(moved.folder, other);
-  await h.gate(other, "go");
-  const lost = await ending;
+  const lost = await activeMoved.complete();
   assert.equal(lost.state, "done");
   assert.equal(lost.hookNotice, "Couldn't save this turn's code");
   assert.deepEqual(refs(gitAt(other), turnRef(thread.threadId, lost.turnId)), [
@@ -161,8 +170,7 @@ export const hooks = provide(turnHooks, {
 async function thirdPartyNotice(desk) {
   const { folder, git } = await project("third-party-after");
   const thread = await start(desk, folder);
-  await h.gate(folder, "go");
-  const result = await thread.run(thread.messageId, "edit");
+  const result = await thread.save(thread.messageId);
   assert.deepEqual(result, {
     turnId: result.turnId,
     state: "done",
@@ -195,7 +203,7 @@ async function project(name) {
   return { folder, git, write };
 }
 
-async function start(desk, folder, text = "Make an edit") {
+async function startLegacy(desk, folder, text = "Make an edit") {
   const sent = await desk.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } });
   const { threadId } = sent;
   const run = (messageId, model, timeout) =>
@@ -214,6 +222,23 @@ async function start(desk, folder, text = "Make an edit") {
       rows.some((row) => row.parts.some((part) => part.text === "I edited agent.txt.")),
     );
   return { ...sent, run, post, reply, edited, turns };
+}
+
+async function start(desk, folder, text = "Make an edit") {
+  const sent = await desk.mutation(chat.threads.start, { text, folder: { kind: "chosen", path: folder } });
+  const { threadId } = sent;
+  const post = (text = "Next") => desk.mutation(chat.messages.post, { threadId, text });
+  const reply = async (turnId) => (await desk.query(ai.turns.list, { threadId })).find((row) => row._id === turnId);
+  async function edit(messageId, content = "turn edit\n") {
+    const active = await prepare(desk, { threadId, messageId, folder });
+    if (!active.ended) await writeFile(join(folder, "agent.txt"), content);
+    return active;
+  }
+  async function save(messageId, { content, state, error } = {}) {
+    const active = await edit(messageId, content);
+    return active.ended ?? active.complete(state, { ...(error && { error }) });
+  }
+  return { ...sent, edit, save, post, reply };
 }
 
 function refs(git, root = "refs/tokamaq/threads") {
@@ -239,7 +264,6 @@ async function readState({ folder, git }, large) {
     large,
     "node_modules/junk",
     "dist/junk",
-    "go",
   ];
   return Object.fromEntries(
     await Promise.all(
@@ -281,13 +305,12 @@ async function preservesWorktree(desk, code) {
     await write(`${directory}/junk`, "ignored output\n");
   }
   await write("untracked.txt", "include me\n");
-  await h.gate(folder, "go");
   const before = await readState({ folder, git }, large);
   const thread = await start(desk, folder);
   const { threadId } = thread;
-  const { turnId, state } = await thread.run(thread.messageId, "edit");
+  const { turnId, state } = await thread.save(thread.messageId);
   assert.equal(state, "done");
-  assert.equal(await readFile(join(folder, "agent.txt"), "utf8"), "written by the agent\n");
+  assert.equal(await readFile(join(folder, "agent.txt"), "utf8"), "turn edit\n");
   assert.deepEqual(
     await readState({ folder, git }, large),
     before,
@@ -297,7 +320,7 @@ async function preservesWorktree(desk, code) {
   const prefix = turnRef(threadId, turnId);
   assert.deepEqual(refs(git, threadRef(threadId)), [`${prefix}/after`, `${prefix}/before`]);
   assert.equal(git("show", `${prefix}/before:agent.txt`), "edited by the person");
-  assert.equal(git("show", `${prefix}/after:agent.txt`), "written by the agent");
+  assert.equal(git("show", `${prefix}/after:agent.txt`), "turn edit");
   assert.equal(git("diff", "--name-only", `${prefix}/before`, `${prefix}/after`), "agent.txt");
   assert.equal(git("show", `${prefix}/before:staged.txt`), "unstaged edit");
   assert.equal(git("rev-parse", `${prefix}/before^`), git("rev-parse", "HEAD"));
@@ -315,15 +338,15 @@ async function preservesWorktree(desk, code) {
     false,
   );
 
-  const failed = await thread.run(await thread.post(), "edit-fail");
+  const failed = await thread.save(await thread.post(), { state: "failed", content: "partial change\n", error: "Could not finish the edit" });
   assert.equal(failed.state, "failed");
-  assert.equal((await thread.reply(failed.turnId)).error, "rate limited");
+  assert.equal((await thread.reply(failed.turnId)).error, "Could not finish the edit");
   const failedPrefix = turnRef(threadId, failed.turnId);
   assert.equal(git("rev-parse", `${failedPrefix}/before^`), git("rev-parse", `${prefix}/after`));
   assert.equal(git("show", `${failedPrefix}/after:agent.txt`), "partial change");
 
   const other = await start(desk, folder, "Keep this thread");
-  await other.run(other.messageId, "edit");
+  await other.save(other.messageId);
   assert.equal(refs(git, threadRef(other.threadId)).length, 2);
   await desk.action(chat.threads.removeLocal, { threadId });
   assert.equal(await desk.query(chat.threads.get, { threadId }), null);
@@ -340,28 +363,26 @@ async function snapshotFailures(desk, code) {
   const { threadId } = thread;
   const blocked = join(folder, ".git/refs/tokamaq");
   await writeFile(blocked, "block the ref namespace");
-  const before = await thread.run(thread.messageId, "edit-fail");
+  const before = await thread.save(thread.messageId, { state: "failed", content: "partial change\n" });
   assert.equal(before.state, "failed");
   assert.match(before.hookNotice, /Couldn't save the code before this turn.*update-ref failed/);
   assert.equal((await thread.reply(before.turnId)).error, before.hookNotice);
   assert.equal(await readFile(join(folder, "agent.txt"), "utf8"), "from HEAD\n", "the agent never started");
   await unlink(blocked);
 
-  const running = thread.run(await thread.post(), "edit");
-  await thread.edited();
-  const [, current] = await thread.turns.until("second turn", (rows) => rows.length === 2);
-  const prefix = turnRef(threadId, current._id);
+  const active = await thread.edit(await thread.post());
+  const { turnId } = active;
+  const prefix = turnRef(threadId, turnId);
   const lock = join(folder, ".git", `${prefix}/after.lock`);
   await writeFile(lock, "");
-  await h.gate(folder, "go");
-  assert.deepEqual(await running, {
-    turnId: current._id,
+  assert.deepEqual(await active.complete(), {
+    turnId,
     state: "done",
     hookNotice: "Couldn't save this turn's code",
   });
-  assert.equal((await thread.reply(current._id)).state, "done");
+  assert.equal((await thread.reply(turnId)).state, "done");
   assert.deepEqual(refs(git, prefix), [`${prefix}/before`]);
-  assert.deepEqual(await desk.action(code.notices.forTurn, { threadId, turnId: current._id }), {
+  assert.deepEqual(await desk.action(code.notices.forTurn, { threadId, turnId }), {
     omitted: [],
     warning: "Couldn't save this turn's code",
   });
@@ -369,43 +390,36 @@ async function snapshotFailures(desk, code) {
 }
 
 async function gitAppearsMidTurn(desk) {
-  // A folder under the checkout would discover the checkout's Git repository.
-  const folder = await mkdtemp(join(tmpdir(), "tokamaq-without-git-"));
-  try {
-    const git = gitAt(folder);
-    const thread = await start(desk, folder);
-    const running = thread.run(thread.messageId, "edit");
-    await thread.edited();
-    await assert.rejects(stat(join(folder, ".git")), { code: "ENOENT" });
-    git("init", "--quiet");
-    await h.gate(folder, "go");
-    const first = await running;
-    assert.deepEqual(first, { turnId: first.turnId, state: "done" });
-    assert.deepEqual(refs(git), [], "Git added during this turn takes effect from the next turn");
-    const second = await thread.run(await thread.post(), "edit-fail");
-    assert.equal(second.state, "failed");
-    const prefix = turnRef(thread.threadId, second.turnId);
-    const [commit, ...parents] = git("rev-list", "--parents", "-1", `${prefix}/before`).split(" ");
-    assert.equal(commit, git("rev-parse", `${prefix}/before`));
-    assert.deepEqual(parents, [], "an unborn repository starts the chain with a root snapshot");
-    assert.equal(git("show", `${prefix}/after:agent.txt`), "partial change");
-  } finally {
-    await rm(folder, { recursive: true, force: true });
-  }
+  const folder = await h.folder("without-git");
+  const git = gitAt(folder);
+  const thread = await start(desk, folder);
+  const active = await thread.edit(thread.messageId);
+  await assert.rejects(stat(join(folder, ".git")), { code: "ENOENT" });
+  git("init", "--quiet");
+  const first = await active.complete();
+  assert.equal(first.state, "done");
+  assert.equal(first.hookNotice, undefined);
+  assert.deepEqual(refs(git), [], "Git added during this turn takes effect from the next turn");
+  const second = await thread.save(await thread.post(), { state: "failed", content: "partial change\n" });
+  assert.equal(second.state, "failed");
+  const prefix = turnRef(thread.threadId, second.turnId);
+  const [commit, ...parents] = git("rev-list", "--parents", "-1", `${prefix}/before`).split(" ");
+  assert.equal(commit, git("rev-parse", `${prefix}/before`));
+  assert.deepEqual(parents, [], "an unborn repository starts the chain with a root snapshot");
+  assert.equal(git("show", `${prefix}/after:agent.txt`), "partial change");
 }
 
 async function stoppedTurn(desk) {
   const { folder, git } = await project("stop");
   const thread = await start(desk, folder);
-  const running = thread.run(thread.messageId, "edit-stop");
-  await thread.edited();
-  const [turn] = await thread.turns.until("running stop fixture", (rows) => rows.length === 1);
-  await desk.action(ai.run.stop, { turnId: turn._id });
-  assert.equal((await running).state, "stopped");
-  const saved = await thread.reply(turn._id);
+  const active = await thread.edit(thread.messageId, "edit before stop\n");
+  const { turnId } = active;
+  await desk.mutation(ai.turns.stop, { turnId });
+  assert.equal((await active.complete("done", { sessionId: "retained-session" })).state, "stopped");
+  const saved = await thread.reply(turnId);
   assert.equal(saved.state, "stopped");
-  assert.equal(saved.sessionId, "replay-edit-stop-session");
-  assert.equal(git("show", `${turnRef(thread.threadId, turn._id)}/after:agent.txt`), "edit before stop");
+  assert.equal(saved.sessionId, "retained-session");
+  assert.equal(git("show", `${turnRef(thread.threadId, turnId)}/after:agent.txt`), "edit before stop");
   console.log("code snapshots: stopped turns keep the after snapshot");
 }
 
@@ -443,22 +457,23 @@ async function withoutAi(code) {
 
 async function prunesWhenReopened(address, desk, code) {
   const { folder, git } = await project("prune-on-open");
-  await h.gate(folder, "go");
   const deleted = await start(desk, folder);
   const kept = await start(desk, folder, "Keep these snapshots");
-  await deleted.run(deleted.messageId, "edit");
-  await kept.run(kept.messageId, "edit");
+  await deleted.save(deleted.messageId);
+  await kept.save(kept.messageId);
   const branch = git("symbolic-ref", "HEAD");
   const branchHead = git("rev-parse", branch);
   const browser = await h.connect(address);
   await browser.mutation(chat.threads.remove, { threadId: deleted.threadId });
   assert.equal(refs(git, threadRef(deleted.threadId)).length, 2);
 
-  const reopened = await h.connect(address, { local: true });
+  await h.quit(desk);
+  const reopened = await h.connect(address, { local: true, runnerName: "snapshot-window", env: limits });
   await reopened.action(code.hooks.prune, {});
   assert.deepEqual(refs(git), refs(git, threadRef(kept.threadId)));
   assert.equal(refs(git).length, 2);
   assert.equal(git("rev-parse", branch), branchHead);
+  return reopened;
 }
 
 async function withoutDataFolder() {
@@ -472,12 +487,11 @@ async function withoutDataFolder() {
   // Use the actual Runner against that installed build. A manifest for each
   // changed local bundle must also be served by the workspace it connects to.
   const desk = await h.connect(await h.serve("without-data-folder", { pluginsDir: plugins }), {
-    local: true,
+    local: true, pluginsDir: plugins,
   });
   const { folder, git } = await project("without-data-folder");
-  await h.gate(folder, "go");
   const thread = await start(desk, folder);
-  const done = await thread.run(thread.messageId, "edit");
+  const done = await thread.save(thread.messageId);
   assert.equal(done.state, "done");
   const prefix = turnRef(thread.threadId, done.turnId);
   assert.deepEqual(refs(git, prefix), [`${prefix}/after`, `${prefix}/before`]);
@@ -485,7 +499,7 @@ async function withoutDataFolder() {
   const loose = await desk.mutation(chat.threads.start, { text: "No folder", folder: { kind: "own" } });
   const own = await desk.action(chat.folders.resolve, { threadId: loose.threadId });
   assert.ok((await stat(own)).isDirectory(), "the thread still gets a folder of its own");
-  await rm(own, { recursive: true, force: true });
+  await rmdir(own);
   assert.equal((await desk.query(chat.threads.get, { threadId: loose.threadId })).folder.path, undefined);
   console.log("code snapshots: a client without a data folder still saves snapshots");
 }
