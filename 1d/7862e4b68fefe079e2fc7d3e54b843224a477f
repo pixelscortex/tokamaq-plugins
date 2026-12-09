@@ -1,0 +1,30 @@
+scripts/suites.ts
+  s_00547b154cdf0e::t_b5d4ae0ae44b8e 24
+  s_00547b154cdf0e::t_d4704d1c8f4edc 25
+  s_00547b154cdf0e::t_4e9aaeb694394f 14,19
+  s_00547b154cdf0e::t_24c6624ea3ac31 16
+tests/server/ai-tasks-driver.mjs
+  s_00547b154cdf0e::t_b5713baf75c076 44-48,50-51,69-70,72-73,75-76,79,97-119,121-124,126,134-139,143-145,157,169-170,172-187,189-196,198-212
+  s_00547b154cdf0e::t_c7b9a62c4d52c8 10,19,49,171,188,214-215,221-224,239-241,254-297,299-339,341-345,347,349-351,353-366,368-371,373,375-376,378,380-399
+  s_00547b154cdf0e::t_bc8de69af23fbb 2,8-9,11,21,41-43,52-68,71,74,77-78,80-96,120,125,127-133,140-142,146-156,158-168,213,216-218
+  s_00547b154cdf0e::t_7441ac2c4e7f89 197
+  s_00547b154cdf0e::t_d6e123398ab79a 219-220
+tests/support/runner-app.mjs
+  s_00547b154cdf0e::t_24c6624ea3ac31 24-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1d7862e4b68fefe079e2fc7d3e54b843224a477f",
+  "prompts": {},
+  "sessions": {
+    "s_00547b154cdf0e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258e6-145e-7a10-98bf-5dcb6ea4c0f0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
