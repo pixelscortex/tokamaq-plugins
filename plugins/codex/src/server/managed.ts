@@ -2,7 +2,7 @@
 import * as crypto from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { action, TIMED_OUT, v, within, type CallerActionContext } from "@tokamaq/sdk";
+import { action, TIMED_OUT, v, within, type CallerActionContext, type RunningProcess } from "@tokamaq/sdk";
 import { DISCOVERY_MS, probe, type DiscoveryLaunch } from "@tokamaq-plugin/support/agent-start";
 import { managedClient } from "@tokamaq-plugin/support/managed-client";
 import { grantEnv, tokenEnv, type Session } from "@tokamaq-plugin/support/mcp";
@@ -17,6 +17,8 @@ export function codexChoice(ctx: CallerActionContext) {
 }
 const generations = new Map<string, string>();
 const credentialStore = 'cli_auth_credentials_store="file"';
+const chatgptBaseUrl = "https://chatgpt.com/backend-api/";
+const loginSettings = [credentialStore, `chatgpt_base_url=${JSON.stringify(chatgptBaseUrl)}`];
 const featureOff = ["apps", "hooks", "plugins", "shell_snapshot", "memories", "remote_plugin"];
 const featureOn = ["skip_host_skill_discovery"];
 const excludes = [tokenEnv, grantEnv, "TOKAMAQ_*", "OPENAI_*", "CODEX_*",
@@ -24,17 +26,9 @@ const excludes = [tokenEnv, grantEnv, "TOKAMAQ_*", "OPENAI_*", "CODEX_*",
   "USERPROFILE", "APPDATA", "LOCALAPPDATA"];
 
 function shellOverrides(directory: string) {
-  const HOME = process.env.HOME || (process.platform === "win32" ? process.env.USERPROFILE : undefined);
+  const HOME = process.env.HOME;
   if (!HOME || !path.isAbsolute(HOME)) throw new Error("Managed Codex requires the Runner's home directory.");
-  const set: Record<string, string> = { HOME };
-  if (process.platform !== "win32") set.ZDOTDIR = path.join(directory, "home");
-  if (process.platform === "win32") {
-    for (const name of ["USERPROFILE", "APPDATA", "LOCALAPPDATA"]) {
-      const value = process.env[name];
-      if (value) set[name] = value;
-    }
-  }
-  return set;
+  return { HOME, CODEX_HOME: directory, ZDOTDIR: path.join(directory, "home") };
 }
 
 export async function managedCodex(ctx: CallerActionContext, revision: string, deadline?: number): Promise<DiscoveryLaunch> {
@@ -43,15 +37,15 @@ export async function managedCodex(ctx: CallerActionContext, revision: string, d
   return {
     path, env, cwd: directory, revision: JSON.stringify([revision, generations.get(directory)]),
     args: [
-      credentialStore, "allow_login_shell=false", 'model_provider="openai"', "project_doc_fallback_filenames=[]",
+      ...loginSettings, "allow_login_shell=false", 'model_provider="openai"', "project_doc_fallback_filenames=[]",
       ...featureOff.map((feature) => `features.${feature}=false`),
       ...featureOn.map((feature) => `features.${feature}=true`),
-      `shell_environment_policy={inherit="all",exclude=${JSON.stringify(excludes)},set={${set}}}`,
+      `shell_environment_policy={inherit="all",ignore_default_excludes=false,exclude=${JSON.stringify(excludes)},set={${set}}}`,
     ].flatMap((setting) => ["-c", setting]),
   };
 }
 
-export async function checkManagedConfig(app: AppServer, cwd: string, directory: string, mcp?: Session) {
+export async function checkManagedConfig(app: Pick<AppServer, "call">, cwd: string, directory: string, mcp?: Session) {
   const incompatible = (reason: string) => new Error(`Managed Codex cannot start: ${reason} Check your organization's Codex policy or use your own setup.`);
   const { config, layers } = await app.call<{
     config: unknown;
@@ -67,6 +61,8 @@ export async function checkManagedConfig(app: AppServer, cwd: string, directory:
     throw incompatible("project configuration is active.");
   if (!Array.isArray(config.project_doc_fallback_filenames) || config.project_doc_fallback_filenames.length !== 0)
     throw incompatible("the effective configuration adds project instruction filenames.");
+  if (config.chatgpt_base_url !== chatgptBaseUrl)
+    throw incompatible("the effective ChatGPT endpoint is not OpenAI's.");
   if (model_provider !== "openai" || config.openai_base_url || config.model_catalog_json ||
       (isRecord(config.model_providers) && Object.hasOwn(config.model_providers, "openai"))) throw incompatible("the effective model provider is not OpenAI.");
   if (allow_login_shell !== false || !isRecord(features) ||
@@ -79,24 +75,49 @@ export async function checkManagedConfig(app: AppServer, cwd: string, directory:
     const server = isRecord(mcp_servers) ? mcp_servers.tokamaq : undefined;
     if (!isRecord(server) || server.enabled === false || server.url !== mcp.url || server.command ||
         server.bearer_token_env_var !== tokenEnv || !isRecord(server.env_http_headers) ||
-        Object.keys(server.env_http_headers).length !== 1 || server.env_http_headers["Tokamaq-Caller-Grant"] !== grantEnv)
+        Object.keys(server.env_http_headers).length !== 1 || server.env_http_headers["Tokamaq-Caller-Grant"] !== grantEnv ||
+        (server.http_headers != null && (!isRecord(server.http_headers) || Object.keys(server.http_headers).length > 0)))
       throw incompatible("the effective Tokamaq MCP registration differs from this turn's registration.");
   }
-  const set = shellOverrides(directory);
-  if (!isRecord(shell_environment_policy) || shell_environment_policy.inherit !== "all" ||
-      shell_environment_policy.ignore_default_excludes === true ||
-      !Array.isArray(shell_environment_policy.exclude) || shell_environment_policy.exclude.length !== excludes.length ||
-      !excludes.every((key) => (shell_environment_policy.exclude as unknown[]).includes(key)) ||
-      !isRecord(shell_environment_policy.set) || Object.keys(shell_environment_policy.set).length !== Object.keys(set).length ||
-      !Object.entries(set).every(([name, value]) => (shell_environment_policy.set as Record<string, unknown>)[name] === value) ||
-      (Array.isArray(shell_environment_policy.include_only) && shell_environment_policy.include_only.length > 0) ||
-      shell_environment_policy.filters || shell_environment_policy.experimental_use_profile === true)
+  if (!isRecord(shell_environment_policy) || !managedShellPolicy(shell_environment_policy, directory))
     throw incompatible("the effective shell policy does not restore the Runner's home and isolate the turn environment.");
 }
 
+function managedShellPolicy(policy: Record<string, unknown>, directory: string) {
+  const set = shellOverrides(directory);
+  if (policy.inherit !== "all" || policy.ignore_default_excludes === true || policy.experimental_use_profile === true ||
+      !isRecord(policy.set) || Object.keys(policy.set).length !== Object.keys(set).length ||
+      !Object.entries(set).every(([name, value]) => (policy.set as Record<string, unknown>)[name] === value))
+    return false;
+  const { filters, exclude, include_only } = policy;
+  if (filters != null && (!isRecord(filters) || exclude != null || include_only != null ||
+      Object.values(filters).some((action) => action !== "exclude" && action !== "include"))) return false;
+  const patterns = (action: string) => Object.keys(isRecord(filters) ? filters : {})
+    .filter((pattern) => isRecord(filters) && filters[pattern] === action);
+  const exclusions = isRecord(filters) ? patterns("exclude") : exclude;
+  const inclusions = isRecord(filters) ? patterns("include") : include_only ?? [];
+  if (!Array.isArray(exclusions) || !Array.isArray(inclusions) ||
+      !excludes.every((key) => exclusions.some((pattern) => typeof pattern === "string" && pattern.toUpperCase() === key)))
+    return false;
+  // Codex applies includes after set; they must preserve the overrides and PATH.
+  return !exclusions.some((pattern) => matchesShellName("PATH", pattern)) &&
+    (inclusions.length === 0 || [...Object.keys(set), "PATH"].every((name) =>
+      inclusions.some((pattern) => matchesShellName(name, pattern))));
+}
+
+function matchesShellName(name: string, pattern: unknown) {
+  if (typeof pattern !== "string") return false;
+  const glob = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*").replaceAll("?", ".");
+  return new RegExp(`^${glob}$`, "i").test(name);
+}
+
 const quote = (part: string) => "'" + part.replaceAll("'", "'\\''") + "'";
+const loginConfigArgs = loginSettings.flatMap((setting) => ["-c", setting]);
+export function managedLoginArgs(deviceAuth = true) {
+  return ["login", ...loginConfigArgs, ...(deviceAuth ? ["--device-auth"] : [])] as const;
+}
+
 function loginCommand(launch: DiscoveryLaunch, deviceAuth: boolean) {
-  if (process.platform === "win32") return "Start managed sign-in on this Runner and follow the browser prompt.";
   const fixed = Object.entries(launch.env).filter(([name]) =>
     name === "HOME" || name === "CODEX_HOME" || name.startsWith("XDG_"));
   const forwarded = Object.keys(launch.env).filter((name) => !fixed.some(([key]) => key === name));
@@ -106,16 +127,41 @@ function loginCommand(launch: DiscoveryLaunch, deviceAuth: boolean) {
     "env -i",
     ...fixed.map(([name, value]) => quote(`${name}=${value}`)),
     ...forwarded.map((name) => `\${${name}+"${name}=\${${name}}"}`),
-    quote(launch.path), "login", "-c", quote(credentialStore), ...(deviceAuth ? ["--device-auth"] : []),
+    quote(launch.path), ...managedLoginArgs(deviceAuth).map((part) => loginSettings.includes(part) ? quote(part) : part),
   ].join(" ");
 }
 
 export function managedSignInCommand(launch: DiscoveryLaunch) {
-  return loginCommand(launch, false);
+  return loginCommand(launch, true);
 }
 
 type LoginState = { state: "starting" | "browser" | "device" | "terminal" | "signedIn"; command: string; url?: string; code?: string };
 const logins = new Map<string, LoginState>();
+
+export function managedLoginProgress(current: LoginState, line: string, deviceAuth: boolean): LoginState {
+  const plain = line.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").trim();
+  if (deviceAuth) {
+    if (/^https:\/\/auth\.openai\.com\/codex\/device\/?$/.test(plain))
+      return { ...current, state: "device", url: plain };
+    const code = plain.match(/^(?:\d+[.)]\s+)?(?:Enter (?:this )?(?:one-time )?code:?\s*)?([A-Z0-9]{4,8}-[A-Z0-9]{4,8})$/)?.[1];
+    if (code && current.state === "device") return { ...current, code };
+  } else {
+    if (/^Starting local login server on http:\/\/localhost:\d+\.?$/.test(plain))
+      return { ...current, state: "browser" };
+    if (current.state === "browser" && /^https:\/\/auth\.openai\.com\/oauth\/authorize\?[^\s]+$/.test(plain))
+      return { ...current, url: plain };
+  }
+  return current;
+}
+
+export async function stopManagedLogin(child: Pick<RunningProcess, "exited" | "stop">, graceMs = 2_500) {
+  const exited = child.exited.catch(() => undefined);
+  child.stop();
+  if (await within(exited, graceMs) === TIMED_OUT) {
+    child.stop("SIGKILL");
+    await exited;
+  }
+}
 
 export const setClient = action({
   on: "caller",
@@ -138,8 +184,9 @@ export const managedSignInStatus = action({
 
 export const signInManaged = action({
   on: "caller",
+  description: "Sign in with a device code by default. Set deviceAuth to false for browser sign-in, which interrupts any other Codex sign-in in progress on this computer.",
   args: { deviceAuth: v.optional(v.boolean()) },
-  async handler(ctx, { deviceAuth = false }): Promise<LoginState> {
+  async handler(ctx, { deviceAuth = true }): Promise<LoginState> {
     const { choice, revision } = await codexChoice(ctx);
     if (choice !== "managed") throw new Error("Select managed Codex before signing in.");
     const launch = await managedCodex(ctx, revision);
@@ -157,35 +204,27 @@ export const signInManaged = action({
         await app.close();
       }
       const status = await probe(ctx, "Codex", launch.path, "sign-in check",
-        ["login", "status", "-c", credentialStore], DISCOVERY_MS, launch.env, launch);
+        ["login", "status", ...loginConfigArgs], DISCOVERY_MS, launch.env, launch);
       if (status.code === 0) return { state: "signedIn", command };
       if (status.code !== 1 || !/^not logged in\b/i.test(status.firstError ?? status.stdout))
         throw new Error("Could not check the managed Codex login. Check your organization's Codex policy.");
       generations.set(launch.cwd, crypto.randomUUID());
-      const child = ctx.proc([launch.path, "login", "-c", credentialStore, ...(deviceAuth ? ["--device-auth"] : [])],
+      const child = ctx.proc([launch.path, ...managedLoginArgs(deviceAuth)],
         { cwd: launch.cwd, env: launch.env });
-      child.closeInput();
       const output = async (lines: AsyncIterable<string>) => {
         for await (const line of lines) {
-          const plain = line.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").trim();
           // Only expose vendor instructions, never log or return CLI output.
-          if (/^Starting local login server on http:\/\/localhost:\d+\.?$/.test(plain))
-            logins.set(launch.cwd, { state: "browser", command });
           const current = logins.get(launch.cwd);
-          if (current?.state === "browser" && /^https:\/\/auth\.openai\.com\/oauth\/authorize\?[^\s]+$/.test(plain))
-            logins.set(launch.cwd, { ...current, url: plain });
-          if (deviceAuth && /^https:\/\/auth\.openai\.com\/codex\/device\/?$/.test(plain))
-            logins.set(launch.cwd, { state: "device", command, url: plain });
-          const code = deviceAuth && plain.match(/^(?:\d+[.)]\s+)?(?:Enter (?:this )?(?:one-time )?code:?\s*)?([A-Z0-9]{4,8}-[A-Z0-9]{4,8})$/)?.[1];
-          if (code && current?.state === "device") logins.set(launch.cwd, { ...current, code });
+          if (current) logins.set(launch.cwd, managedLoginProgress(current, line, deviceAuth));
         }
       };
       try {
+        child.closeInput();
         const result = await within(Promise.all([child.exited, output(child.stdout), output(child.stderr)]), 5 * 60_000);
         if (result !== TIMED_OUT && result[0] === 0) return { state: "signedIn", command };
         return { state: "terminal", command };
       } finally {
-        child.stop();
+        await stopManagedLogin(child);
       }
     } finally {
       logins.delete(launch.cwd);
