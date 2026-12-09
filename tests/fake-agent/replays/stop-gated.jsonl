@@ -1,7 +1,0 @@
-# Holds after acknowledging Stop so the test can inspect the live turn.
-{"read":"prompt"}
-{"out":{"type":"text","delta":"Partial reply."}}
-{"read":"stop"}
-{"out":{"type":"text","delta":{"$":"stop.type"}}}
-{"gate":"finish-stop"}
-{"out":{"type":"done","sessionId":"replay-stop-gated-session"}}

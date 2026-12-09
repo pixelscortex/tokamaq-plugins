@@ -4,10 +4,9 @@ import { cp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { createServer } from "node:net";
 import { basename, join, resolve } from "node:path";
-import { build as buildPlugin } from "../support/harness.mjs";
-import { buildAgentPlugins } from "../fake-agent/harness.mjs";
+import { buildPlugin, copyPluginSources } from "../support/build-plugins";
+import { installHookClient } from "../server/turn-functions.mjs";
 import { tokamaqDir, workspace } from "../support/paths.mjs";
-import { failAutomaticStops } from "../support/routing.mjs";
 import { browserPorts } from "./ports";
 
 const scratch = process.env.TOKAMAQ_TEST_TEMP;
@@ -65,8 +64,14 @@ await writeFile(join(env.TOKAMAQ_FIXTURE_SOURCE, "tsconfig.json"), JSON.stringif
 }));
 run(process.execPath, ["app/scripts/integration-fixture.ts", "--with-fixture-sign-in"], tokamaqDir);
 
-await buildAgentPlugins(scratch, (id: string) => join(plugins, id, "dist"));
-await failAutomaticStops(join(plugins, "ai", "dist"));
+const sources = join(scratch, "sources");
+await copyPluginSources(sources, ["chat", "ai"]);
+await installHookClient(sources);
+for (const id of ["chat", "ai"]) {
+  const source = join(sources, id);
+  buildPlugin(source);
+  await cp(join(source, "dist"), join(plugins, id, "dist"), { recursive: true });
+}
 for (const [directory, ids] of [
   [plugins, ["code", "basic-auth"]],
   [env.TOKAMAQ_E2E_EXTRA_PLUGINS, ["agent-proxy", "ai-profiles", "claude", "codex", "code-sync", "mcp"]],

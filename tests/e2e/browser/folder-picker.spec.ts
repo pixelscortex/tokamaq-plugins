@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { pickAgentOption } from "./agent-picker";
 import { asDesktop } from "./desktop";
 
 for (const mode of ["native picker", "typed fallback"] as const) {
@@ -29,7 +28,6 @@ for (const mode of ["native picker", "typed fallback"] as const) {
 
     const page = await context.newPage();
     await page.goto("/");
-    await pickAgentOption(page, "Fake agent", "quick");
     const chooser = page.getByRole("button", { name: "Choose a folder…" });
     const manual = page.getByRole("button", { name: "Type a path…" });
     const path = page.getByRole("textbox", { name: "Folder path" });
@@ -57,7 +55,6 @@ for (const mode of ["native picker", "typed fallback"] as const) {
     await composer.press("Enter");
     const conversation = page.getByRole("log", { name: "Conversation" });
     await expect(conversation.getByText(text, { exact: true })).toBeVisible();
-    await expect(conversation.getByText(`Done: ${text}`, { exact: true })).toBeVisible();
 
     const branches = git("worktree", "list", "--porcelain").split("\n")
       .filter((line) => line.startsWith("branch refs/heads/"))

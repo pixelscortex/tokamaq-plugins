@@ -1,7 +1,0 @@
-{"read": "prompt"}
-{"write": "project.txt", "text": "changed by the agent\n"}
-{"delete": "delete-me.txt"}
-{"write": "nested/added.txt", "text": "written in a subfolder\n"}
-{"out": {"type": "text", "delta": "I edited, added and deleted a file."}}
-{"gate": "go"}
-{"out": {"type": "done", "sessionId": "replay-sync-edit-session"}}

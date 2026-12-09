@@ -1,4 +1,3 @@
-// The browser suite installs only fake agent providers.
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
