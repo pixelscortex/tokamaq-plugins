@@ -1,0 +1,20 @@
+README.md
+  h_51b7a781d7f2c3 102
+tests/support/privacy.mjs
+  h_51b7a781d7f2c3 57
+tests/support/replay-privacy.mjs
+  h_51b7a781d7f2c3 1,7,9,14,18,21,24-26
+tests/support/runner-app.mjs
+  h_51b7a781d7f2c3 23,52,127-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "62665df7f7e245d4afd53bd3df5013b45db8a5e6",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
