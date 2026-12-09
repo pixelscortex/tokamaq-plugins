@@ -1,0 +1,19 @@
+tests/server/code-worktrees-driver.mjs
+  s_00547b154cdf0e::t_b5d4ae0ae44b8e 6,10-12,18,23-24,71-78,96-97,103-109,125-162,166,187,211-212,237,249-250,302,311,329-330,336,369-371,414,447
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bb3b47fa713302dc88dc1306171d94a8450cc858",
+  "prompts": {},
+  "sessions": {
+    "s_00547b154cdf0e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258e6-145e-7a10-98bf-5dcb6ea4c0f0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
