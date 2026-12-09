@@ -46,6 +46,15 @@ free in the meantime, the draft queues in ordinary send order. Escape and
 Force stop stay in the window that runs the turn. Other windows get Stop
 only, disabled as “Stopping…” once somebody asks.
 
+An agent plugin can use a managed client on the sender's device. Managed
+Codex runs the installed CLI with its own persistent login and configuration
+home for that member. It reads workspace instructions and enforced
+organisation policy, and it gets only Tokamaq's MCP server when MCP is
+available. Personal settings and tools stay in the person's own setup.
+Discovery reports a missing managed login and gives a vendor sign-in step.
+This phase leaves the picker and its default unchanged; see
+[Managed Codex](../codex/DESIGN.md#managed-codex).
+
 ## Screens
 
 All of these are chat screens with ai's parts in them. The client draws them

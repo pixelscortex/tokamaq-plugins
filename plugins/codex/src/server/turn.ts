@@ -2,6 +2,7 @@ import { failure, remaining, HANDSHAKE_MS } from "@tokamaq-plugin/support/agent-
 import type { CallerActionContext } from "@tokamaq/sdk";
 import { codexMcp } from "@tokamaq-plugin/support/mcp";
 import type { Run, TurnResult } from "plugin:ai/contracts";
+import { checkManagedConfig } from "./managed";
 import { decodeTurn, type Turn } from "./reply";
 import { AppServer, isMissingRollout, isRecord, type Event } from "./rpc";
 
@@ -18,13 +19,14 @@ function input(text: string) {
 export async function codexTurn(
   ctx: CallerActionContext,
   run: Run,
-  launch?: ConstructorParameters<typeof AppServer>[2],
+  launch?: ConstructorParameters<typeof AppServer>[2] & { cwd?: string },
   path?: string,
 ): Promise<TurnResult> {
   if (remaining(HANDSHAKE_MS, run.startupDeadline) === 0)
     throw failure("Codex", path, "handshake", Date.now(), "SlowToStart");
   const mcp = run.mcp && codexMcp(run.mcp);
-  const app = new AppServer(ctx, run.folder, mcp ? {
+  const app = new AppServer(ctx, launch?.cwd ?? run.folder, mcp ? {
+    path: launch?.path,
     args: [...(launch?.args ?? []), ...mcp.args],
     env: { ...(launch?.env ?? process.env), ...mcp.env } as Record<string, string>,
   } : launch, path, run.startupDeadline);
@@ -34,12 +36,21 @@ export async function codexTurn(
   try {
     await app.initialize();
     if (controls.stopped()) return { stopped: true };
+    if (launch?.cwd) await checkManagedConfig(app, run.folder || launch.cwd, launch.cwd, run.mcp);
     const early: Event[] = [];
     app.listen((event) => early.push(event));
     const { thread, resumed } = await openThread(app, run);
     if (controls.stopped()) return { stopped: true };
     const sessionId = thread.thread.id;
     openedSession = sessionId;
+    if (launch?.cwd && run.mcp) {
+      const inventory = await app.call<{ data: { name: string; toolsError?: string | null }[]; nextCursor: string | null }>(
+        "mcpServerStatus/list", { threadId: sessionId, detail: "toolsAndAuthOnly", limit: 2 },
+      );
+      if (inventory.nextCursor || inventory.data.length !== 1 || inventory.data[0]?.name !== "tokamaq")
+        throw new Error("Managed Codex requires an MCP catalogue containing only Tokamaq.");
+      if (inventory.data[0].toolsError) throw new Error("Managed Codex could not load Tokamaq's MCP tools.");
+    }
     // Injected history can be buffered in the session file. A failed
     // handshake with no recorded work only needs a stop.
     mustFlushSession = !resumed && run.history.length > 0;

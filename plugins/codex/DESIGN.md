@@ -43,6 +43,60 @@ budget. For a ChatGPT account, Codex may look up workspace routing over the
 network even though the app requests no token refresh. A routing timeout
 can be retried within that same startup budget.
 
+## Managed Codex
+
+The device can select managed Codex through its plugin action. Until the picker
+offers that choice, Codex defaults to the person's own setup. Profile turns
+keep their existing launch path. Managed Codex uses the same installed CLI
+and minimum version, with one persistent, owner-only directory per member
+on the Runner: `<app data>/managed/id-<SHA-256 of member ID>/codex`. Version, account and
+model discovery run there. A signed-out managed client stays signed out,
+even while the personal client is signed in.
+
+Codex stores the managed login in that directory using its file credential
+store. The managed directory gets its own OS home and XDG directories. It
+does not load the person's Codex settings, skills, hooks, plugins, shell
+startup files or MCP registrations. Codex reads `AGENTS.override.md` in
+preference to `AGENTS.md` in the working folder and at each level from
+the repository root to that folder. Outside a repository, it checks the
+working folder. No other instruction filenames are enabled. Codex can
+inspect inactive `.codex/config.toml` layers for diagnostics, but managed
+turns refuse active project configuration.
+Host skill discovery is disabled. Enterprise policy still
+applies. Managed Codex pins OpenAI's ChatGPT endpoint. If enterprise policy
+conflicts with managed isolation, discovery or the turn
+reports the conflict and tells the person what to check.
+
+Tokamaq's MCP server is the only registration on managed turns with MCP.
+When the MCP plugin is absent there are no registrations. The CLI's shell
+runs non-login commands with the Runner user's real `HOME` and the allowed
+`PATH`, `SHELL` and `SSH_AUTH_SOCK` when present. On Unix, `ZDOTDIR` points
+to the managed OS home so non-login zsh skips the person's `.zshenv`. The shell
+receives the managed `CODEX_HOME` so nested Codex commands stay there. It
+receives no managed `XDG_*`, MCP bearer, caller grant or provider keys.
+Git and SSH see the user's usual home and configuration. The
+Codex process itself keeps the managed home and receives the two turn
+credentials to connect to Tokamaq.
+
+Sign-in runs the vendor's `codex login --device-auth` in the same home. The
+caller can poll for the vendor address and device code while login waits.
+The copyable terminal command also uses device authorization. An explicit
+browser sign-in interrupts any other Codex sign-in in progress on this
+computer. Tokamaq does not handle the subscription token. Managed clients
+are not available on Windows yet: Unix permissions do not enforce an
+owner-only Windows ACL.
+
+Run
+`bun run test:live managed-codex --agent codex` to check a private Runner.
+The harness uses the owner-only `tokamaq-solo-live` subfolder under the
+existing `TOKAMAQ_LIVE_DATA_DIR` or `~/.local/share`. A signed-out run checks
+discovery and the copyable command without starting login. Add `--sign-in`
+to print the vendor's device address and code, finish sign-in within five
+minutes, and continue to the managed turn. Add `--sign-out` with `--sign-in`
+to sign out afterward if this run signed in and verify that the person's
+own Codex stays signed in. The harness never prints the authorization query
+or any token.
+
 ## If you change X, check Y
 
 - The icon file: ai keeps only the viewBox and path outlines and paints them
