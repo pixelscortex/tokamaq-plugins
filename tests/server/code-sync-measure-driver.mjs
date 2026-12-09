@@ -6,7 +6,7 @@ import { createReadStream } from "node:fs";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  applied, catchUp, gate, getCode, launch, project, published, sync, until, waitApplied, withSync,
+  catchUp, getCode, startTurn, project, published, sync, runningTurn, withSync,
 } from "./code-sync-support.mjs";
 
 const deadline = 60_000; // ai/src/server/turn-hooks.ts: HOOK_DEADLINE_MS
@@ -37,12 +37,10 @@ await withSync("code-sync-measure", async (world) => {
     const tick = performance.now();
     const { args } = await project(world.h, owner, `measure-${kind}-${size}`);
     await getCode(reader, args);
-    const sender = await launch(world, owner, args, [], "code-sync-gated");
-    await waitApplied(world, reader, args, sender);
+    const sender = await startTurn(world, owner, args);
+    await runningTurn(world, reader, args, sender);
     await generate(owner.folder, kind, size);
-    await world.h.gate(owner.folder, gate);
-    const row = await published(owner, args, await sender.running);
-    await world.h.closeGate(owner.folder, gate);
+    const row = await published(owner, args, await sender.complete());
     assert.deepEqual(row.skipped, []);
     const receive = performance.now();
     const reached = await catchUp(reader, args, row.number);
@@ -71,14 +69,8 @@ await withSync("code-sync-measure", async (world) => {
   const { args, sample, senderFolder } = largest;
   assert.equal((await getCode(turnReader, args)).version, 0);
   const begin = performance.now();
-  const turn = await launch(world, turnReader, args, [], "code-sync-gated");
-  let ended;
-  let error;
-  void turn.running.then((value) => { ended = value; }, (cause) => { error = cause; });
-  const outcome = await until("largest turn reaches the replay or ends in preparation", () => {
-    if (error) throw error;
-    return ended ? { ended } : applied(world, owner, args, turn);
-  }, deadline + 15_000);
+  const turn = await startTurn(world, turnReader, args);
+  const outcome = await turn.ready;
   const ms = Math.round(performance.now() - begin);
   if (outcome.ended) {
     console.log(`code-sync-measure: ${sample.size} ${sample.kind} turn start ended after ${ms} ms: ${JSON.stringify(outcome.ended)}`);
@@ -87,9 +79,8 @@ await withSync("code-sync-measure", async (world) => {
   }
   assert.equal((await turnReader.client.query(sync.copies.mine, args)).version, 1);
   await verifySample(turnReader.folder, senderFolder, sample.kind, sample.size);
-  await world.h.gate(turnReader.folder, gate);
-  await published(turnReader, args, await turn.running);
-  console.log(`code-sync-measure: ${sample.size} ${sample.kind} turn start: ${ms} ms to first agent output (includes before snapshot)`);
+  await published(turnReader, args, await turn.complete());
+  console.log(`code-sync-measure: ${sample.size} ${sample.kind} turn start: ${ms} ms through turn preparation (includes before snapshot)`);
 });
 
 async function generate(folder, kind, size) {

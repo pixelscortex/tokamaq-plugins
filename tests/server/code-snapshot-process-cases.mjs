@@ -7,8 +7,12 @@ import { runLocalTurn } from "../../plugins/ai/src/client/lib/local-turn.ts";
 import { RELOADED } from "../../plugins/ai/src/shared/turn-timing.ts";
 import { alive, gitPids, stall } from "./code-snapshot-review-cases.mjs";
 
-export async function separateProcesses({ h, runner, desk, code, project, start, refs, turnRef }) {
+export async function separateProcesses({ h, runner, runnerDir, desk, code, project, start, refs, turnRef }) {
   const { chat } = h.api;
+  await desk.action(code.hooks.prune, {});
+  const warm = await project("warm-snapshot-routing");
+  const warmThread = await start(desk, warm.folder);
+  await warmThread.save(warmThread.messageId);
   const hosts = await inspectHosts(runner);
   const host = (id) => hosts().find((process) => process.id === id)?.pid;
   const originalAi = host("ai");
@@ -23,16 +27,14 @@ export async function separateProcesses({ h, runner, desk, code, project, start,
     roots.map(async ({ folder }, i) => {
       await writeFile(join(folder, "agent.txt"), `Before thread ${i}\n`);
       const thread = await start(desk, folder);
-      const done = thread.run(thread.messageId, "edit");
-      await thread.edited();
-      return { thread, done };
+      const turn = await thread.edit(thread.messageId);
+      return { thread, turn };
     }),
   );
   for (const i of [1, 0]) {
-    const { thread, done } = running[i];
-    const { folder, git } = roots[i];
-    await h.gate(folder, "go");
-    const { turnId, state, hookNotice } = await done;
+    const { thread, turn } = running[i];
+    const { git } = roots[i];
+    const { turnId, state, hookNotice } = await turn.complete();
     assert.equal(state, "done");
     assert.equal(hookNotice, undefined);
     const prefix = turnRef(thread.threadId, turnId);
@@ -42,15 +44,13 @@ export async function separateProcesses({ h, runner, desk, code, project, start,
 
   const crash = await project("code-process-crash");
   const crashedTurn = await start(desk, crash.folder);
-  const interrupted = crashedTurn.run(crashedTurn.messageId, "edit");
-  await crashedTurn.edited();
+  const interrupted = await crashedTurn.edit(crashedTurn.messageId);
   process.kill(originalCode, "SIGKILL");
   await until("code's process exited", () => !alive(originalCode));
   // The replacement process must find the before ref without any in-memory state.
   await desk.action(code.hooks.prune, {});
-  await h.gate(crash.folder, "go");
-  const done = await interrupted;
-  assert.deepEqual(done, { turnId: done.turnId, state: "done" });
+  const done = await interrupted.complete();
+  assert.deepEqual(done, { turnId: done.turnId, state: "done", hookNotice: undefined });
   const recovered = turnRef(crashedTurn.threadId, done.turnId);
   assert.deepEqual(refs(crash.git), [`${recovered}/after`, `${recovered}/before`]);
   assert.equal(crash.git("rev-parse", `${recovered}/after^`), crash.git("rev-parse", `${recovered}/before`));
@@ -58,23 +58,21 @@ export async function separateProcesses({ h, runner, desk, code, project, start,
 
   const updated = await project("code-process-reload");
   const reloadedTurn = await start(desk, updated.folder);
-  const duringReload = reloadedTurn.run(reloadedTurn.messageId, "edit");
-  await reloadedTurn.edited();
+  const duringReload = await reloadedTurn.edit(reloadedTurn.messageId);
   const oldCode = host("code");
   await editBundle(join(h.plugins, "code"), "/* replacement local artifact */");
-  await reload(runner, join(h.scratch, "snapshots"), "code");
+  await reload(runner, runnerDir, "code");
   await desk.action(code.hooks.prune, {});
   assert.ok(hosts().some(({ id, pid }) => id === "code" && pid !== oldCode));
-  await h.gate(updated.folder, "go");
-  const finished = await duringReload;
-  assert.deepEqual(finished, { turnId: finished.turnId, state: "done" });
+  const finished = await duringReload.complete();
+  assert.deepEqual(finished, { turnId: finished.turnId, state: "done", hookNotice: undefined });
   const reloaded = turnRef(reloadedTurn.threadId, finished.turnId);
   assert.equal(
     updated.git("rev-parse", `${reloaded}/after^`),
     updated.git("rev-parse", `${reloaded}/before`),
   );
-  const newTurn = await reloadedTurn.run(await reloadedTurn.post(), "edit");
-  assert.deepEqual(newTurn, { turnId: newTurn.turnId, state: "done" });
+  const newTurn = await reloadedTurn.save(await reloadedTurn.post());
+  assert.deepEqual(newTurn, { turnId: newTurn.turnId, state: "done", hookNotice: undefined });
   assert.deepEqual(
     hosts()
       .filter(({ id }) => id === "ai")
@@ -430,18 +428,17 @@ ${code}`,
   );
 }
 
-export async function cancelledCleanup({ h, desk, project, start, refs }) {
+export async function cancelledCleanup({ h, bin, desk, project, start, refs }) {
   const { chat } = h.api;
   const { folder, git, write } = await project("cancel-packed-deletion");
   const thread = await start(desk, folder);
-  await h.gate(folder, "go");
-  assert.equal((await thread.run(thread.messageId, "edit")).state, "done");
+  assert.equal((await thread.save(thread.messageId)).state, "done");
   git("pack-refs", "--all", "--prune");
   assert.equal(refs(git).length, 2);
 
   // For this fixture only, pause real Git at its prepared transaction hook
   // while it owns the packed refs lock. Production still disables user hooks.
-  const shim = join(h.bin, "git");
+  const shim = join(bin, "git");
   const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
   await writeFile(
     shim,

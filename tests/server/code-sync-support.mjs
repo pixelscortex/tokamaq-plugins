@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { cp, mkdir, readFile, readlink, readdir, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, readlink, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { authCaller, createApi, isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
 import { api as sync } from "../../plugins/code-sync/src/server/_generated/api.ts";
-import { agentHarness } from "../fake-agent/harness.mjs";
-import { build, copySource, workspace } from "../support/harness.mjs";
+import { signedIn } from "./signed-in.mjs";
+import { agent, installHookClient, prepare } from "./turn-functions.mjs";
 
-export { sync };
+export { agent, sync };
 export const { audit } = createApi("code-sync", ["audit:rows", "audit:list", "audit:upload"]);
-export const agent = { id: "fake-agent", name: "Fake agent" };
-export const gate = ".sync-go";
 export const key = (...parts) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 export const threadRefs = ({ threadId }) => "refs/tokamaq/threads/" + threadId.split(":").at(-1);
 export const write = (path, text) => ({ op: "write", path, text });
@@ -24,11 +22,9 @@ export function gitBytes(cwd, ...args) {
 
 export const git = (cwd, ...args) => gitBytes(cwd, ...args).toString();
 
-async function installCodePlugins(h) {
-  const copy = (id) => join(h.scratch, "sources", id);
-  for (const id of ["code", "code-sync"])
-    await copySource(join(workspace, "plugins", id), copy(id), join(workspace, "node_modules"));
-  await writeFile(join(copy("code-sync"), "src/server/audit.ts"), `
+async function addStorageAudit(sources) {
+  await installHookClient(sources);
+  await writeFile(join(sources, "code-sync", "src/server/audit.ts"), `
     import { action, v } from "@tokamaq/sdk";
     import { query } from "./_functions";
     import { PACK_FIELD } from "../pack";
@@ -46,16 +42,13 @@ async function installCodePlugins(h) {
       handler: (ctx, { localPath, path }) => ctx.storage.uploadFile(localPath, PACK_FIELD, { path }),
     });
   `);
-  for (const id of ["code", "code-sync"]) {
-    build(copy(id));
-    await cp(join(copy(id), "dist"), join(h.plugins, id), { recursive: true });
-  }
 }
 
 export async function withSync(name, body, env = {}) {
-  const h = await agentHarness({ binary: process.argv[2], name });
+  const h = await signedIn({
+    name, plugins: ["code", "code-sync"], prepare: addStorageAudit,
+  });
   try {
-    await installCodePlugins(h);
     const address = await h.serve("shared", { shared: true });
     async function member(name, owner = false, extra = {}) {
       const token = owner ? h.ownerToken : (await h.signInMember(address, name)).key;
@@ -89,7 +82,6 @@ export async function project(h, owner, name, entries = {}) {
   git(folder, "push", "--quiet", "-u", "origin", "main");
   const sha = git(folder, "rev-parse", "HEAD").trim();
   owner.folder = folder;
-  await ignoreGate(folder);
   const { threadId } = await owner.client.mutation(h.api.chat.threads.start,
     { text: "Work on the project", folder: { kind: "chosen", path: folder } });
   const args = { threadId };
@@ -97,38 +89,50 @@ export async function project(h, owner, name, entries = {}) {
   return { args, sha };
 }
 
-async function ignoreGate(folder) {
-  // Fixtures do not edit the project's tracked ignore rules just to gate replays.
-  const file = join(folder, ".git", "info", "exclude");
-  await writeFile(file, "\n/" + gate + "\n", { flag: "a" });
-}
-
 export async function getCode(person, args) {
   const copy = await person.client.action(sync.copies.get, args);
   assert.ok(copy.path, JSON.stringify(copy));
   person.folder = copy.path;
-  await ignoreGate(copy.path);
   return copy;
 }
 
-export const opsText = (ops) => "CODE_SYNC_OPS " + JSON.stringify(ops);
-
-export function runMessage({ ai }, person, args, messageId, model, options = {}) {
-  const running = person.client.action(ai.run.turn, {
-    ...args, messageId, folder: person.folder, agentId: agent.id, model, windowId: "code-sync-suite", ...options,
-  });
-  void running.catch(() => {});
-  return { messageId, running };
+export async function applyEdits(folder, edits) {
+  for (const { op, path, text, to, ref } of edits) {
+    const file = join(folder, path);
+    if (op === "delete") await unlink(file);
+    else if (op === "rename") {
+      const target = join(folder, to);
+      await mkdir(dirname(target), { recursive: true });
+      await rename(file, target);
+    } else if (op === "combine") {
+      await appendFile(file, gitBytes(folder, "show", ref + ":" + path));
+    } else if (op === "write" || op === "append") {
+      await mkdir(dirname(file), { recursive: true });
+      await (op === "write" ? writeFile : appendFile)(file, text);
+    } else assert.fail("Unknown file operation " + op);
+  }
 }
 
-export async function launch(world, person, args, ops = [], model = "code-sync-ops", options = {}) {
-  const messageId = await person.client.mutation(world.chat.messages.post, { ...args, text: opsText(ops) });
-  return runMessage(world, person, args, messageId, model, options);
+export function startMessage(person, args, messageId, edits, options = {}) {
+  const ready = (async () => {
+    const turn = await prepare(person.client, { ...args, messageId, folder: person.folder, ...options });
+    if (!turn.ended) await applyEdits(person.folder, edits);
+    return turn;
+  })();
+  return { messageId, ready, async complete() {
+    const turn = await ready;
+    return turn.ended ?? turn.complete();
+  } };
 }
 
-export async function publish(world, person, args, ops, expected = "done") {
-  const call = await launch(world, person, args, ops);
-  return published(person, args, await call.running, expected);
+export async function startTurn({ chat }, person, args, edits = [], options = {}) {
+  const messageId = await person.client.mutation(chat.messages.post, { ...args, text: "Share changes" });
+  return startMessage(person, args, messageId, edits, options);
+}
+
+export async function publish(world, person, args, edits, expected = "done") {
+  const call = await startTurn(world, person, args, edits);
+  return published(person, args, await call.complete(), expected);
 }
 
 export async function published(person, args, ended, state = "done") {
@@ -149,18 +153,14 @@ export async function until(label, read, timeout = 20_000, interval = 20) {
   assert.fail("Timed out: " + label);
 }
 
-export async function applied(world, observer, args, call) {
+export async function runningTurn(world, observer, args, call) {
+  const started = await call.ready;
+  assert.ok(!started.ended, JSON.stringify(started.ended));
   const turns = await observer.client.query(world.ai.turns.list, args);
   const turn = turns.find((row) => row.messageId === call.messageId);
-  if (!turn || turn.state !== "running") return;
-  const messages = await observer.client.query(world.chat.messages.list, args);
-  const reply = messages.find((row) => row._id === turn.replyId);
-  const prompt = reply?.parts.filter((part) => part.type === "text").map((part) => part.text).join("");
-  if (prompt?.startsWith("Changes applied.\n") && prompt.includes("CODE_SYNC_OPS ")) return { turn, prompt };
+  assert.equal(turn?.state, "running");
+  return { turn, note: started.notes.join("\n\n") };
 }
-
-export const waitApplied = (world, observer, args, call, timeout) =>
-  until("agent applied its edits and echoed its prompt", () => applied(world, observer, args, call), timeout);
 
 export async function catchUp(person, args, number) {
   const got = await person.client.action(sync.versions.catchUp, args);
@@ -179,7 +179,7 @@ export async function bytesIn(folder, filter = () => true) {
   const files = new Map();
   async function visit(dir, prefix = "") {
     for (const item of await readdir(dir, { withFileTypes: true })) {
-      if (item.name === ".git" || item.name === gate) continue;
+      if (item.name === ".git") continue;
       const full = join(dir, item.name);
       const path = prefix + item.name;
       if (!filter(path)) continue;
@@ -224,7 +224,6 @@ export async function crashTurn(world, person, args, call, replyToken) {
   assert.equal(await person.client.mutation(world.ai.liveness.releaseReloaded, {
     messageId: call.messageId, replyToken,
   }), true);
-  await call.running.catch(() => {});
   const row = (await person.client.query(world.ai.turns.list, args)).find(({ messageId }) => messageId === call.messageId);
   assert.equal(row.state, "interrupted");
   assert.equal(await person.client.query(sync.versions.forTurn, { ...args, turnId: row._id }), null);

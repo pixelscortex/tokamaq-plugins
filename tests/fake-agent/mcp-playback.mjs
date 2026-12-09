@@ -100,7 +100,6 @@ async function start(prompt) {
     return end("completed");
   }
   if (prompt.includes("MCP hold")) return;
-  if (prompt.includes("MCP fail")) return end("failed");
   const ask = prompt.includes("MCP approval probe");
   if (ask && claude && args[args.indexOf("--permission-mode") + 1] !== "manual")
     throw new Error("Claude Ask first must use the permission prompt");
@@ -175,15 +174,6 @@ async function start(prompt) {
     const result = await rpc(tokamaq.url, "tools/call", { name: "chat__threads__rename", arguments: { threadId, title: `MCP-OK-${claude ? "claude" : "codex"}` } }, session);
     if (!result.result || result.result.isError) throw new Error("Rename tool failed");
   });
-  if (!claude && prompt.includes("MCP redaction probe")) {
-    const secret = session.token;
-    const id = randomUUID();
-    for (const delta of [secret.slice(0, 20), secret.slice(20)])
-      notify("item/agentMessage/delta", { itemId: id, delta });
-    const change = { id: randomUUID(), type: "fileChange", status: "completed",
-      changes: [{ path: `/workspace/${secret}/notes.txt`, kind: { type: "update" }, diff: "" }] };
-    notify("item/completed", { item: change });
-  }
   if (ask) {
     const command = "touch tokamaq-approval";
     if (claude) {

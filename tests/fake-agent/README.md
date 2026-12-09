@@ -66,10 +66,3 @@ those words in the repository.
 - Browser: `CARGO_BUILD_JOBS=2 proto run bun -- e2e/browser.ts ai.spec.ts`.
   A desktop page (`browser/desktop.ts`) answers the window's Tauri calls from
   the test process and runs each plugin's real local part.
-
-The code-sync replays use `{"apply": "prompt.text"}` to read a prompt line
-beginning with `CODE_SYNC_OPS ` followed by a JSON array. Each operation names
-a relative `path`: `write` and `append` take `text`, `delete` removes the file,
-and `rename` takes a destination `to`. `combine` appends the bytes from
-`git show <ref>:<path>` and requires that exact source in the set-aside note.
-The step rejects Git metadata paths and symlinks.

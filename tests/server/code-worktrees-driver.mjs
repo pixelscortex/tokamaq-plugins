@@ -3,20 +3,25 @@ import { execFileSync } from "node:child_process";
 import { chmod, cp, mkdir, readFile, readdir, rename, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { agentHarness } from "../fake-agent/harness.mjs";
-import { build, within, workspace } from "../support/harness.mjs";
+import { build, copySource, within, workspace } from "../support/harness.mjs";
 import { until } from "../support/routing.mjs";
 import { alive } from "./code-snapshot-review-cases.mjs";
 import { createApi } from "@tokamaq/sdk";
+import { signedIn } from "./signed-in.mjs";
+import { begin, finish, installHookClient, prepare } from "./turn-functions.mjs";
+import { testModules } from "../support/paths.mjs";
 import { api as code } from "../../plugins/code/src/server/_generated/api.ts";
 
 const directChatRelocate = createApi("chat", ["threads:relocateFolder"]).threads.relocateFolder;
 const directRelocate = createApi("code", ["worktree-data:relocate"])["worktree-data"].relocate;
 
-const h = await agentHarness({ binary: process.argv[2], name: "code-worktrees" });
+const h = await signedIn({ name: "code-worktrees", plugins: ["code"], prepare: installHookClient });
 const { ai, chat } = h.api;
 const label = "persisted app data";
 const appData = join(h.scratch, label);
 const folders = new Map();
+const bin = await h.folder("git-shims");
+const runnerEnv = { TOKAMAQ_APP_DATA_DIR: appData, HOME: h.home, PATH: `${bin}:/usr/bin:/bin` };
 const git = (cwd, ...args) => execFileSync("git", args, {
   cwd, encoding: "utf8", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
 }).trimEnd();
@@ -53,10 +58,6 @@ function commit(folder, title) {
   return git(folder, "rev-parse", "HEAD");
 }
 
-function prompt(title, content) {
-  return `${title}\nCODE_SYNC_OPS ${JSON.stringify([{ op: "write", path: "agent.txt", text: content }])}`;
-}
-
 async function start(desk, folder, text, baseRef) {
   const thread = await desk.action(code.worktrees.start, { folder, text, ...(baseRef ? { baseRef } : {}) });
   assert.ok(thread?.threadId && !thread.warning, JSON.stringify(thread));
@@ -67,8 +68,14 @@ async function start(desk, folder, text, baseRef) {
   return thread;
 }
 
-function run(desk, thread, model, messageId = thread.messageId, folder = folders.get(thread.threadId)) {
-  return within(desk.action(ai.run.turn, { threadId: thread.threadId, messageId, folder, agentId: "fake-agent", model }), model);
+function startTurn(desk, thread, messageId = thread.messageId, folder = thread.folder) {
+  return prepare(desk, { threadId: thread.threadId, messageId, folder });
+}
+
+async function edit(desk, thread, content, messageId) {
+  const turn = await startTurn(desk, thread, messageId);
+  if (!turn.ended) await writeFile(join(thread.folder, "agent.txt"), content);
+  return turn;
 }
 
 async function changed(desk, thread, result, want, other) {
@@ -86,23 +93,21 @@ async function parallelThreads(desk, parent, bases, before, round) {
   const aText = `edit-a-${round}`;
   const bText = `edit-b-${round}`;
   const [a, b] = await Promise.all([
-    start(desk, parent, prompt(`Thread alpha ${round}`, aText + "\n")),
-    start(desk, parent, prompt(`Thread beta ${round}`, bText + "\n"), "alternate"),
+    start(desk, parent, `Thread alpha ${round}`),
+    start(desk, parent, `Thread beta ${round}`, "alternate"),
   ]);
   assert.notEqual(a.folder, b.folder);
   assert.deepEqual([a, b].map((thread) => git(thread.folder, "rev-parse", "HEAD")), bases);
   assert.deepEqual(await parentState(parent), before);
   assert.deepEqual(await desk.query(chat.threads.recentFolders, {}), [parent]);
-  const aRun = run(desk, a, "code-sync-gated");
-  const bRun = run(desk, b, "code-sync-gated");
-  void aRun.catch(() => {});
-  void bRun.catch(() => {});
-  await Promise.all([[a, aText], [b, bText]].map(([thread, content]) =>
-    until(`${content} reaches its barrier`, async () => await readFile(join(thread.folder, "agent.txt"), "utf8") === content + "\n")));
-  await Promise.all([h.gate(a.folder, ".sync-go"), h.gate(b.folder, ".sync-go")]);
-  const [aResult, bResult] = await Promise.all([aRun, bRun]);
+  const [aTurn, bTurn] = await Promise.all([edit(desk, a, aText + "\n"), edit(desk, b, bText + "\n")]);
+  for (const [thread, active] of [[a, aTurn], [b, bTurn]]) {
+    assert.ok(active.turnId, JSON.stringify(active));
+    const [row] = await desk.query(ai.turns.list, { threadId: thread.threadId });
+    assert.equal(row.state, "running");
+  }
+  const [aResult, bResult] = await Promise.all([aTurn.complete(), bTurn.complete()]);
   await Promise.all([changed(desk, a, aResult, aText, bText), changed(desk, b, bResult, bText, aText)]);
-  await Promise.all([h.closeGate(a.folder, ".sync-go"), h.closeGate(b.folder, ".sync-go")]);
   for (const [thread, want, other, base] of [[a, aText, bText, bases[0]], [b, bText, aText, bases[1]]]) {
     const diff = git(thread.folder, "diff", base, "--", "agent.txt");
     assert.ok(diff.includes("+" + want) && !diff.includes(other), diff);
@@ -117,37 +122,58 @@ async function parallelThreads(desk, parent, bases, before, round) {
 }
 
 async function stopOnlyA(desk, a, b) {
-  const threadId = a.threadId;
-  const [aMessage, bMessage] = await Promise.all([
-    desk.mutation(chat.messages.post, { threadId, text: "Wait until stopped" }),
-    desk.mutation(chat.messages.post, { threadId: b.threadId, text: prompt("Still running", "Still running\n") }),
-  ]);
-  const aRun = run(desk, a, "ignore-stop", aMessage);
-  void aRun.catch(() => {});
-  const bRun = run(desk, b, "code-sync-gated", bMessage);
-  void bRun.catch(() => {});
-  await h.waitFor(a.folder, "process-tree.json");
-  const pids = await Bun.file(join(a.folder, "process-tree.json")).json();
-  assert.ok(pids.every(alive));
-  await until("B reaches its barrier", async () => await readFile(join(b.folder, "agent.txt"), "utf8") === "Still running\n");
-  const turns = h.watch(desk, ai.turns.list, { threadId });
-  const aTurn = await turns.until("A starts", (rows) => rows.some((row) => row.messageId === aMessage));
-  const args = { turnId: aTurn.find((row) => row.messageId === aMessage)._id };
-  assert.equal(await desk.action(ai.run.stop, args), null);
-  await within((async () => {
-    assert.equal((await aRun).state, "stopped");
-    await until("A’s process tree exits", () => !pids.some(alive), 8_000);
-  })(), "Stop A and drain its process tree", 8_000);
-  const bTurn = (await desk.query(ai.turns.list, { threadId: b.threadId })).find((row) => row.messageId === bMessage);
-  assert.equal(bTurn.state, "running");
-  await h.gate(b.folder, ".sync-go");
-  assert.equal((await bRun).state, "done");
-  await h.closeGate(b.folder, ".sync-go");
-  console.log("worktrees: stopping A ended its process tree; B stayed running and finished");
+  const [aMessage, bMessage] = await Promise.all([a, b].map(({ threadId }) =>
+    desk.mutation(chat.messages.post, { threadId, text: "Next turn" })));
+  const [aTurn, bTurn] = await Promise.all([startTurn(desk, a, aMessage), edit(desk, b, "Still running\n", bMessage)]);
+  assert.equal(await desk.mutation(ai.turns.stop, { turnId: aTurn.turnId }), null);
+  assert.equal((await aTurn.complete()).state, "stopped");
+  const [bRow] = (await desk.query(ai.turns.list, { threadId: b.threadId })).filter(({ _id }) => _id === bTurn.turnId);
+  assert.equal(bRow.state, "running");
+  assert.equal((await bTurn.complete()).state, "done");
+}
+
+// Only a live turn action owns a process tree that Stop can reap.
+async function processTreeStop() {
+  const legacy = await agentHarness({ binary: process.env.TOKAMAQ_TEST_RUNNER_BIN, name: "worktree-process-stop" });
+  try {
+    const source = join(legacy.scratch, "sources", "code");
+    await copySource(join(workspace, "plugins/code"), source, testModules);
+    build(source);
+    await cp(join(source, "dist"), join(legacy.plugins, "code"), { recursive: true });
+    const desk = await legacy.connect(await legacy.serve("process-stop"), { local: true });
+    const parent = await legacy.folder("project");
+    git(parent, "init", "-qb", "main");
+    await writeFile(join(parent, "tracked"), "base\n");
+    commit(parent, "Initial");
+    const a = await desk.action(code.worktrees.start, { folder: parent, text: "Stop this turn" });
+    const running = desk.action(ai.run.turn, { threadId: a.threadId, messageId: a.messageId, folder: a.folder, agentId: "fake-agent", model: "ignore-stop" });
+    void running.catch(() => {});
+    await legacy.waitFor(a.folder, "process-tree.json");
+    const pids = await Bun.file(join(a.folder, "process-tree.json")).json();
+    assert.ok(pids.every(alive));
+    const b = await desk.action(code.worktrees.start, { folder: parent, text: "Keep this turn running" });
+    assert.ok(b?.threadId && !b.warning);
+    const { turnId: survivor } = await begin(desk, { threadId: b.threadId, messageId: b.messageId, folder: b.folder });
+    assert.ok(survivor);
+    await writeFile(join(b.folder, "tracked"), "Still running\n");
+    const [turn] = await desk.query(ai.turns.list, { threadId: a.threadId });
+    assert.equal(await desk.action(ai.run.stop, { turnId: turn._id }), null);
+    await within((async () => {
+      assert.equal((await running).state, "stopped");
+      await until("worktree turn process tree exits", () => !pids.some(alive), 8_000);
+    })(), "Stop worktree turn and drain processes", 8_000);
+    const [stillRunning] = await desk.query(ai.turns.list, { threadId: b.threadId });
+    assert.equal(stillRunning._id, survivor);
+    assert.equal(stillRunning.state, "running");
+    assert.equal(await finish(desk, survivor), "done");
+    assert.equal(await readFile(join(b.folder, "tracked"), "utf8"), "Still running\n");
+  } finally {
+    await legacy.close();
+  }
 }
 
 async function interruptGit() {
-  const shim = join(h.bin, "git");
+  const shim = join(bin, "git");
   await writeFile(shim, `#!/bin/sh
 for arg in "$@"; do
   case "$arg" in
@@ -168,7 +194,7 @@ async function gitMarker(name) {
   const literal = "'" + marker.replaceAll("'", "'\\''") + "'";
   await writeFile(shim, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${literal}\nexec /usr/bin/git "$@"\n`);
   await chmod(shim, 0o755);
-  return { marker, env: { PATH: `${commands}:${h.bin}:${process.env.PATH}` } };
+  return { marker, env: { PATH: `${commands}:${bin}:${process.env.PATH}` } };
 }
 
 async function hostedWorktree(parent) {
@@ -192,9 +218,8 @@ async function hostedWorktree(parent) {
   assert.match(await readFile(ownerEnv.marker, "utf8"), /worktree add -b tokamaq/);
   assert.equal(await Bun.file(memberEnv.marker).exists(), false);
 
-  const runTurn = run(owner, started, "edit", started.messageId, started.folder);
-  await h.gate(started.folder, "go");
-  const result = await runTurn;
+  const active = await edit(owner, started, "hosted worktree edit\n");
+  const result = await active.complete();
   assert.equal(result.state, "done", JSON.stringify(result));
   assert.equal(result.hookNotice, undefined);
 
@@ -219,7 +244,7 @@ async function hostedWorktree(parent) {
 
 async function subfolderAndHead(desk, parent) {
   const picked = join(parent, "nested project");
-  const thread = await start(desk, picked, prompt("Subfolder thread", "from subfolder\n"));
+  const thread = await start(desk, picked, "Subfolder thread");
   const args = { threadId: thread.threadId };
   const { path, branch } = await desk.action(code.worktrees.status, args);
   assert.equal(thread.folder, join(path, "nested project"));
@@ -231,11 +256,8 @@ async function subfolderAndHead(desk, parent) {
   const detached = git(path, "rev-parse", "--short", "HEAD");
   assert.deepEqual(await desk.action(code.worktrees.status, args), { state: "ready", branch: detached, path });
   assert.equal(await desk.action(code.changes.branch, args), detached);
-  const started = run(desk, thread, "code-sync-gated");
-  void started.catch(() => {});
-  await h.waitFor(thread.folder, "agent.txt");
-  await h.gate(thread.folder, ".sync-go");
-  assert.equal((await started).state, "done");
+  const active = await edit(desk, thread, "from subfolder\n");
+  assert.equal((await active.complete()).state, "done");
   assert.equal(await readFile(join(thread.folder, "agent.txt"), "utf8"), "from subfolder\n");
   assert.equal(await Bun.file(join(path, "agent.txt")).text(), "base\n");
 
@@ -287,7 +309,7 @@ async function rejectsNestedWorktrees(desk) {
   commit(parent, "Initial");
   const other = await start(desk, parent, "Other thread");
   async function rejectInside(container) {
-    const thread = await start(desk, parent, prompt("Moved thread", "must not run\n"));
+    const thread = await start(desk, parent, "Moved thread");
     const args = { threadId: thread.threadId };
     const { branch } = await desk.action(code.worktrees.status, args);
     const dest = join(container, "nested worktree " + branch.split("-").at(-1));
@@ -296,7 +318,7 @@ async function rejectsNestedWorktrees(desk) {
     assert.equal((await desk.query(code["worktree-data"].get, args)).path, thread.folder);
     // A symlink can retarget an already bound path without calling Locate.
     await symlink(dest, thread.folder, "dir");
-    const turn = await run(desk, thread, "edit");
+    const { ended: turn } = await startTurn(desk, thread);
     assert.equal(turn.state, "failed", JSON.stringify(turn));
     const result = await desk.action(chat.threads.removeLocal, args);
     assert.ok(result?.warning?.includes(thread.folder), JSON.stringify(result));
@@ -314,19 +336,14 @@ async function rejectsNestedWorktrees(desk) {
 }
 
 try {
-  const source = join(workspace, "plugins/code");
-  build(source);
-  await cp(join(source, "dist"), join(h.plugins, "code"), { recursive: true });
-  const address = await h.serve(label, { env: { TOKAMAQ_APP_DATA_DIR: appData } });
-  let runner = h.runner(address);
-  assert.ok(runner, "Worktree tests require the desktop Runner");
-  let desk = await h.connect(address, { local: true });
+  let app = await h.privateRunner(label, { env: runnerEnv });
+  let desk = app.client;
   const parent = await h.folder("project root");
   git(parent, "init", "-qb", "main");
   await Promise.all([
     writeFile(join(parent, "agent.txt"), "base\n"),
     writeFile(join(parent, "staged.txt"), "base\n"),
-    writeFile(join(parent, ".gitignore"), ".sync-go\nprocess-tree.json\n"),
+    writeFile(join(parent, ".gitignore"), "process-tree.json\n"),
   ]);
   await mkdir(join(parent, "nested project"));
   await writeFile(join(parent, "nested project", "tracked.txt"), "tracked\n");
@@ -359,11 +376,9 @@ try {
     if (cut === "conflict") await mkdir(thread.folder);
   }
   await unlink(shim);
-  await h.quit(desk);
-  await runner.stop();
-  const reopened = await h.serve(label, { env: { TOKAMAQ_APP_DATA_DIR: appData } });
-  runner = h.runner(reopened);
-  desk = await h.connect(reopened, { local: true });
+  await app.runner.stop();
+  app = await h.privateRunner(label, { env: runnerEnv });
+  desk = app.client;
   for (const [i, thread] of [a, b].entries()) {
     assert.equal(await desk.action(chat.folders.resolve, { threadId: thread.threadId }), thread.folder);
     assert.deepEqual(await desk.action(code.worktrees.status, { threadId: thread.threadId }), branches[i]);
@@ -406,7 +421,7 @@ try {
   assert.equal((await desk.action(code.worktrees.status, { threadId: a.threadId })).state, "missing");
   await assert.rejects(desk.action(chat.folders.resolve, { threadId: a.threadId }), /missing or has moved/);
   const next = await desk.mutation(chat.messages.post, { threadId: a.threadId, text: "Must not run here" });
-  const refused = await run(desk, a, "edit", next);
+  const { ended: refused } = await startTurn(desk, a, next);
   assert.equal(refused.state, "failed", JSON.stringify(refused));
   const refusedTurn = (await desk.query(ai.turns.list, { threadId: a.threadId })).find((row) => row._id === refused.turnId);
   assert.match(JSON.stringify(refusedTurn), /worktree is missing or has moved/);
@@ -439,6 +454,7 @@ try {
   await refusesRoot(desk);
   assert.deepEqual(await parentState(parent), before);
   console.log("worktrees: 20 overlapping pairs, isolated changes, parent files and Git index byte-identical");
+  await processTreeStop();
 } finally {
   await h.close();
 }
