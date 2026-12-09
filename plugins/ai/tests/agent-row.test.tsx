@@ -657,3 +657,33 @@ test("joining an already-active managed Codex sign-in shows its device code and 
   await waitFor(() => expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull(), { timeout: 2_000 });
   await waitFor(() => expect(isHeld(composer(undefined))).toBe(false), { timeout: 2_000 });
 });
+
+test("signing in to managed Claude before its first download explains that it is preparing without showing a copy button", async () => {
+  let finishSignIn!: (value: JsonValue) => void;
+  installed = [{
+    id: "claude",
+    name: "Claude",
+    info: { ...ready, signedIn: false, models: [], client: "managed", signIn: "" },
+  }];
+  signInHandler = () => new Promise<JsonValue>((resolve) => {
+    finishSignIn = resolve;
+  });
+
+  mount(undefined);
+  await screen.findByText("Claude is signed out. Sign in, then come back.");
+  await open(chip("Claude"));
+  expect(screen.queryByRole("button", { name: "Copy command" })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await screen.findByText("Preparing Claude. The first download may take a few minutes; sign-in will open if needed.");
+  expect(screen.queryByText(/Finish sign-in in your browser/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Copy command" })).toBeNull();
+
+  finishSignIn({ state: "signedIn", command: "claude auth login" });
+  installed = [{
+    id: "claude",
+    name: "Claude",
+    info: { ...ready, signedIn: true, client: "managed", signIn: "claude auth login" },
+  }];
+  await waitFor(() => expect(screen.queryByText(/Preparing Claude/)).toBeNull(), { timeout: 2_000 });
+});
