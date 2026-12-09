@@ -1,4 +1,0 @@
-{"read": "prompt"}
-{"readFile": "project.txt", "as": "contents"}
-{"write": "saw.txt", "text": {"$": "contents"}}
-{"out": {"type": "done", "sessionId": "sync-read-session"}}

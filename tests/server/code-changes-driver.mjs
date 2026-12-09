@@ -1,24 +1,20 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, cp, mkdir, mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { agentHarness } from "../fake-agent/harness.mjs";
-import { build, within, workspace } from "../support/harness.mjs";
+import { signedIn } from "./signed-in.mjs";
+import { installHookClient, prepare } from "./turn-functions.mjs";
+import { api as code } from "../../plugins/code/src/server/_generated/api.ts";
 
 // What a turn changed, as `code`'s local part reads it from Git for the change
 // card, the review panel and the branch chip. Expected values come from the
 // `git` command line run on the same snapshot refs.
-const h = await agentHarness({ binary: process.argv[2], name: "code-changes" });
-const { ai, chat } = h.api;
-const source = join(workspace, "plugins/code");
+const h = await signedIn({ name: "code-changes", plugins: ["code"], prepare: installHookClient });
+const { chat } = h.api;
 const turnRef = (threadId, turnId) =>
   `refs/tokamaq/threads/${threadId.split(":")[1]}/turns/${turnId.split(":")[1]}`;
 
 try {
-  build(source);
-  await cp(join(source, "dist"), join(h.plugins, "code"), { recursive: true });
-  const { api: code } = await import(join(source, "src/server/_generated/api.ts"));
   const desk = await h.connect(await h.serve("changes"), { local: true });
   await countsAndDiffsMatchGit(desk, code);
   await quietTurnChangesNothing(desk, code);
@@ -48,7 +44,7 @@ async function project(name, files = { "agent.txt": "from HEAD\n" }) {
   const folder = await h.folder(name);
   const git = gitAt(folder);
   git("init", "--quiet", "--initial-branch=main");
-  await writeFile(join(folder, ".gitignore"), "go\n");
+  await writeFile(join(folder, ".gitignore"), "*.ignored\n");
   for (const [file, content] of Object.entries(files)) {
     await mkdir(join(folder, file, ".."), { recursive: true });
     await writeFile(join(folder, file), content);
@@ -58,8 +54,8 @@ async function project(name, files = { "agent.txt": "from HEAD\n" }) {
   return { folder, git };
 }
 
-/** A thread in `folder` with one turn of `model`; `during` edits the folder while the agent works. */
-async function turn(desk, folder, { model = "edit", during, threadId, earlier } = {}) {
+/** Save snapshots around direct file edits in the selected folder. */
+async function turn(desk, folder, { edit = true, during, threadId } = {}) {
   let messageId;
   if (threadId) messageId = await desk.mutation(chat.messages.post, { threadId, text: "Next" });
   else
@@ -67,22 +63,14 @@ async function turn(desk, folder, { model = "edit", during, threadId, earlier } 
       text: "Edit",
       folder: { kind: "chosen", path: folder },
     }));
-  await h.closeGate(folder, "go").catch(() => {});
-  const running = within(
-    desk.action(ai.run.turn, { threadId, messageId, folder, agentId: "fake-agent", model }),
-    model,
-  );
-  if (model === "edit") {
-    const messages = h.watch(desk, chat.messages.list, { threadId });
-    await messages.until("the agent edited", (rows) =>
-      rows.some((row) => row.parts.some((part) => part.text === "I edited agent.txt.")),
-    );
-  }
+  const active = await prepare(desk, { threadId, messageId, folder });
+  assert.ok(!active.ended, JSON.stringify(active.ended));
+  if (edit) await writeFile(join(folder, "agent.txt"), "turn edit\n");
   await during?.();
-  await h.gate(folder, "go");
-  const { turnId, state } = await running;
+  const { turnId, state, hookNotice } = await active.complete();
   assert.equal(state, "done");
-  return { threadId, turnId, earlier };
+  assert.equal(hookNotice, undefined);
+  return { threadId, turnId };
 }
 
 function numstat(git, threadId, turnId, ...scope) {
@@ -174,7 +162,7 @@ async function countsAndDiffsMatchGit(desk, code) {
 
 async function quietTurnChangesNothing(desk, code) {
   const { folder } = await project("quiet");
-  const { threadId, turnId } = await turn(desk, folder, { model: "echo" });
+  const { threadId, turnId } = await turn(desk, folder, { edit: false });
   assert.deepEqual(await desk.action(code.changes.forTurn, { threadId, turnId, ranEarlier: [] }), {
     files: 0,
     added: 0,
@@ -232,7 +220,7 @@ async function hugeDiffIsCut(desk, code) {
   );
   const [agent, big, wide, late] = diff.files;
   // Only hunk lines count: agent.txt's "@@", "-" and "+" lines, then big.txt up to 3,000.
-  assert.deepEqual(agent.patch, ["@@ -1 +1 @@", "-from HEAD", "+written by the agent"]);
+  assert.deepEqual(agent.patch, ["@@ -1 +1 @@", "-from HEAD", "+turn edit"]);
   assert.equal(agent.partial, false);
   assert.equal(big.patch.length, 2997);
   assert.deepEqual(big.patch.slice(0, 2), ["@@ -0,0 +1,5000 @@", "+line 0"]);
@@ -272,80 +260,72 @@ async function changesWithoutLines(desk, code) {
 
 async function startedTracking(desk, code) {
   // A folder under the checkout would discover the checkout's Git repository.
-  const folder = await mkdtemp(join(tmpdir(), "tokamaq-changes-"));
-  try {
-    const git = gitAt(folder);
-    const first = await turn(desk, folder, { model: "echo" });
-    git("init", "--quiet");
-    await writeFile(join(folder, ".gitignore"), "go\n");
-    await writeFile(join(folder, "one.txt"), "1\n");
-    await writeFile(join(folder, "two.txt"), "2\n");
-    const second = await turn(desk, folder, { threadId: first.threadId });
-    const third = await turn(desk, folder, { threadId: first.threadId });
-    assert.equal(
-      (
-        await desk.action(code.changes.forTurn, {
-          threadId: first.threadId,
-          turnId: second.turnId,
-          ranEarlier: [],
-        })
-      ).tracking,
-      null,
-      "without an earlier turn that ran without Git, a first snapshot is a plain card",
-    );
-    assert.deepEqual(
+  const folder = await h.folder("new-repository");
+  const git = gitAt(folder);
+  const first = await turn(desk, folder, { edit: false });
+  git("init", "--quiet");
+  await writeFile(join(folder, ".gitignore"), "*.ignored\n");
+  await writeFile(join(folder, "one.txt"), "1\n");
+  await writeFile(join(folder, "two.txt"), "2\n");
+  const second = await turn(desk, folder, { threadId: first.threadId });
+  const third = await turn(desk, folder, { threadId: first.threadId });
+  assert.equal(
+    (
       await desk.action(code.changes.forTurn, {
         threadId: first.threadId,
         turnId: second.turnId,
-        ranEarlier: [first.turnId],
-      }),
-      { files: 1, added: 1, removed: 0, binary: 0, tracking: 3 },
-      "tracking starts with .gitignore, one.txt and two.txt; the agent then adds agent.txt",
-    );
-    assert.equal(
-      (
-        await desk.action(code.changes.forTurn, {
-          threadId: first.threadId,
-          turnId: third.turnId,
-          ranEarlier: [first.turnId, second.turnId],
-        })
-      ).tracking,
-      null,
-      "only the first tracked turn says so",
-    );
-    assert.equal(
+        ranEarlier: [],
+      })
+    ).tracking,
+    null,
+    "without an earlier turn that ran without Git, a first snapshot is a plain card",
+  );
+  assert.deepEqual(
+    await desk.action(code.changes.forTurn, {
+      threadId: first.threadId,
+      turnId: second.turnId,
+      ranEarlier: [first.turnId],
+    }),
+    { files: 1, added: 1, removed: 0, binary: 0, tracking: 3 },
+    "tracking starts with .gitignore, one.txt and two.txt; the turn then adds agent.txt",
+  );
+  assert.equal(
+    (
       await desk.action(code.changes.forTurn, {
         threadId: first.threadId,
-        turnId: first.turnId,
-        ranEarlier: [],
-      }),
-      null,
-      "the turn before Git has nothing to show",
-    );
-  } finally {
-    await rm(folder, { recursive: true, force: true });
-  }
+        turnId: third.turnId,
+        ranEarlier: [first.turnId, second.turnId],
+      })
+    ).tracking,
+    null,
+    "only the first tracked turn says so",
+  );
+  assert.equal(
+    await desk.action(code.changes.forTurn, {
+      threadId: first.threadId,
+      turnId: first.turnId,
+      ranEarlier: [],
+    }),
+    null,
+    "the turn before Git has nothing to show",
+  );
 }
 
 async function branchChip(desk, code) {
   const { folder, git } = await project("branch");
-  const { threadId } = await turn(desk, folder, { model: "echo" });
+  const { threadId } = await turn(desk, folder, { edit: false });
   assert.equal(await desk.action(code.changes.branch, { threadId }), "main");
   git("checkout", "--quiet", "-b", "feat/csv-export");
   assert.equal(await desk.action(code.changes.branch, { threadId }), "feat/csv-export");
   git("checkout", "--quiet", "--detach");
   assert.equal(await desk.action(code.changes.branch, { threadId }), git("rev-parse", "--short", "HEAD"));
 
-  const plain = await mkdtemp(join(tmpdir(), "tokamaq-plain-"));
-  try {
-    const { threadId: plainThread, turnId } = await turn(desk, plain, { model: "echo" });
-    assert.equal(await desk.action(code.changes.branch, { threadId: plainThread }), null);
-    assert.equal(
-      await desk.action(code.changes.forTurn, { threadId: plainThread, turnId, ranEarlier: [] }),
-      null,
-    );
-    assert.equal(await desk.action(code.changes.diff, { threadId: plainThread, turnId }), null);
-  } finally {
-    await rm(plain, { recursive: true, force: true });
-  }
+  const plain = await h.folder("plain");
+  const { threadId: plainThread, turnId } = await turn(desk, plain, { edit: false });
+  assert.equal(await desk.action(code.changes.branch, { threadId: plainThread }), null);
+  assert.equal(
+    await desk.action(code.changes.forTurn, { threadId: plainThread, turnId, ranEarlier: [] }),
+    null,
+  );
+  assert.equal(await desk.action(code.changes.diff, { threadId: plainThread, turnId }), null);
 }
