@@ -621,3 +621,39 @@ test("a signed-out managed Claude shows Sign in and falls back to the copyable t
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   expect(isHeld(composer(undefined))).toBe(true);
 });
+
+test("joining an already-active managed Codex sign-in shows its device code and keeps polling until it finishes", async () => {
+  const command = "cd '/data/managed/codex' && env -i 'CODEX_HOME=/data/managed/codex' '/bin/codex' login --device-auth";
+  installed = [{
+    id: "codex",
+    name: "Codex",
+    info: { ...ready, signedIn: false, models: [], client: "managed", signIn: command },
+  }];
+  let activeStatus: JsonValue = {
+    state: "device",
+    url: "https://auth.openai.com/codex/device",
+    code: "WXYZ-5678",
+    command,
+  };
+  signInHandler = async () => activeStatus;
+  signInStatusHandler = async () => activeStatus;
+
+  mount(undefined);
+  await screen.findByText("Codex is signed out. Sign in, then come back.");
+  await open(chip("Codex"));
+
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await screen.findByText("https://auth.openai.com/codex/device");
+  expect(screen.getByText("WXYZ-5678")).toBeTruthy();
+  expect(screen.queryByText(/Run this command in your terminal/)).toBeNull();
+
+  // When the active login finishes on the Runner, status returns null and the picker refreshes.
+  installed = [{
+    id: "codex",
+    name: "Codex",
+    info: { ...ready, signedIn: true, client: "managed", signIn: command },
+  }];
+  activeStatus = null;
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull(), { timeout: 2_000 });
+  await waitFor(() => expect(isHeld(composer(undefined))).toBe(false), { timeout: 2_000 });
+});

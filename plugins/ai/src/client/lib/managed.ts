@@ -67,24 +67,40 @@ export function startManagedSignIn(
   setSignIn(agentId, { phase: "signingIn", ...(fallbackCommand && { command: fallbackCommand }) });
 
   let active = true;
+  let watching = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stopPolling = () => {
     active = false;
     if (timer !== undefined) clearTimeout(timer);
   };
+  const inProgress = (state: string) => state === "starting" || state === "device" || state === "browser";
+  const applyProgress = (status: { url?: string; code?: string; command?: string }) =>
+    setSignIn(agentId, {
+      phase: "signingIn",
+      ...(status.url && { url: status.url }),
+      ...(status.code && { code: status.code }),
+      ...(status.command || fallbackCommand ? { command: status.command || fallbackCommand } : {}),
+    });
 
   const poll = async () => {
-    if (!active) return;
+    if (!active || signInOf(agentId)?.phase !== "signingIn") {
+      stopPolling();
+      return;
+    }
     try {
       const status = await windowAction(client, api.agents.managedSignInStatus, { agentId });
-      if (!active) return;
-      if (status && !isFailure(status) && (status.state === "starting" || status.state === "device" || status.state === "browser")) {
-        setSignIn(agentId, {
-          phase: "signingIn",
-          ...(status.url && { url: status.url }),
-          ...(status.code && { code: status.code }),
-          ...(status.command || fallbackCommand ? { command: status.command || fallbackCommand } : {}),
-        });
+      if (!active || signInOf(agentId)?.phase !== "signingIn") {
+        stopPolling();
+        return;
+      }
+      if (status && !isFailure(status) && inProgress(status.state)) {
+        applyProgress(status);
+      } else if (watching && status === null) {
+        stopPolling();
+        clearSignIn(agentId);
+        void refreshAgents(client);
+        onSignedIn();
+        return;
       }
     } catch {
       // Keep waiting on signInManaged; status polling is best-effort.
@@ -95,8 +111,8 @@ export function startManagedSignIn(
 
   void windowAction(client, api.agents.signInManaged, { agentId }).then(
     (result) => {
-      stopPolling();
       if (isFailure(result)) {
+        stopPolling();
         setSignIn(agentId, {
           phase: "error",
           message: "Could not start sign-in. Try again or run the command in a terminal.",
@@ -105,11 +121,18 @@ export function startManagedSignIn(
         return;
       }
       if (result.state === "signedIn") {
+        stopPolling();
         clearSignIn(agentId);
         void refreshAgents(client);
         onSignedIn();
         return;
       }
+      if (inProgress(result.state)) {
+        watching = true;
+        applyProgress(result);
+        return;
+      }
+      stopPolling();
       setSignIn(agentId, { phase: "terminal", command: result.command || fallbackCommand || "" });
     },
     (cause: unknown) => {
