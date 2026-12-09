@@ -4,8 +4,8 @@ import { mkdir, readFile, readdir, rmdir, stat, unlink, writeFile } from "node:f
 import { basename, dirname, join } from "node:path";
 import { packPath, packPrefix } from "../../plugins/code-sync/src/pack.ts";
 import {
-  agent, assertFiles, audit, bytesIn, catchUp, crashTurn, gate, getCode, git, journal, key, launch, newReplyToken,
-  opsText, project, publish, published, runMessage, sameFolders, sync, threadRefs, until, waitApplied, withSync, write,
+  agent, assertFiles, audit, bytesIn, catchUp, crashTurn, getCode, git, journal, key, startTurn, newReplyToken,
+  project, publish, published, startMessage, sameFolders, sync, threadRefs, until, runningTurn, withSync, write,
 } from "./code-sync-support.mjs";
 
 let count = 0;
@@ -48,48 +48,46 @@ async function story(world, owner, ari, bea) {
   }
   assert.equal(new Set([ari.folder, bea.folder, owner.folder]).size, 3);
 
-  const first = await launch(world, ari, args, [write("ari.txt", "Ari's turn\n")], "code-sync-gated");
-  const firstActive = await waitApplied(world, owner, args, first);
+  const first = await startTurn(world, ari, args, [write("ari.txt", "Ari's turn\n")]);
+  const firstActive = await runningTurn(world, owner, args, first);
   assert.equal(firstActive.turn.sender.device, ari.identity.device.id);
   assert.equal(await readFile(join(ari.folder, "ari.txt"), "utf8"), "Ari's turn\n");
   await assert.rejects(stat(join(owner.folder, "ari.txt")), { code: "ENOENT" });
-  await h.gate(ari.folder, gate);
-  const one = await published(ari, args, await first.running);
-  await h.closeGate(ari.folder, gate);
+  const one = await published(ari, args, await first.complete());
   assert.equal(one.number, 1);
   for (const viewer of [owner, bea]) await catchUp(viewer, args, 1);
   await sameFolders([owner, ari, bea]);
 
   const turnRow = async (id) => (await owner.client.query(ai.turns.list, args)).find(({ _id }) => _id === id);
-  const enqueue = (person, edits, ahead = false) => person.client.mutation(ai.turns.enqueue, {
-    ...args, text: opsText(edits), ahead, agent, model: "code-sync-ops", access: "full",
+  const enqueue = (person, ahead = false) => person.client.mutation(ai.turns.enqueue, {
+    ...args, text: "Share changes", ahead, agent, model: "default", access: "full",
   });
 
-  const beaTurn = await launch(world, bea, args, [write("bea.txt", "Bea's turn\n")], "code-sync-gated");
-  await waitApplied(world, owner, args, beaTurn);
-  const queued = await enqueue(ari, [write("queued.txt", "Ari queued this\n")]);
+  const beaTurn = await startTurn(world, bea, args, [write("bea.txt", "Bea's turn\n")]);
+  await runningTurn(world, owner, args, beaTurn);
+  const queuedEdits = [write("queued.txt", "Ari queued this\n")];
+  const queued = await enqueue(ari);
   assert.equal((await turnRow(queued.turnId)).state, "queued");
   assert.equal(await ari.client.query(ai.turns.next, args), null, "a queued message cannot yet be drained");
-  await h.gate(bea.folder, gate);
-  const two = await published(bea, args, await beaTurn.running);
-  await h.closeGate(bea.folder, gate);
+  const two = await published(bea, args, await beaTurn.complete());
   assert.equal(two.number, 2);
   assert.equal((await ari.client.query(ai.turns.next, args))._id, queued.turnId);
-  const drained = runMessage(world, ari, args, queued.messageId, "code-sync-ops");
-  const three = await published(ari, args, await drained.running);
+  const drained = startMessage(ari, args, queued.messageId, queuedEdits);
+  const three = await published(ari, args, await drained.complete());
   assert.equal(three.turnId, queued.turnId);
   assert.equal((await turnRow(queued.turnId)).sender.device, ari.identity.device.id);
   assert.equal(three.parent, two.number);
   assert.equal(await readFile(join(ari.folder, "bea.txt"), "utf8"), "Bea's turn\n");
 
-  const stopping = await launch(world, owner, args, [write("stop.txt", "Ola's partial work\n")], "code-sync-stop");
-  const { turn } = await waitApplied(world, bea, args, stopping);
-  const ahead = await enqueue(bea, [write("ahead.txt", "Bea goes next\n")], true);
-  const four = await published(owner, args, await stopping.running, "stopped");
+  const stopping = await startTurn(world, owner, args, [write("stop.txt", "Ola's partial work\n")]);
+  const { turn } = await runningTurn(world, bea, args, stopping);
+  const aheadEdits = [write("ahead.txt", "Bea goes next\n")];
+  const ahead = await enqueue(bea, true);
+  const four = await published(owner, args, await stopping.complete(), "stopped");
   assert.deepEqual((await turnRow(turn._id)).stoppedBy, { id: bea.identity.user.id, name: "Bea" });
   assert.equal(git(owner.folder, "show", four.commit + ":stop.txt"), "Ola's partial work\n");
   assert.equal((await bea.client.query(ai.turns.next, args))._id, ahead.turnId);
-  const five = await published(bea, args, await runMessage(world, bea, args, ahead.messageId, "code-sync-ops").running);
+  const five = await published(bea, args, await startMessage(bea, args, ahead.messageId, aheadEdits).complete());
   assert.equal(five.turnId, ahead.turnId);
   assert.equal(five.parent, four.number);
   assert.equal(await readFile(join(bea.folder, "stop.txt"), "utf8"), "Ola's partial work\n");
@@ -114,13 +112,11 @@ async function story(world, owner, ari, bea) {
   assert.equal(git(ari.folder, "show", setAside.ref + ":shared.txt"), mine);
   const [notice] = await ari.client.query(sync["set-asides"].mine, args);
   assert.equal(notice.ref, setAside.ref);
-  const combine = await launch(world, ari, args, [{ op: "combine", path: "shared.txt", ref: notice.ref }], "code-sync-gated");
-  const combined = await waitApplied(world, owner, args, combine);
-  assert.ok(combined.prompt.includes("the member's version was set aside:"));
-  assert.ok(combined.prompt.includes(JSON.stringify(notice.ref + ":shared.txt")));
-  await h.gate(ari.folder, gate);
-  const nine = await published(ari, args, await combine.running);
-  await h.closeGate(ari.folder, gate);
+  const combine = await startTurn(world, ari, args, [{ op: "combine", path: "shared.txt", ref: notice.ref }]);
+  const combined = await runningTurn(world, owner, args, combine);
+  assert.ok(combined.note.includes("the member's version was set aside:"));
+  assert.ok(combined.note.includes(JSON.stringify(notice.ref + ":shared.txt")));
+  const nine = await published(ari, args, await combine.complete());
   assert.equal(git(ari.folder, "show", nine.commit + ":shared.txt"), incoming + mine);
   for (const viewer of [owner, bea]) await catchUp(viewer, args, nine.number);
   await sameFolders([owner, ari, bea]);
@@ -171,12 +167,10 @@ async function interruptedDownload(world, owner, ari) {
   const { h } = world;
   const { args } = await project(h, owner, "partial-download");
   await getCode(ari, args);
-  const pending = await launch(world, owner, args, [], "code-sync-gated");
-  await waitApplied(world, ari, args, pending);
+  const pending = await startTurn(world, owner, args, []);
+  await runningTurn(world, ari, args, pending);
   await writeFile(join(owner.folder, "large.bin"), randomBytes(96 * 1024 * 1024));
-  await h.gate(owner.folder, gate);
-  const version = await published(owner, args, await pending.running);
-  await h.closeGate(owner.folder, gate);
+  const version = await published(owner, args, await pending.complete());
   const dir = journal(h, ari);
   const downloads = join(dir, "downloads");
   const driver = ari.client;
@@ -246,13 +240,11 @@ async function folderClash(world, owner, ari) {
   assert.deepEqual((await catchUp(ari, args, second.number)).differs, []);
   assert.deepEqual(await ari.client.query(sync["set-asides"].mine, args), [notice]);
 
-  const next = await launch(world, ari, args, [], "code-sync-gated");
-  const { prompt } = await waitApplied(world, owner, args, next);
-  for (const saved of [local, reverse]) assert.ok(prompt.includes(JSON.stringify(notice.ref + ":" + saved)), prompt);
-  assert.match(prompt, /Combine the member's change with the newer code/);
-  await h.gate(ari.folder, gate);
-  const third = await published(ari, args, await next.running);
-  await h.closeGate(ari.folder, gate);
+  const next = await startTurn(world, ari, args, []);
+  const { note } = await runningTurn(world, owner, args, next);
+  for (const saved of [local, reverse]) assert.ok(note.includes(JSON.stringify(notice.ref + ":" + saved)), note);
+  assert.match(note, /Combine the member's change with the newer code/);
+  const third = await published(ari, args, await next.complete());
   assert.equal(third.parent, second.number);
   for (const [name, contents] of sharedPaths) assert.equal(git(ari.folder, "show", third.commit + ":" + name), contents);
   await catchUp(owner, args, third.number);
@@ -269,22 +261,20 @@ async function noteAgain(world, owner, ari) {
   const [notice] = await ari.client.query(sync["set-asides"].mine, args);
   assert.equal(notice.ref, setAside.ref);
   const replyToken = newReplyToken();
-  const call = await launch(world, ari, args, [write("interrupted.txt", "Work before the crash\n")], "code-sync-gated", { replyToken });
-  const before = await waitApplied(world, owner, args, call);
+  const call = await startTurn(world, ari, args, [write("interrupted.txt", "Work before the crash\n")], { replyToken });
+  const before = await runningTurn(world, owner, args, call);
   const spec = JSON.stringify(notice.ref + ":shared.txt");
-  assert.ok(before.prompt.includes(spec), before.prompt);
+  assert.ok(before.note.includes(spec), before.note);
   const id = await crashTurn(world, ari, args, call, replyToken);
-  const next = await launch(world, ari, args, [], "code-sync-gated");
-  const after = await waitApplied(world, owner, args, next);
-  assert.ok(after.prompt.includes(spec), after.prompt);
+  const next = await startTurn(world, ari, args, []);
+  const after = await runningTurn(world, owner, args, next);
+  assert.ok(after.note.includes(spec), after.note);
   const recovered = await ari.client.query(sync.versions.forTurn, { ...args, turnId: id });
   assert.equal(recovered?.parent, first.number);
   assert.equal(git(ari.folder, "show", recovered.commit + ":interrupted.txt"), "Work before the crash\n");
   assert.equal(git(ari.folder, "show", notice.ref + ":shared.txt"), "Ari's hand edits\n");
   assert.deepEqual(await ari.client.query(sync["set-asides"].mine, args), [notice]);
-  await h.gate(ari.folder, gate);
-  const ended = await published(ari, args, await next.running);
-  await h.closeGate(ari.folder, gate);
+  const ended = await published(ari, args, await next.complete());
   assert.equal(ended.parent, recovered.number);
   assert.deepEqual(await ari.client.query(sync["set-asides"].mine, args), [notice]);
 }

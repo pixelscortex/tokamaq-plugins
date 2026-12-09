@@ -6,8 +6,8 @@ import { randomBytes } from "node:crypto";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  assertFiles, bytesIn, catchUp, crashTurn, getCode, journal, key, launch, newReplyToken, project,
-  published, sync, treeIn, waitApplied, withSync, write,
+  assertFiles, bytesIn, catchUp, crashTurn, getCode, journal, key, startTurn, newReplyToken, project,
+  published, sync, treeIn, runningTurn, withSync, write,
 } from "./code-sync-support.mjs";
 
 const maxBytes = 4096;
@@ -198,13 +198,12 @@ async function run(world) {
     const descriptions = ops.map(({ op, path, to, text }) => `${op} ${path}${to ? " → " + to : ""}${text ? ` (${text.length} bytes)` : ""}`);
     step(`${person.name} ${kind}: ${descriptions.join("; ") || "share local edits"}`);
     const replyToken = kind === "kill-turn" ? newReplyToken() : undefined;
-    const model = kind === "stop" ? "code-sync-stop" : kind === "kill-turn" ? "code-sync-gated" : "code-sync-ops";
-    const call = await launch(world, person, args, ops, model, replyToken ? { replyToken } : {});
+    const call = await startTurn(world, person, args, ops, replyToken ? { replyToken } : {});
     stats.turns++;
     let version;
     let files;
     if (kind === "kill-turn") {
-      await waitApplied(world, person, args, call);
+      await runningTurn(world, person, args, call);
       const id = await crashTurn(world, person, args, call, replyToken);
       stats.kills++;
       // Recovery runs before another turn or catch-up writes in this
@@ -217,13 +216,13 @@ async function run(world) {
       assert.ok(version, "interrupted turn did not publish on recovery");
     } else {
       if (kind === "stop") {
-        const { turn } = await waitApplied(world, person, args, call);
+        const { turn } = await runningTurn(world, person, args, call);
         const stopper = pick(people.filter(({ client }) => client));
         step(`${stopper.name} stops ${person.name}'s running turn`);
         await stopper.client.mutation(ai.turns.stop, { turnId: turn._id });
         stats.stops++;
       }
-      const ended = await call.running;
+      const ended = await call.complete();
       // Read disk immediately after completion, independently of the
       // plugin snapshot, and before the next action can touch the folder.
       files = await disk(person);
