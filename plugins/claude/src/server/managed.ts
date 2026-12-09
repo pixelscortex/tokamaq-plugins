@@ -25,7 +25,11 @@ export function managedClaudeEnv(
 ): Record<string, string> {
   if (!realHome || !path.isAbsolute(realHome))
     throw new Error("Managed Claude requires the Runner's home directory.");
-  const env: Record<string, string> = { ...preparedEnv, HOME: realHome };
+  const env: Record<string, string> = {
+    ...preparedEnv,
+    HOME: realHome,
+    CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
+  };
   delete env.XDG_CONFIG_HOME;
   delete env.XDG_DATA_HOME;
   delete env.XDG_STATE_HOME;
@@ -52,7 +56,7 @@ const quote = (part: string) => "'" + part.replaceAll("'", "'\\''") + "'";
 
 export function managedSignInCommand(launch: Pick<DiscoveryLaunch, "cwd" | "env" | "path">) {
   const fixed = Object.entries(launch.env).filter(([name]) =>
-    name === "HOME" || name === "CLAUDE_CONFIG_DIR");
+    name === "HOME" || name === "CLAUDE_CONFIG_DIR" || name === "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST");
   const forwarded = Object.keys(launch.env).filter((name) => !fixed.some(([key]) => key === name));
   // Expand allowlisted values in the terminal without returning private proxy URLs.
   return [

@@ -53,8 +53,10 @@ persistent, owner-only folder per member on the Runner:
 `<app data>/managed/id-<SHA-256 of member ID>/claude`, passed via
 `CLAUDE_CONFIG_DIR`. The environment starts from the shared managed allowlist
 (dropping all `ANTHROPIC_*`, `CLAUDE_*`, `AWS_*`, `OPENAI_*`, `TOKAMAQ_*`,
-gateway, and token variables) and restores the Runner user's real `HOME` without
-managed `XDG_*` overrides so shell commands keep working with `git` and `ssh`.
+gateway, and token variables), sets `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1` so
+project settings files cannot override provider routing or auth, and restores
+the Runner user's real `HOME` without managed `XDG_*` overrides so shell
+commands keep working with `git` and `ssh`.
 
 Managed launches pass `--setting-sources project`, `--no-chrome`,
 `--strict-mcp-config`, and `--settings` with `disableAllHooks: true` and
