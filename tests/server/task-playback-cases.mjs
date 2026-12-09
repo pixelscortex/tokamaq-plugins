@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, realpath, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, unlink, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { createApi, isFailure } from "../../node_modules/@tokamaq/sdk/src/index.ts";
-import { cleanScratch } from "../support/scratch.mjs";
 import { rpc, waitForCapture } from "../support/mcp-fixtures.mjs";
 
 const ai = createApi("ai");
@@ -234,26 +233,6 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
           await unlink(obstruction);
         }
       });
-      await step("After closing the parent worktree, the child is ready, restorable and closable", async () => {
-        const started = await client().action(code.worktrees.start, { folder, text: "Clean worktree parent" });
-        assert.ok(started?.threadId && !started.warning);
-        const parent = { threadId: started.threadId, agent: fakeAgents.codex };
-        let child;
-        await heldParent(fakeAgents.codex, "full", async (_turn, session) => {
-          child = await call(session, "delegate", taskArgs("TASK-CHILD NOOP"));
-          assert.equal(child.state, "done");
-        }, undefined, parent);
-        assert.equal(await app.removeThread(parent), null);
-        assert.equal(await stat(started.folder).catch(() => null), null);
-        const thread = { threadId: child.childThreadId };
-        assert.equal((await app.worktreeStatus(thread)).state, "ready");
-        await cleanScratch(child.folder);
-        assert.equal((await app.worktreeStatus(thread)).state, "missing");
-        await client().action(code.worktrees.restore, thread);
-        assert.equal((await app.worktreeStatus(thread)).state, "ready");
-        assert.equal(await app.removeThread(thread), null);
-        assert.equal(await stat(child.folder).catch(() => null), null);
-      });
       await step("Use the device's remembered model and strip control characters from the title", async () => {
         const info = (await app.agents("claude"))[0].info;
         const picked = info.models.find(({ id }) => id !== info.models[0].id);
@@ -335,36 +314,6 @@ export async function delegateCases({ app, step, root, mcpFixture, realAgents = 
           assert.equal(fourth.folder, folder);
           assert.match((await start("TASK-CHILD NOOP")).error, /four tasks/);
         });
-      });
-      await step("Deleting the parent stops a running child immediately", async () => {
-        const parent = await app.startThread(folder, fakeAgents.codex);
-        const marker = randomUUID();
-        const first = await client().mutation(chat.threads.start, {
-          text: marked("MCP hold", marker), folder: { kind: "chosen", path: parent.folder },
-        });
-        const hold = client().action(ai.run.turn, {
-          threadId: first.threadId, messageId: first.messageId, folder: parent.folder, windowId: "delete-parent",
-          agentId: "codex", model: fakeAgents.codex.model,
-        }).catch(() => null);
-        try {
-          const session = await app.poll("parent session", () => mcpFixture.captures.get(marker), 12_000);
-          const child = await call(session, "delegate", taskArgs("TASK-CHILD HOLD", { wait: false }));
-          const childTurn = await app.poll("child running", async () => {
-            const [row] = await rows(child.childThreadId);
-            return row?.state === "running" && row;
-          }, 12_000);
-          await app.removeThread({ threadId: first.threadId });
-          const [stopping] = await rows(child.childThreadId);
-          assert.equal(stopping._id, childTurn._id);
-          assert.ok(stopping.stoppingAt || stopping.state === "stopped");
-          await app.poll("child finishes after parent deletion", async () =>
-            (await rows(child.childThreadId))[0]?.state === "stopped", 8_000);
-        } finally {
-          const [current] = await rows(first.threadId);
-          if (current && open.has(current.state))
-            await client().mutation(ai.turns.stop, { turnId: current._id }).catch(() => null);
-          await hold;
-        }
       });
       await step("Stopping the parent kills the child's process tree in eight seconds and keeps its edits", async () => {
         const marker = randomUUID();

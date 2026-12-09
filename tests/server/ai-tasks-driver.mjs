@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createApi } from "../../node_modules/@tokamaq/sdk/src/index.ts";
@@ -51,7 +51,7 @@ async function directDelegation() {
     },
   });
   const bridge = ai["test-mcp-client"];
-  const mcp = createApi("mcp");
+  const mcp = createApi("mcp"), code = createApi("code");
   try {
     const app = await h.privateRunner("local");
     const { client } = app;
@@ -210,6 +210,45 @@ async function directDelegation() {
     assert.equal(replyAfterReconcile.delegated.filter(({ state }) => ["starting", "running", "queued", "waiting"].includes(state)).length, 1);
     await finish(client, parentForWait.turnId);
     await close(parentForWait, waitSession);
+    const deletedParent = await start("Delete a parent with a running child");
+    await open(deletedParent);
+    const deletionScope = { threadId: deletedParent.threadId, parentTurnId: deletedParent.turnId };
+    const runningChild = await child("Child of deleted parent", "shared", deletionScope);
+    const runningScope = { threadId: runningChild.task.childThreadId };
+    const childTurn = await beginTurn(client, { ...runningScope, messageId: runningChild.messageId, folder });
+    assert.equal(childTurn.turnId, runningChild.task.childTurnId);
+    assert.equal(await client.action(chat.threads.removeLocal, { threadId: deletedParent.threadId }), null);
+    const [stopping] = await client.query(ai.turns.list, runningScope);
+    assert.equal(stopping._id, childTurn.turnId);
+    assert.ok(stopping.stoppingAt || stopping.state === "stopped");
+    assert.equal(await finish(client, childTurn.turnId), "stopped");
+
+    const nested = await client.action(code.worktrees.start, { folder, text: "Clean worktree parent" });
+    assert.ok(nested?.threadId && !nested.warning);
+    const nestedTurn = await beginTurn(client, { threadId: nested.threadId, messageId: nested.messageId, folder: nested.folder });
+    const nestedParent = { ...nested, ...nestedTurn };
+    const nestedSession = await open(nestedParent);
+    const nestedChild = await child("Keep my worktree", "worktree", {
+      threadId: nested.threadId, parentTurnId: nestedTurn.turnId,
+    });
+    const nestedScope = { threadId: nestedChild.task.childThreadId };
+    const nestedChildTurn = await beginTurn(client, {
+      ...nestedScope, messageId: nestedChild.messageId, folder: nestedChild.task.folder,
+    });
+    assert.equal(await finish(client, nestedChildTurn.turnId), "done");
+    assert.equal((await tool(nestedSession.session, "status", { taskId: nestedChild.task._id })).state, "done");
+    await finish(client, nestedTurn.turnId);
+    await close(nestedParent, nestedSession);
+    assert.equal(await client.action(chat.threads.removeLocal, { threadId: nested.threadId }), null);
+    await assert.rejects(stat(nested.folder), { code: "ENOENT" });
+    const worktreeStatus = () => client.action(code.worktrees.status, nestedScope);
+    assert.equal((await worktreeStatus()).state, "ready");
+    await cleanScratch(nestedChild.task.folder);
+    assert.equal((await worktreeStatus()).state, "missing");
+    await client.action(code.worktrees.restore, nestedScope);
+    assert.equal((await worktreeStatus()).state, "ready");
+    assert.equal(await client.action(chat.threads.removeLocal, nestedScope), null);
+    await assert.rejects(stat(nestedChild.task.folder), { code: "ENOENT" });
     console.log("PASS Direct delegation limits, thread and device scope, worktree isolation and Stop cascade");
     await restartWithUnfinishedTask(h);
     await queuedChildStop(h);
