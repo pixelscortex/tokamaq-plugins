@@ -1,0 +1,18 @@
+plugins/claude/src/server/agent.ts
+  h_51b7a781d7f2c3 11,58-83,180-181
+plugins/claude/src/server/managed.ts
+  h_51b7a781d7f2c3 4,8,11-33,36,43-46,60,88-89
+plugins/claude/tests/managed.test.ts
+  h_51b7a781d7f2c3 9,11,50,96,104,129-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6ebd64c6d777213c58686ee6afbef5a8281428da",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
