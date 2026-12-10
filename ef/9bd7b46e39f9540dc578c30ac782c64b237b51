@@ -1,0 +1,29 @@
+plugins/ai/src/server/tokamaq-skill.ts
+  s_add587b6555444::t_cd76e407963967 1-32
+plugins/ai/tests/managed-client.test.ts
+  s_add587b6555444::t_1365404fc358c3 1-66
+plugins/claude/src/server/agent.ts
+  s_add587b6555444::t_5c3cfe9439afd9 8,58,180
+plugins/claude/src/server/mcp-files.ts
+  s_add587b6555444::t_2f2c8284cec5b1 4-8
+plugins/claude/src/server/turn.ts
+  s_add587b6555444::t_2d58584660a329 4
+plugins/claude/src/server/wire.ts
+  s_add587b6555444::t_08f06abb43a340 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ef9bd7b46e39f9540dc578c30ac782c64b237b51",
+  "prompts": {},
+  "sessions": {
+    "s_add587b6555444": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eadd8247-20aa-4c21-a951-1b7c609868f3",
+        "model": "unknown"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
