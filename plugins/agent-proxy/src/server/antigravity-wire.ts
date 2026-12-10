@@ -1,4 +1,5 @@
 import type {} from "@tokamaq/sdk/web";
+import { boundedJson, retryAfter } from "./company";
 import { USER_AGENT } from "./google";
 
 /**
@@ -172,33 +173,30 @@ export function duration(value: unknown): number | undefined {
   return parts.reduce((sum, [, amount, name]) => sum + Number(amount) * unit[name as keyof typeof unit], 0);
 }
 
-const MAX_LIMIT_BODY = 64 * 1024;
+async function googleErrorDetails(response: Response) {
+  let body = await boundedJson(response);
+  if (Array.isArray(body)) body = body[0];
+  const envelope = object(body) && object(body.response) ? body.response : body;
+  const error = object(envelope) ? envelope.error : undefined;
+  return object(error) && Array.isArray(error.details) ? error.details.filter(object) : [];
+}
 
-/**
- * When a 429 says the account may try again: the longest of the quota reset
- * (`ErrorInfo.metadata.quotaResetDelay`) and the retry delay
- * (`RetryInfo.retryDelay`), as CLIProxyAPI reads them; none found, undefined.
- */
+export async function googleDenial(response: Response) {
+  const reasons = (await googleErrorDetails(response))
+    .filter((detail) => detail["@type"] === "type.googleapis.com/google.rpc.ErrorInfo")
+    .map((detail) => detail.reason);
+  if (reasons.includes("TOS_VIOLATION")) return "Google suspended access. Resolve the suspension with Google.";
+  if (reasons.includes("VALIDATION_REQUIRED")) return "Google requires account verification. Verify the account before signing in again.";
+}
+
+/** Respect the longest wait Google gives, even if the body and header disagree. */
 export async function googleLimitDelay(response: Response): Promise<number | undefined> {
-  if (!response.body || Number(response.headers.get("content-length")) > MAX_LIMIT_BODY) return;
-  try {
-    const text = await response.clone().text();
-    if (text.length > MAX_LIMIT_BODY) return;
-    let body: unknown = JSON.parse(text);
-    if (Array.isArray(body)) body = body[0];
-    const error = object(body) ? (object(body.error) ? body.error : object(body.response) ? body.response.error : undefined) : undefined;
-    const details = object(error) && Array.isArray(error.details) ? error.details : [];
-    const delays = details.flatMap((detail) => {
-      if (!object(detail)) return [];
-      const type = String(detail["@type"] ?? "");
-      if (type.endsWith("google.rpc.ErrorInfo") && object(detail.metadata))
-        return [duration(detail.metadata.quotaResetDelay)];
-      if (type.endsWith("google.rpc.RetryInfo")) return [duration(detail.retryDelay)];
-      return [];
-    });
-    const found = delays.filter((delay): delay is number => delay !== undefined && Number.isFinite(delay));
-    return found.length ? Math.max(...found) : undefined;
-  } catch {
-    return undefined;
+  const delays = [retryAfter(response)];
+  for (const detail of await googleErrorDetails(response)) {
+    if (detail["@type"] === "type.googleapis.com/google.rpc.ErrorInfo" && object(detail.metadata))
+      delays.push(duration(detail.metadata.quotaResetDelay));
+    if (detail["@type"] === "type.googleapis.com/google.rpc.RetryInfo") delays.push(duration(detail.retryDelay));
   }
+  const found = delays.filter((delay): delay is number => delay !== undefined && Number.isFinite(delay));
+  return found.length ? Math.max(...found) : undefined;
 }

@@ -2,9 +2,9 @@ import { httpAction, type HttpActionContext, type Id } from "@tokamaq/sdk";
 import type {} from "@tokamaq/sdk/web";
 import { internal } from "./_generated/internal";
 import { companyAddresses, type Company } from "./addresses";
-import { googleLimitDelay, unwrapJson, unwrapStream, upstreamHeaders, upstreamModel, wrapRequest } from "./antigravity-wire";
+import { googleDenial, googleLimitDelay, unwrapJson, unwrapStream, upstreamHeaders, upstreamModel, wrapRequest } from "./antigravity-wire";
 import { OAUTH_BETA } from "./claude";
-import { retryAfter } from "./company";
+import { boundedJson, retryAfter } from "./company";
 import { turnKeyHash } from "./sets";
 
 const error = (status: number, type: string, message: string, headers?: HeadersInit) =>
@@ -20,35 +20,15 @@ function requestKey(headers: Headers) {
   return key && turnKeyHash(key);
 }
 
-const MAX_LIMIT_BODY = 64 * 1024;
-
 async function openaiLimitBody(response: Response, now: number) {
-  if (!response.body || Number(response.headers.get("content-length")) > MAX_LIMIT_BODY) return;
-  const reader = response.clone().body!.getReader();
-  try {
-    const bytes = new Uint8Array(MAX_LIMIT_BODY);
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (size + value.byteLength > MAX_LIMIT_BODY) return;
-      bytes.set(value, size);
-      size += value.byteLength;
-    }
-    const body = JSON.parse(new TextDecoder().decode(bytes.subarray(0, size))) as {
-      error?: { type?: string; resets_at?: number; resets_in_seconds?: number };
-    } | null;
-    const limit = body?.error;
-    if (limit?.type !== "usage_limit_reached") return;
-    const at = typeof limit.resets_at === "number" ? limit.resets_at * 1000 : 0;
-    if (Number.isFinite(at) && at > now) return at;
-    if (typeof limit.resets_in_seconds === "number") return resetAfter(limit.resets_in_seconds, now);
-  } catch {
-    // A non-JSON or unreadable body leaves the header fallbacks in charge.
-  } finally {
-    // The clone's cancellation may wait for the forwarded branch to finish.
-    void reader.cancel().catch(() => {});
-  }
+  const body = await boundedJson(response) as {
+    error?: { type?: string; resets_at?: number; resets_in_seconds?: number };
+  } | null | undefined;
+  const limit = body?.error;
+  if (limit?.type !== "usage_limit_reached") return;
+  const at = typeof limit.resets_at === "number" ? limit.resets_at * 1000 : 0;
+  if (Number.isFinite(at) && at > now) return at;
+  if (typeof limit.resets_in_seconds === "number") return resetAfter(limit.resets_in_seconds, now);
 }
 
 function resetAfter(seconds: number, now: number) {
@@ -69,7 +49,7 @@ async function accountLimit(response: Response, company: Company): Promise<numbe
   const now = Date.now();
   if (company === "google") {
     if (response.status !== 429) return 0;
-    const wait = (await googleLimitDelay(response)) ?? retryAfter(response);
+    const wait = await googleLimitDelay(response);
     return now + (wait !== undefined && Number.isFinite(wait) ? Math.max(1000, wait) : 60_000);
   }
   let rejected = response.status === 429;
@@ -216,8 +196,9 @@ async function recordForward(
       limitedUntil,
       success: response.ok,
     });
-  if (response.status === 401)
-    await ctx.runMutation(internal.logins.rejectAccess, { ...account, ...credential });
+  const denial = company === "google" && response.status === 403 ? await googleDenial(response) : undefined;
+  if (denial || response.status === 401)
+    await ctx.runMutation(internal.logins.rejectAccess, { ...account, ...credential, ...(denial && { denial }) });
 }
 
 function replaced(before: Credential, after: Credential & { renewed: boolean }) {
@@ -280,7 +261,7 @@ export const proxy = httpAction({
         if (!current.accounts.some(({ id }) => id === candidate.id)) return null;
         if (request.signal.aborted) return { error: new Response(null, { status: 499 }) };
         if (current.touch) {
-          const expired = await ctx.runMutation(internal.sets.touch, args);
+          const expired = await ctx.runMutation(internal.sets.touch, { ...args, ...(google && { account: candidate.id }) });
           if (expired) return { error: error(401, "authentication_error", expired) };
         }
         await discard(response);

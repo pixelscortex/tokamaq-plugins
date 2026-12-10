@@ -56,16 +56,20 @@ export const read = internalQuery({
   },
 });
 
-/** Expire this login and let the 401 trigger a renewal even during a previous backoff. */
+/** A 401 permits renewal; an explicit provider denial requires action by the owner. */
 export const rejectAccess = internalMutation({
-  args: { owner, account, access: v.string(), expiresAt: v.number() },
+  args: { owner, account, access: v.string(), expiresAt: v.number(), denial: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const row = await ctx.db
       .query("logins")
       .withIndex("by_account", (q) => q.eq("account", args.account))
       .first();
     // Another request may already have expired or rotated this login.
-    if (row?.owner === args.owner && row.access === args.access && row.expiresAt === args.expiresAt)
+    if (!row || row.owner !== args.owner || row.access !== args.access || row.expiresAt !== args.expiresAt) return;
+    if (args.denial) {
+      await ctx.db.delete(row._id);
+      await ctx.db.patch(args.account, { status: "signed-out", reason: args.denial });
+    } else
       await ctx.db.patch(row._id, { expiresAt: 0, retryAt: 0 });
   },
 });

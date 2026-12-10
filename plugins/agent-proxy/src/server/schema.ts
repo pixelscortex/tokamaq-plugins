@@ -76,6 +76,7 @@ export default defineSchema({
     subscriptions: v.optional(v.array(v.id("subscriptions"))),
     lease: v.optional(v.string()),
     expiresAt: v.number(),
+    pinnedAccount: v.optional(v.id("accounts")),
     lastAcceptedAt: v.optional(v.number()),
     ended: v.optional(v.boolean()),
   })

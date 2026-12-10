@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   duration,
   googleLimitDelay,
+  googleDenial,
   unwrapJson,
   unwrapStream,
   upstreamModel,
@@ -92,6 +93,31 @@ describe("limits", () => {
     expect(await googleLimitDelay(response)).toBe(3_723_000);
     expect(duration("250ms")).toBe(250);
   });
+});
+
+test("Google's longer Retry-After wins and the caller can still read the body", async () => {
+  const body = { error: { details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "2s" }] } };
+  const response = Response.json(body, { status: 429, headers: { "retry-after": "120" } });
+  expect(await googleLimitDelay(response)).toBe(120_000);
+  expect(await response.json()).toEqual(body);
+});
+
+test("only typed Google account denials require the owner to act", async () => {
+  const denial = (reason: string, type = "type.googleapis.com/google.rpc.ErrorInfo") =>
+    googleDenial(Response.json([{ error: { details: [{ "@type": type, reason }] } }], { status: 403 }));
+  expect(await denial("TOS_VIOLATION")).toContain("suspended");
+  expect(await denial("VALIDATION_REQUIRED")).toContain("verification");
+  expect(await denial("UNSUPPORTED_CLIENT")).toBeUndefined();
+  expect(await denial("TOS_VIOLATION", "unrelated")).toBeUndefined();
+});
+
+test("an oversized chunked error falls back to the header without consuming the caller's response", async () => {
+  const body = JSON.stringify({ padding: " ".repeat(65_536), error: { details: [
+    { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "20s" },
+  ] } });
+  const response = new Response(body, { status: 429, headers: { "retry-after": "10" } });
+  expect(await googleLimitDelay(response)).toBe(10_000);
+  expect(await response.text()).toBe(body);
 });
 
 describe("google sign-in", () => {

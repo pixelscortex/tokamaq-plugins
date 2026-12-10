@@ -122,3 +122,27 @@ export function retryAfter(response: Response): number | undefined {
 }
 
 export const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+
+const MAX_LIMIT_BODY = 64 * 1024;
+
+export async function boundedJson(response: Response): Promise<unknown> {
+  if (!response.body || Number(response.headers.get("content-length")) > MAX_LIMIT_BODY) return;
+  const reader = response.clone().body!.getReader();
+  try {
+    const bytes = new Uint8Array(MAX_LIMIT_BODY);
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (size + value.byteLength > MAX_LIMIT_BODY) return;
+      bytes.set(value, size);
+      size += value.byteLength;
+    }
+    return JSON.parse(new TextDecoder().decode(bytes.subarray(0, size)));
+  } catch {
+    // A non-JSON or unreadable body leaves the header fallbacks in charge.
+  } finally {
+    // The clone's cancellation may wait for the forwarded branch to finish.
+    void reader.cancel().catch(() => {});
+  }
+}

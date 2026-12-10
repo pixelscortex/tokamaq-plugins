@@ -58,6 +58,11 @@ signs the account out and the replay can use the next account. HTTP 429
 holds the account out of subsequent requests until reset. A successful
 forward updates the subscription's last use.
 
+An Antigravity turn binds to the account that sends its first request. If that
+account is limited or signed out, the turn cannot switch Google projects. A
+Google suspension or verification denial signs the account out and records
+what the owner needs to resolve. Other HTTP 403 responses pass through.
+
 Call `endTurnKey` when the turn ends. The database stores only the key
 hash. Keys expire after 15 minutes without activity and no later than eight
 hours after issue. A key with a lease keeps its subscription snapshot if the
