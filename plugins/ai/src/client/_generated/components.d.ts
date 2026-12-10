@@ -112,7 +112,7 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "Menu.Root": P3;
   "PickerChip": P3;
   "Menu.Content": P3;
-  "div": [["AgentPicker" | "Menu.Root" | "Menu.Content", P3], ["PickerColumns", P6], ["ColumnTitle", P9], ["AgentModels", P10, {"role":"group"}], ["ClientSection", P12], ["ManagedSignInRow", P13], ["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["PickerSettings", P15], ["Choice" | "Menu.RadioGroup", P16], ["OpenThreadRow", P19, {"role":"group","aria":{"label":"Agent"}}], ["Row", P20, {"role":"group","aria":{"label":"Agent"}}], ["PermissionCard", P18, {"role":"group","aria":{"label":"Permission question"}}], ["PermissionCard" | "div", P18], ["PermissionCard" | "div", P18], ["QueuedActions", P22], ["QueuedEditor", P23], ["QueuedEditor" | "div", P23], ["QueuedEditor" | "div", P23], ["ReplyCards", P22], ["TasksCard" | "section", P24], ["PlanCard" | "section", P27], ["ReplyWork", P22], ["Folded", P9], ["SteeredBody" | "body", P45], ["Steer", P46, {"role":"group"}]];
+  "div": [["AgentPicker" | "Menu.Root" | "Menu.Content", P3], ["PickerColumns", P6], ["ColumnTitle", P9], ["AgentModels", P10, {"role":"group"}], ["ClientSection", P12], ["ManagedSignInRow", P13], ["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["PickerSettings", P15], ["Choice" | "Menu.RadioGroup", P16], ["OpenThreadRow", P19, {"role":"group","aria":{"label":"Agent"}}], ["Row", P20, {"role":"group","aria":{"label":"Agent"}}], ["PermissionCard", P18, {"role":"group","aria":{"label":"Permission question"}}], ["PermissionCard" | "div", P18], ["PermissionCard" | "div", P18], ["QueuedActions", P22], ["QueuedEditor", P23], ["QueuedEditor" | "div", P23], ["QueuedEditor" | "div", P23], ["ReplyCards", P22], ["TasksCard" | "section", P24], ["PlanCard" | "section", P27], ["PlanCard" | "section", P27], ["ReplyWork", P22], ["Folded", P9], ["SteeredBody" | "body", P45], ["Steer", P46, {"role":"group"}]];
   "PickerColumns": P3;
   "ClientSection": P3;
   "PickerSettings": P3;
@@ -128,7 +128,7 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "extraColumns": P6;
   "Chip": [["AgentModels" | "div" | "Menu.RadioItem", P10], ["AgentModels" | "div" | "ColumnTitle", P10]];
   "Choice": [["ClientSection" | "div", P12], ["PickerSettings" | "div", P15], ["PickerSettings" | "div", P15], ["PickerSettings" | "div", P15]];
-  "p": [["ClientSection" | "div", P12], ["PlanCard" | "section", P27], ["Usage", P28, {"aria":{"label":"Usage"}}], ["FoldedText", P31], ["Steer" | "div", P46]];
+  "p": [["ClientSection" | "div", P12], ["Usage", P28, {"aria":{"label":"Usage"}}], ["FoldedText", P31], ["Steer" | "div", P46]];
   "ManagedSignInRow": P12;
   "CopyButton": [["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13]];
   "Button": [["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["ManagedSignInRow" | "div", P13], ["CopyButton", P14], ["QueuedActions" | "div", P22], ["QueuedActions" | "div", P22], ["QueuedEditor" | "div", P23], ["QueuedEditor" | "div", P23], ["StopButton", P18], ["StopButton", P18], ["StopButton", P18]];
@@ -151,6 +151,7 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "TaskRow": P25;
   "li": [["TaskRow", P26], ["StepRow", P36], ["ThreadHelpers" | "ul", P44]];
   "Spinning": [["TaskRow" | "li" | "span", P26], ["ActionsLine" | "Folded" | "Collapsible.Trigger", P33], ["HelperRow" | "Folded" | "Collapsible.Trigger", P38]];
+  "Markdown": P27;
   "header": [["ReplyHeader", P22, {"role":"group","aria":{"label":"Reply from"}}]];
   "Thinking": P22;
   "ActionsLine": P22;
@@ -216,4 +217,4 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "StopButton": [[never, P18]];
   "SteeredBody": [[never, P22]];
   "Steer": [[never, P46]];
-}, { "QueuedEditor":P23; "PickerChip":P4; "PickerColumns":P6; "ClientSection":P12; "PickerSettings":P15; "AgentMark":P1; "chipExtras":"span"; "ColumnTitle":P9; "AgentModels":P10; "extraColumns":"div"; "Choice":P16; "ManagedSignInRow":P13; "CopyButton":P14; "OpenThreadRow":P19; "AgentPicker":P3; "statusExtras":"span"; "TasksCard":P24; "PlanCard":P27; "Usage":P28; "TaskRow":P26; "Spinning":P41; "Thinking":P32; "ActionsLine":P33; "HelperRow":P38; "DelegatedRow":P40; "ThinkingText":P32; "FoldedText":P31; "Folded":P9; "Steps":P34; "StepRow":P36; "StepIcon":P37; "HelperText":P39; "delegated-task":"div"; "detailExtras":"span"; "body":"div"; "Steer":P46 } & A<typeof import("@tokamaq/ui"), "Menu.Root"|"Menu.Content"|"Menu.Trigger"|"Icon"|"Menu.RadioGroup"|"Menu.RadioItem"|"Chip"|"Button"|"Tooltip.Root"|"Tooltip.Trigger"|"Tooltip.Content"|"Kbd"|"Textarea"|"Collapsible.Root"|"Collapsible.Trigger"|"Collapsible.Panel"|"StatusIcon"|"Avatar">>;
+}, { "QueuedEditor":P23; "PickerChip":P4; "PickerColumns":P6; "ClientSection":P12; "PickerSettings":P15; "AgentMark":P1; "chipExtras":"span"; "ColumnTitle":P9; "AgentModels":P10; "extraColumns":"div"; "Choice":P16; "ManagedSignInRow":P13; "CopyButton":P14; "OpenThreadRow":P19; "AgentPicker":P3; "statusExtras":"span"; "TasksCard":P24; "PlanCard":P27; "Usage":P28; "TaskRow":P26; "Spinning":P41; "Thinking":P32; "ActionsLine":P33; "HelperRow":P38; "DelegatedRow":P40; "ThinkingText":P32; "FoldedText":P31; "Folded":P9; "Steps":P34; "StepRow":P36; "StepIcon":P37; "HelperText":P39; "delegated-task":"div"; "detailExtras":"span"; "body":"div"; "Steer":P46 } & A<typeof import("@tokamaq/ui"), "Menu.Root"|"Menu.Content"|"Menu.Trigger"|"Icon"|"Menu.RadioGroup"|"Menu.RadioItem"|"Chip"|"Button"|"Tooltip.Root"|"Tooltip.Trigger"|"Tooltip.Content"|"Kbd"|"Textarea"|"Collapsible.Root"|"Collapsible.Trigger"|"Collapsible.Panel"|"StatusIcon"|"Avatar"> & A<typeof import("plugin:chat/client"), "Markdown">>;
