@@ -24,7 +24,7 @@ const slots = rowVariants({ kind: "single", lead: true });
  * can stay in the row's box and take no room while empty.
  */
 export const ThreadRow = (props: ThreadRowProps) => (
-  <ListboxItem value={props.thread._id} class="group/row flex cursor-pointer flex-col rounded-sm focus-ring">
+  <ListboxItem data-part="thread-row" value={props.thread._id} class="group/row flex cursor-pointer flex-col rounded-sm focus-ring">
     <span
       data-slot="row-box"
       class="flex min-w-0 min-h-8 flex-col justify-center rounded-sm px-row py-1 text-start text-row text-ink-2 group-hover/row:bg-hover group-data-selected/row:bg-selected group-data-selected/row:text-ink"

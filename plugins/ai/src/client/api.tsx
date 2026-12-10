@@ -71,6 +71,10 @@ export const Steers = layer(chat.find("body"), SteeredBody, {
   when: (props) => isAgentReply(props) && hasSteers(shownTurn(props)),
 });
 
+/** Hide delegated child threads from chat's flat sidebar; they belong under their parent task. */
+export const HideDelegatedThread = layer(chat.find("thread-row"), () => null, {
+  when: (row) => Boolean(statusOf(row.thread._id)?.delegated),
+});
 /** The status icon before each thread's title in chat's list. */
 export const ThreadStatus = prepend(chat.find("status"), ThreadStatusIcon);
 /** The second line (agent, model, folder), only while the thread's turn runs or waits. */
