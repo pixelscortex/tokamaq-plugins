@@ -1,0 +1,14 @@
+plugins/antigravity/src/server/agent.ts
+  h_51b7a781d7f2c3 2,310-357,369-415,418,420-424,426-437,439
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "977b55ac28c7e7421f67840b10270be4d1d9f036",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
