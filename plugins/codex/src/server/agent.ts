@@ -7,6 +7,7 @@ import { action, provide } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
 import { interruptibleLaunch, locate } from "./agent-start";
 import { applyCodexClient, codexChoice, codexNeedsDownload, managedCodex, prepareManagedCodex, readCodexSignInStatus, startCodexSignIn } from "./managed";
+import { featureOff, featureOn } from "./managed-config";
 import { readCodexInfo } from "./info";
 import { codexTurn } from "./turn";
 // The agent's mark, vendored from LobeHub icons (MIT; see icons/LICENSE.md).
@@ -78,6 +79,14 @@ const start = action({
       const config = [
         // This turn must not fall back to a login in the system keyring.
         'cli_auth_credentials_store="file"',
+        ...(managed
+          ? [
+              "allow_login_shell=false",
+              "project_doc_fallback_filenames=[]",
+              ...featureOff.map((feature) => `features.${feature}=false`),
+              ...featureOn.map((feature) => `features.${feature}=true`),
+            ]
+          : []),
       ];
       if (provider) {
         const keyEnv = JSON.stringify(provider.keyEnv);
