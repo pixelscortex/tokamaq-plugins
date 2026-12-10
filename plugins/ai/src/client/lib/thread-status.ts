@@ -47,10 +47,16 @@ export function isWorking(status: ThreadStatus | undefined): boolean {
 }
 
 const statuses = state<ReadonlyMap<string, ThreadStatus>>(new Map());
+const delegated = state<ReadonlySet<string>>(new Set());
 
 /** The status of `threadId`, once its row has asked for it; reactive. */
 export function statusOf(threadId: string): ThreadStatus | undefined {
   return statuses().get(threadId);
+}
+
+/** True once `threadId` is known to be a delegated child task thread; stays true after its row unmounts. */
+export function isDelegated(threadId: string): boolean {
+  return delegated().has(threadId) || Boolean(statuses().get(threadId)?.delegated);
 }
 
 // One live query for the whole list, whatever rows are drawn: each row's status
@@ -70,7 +76,15 @@ function resubscribe() {
     const threadIds = [...shown.keys()].sort();
     if (!client || threadIds.length === 0) return statuses.set(new Map());
     unsubscribe = client.subscribe(api.threads.statuses, { threadIds }, (event) => {
-      if ("value" in event) statuses.set(new Map(event.value.map((row) => [row.threadId, row])));
+      if ("value" in event) {
+        statuses.set(new Map(event.value.map((row) => [row.threadId, row])));
+        const added = event.value.filter((row) => row.delegated && !delegated().has(row.threadId));
+        if (added.length) {
+          const next = new Set(delegated());
+          for (const row of added) next.add(row.threadId);
+          delegated.set(next);
+        }
+      }
     });
   });
 }
