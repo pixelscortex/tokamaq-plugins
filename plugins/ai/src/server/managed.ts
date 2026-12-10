@@ -250,9 +250,12 @@ export function managedClient(
 
   async function installGlobalSkills(directory: string) {
     if (!skillsSubpath) return;
-    const skillsRoot = join(directory, skillsSubpath);
+    let skillsRoot = directory;
+    for (const part of skillsSubpath.split("/").filter(Boolean)) {
+      skillsRoot = join(skillsRoot, part);
+      await privateDir(skillsRoot);
+    }
     const skillDir = join(skillsRoot, TOKAMAQ_PLUGIN_SKILL_DIR);
-    await privateDir(skillsRoot);
     await privateDir(skillDir);
     const target = join(skillDir, "SKILL.md");
     const existing = await readFile(target, "utf8").catch(() => undefined);
