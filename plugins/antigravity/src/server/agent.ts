@@ -1,6 +1,5 @@
 /// <reference types="node" />
 import { stat } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { action, provide, TIMED_OUT, within, type CallerActionContext } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
@@ -12,7 +11,7 @@ const PROBE_MS = 10_000;
 
 async function findAgy(): Promise<string | undefined> {
   const dirs = (process.env.PATH ?? "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
-  const home = process.env.HOME ?? homedir();
+  const home = process.env.HOME ?? process.env.USERPROFILE;
   const candidates = [
     ...dirs.map((dir) => join(dir, process.platform === "win32" ? "agy.exe" : "agy")),
     ...(home ? [join(home, ".local", "bin", "agy")] : []),
