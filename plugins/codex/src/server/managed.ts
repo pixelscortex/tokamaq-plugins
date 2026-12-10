@@ -156,3 +156,20 @@ export const signInManaged = action({
   args: { deviceAuth: v.optional(v.boolean()) },
   handler: (ctx, { deviceAuth = defaultDeviceAuth }): Promise<LoginState> => startCodexSignIn(ctx, deviceAuth),
 });
+
+export async function signOutCodexManaged(ctx: CallerActionContext): Promise<void> {
+  if (process.platform === "win32") return;
+  const { choice, revision } = await codexChoice(ctx);
+  if (choice !== "managed") return;
+  const launch = await managedCodex(ctx, revision);
+  generations.set(launch.cwd, crypto.randomUUID());
+  const child = ctx.proc([launch.path, "logout", ...loginConfigArgs], { cwd: launch.cwd, env: launch.env });
+  const drain = async (lines: AsyncIterable<string>) => { for await (const _line of lines) {} };
+  try {
+    child.closeInput();
+    await within(Promise.all([child.exited, drain(child.stdout), drain(child.stderr)]), DISCOVERY_MS);
+  } finally {
+    await stopManagedLogin(child);
+    generations.set(launch.cwd, crypto.randomUUID());
+  }
+}

@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { stat } from "node:fs/promises";
+import { lstat, readdir, rmdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import {
   action,
@@ -16,7 +16,26 @@ import * as ai from "plugin:ai/contracts";
 import { api as aiApi } from "plugin:ai/server";
 import { AGY_MODES, launchArgs, parseFrame, parseModelsOutput, toUsage } from "./stream";
 
-const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M12 2.5 3.2 20.5h3.6l1.9-4h6.6l1.9 4h3.6L12 2.5Zm0 6.2 2.2 4.8H9.8L12 8.7Z"/></svg>`;
+// Vendored from LobeHub icons (MIT): https://icons.lobehub.com/
+const ICON = `<svg fill="currentColor" fill-rule="evenodd" height="1em" style="flex:none;line-height:1" viewBox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><title>Antigravity</title><path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z"></path></svg>`;
+const GEMINI_ICON = `<svg fill="currentColor" fill-rule="evenodd" height="1em" style="flex:none;line-height:1" viewBox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><title>Gemini</title><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z"></path></svg>`;
+
+function modelIcon(id: string): string | undefined {
+  return /gemini/i.test(id) ? GEMINI_ICON : undefined;
+}
+
+async function deleteTree(target: string): Promise<void> {
+  const entry = await lstat(target).catch(() => undefined);
+  if (!entry) return;
+  if (entry.isSymbolicLink() || !entry.isDirectory()) {
+    await unlink(target);
+    return;
+  }
+  for (const name of await readdir(target)) {
+    await deleteTree(join(target, name));
+  }
+  await rmdir(target);
+}
 
 const PROBE_MS = 10_000;
 const LOGIN_MS = 5 * 60_000;
@@ -167,7 +186,10 @@ const info = action({
       signedIn: true,
       install: UNAVAILABLE.install,
       signIn: "",
-      models: parseModelsOutput(result.stdout),
+      models: parseModelsOutput(result.stdout).map((model) => {
+        const icon = modelIcon(model.id);
+        return icon ? { ...model, icon } : model;
+      }),
       speeds: [],
       modes: [...AGY_MODES],
     };
@@ -277,6 +299,22 @@ const finishSignInManaged = action({
   },
 });
 
+const signOutManaged = action({
+  on: "caller",
+  args: {},
+  handler: async (ctx) => {
+    if (process.platform === "win32") return;
+    const { choice, home } = unwrap(await ctx.use(aiApi).managedChoice({ agentId: "antigravity" }));
+    if (choice !== "managed" || !home) return;
+    const entry = activeLogins.get(home);
+    if (entry) {
+      activeLogins.delete(home);
+      await stopChild(entry.child);
+    }
+    await deleteTree(join(home, "home"));
+  },
+});
+
 const start = action({
   on: "caller",
   handler: async (ctx, run: ai.Run): Promise<ai.TurnResult> => {
@@ -369,4 +407,5 @@ export default provide(ai.agent, {
   signInManaged,
   managedSignInStatus,
   finishSignInManaged,
+  signOutManaged,
 });

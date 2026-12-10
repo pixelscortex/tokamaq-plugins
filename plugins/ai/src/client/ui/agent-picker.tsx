@@ -7,7 +7,7 @@ import type { ClientChoice } from "../../contracts";
 import { modelLabel, type AgentEntry } from "../lib/agents";
 import { ACCESS_LABEL, label, type Access, type Change, type Resolved } from "../lib/choices";
 import { computerIcon, expandIcon } from "../lib/icons";
-import { clearSignIn, signInOf, startManagedSignIn, submitManagedSignIn, switchClient } from "../lib/managed";
+import { clearSignIn, signInOf, signOutManaged, startManagedSignIn, submitManagedSignIn, switchClient } from "../lib/managed";
 import { AgentMark } from "./agent-mark";
 
 /**
@@ -268,17 +268,39 @@ function ClientSection(props: {
     !props.agent.info.signedIn &&
     !props.agent.info.updateRequired &&
     !props.agent.info.problem;
+  const [signingOut, setSigningOut] = createSignal(false);
+  const canSignOut = () =>
+    props.agent.info.client === "managed" &&
+    props.agent.info.installed &&
+    props.agent.info.signedIn;
+  const doSignOut = async () => {
+    if (signingOut()) return;
+    setSigningOut(true);
+    try {
+      await signOutManaged(props.client, props.agent.id, props.onUpdated);
+    } finally {
+      setSigningOut(false);
+    }
+  };
   return (
     <div class="flex shrink-0 flex-col gap-1 rounded-sm bg-tray p-1">
-      <Choice
-        name={`${props.agent.name} setup`}
-        title="Setup"
-        options={CLIENT_OPTIONS}
-        value={props.agent.info.client!}
-        onPick={(next) =>
-          void switchClient(props.client, props.agent.id, next as ClientChoice, props.onUpdated)
-        }
-      />
+      <div class="flex items-center gap-2">
+        <Choice
+          name={`${props.agent.name} setup`}
+          title="Setup"
+          options={CLIENT_OPTIONS}
+          value={props.agent.info.client!}
+          onPick={(next) =>
+            void switchClient(props.client, props.agent.id, next as ClientChoice, props.onUpdated)
+          }
+        />
+        <Show when={canSignOut()}>
+          <span class="flex-1" />
+          <Button size="sm" variant="quiet" disabled={signingOut()} onClick={() => void doSignOut()}>
+            {signingOut() ? "Signing out…" : "Sign out"}
+          </Button>
+        </Show>
+      </div>
       <p class="px-2 pb-1 text-label text-ink-3">
         Switching between managed and your own setup starts a fresh CLI session.
       </p>

@@ -111,6 +111,8 @@ export interface Agent {
   managedSignInStatus?(options: Record<string, never>): Promise<ManagedSignInState | null>;
   /** Submits a pasted authorization code or callback URL to an in-progress managed sign-in. */
   finishSignInManaged?(options: { input: string }): Promise<void>;
+  /** Signs out of the managed folder on this device. */
+  signOutManaged?(options: Record<string, never>): Promise<void>;
 }
 
 /**

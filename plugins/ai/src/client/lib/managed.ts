@@ -45,6 +45,25 @@ export async function submitManagedSignIn(
   }
 }
 
+export async function signOutManaged(
+  client: TokamaqClient,
+  agentId: string,
+  refresh: () => void,
+): Promise<void> {
+  try {
+    const result = await windowAction(client, api.agents.signOutManaged, { agentId });
+    if (isFailure(result)) {
+      notice.set("Could not sign out. Try again.");
+      return;
+    }
+    clearSignIn(agentId);
+    await refreshAgents(client);
+    refresh();
+  } catch (cause) {
+    notice.set(errorText(cause));
+  }
+}
+
 /** Switches an agent on this device between Tokamaq's managed folder and the person's own setup. */
 export async function switchClient(
   client: TokamaqClient,

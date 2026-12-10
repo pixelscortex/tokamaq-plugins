@@ -7,6 +7,7 @@ type References = {
     readonly "managedSignInStatus": ReferenceFromDefinition<typeof import("../agents")["managedSignInStatus"]>;
     readonly "setClient": ReferenceFromDefinition<typeof import("../agents")["setClient"]>;
     readonly "signInManaged": ReferenceFromDefinition<typeof import("../agents")["signInManaged"]>;
+    readonly "signOutManaged": ReferenceFromDefinition<typeof import("../agents")["signOutManaged"]>;
   };
   readonly "choices": {
     readonly "creator": ReferenceFromDefinition<typeof import("../choices")["creator"]>;
@@ -86,6 +87,7 @@ export const api: References = createApi("ai", [
   "agents:managedSignInStatus",
   "agents:setClient",
   "agents:signInManaged",
+  "agents:signOutManaged",
   "choices:creator",
   "choices:get",
   "choices:rememberModel",

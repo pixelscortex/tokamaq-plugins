@@ -6,7 +6,7 @@ import { withAgentLaunch } from "@tokamaq/sdk/agent-launch";
 import { action, provide } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
 import { interruptibleLaunch, locate } from "./agent-start";
-import { applyCodexClient, codexChoice, codexNeedsDownload, managedCodex, prepareManagedCodex, readCodexSignInStatus, startCodexSignIn } from "./managed";
+import { applyCodexClient, codexChoice, codexNeedsDownload, managedCodex, prepareManagedCodex, readCodexSignInStatus, signOutCodexManaged, startCodexSignIn } from "./managed";
 import { featureOff, featureOn } from "./managed-config";
 import { readCodexInfo } from "./info";
 import { codexTurn } from "./turn";
@@ -124,5 +124,9 @@ const managedSignInStatus = action({
   on: "caller",
   handler: (ctx) => readCodexSignInStatus(ctx),
 });
+const signOutManaged = action({
+  on: "caller",
+  handler: (ctx) => signOutCodexManaged(ctx),
+});
 
-export default provide(ai.agent, { id: "codex", name: "Codex", icon, info, start, setClient, prepareManaged, signInManaged, managedSignInStatus });
+export default provide(ai.agent, { id: "codex", name: "Codex", icon, info, start, setClient, prepareManaged, signInManaged, managedSignInStatus, signOutManaged });
