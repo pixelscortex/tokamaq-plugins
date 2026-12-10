@@ -62,6 +62,7 @@ export type PinnedRelease = PinnedAsset & {
 export type ManagedClientSpec = {
   readonly agentId: string;
   readonly displayName: string;
+  readonly binaryName?: string;
   readonly configEnvVar: string;
   readonly skillsSubpath?: string;
   readonly arch?: string;
@@ -148,6 +149,10 @@ async function locateOnPath(
   const raw = env.PATH ?? env.Path ?? "";
   const sep = platform === "win32" ? ";" : ":";
   const dirs = raw.split(sep).filter(Boolean);
+  if (platform !== "win32") {
+    const localBin = path.join(os.homedir(), ".local", "bin");
+    if (!dirs.includes(localBin)) dirs.push(localBin);
+  }
   const end = deadline === undefined ? Date.now() + FIND_PROGRAM_MS : Math.min(deadline, Date.now() + FIND_PROGRAM_MS);
   for (const dir of dirs) {
     if (Date.now() >= end) return undefined;
@@ -169,7 +174,7 @@ export function managedClient(
   const { chmod, lstat, mkdir, open, readFile, rename, rmdir, stat, unlink, writeFile } = files;
   const { isAbsolute, join } = paths;
   const { randomUUID, createHash } = cryptoImpl;
-  const { agentId, displayName, configEnvVar, skillsSubpath } = spec;
+  const { agentId, displayName, binaryName, configEnvVar, skillsSubpath } = spec;
   validateAgentId(agentId);
   const arch = spec.arch ?? os.arch();
   const pinned = spec.pinned;
@@ -456,7 +461,7 @@ export function managedClient(
     const remembered = executable?.search === search ? executable.path : undefined;
     const entry = remembered ? await within(stat(remembered).catch(() => undefined), FIND_PROGRAM_MS) : undefined;
     const binPath = entry !== TIMED_OUT && entry?.isFile() && (entry.mode & 0o111) !== 0
-      ? remembered : await locateOnPath(agentId, stat, env, deadline, platform);
+      ? remembered : await locateOnPath(binaryName ?? agentId, stat, env, deadline, platform);
     if (!binPath) throw new ManagedError(makeFailure(displayName, undefined, Date.now(), "NotInstalled"));
     executable = { search, path: binPath };
     return { directory, env, path: binPath };
@@ -542,16 +547,18 @@ const runtimeClients = new Map<string, ReturnType<typeof managedClient>>();
 function clientFor(spec: {
   agentId: string;
   displayName?: string;
+  binaryName?: string;
   configEnvVar?: string;
   skillsSubpath?: string;
   pinned?: Readonly<Record<string, PinnedRelease>>;
 }) {
-  const key = JSON.stringify([spec.agentId, spec.configEnvVar ?? "", spec.skillsSubpath ?? "", spec.pinned ?? null]);
+  const key = JSON.stringify([spec.agentId, spec.binaryName ?? "", spec.configEnvVar ?? "", spec.skillsSubpath ?? "", spec.pinned ?? null]);
   let instance = runtimeClients.get(key);
   if (!instance) {
     instance = managedClient({
       agentId: spec.agentId,
       displayName: spec.displayName ?? spec.agentId,
+      binaryName: spec.binaryName,
       configEnvVar: spec.configEnvVar ?? "",
       skillsSubpath: spec.skillsSubpath,
       pinned: spec.pinned,
@@ -600,6 +607,7 @@ export const managedPrepare = action({
   args: {
     agentId: v.string(),
     displayName: v.string(),
+    binaryName: v.optional(v.string()),
     configEnvVar: v.string(),
     pinned: v.optional(pinnedListValidator),
     skillsSubpath: v.optional(v.string()),
