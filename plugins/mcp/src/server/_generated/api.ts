@@ -21,7 +21,9 @@ type References = {
   };
   readonly "settings": {
     readonly "enableQueries": ReferenceFromDefinition<typeof import("../settings")["enableQueries"]>;
+    readonly "setEnabled": ReferenceFromDefinition<typeof import("../settings")["setEnabled"]>;
     readonly "setTool": ReferenceFromDefinition<typeof import("../settings")["setTool"]>;
+    readonly "state": ReferenceFromDefinition<typeof import("../settings")["state"]>;
     readonly "tools": ReferenceFromDefinition<typeof import("../settings")["tools"]>;
   };
   readonly "sources": {
@@ -41,7 +43,9 @@ export const api: References = createApi("mcp", [
   "servers:setTool",
   "servers:tools",
   "settings:enableQueries",
+  "settings:setEnabled",
   "settings:setTool",
+  "settings:state",
   "settings:tools",
   "sources:list",
   "sources:set",

@@ -93,5 +93,5 @@ export function enabledTools(
   catalog: readonly CatalogTool[],
   functions: ReadonlyMap<string, boolean>,
 ): CatalogTool[] {
-  return catalog.filter((tool) => functions.get(tool.functionName) === true);
+  return catalog.filter((tool) => functions.get(tool.functionName) !== false);
 }

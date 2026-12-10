@@ -83,7 +83,7 @@ test("settings can enable writes but never reintroduce exclusions", () => {
     fn("mcp/settings:addServer", "mutation"),
   ]);
   expect(list.map(({ name }) => name)).toEqual(["chat__threads__get", "chat__threads__rename"]);
-  expect(enabledTools(list, new Map())).toEqual([]);
+  expect(enabledTools(list, new Map()).map(({ name }) => name)).toEqual(["chat__threads__get", "chat__threads__rename"]);
   expect(enabledTools(list, new Map([
     ["chat/threads:rename", true],
     ["chat/threads:get", false],

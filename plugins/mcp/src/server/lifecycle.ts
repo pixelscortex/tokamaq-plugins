@@ -29,6 +29,7 @@ export const openTurn = pluginOnly(action({
         return { notice: "MCP unavailable: the turn did not authorize a session." };
       if (process.platform === "win32" && agentId === "claude")
         return { notice: "MCP unavailable: Claude requires private turn files, which are not supported on Windows." };
+      if (!await ctx.runQuery(internal.settings.isEnabled, {})) return {};
       const url = await ctx.runAction(internal.sessions.endpoint, {});
       if (!url) return { notice: "MCP unavailable: this Runner is connected to a hosted Server." };
       const catalog = toCatalog(await publicFunctions(ctx));

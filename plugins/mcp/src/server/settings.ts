@@ -6,6 +6,36 @@ import type schema from "./schema";
 
 type Model = ModelFromSchema<typeof schema>;
 
+const mcpRuleName = "*";
+
+async function mcpEnabled(ctx: QueryContext<Model>) {
+  const row = await ctx.db.query("rules")
+    .withIndex("by_rule", (q) => q.eq("member", ctx.auth.user.id).eq("scope", "plugin").eq("name", mcpRuleName))
+    .first();
+  return row?.enabled !== false;
+}
+
+export const isEnabled = internalQuery({ handler: mcpEnabled });
+
+export const state = query({
+  handler: async (ctx) => ({ enabled: await mcpEnabled(ctx) }),
+});
+
+export const setEnabled = mutation({
+  args: { enabled: v.boolean() },
+  handler: async (ctx, { enabled }) => {
+    const member = ctx.auth.user.id;
+    const row = await ctx.db.query("rules")
+      .withIndex("by_rule", (q) => q.eq("member", member).eq("scope", "plugin").eq("name", mcpRuleName))
+      .first();
+    if (row) {
+      if (row.enabled !== enabled) await ctx.db.patch(row._id, { enabled });
+    } else {
+      await ctx.db.insert("rules", { member, scope: "plugin", name: mcpRuleName, enabled });
+    }
+  },
+});
+
 async function rules(ctx: QueryContext<Model>) {
   const rows = await ctx.db.query("rules")
     .withIndex("by_member", (q) => q.eq("member", ctx.auth.user.id)).collect();
@@ -28,12 +58,10 @@ async function saveRule(ctx: MutationContext<Model>, name: string, enabled: bool
   const member = ctx.auth.user.id;
   const row = await ctx.db.query("rules").withIndex("by_rule", (q) =>
     q.eq("member", member).eq("scope", "function").eq("name", name)).first();
-  if (!enabled) {
-    if (row) await ctx.db.delete(row._id);
-  } else if (row) {
-    if (!row.enabled) await ctx.db.patch(row._id, { enabled: true });
+  if (row) {
+    if (row.enabled !== enabled) await ctx.db.patch(row._id, { enabled });
   } else {
-    await ctx.db.insert("rules", { member, scope: "function", name, enabled: true });
+    await ctx.db.insert("rules", { member, scope: "function", name, enabled });
   }
 }
 
