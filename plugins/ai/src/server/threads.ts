@@ -19,9 +19,22 @@ export const statuses = query({
     if (threadIds.length > MAX_THREADS) throw new Error(`At most ${MAX_THREADS} threads at once`);
     const rows = [];
     for (const threadId of new Set(threadIds)) {
+      const task = await db.query("tasks").withIndex("by_child", (q) => q.eq("childThreadId", threadId)).first();
       const active = await activeTurnOf(db, threadId);
       const turn = active ?? (await lastEndedTurnOf(db, threadId));
-      if (!turn) continue;
+      if (!turn) {
+        if (task) {
+          rows.push({
+            threadId,
+            state: "queued" as const,
+            agent: task.agent,
+            model: task.model ?? "",
+            helpers: [],
+            delegated: true,
+          });
+        }
+        continue;
+      }
       const helpers = active
         ? (
             await db
@@ -39,6 +52,7 @@ export const statuses = query({
         agent: turn.agent,
         model: turn.modelName ?? turn.model,
         helpers,
+        ...(task ? { delegated: true } : {}),
       });
     }
     return rows;

@@ -19,6 +19,8 @@ export interface ThreadStatus {
     readonly title: string;
     readonly state: "running" | "done" | "failed";
   }[];
+  /** True when this thread is a delegated child task owned by a parent turn. */
+  readonly delegated?: boolean;
 }
 
 /** The four icons of Paper "Threads · C". Stopped counts as done, interrupted as failed. */
