@@ -1,0 +1,18 @@
+plugins/claude/src/server/agent.ts
+  h_51b7a781d7f2c3 4,56-63,178-181,183,186-189
+plugins/claude/src/server/turn.ts
+  h_51b7a781d7f2c3 40
+plugins/codex/src/server/agent.ts
+  h_51b7a781d7f2c3 4,21-28,73-76,91-92,94,96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0da18d0da3ebe1d5a60b9e7c1a04a7b0de66a0c9",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
