@@ -1,0 +1,23 @@
+plugins/ai/src/client/api.tsx
+  s_add587b6555444::t_0680cf10735215 74-77
+plugins/ai/src/server/threads.ts
+  s_add587b6555444::t_b9d6181a8aafb0 22,25-37,55
+plugins/chat/src/client/ui/thread-list.tsx
+  s_add587b6555444::t_4c0a463944f7ec 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "32af3d0d7bb39f79b0c3987e79d979b8315bcd11",
+  "prompts": {},
+  "sessions": {
+    "s_add587b6555444": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eadd8247-20aa-4c21-a951-1b7c609868f3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
