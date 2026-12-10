@@ -20,7 +20,7 @@ import { PermissionCard } from "./ui/permission-card";
 import { activeFor } from "./lib/turn-controls";
 import { listenForSends } from "./lib/turn";
 import { questionFor } from "./lib/questions";
-import { isWorking, statusOf } from "./lib/thread-status";
+import { isDelegated, isWorking, statusOf } from "./lib/thread-status";
 import { ThreadDetail, ThreadHelpers, ThreadStatusIcon } from "./ui/thread-status";
 
 listenForSends();
@@ -73,7 +73,7 @@ export const Steers = layer(chat.find("body"), SteeredBody, {
 
 /** Hide delegated child threads from chat's flat sidebar; they belong under their parent task. */
 export const HideDelegatedThread = layer(chat.find("thread-row"), () => null, {
-  when: (row) => Boolean(statusOf(row.thread._id)?.delegated),
+  when: (row) => isDelegated(row.thread._id),
 });
 /** The status icon before each thread's title in chat's list. */
 export const ThreadStatus = prepend(chat.find("status"), ThreadStatusIcon);
