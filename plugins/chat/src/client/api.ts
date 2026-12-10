@@ -7,6 +7,7 @@ export { Chat } from "./pages/chat";
 export { Composer, type ComposerProps } from "./ui/composer";
 export { Empty, type EmptyProps } from "./ui/empty";
 export { Header, type HeaderProps } from "./ui/thread-header";
+export { Markdown, renderMarkdown, type MarkdownProps } from "./ui/markdown";
 export { Message, messageText, type MessageProps } from "./ui/message";
 export { ThreadRow, type ThreadRowProps } from "./ui/thread-list";
 export { onDraftSubmit, onFolderStart, onSent, type DraftIntent, type DraftSubmission, type Sent } from "./lib/sent";

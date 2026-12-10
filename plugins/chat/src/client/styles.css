@@ -2,3 +2,126 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "@tokamaq/ui/theme.css" reference;
 @source "./";
+
+.tokamaq-md {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.tokamaq-md > :first-child {
+  margin-top: 0;
+}
+
+.tokamaq-md > :last-child {
+  margin-bottom: 0;
+}
+
+.tokamaq-md p {
+  margin: 0;
+}
+
+.tokamaq-md h1,
+.tokamaq-md h2,
+.tokamaq-md h3,
+.tokamaq-md h4 {
+  font-weight: 600;
+  color: var(--color-ink);
+  margin: 0.5rem 0 0;
+  line-height: 1.35;
+}
+
+.tokamaq-md h1 { font-size: 1.125rem; }
+.tokamaq-md h2 { font-size: 1rem; }
+.tokamaq-md h3 { font-size: 0.9375rem; }
+.tokamaq-md h4 { font-size: 0.875rem; }
+
+.tokamaq-md strong {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.tokamaq-md ul,
+.tokamaq-md ol {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.tokamaq-md ul {
+  list-style-type: disc;
+}
+
+.tokamaq-md ol {
+  list-style-type: decimal;
+}
+
+.tokamaq-md li > p {
+  margin: 0;
+}
+
+.tokamaq-md code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.85em;
+  background: var(--color-hover);
+  border-radius: 0.25rem;
+  padding: 0.1rem 0.3rem;
+}
+
+.tokamaq-md pre {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.375rem;
+  background: var(--color-hover);
+  border: 1px solid var(--color-edge);
+  overflow-x: auto;
+  line-height: 1.5;
+}
+
+.tokamaq-md pre code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-size: 0.8125rem;
+}
+
+.tokamaq-md blockquote {
+  margin: 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--color-edge-strong);
+  color: var(--color-ink-2);
+}
+
+.tokamaq-md hr {
+  border: 0;
+  border-top: 1px solid var(--color-edge);
+  margin: 0.25rem 0;
+}
+
+.tokamaq-md a {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.tokamaq-md table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.tokamaq-md th,
+.tokamaq-md td {
+  border: 1px solid var(--color-edge);
+  padding: 0.375rem 0.5rem;
+  text-align: left;
+}
+
+.tokamaq-md th {
+  background: var(--color-hover);
+  font-weight: 600;
+}

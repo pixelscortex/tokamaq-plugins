@@ -17,6 +17,10 @@
       "name": "ai-profiles",
       "version": "0.1.0",
     },
+    "plugins/antigravity": {
+      "name": "antigravity",
+      "version": "0.1.0",
+    },
     "plugins/basic-auth": {
       "name": "basic-auth",
       "version": "0.1.0",
@@ -24,6 +28,9 @@
     "plugins/chat": {
       "name": "chat",
       "version": "0.3.1",
+      "dependencies": {
+        "@tanstack/markdown": "1.2.1",
+      },
     },
     "plugins/claude": {
       "name": "claude",
@@ -64,11 +71,15 @@
 
     "@noble/hashes": ["@noble/hashes@2.0.1", "", {}, "sha512-XlOlEbQcE9fmuXxrVTXCTlG2nlRXa9Rj3rr5Ue/+tX+nmkgbX720YHh0VR3hBF9xDvwnb8D2shVGOwNx+ulArw=="],
 
+    "@tanstack/markdown": ["@tanstack/markdown@1.2.1", "", { "peerDependencies": { "octane": ">=0.1.12", "react": ">=18" }, "optionalPeers": ["octane", "react"] }, "sha512-D/W8VHZe39mTGh74E5ZdmUPz9f/Gqso7ogKab3TRt3Mcto/IUGP94FTeI53hcNz1djwmo/s4hwU1og0rCPinOQ=="],
+
     "agent-proxy": ["agent-proxy@workspace:plugins/agent-proxy"],
 
     "ai": ["ai@workspace:plugins/ai"],
 
     "ai-profiles": ["ai-profiles@workspace:plugins/ai-profiles"],
+
+    "antigravity": ["antigravity@workspace:plugins/antigravity"],
 
     "basic-auth": ["basic-auth@workspace:plugins/basic-auth"],
 
