@@ -37,7 +37,7 @@ export function launchArgs(
     ...(run.model && run.model !== "default" ? ["--model", run.model] : []),
     ...(run.effort ? ["--effort", run.effort] : []),
     ...(resume ? ["--resume", resume] : []),
-    ...(run.launchSettings ? ["--setting-sources", "project,local"] : []),
+    ...(run.launchSettings && !managed ? ["--setting-sources", "project,local"] : []),
   ];
 }
 

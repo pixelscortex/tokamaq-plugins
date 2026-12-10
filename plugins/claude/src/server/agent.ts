@@ -1,6 +1,7 @@
 /// <reference types="node" />
 /// <reference path="./svg.d.ts" />
 import { stat } from "node:fs/promises";
+import { delimiter, dirname } from "node:path";
 import { withAgentLaunch } from "@tokamaq/sdk/agent-launch";
 import {
   createAgentInfo, discoverCatalog, DISCOVERY_MS, interruptibleLaunch, locate, remaining,
@@ -52,8 +53,14 @@ const info = action({
     ctx,
     { launchSettings, ...opts }: Parameters<ai.Agent["info"]>[0],
   ): Promise<ai.Info> => {
-    if (launchSettings)
-      return readClaudeInfo(ctx, opts, (fn) => withAgentLaunch(launchSettings, "claude", ({ env }) => fn(env)));
+    if (launchSettings) {
+      const { choice, revision } = await claudeChoice(ctx);
+      const managedDir = choice === "managed"
+        ? dirname((await managedClaude(ctx, revision, await claudeNeedsDownload(ctx) ? undefined : opts.startupDeadline)).path)
+        : undefined;
+      return readClaudeInfo(ctx, opts, (fn) => withAgentLaunch(launchSettings, "claude", ({ env }) =>
+        fn(managedDir ? { ...env, PATH: `${managedDir}${delimiter}${env.PATH ?? ""}` } : env)));
+    }
     const { choice, revision } = await claudeChoice(ctx);
     const missing = choice === "managed" && await claudeNeedsDownload(ctx);
     if (
@@ -168,11 +175,18 @@ const start = action({
   on: "caller",
   handler: (ctx, run: ai.Run) => interruptibleLaunch<ai.Run, ai.TurnResult>(run, async (launch) => {
     if (run.launchSettings) {
+      const { choice, revision } = await claudeChoice(ctx);
+      const managed = choice === "managed"
+        ? await managedClaude(ctx, revision, await claudeNeedsDownload(ctx) ? undefined : run.startupDeadline)
+        : undefined;
       return withAgentLaunch(run.launchSettings, "claude", async ({ env }) => {
-        const path = await locate("Claude", stat, env, run.startupDeadline);
+        const path = managed?.path ?? await locate("Claude", stat, env, run.startupDeadline);
         if (!env.ANTHROPIC_API_KEY?.trim() && !env.ANTHROPIC_AUTH_TOKEN?.trim())
           throw new Error("Claude launch settings must provide ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN. Check the profile settings, then try again.");
-        return launch((active) => turn(ctx, active, env, path));
+        const turnEnv = managed
+          ? { ...managed.env, ...env, CLAUDE_CONFIG_DIR: managed.cwd }
+          : env;
+        return launch((active) => turn(ctx, active, turnEnv, path, managed));
       });
     }
     const { choice, revision } = await claudeChoice(ctx);
