@@ -1,4 +1,0 @@
-/* Utilities only: the app already loads Tailwind's base and the Tokamaq theme. */
-@import "tailwindcss/utilities.css" layer(utilities);
-@import "@tokamaq/ui/theme.css" reference;
-@source "./";
