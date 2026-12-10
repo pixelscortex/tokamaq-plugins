@@ -5,7 +5,7 @@ import { withAgentLaunch } from "@tokamaq/sdk/agent-launch";
 import {
   createAgentInfo, discoverCatalog, DISCOVERY_MS, interruptibleLaunch, locate, remaining,
   type DiscoveryLaunch,
-} from "@tokamaq-plugin/support/agent-start";
+} from "./agent-start";
 import { action, provide, type CallerActionContext } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
 import { applyClaudeClient, claudeChoice, claudeNeedsDownload, managedClaude, managedSignInCommand, prepareManagedClaude, startClaudeSignIn } from "./managed";
@@ -55,7 +55,7 @@ const info = action({
     if (launchSettings)
       return readClaudeInfo(ctx, opts, (fn) => withAgentLaunch(launchSettings, "claude", ({ env }) => fn(env)));
     const { choice, revision } = await claudeChoice(ctx);
-    const missing = choice === "managed" && await claudeNeedsDownload();
+    const missing = choice === "managed" && await claudeNeedsDownload(ctx);
     if (
       missing &&
       opts.startupDeadline === undefined &&
@@ -177,7 +177,7 @@ const start = action({
     }
     const { choice, revision } = await claudeChoice(ctx);
     if (choice === "managed") {
-      const deadline = await claudeNeedsDownload() ? undefined : run.startupDeadline;
+      const deadline = await claudeNeedsDownload(ctx) ? undefined : run.startupDeadline;
       const managed = await managedClaude(ctx, revision, deadline);
       return launch((active) => turn(ctx, active, managed.env, managed.path, managed));
     }

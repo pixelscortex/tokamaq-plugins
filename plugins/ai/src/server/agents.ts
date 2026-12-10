@@ -2,7 +2,7 @@
 import { action, fail, TIMED_OUT, v, within, type CallerActionContext } from "@tokamaq/sdk";
 import { localProviders } from "@tokamaq/sdk/agent-turn";
 import { agent, type Agent, type Info, type LaunchSettings } from "../contracts";
-import { DISCOVERY_MS } from "@tokamaq-plugin/support/agent-start";
+import { DISCOVERY_MS } from "./agent-start";
 import { MAX_ICON_LENGTH } from "../shared/icon";
 import { internal } from "./_generated/internal";
 

@@ -1,7 +1,7 @@
 import * as mcpFiles from "./mcp-files";
 import {
   execFailure, failure, firstLine, HANDSHAKE_MS, remaining, type DiscoveryLaunch,
-} from "@tokamaq-plugin/support/agent-start";
+} from "./agent-start";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import type { Run, TurnResult } from "plugin:ai/contracts";
 import { ReplyEvents } from "./events";

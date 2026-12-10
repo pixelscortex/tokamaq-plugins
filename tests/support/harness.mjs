@@ -57,7 +57,14 @@ export async function copySource(from, into, modules) {
       );
     },
   });
-  await symlink(modules, join(into, "node_modules"), "dir");
+  const ownModules = join(from, "node_modules");
+  if (existsSync(ownModules)) {
+    const parentModules = join(dirname(into), "node_modules");
+    if (!existsSync(parentModules)) await symlink(modules, parentModules, "dir");
+    await symlink(ownModules, join(into, "node_modules"), "dir");
+  } else {
+    await symlink(modules, join(into, "node_modules"), "dir");
+  }
   await mkdir(join(into, "src/server"), { recursive: true });
   await writeFile(
     join(into, "src/server/tsconfig.json"),

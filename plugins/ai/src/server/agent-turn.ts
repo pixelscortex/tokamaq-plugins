@@ -18,7 +18,7 @@ import type {
   TurnAddress,
   TurnAnswer,
 } from "@tokamaq/sdk/agent-turn";
-import { mcpRedactor, mcpStreamRedactor } from "@tokamaq-plugin/support/mcp";
+import { mcpRedactor, mcpStreamRedactor } from "./mcp-redact";
 import type { Agent, LaunchSettings, Run, TurnResult } from "../contracts";
 import { FORCE_DRAIN_MS } from "../shared/turn-timing";
 import type { turnControl } from "./controls";

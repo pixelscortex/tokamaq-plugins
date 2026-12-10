@@ -5,7 +5,23 @@ import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import type { CallerActionContext, RunningProcess } from "@tokamaq/sdk";
-import { managedClient, managedEnvironment, type PinnedRelease } from "@tokamaq-plugin/support/managed-client";
+import { managedClient as aiManagedClient, managedEnvironment, type PinnedRelease } from "../../ai/src/server/managed";
+
+function managedClient(
+  cli: "codex" | "claude",
+  files = fs,
+  paths = path,
+  cryptoImpl = crypto,
+  platform = process.platform,
+  options?: { arch?: string; pinned?: Readonly<Record<string, PinnedRelease>>; fetch?: typeof fetch; downloadStallMs?: number },
+) {
+  return aiManagedClient({
+    agentId: cli,
+    displayName: cli === "codex" ? "Codex" : "Claude",
+    configEnvVar: cli === "codex" ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR",
+    ...options,
+  }, files, paths, cryptoImpl, platform);
+}
 
 const caller = (id: string, device = "desk", proc?: CallerActionContext["proc"]) =>
   ({ auth: { user: { id }, device: { id: device } }, ...(proc && { proc }) }) as CallerActionContext;
@@ -33,7 +49,7 @@ test("managed environment gives each vendor its own home and never inherits over
   for (const [cli, variable] of [["codex", "CODEX_HOME"], ["claude", "CLAUDE_CONFIG_DIR"]] as const) {
     const dir = `/data/managed/member/${cli}`;
     const home = path.join(dir, "home");
-    expect(managedEnvironment(cli, dir + path.sep, path.join, parent)).toEqual({
+    expect(managedEnvironment(variable, dir + path.sep, path.join, parent)).toEqual({
       ...expected, [variable]: dir + path.sep, HOME: home,
       XDG_CONFIG_HOME: path.join(home, "config"), XDG_DATA_HOME: path.join(home, "data"),
       XDG_CACHE_HOME: path.join(home, "cache"), XDG_STATE_HOME: path.join(home, "state"),
@@ -54,7 +70,7 @@ test.skipIf(process.platform === "win32")("client choice stays local to the auth
     for (const id of ["member", "MEMBER", "CON", "member/other"]) {
       expect(codex.home(caller(id))).toBe(path.join(root, "managed", hashMember(id), "codex"));
     }
-    expect(await codex.choice(desk)).toEqual({ choice: "managed", revision: "", remembered: false });
+    expect(await codex.choice(desk)).toMatchObject({ choice: "managed", revision: "", remembered: false });
     await codex.setChoice(desk, "own", true);
     const initialOwn = await managedClient("codex", fs, path, crypto).choice(desk);
     expect(initialOwn.choice).toBe("own");
@@ -218,6 +234,50 @@ test.skipIf(process.platform === "win32")("pinned client downloads, verifies SHA
     restore("TOKAMAQ_APP_DATA_DIR", previous);
     await emptyDir(root);
     await emptyDir(archiveSrc);
+  }
+});
+
+test.skipIf(process.platform === "win32")("pinned client fetches missing companion binaries alongside an existing cached binary", async () => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), "managed-companion-"));
+  const previous = process.env.TOKAMAQ_APP_DATA_DIR;
+  process.env.TOKAMAQ_APP_DATA_DIR = root;
+  const mainBytes = new TextEncoder().encode("main-bin\n");
+  const helperBytes = new TextEncoder().encode("helper-bin\n");
+  const digest = (bytes: Uint8Array) => crypto.createHash("sha256").update(bytes).digest("hex");
+  const key = `${process.platform}-${process.arch}`;
+  const fetched: string[] = [];
+  const release: PinnedRelease = {
+    version: "0.175.0",
+    sha256: digest(mainBytes),
+    address: "https://downloads.example/codex",
+    companions: {
+      "codex-code-mode-host": {
+        sha256: digest(helperBytes),
+        address: "https://downloads.example/codex-code-mode-host",
+      },
+    },
+  };
+  const client = managedClient("codex", fs, path, crypto, process.platform, {
+    pinned: { [key]: release },
+    fetch: (async (url: string | URL | Request) => {
+      fetched.push(String(url));
+      return new Response(String(url).endsWith("host") ? helperBytes : mainBytes, { status: 200 });
+    }) as typeof fetch,
+  });
+
+  try {
+    const versionDir = path.join(root, "managed", "bin", "codex", "0.175.0");
+    await fs.mkdir(versionDir, { recursive: true, mode: 0o700 });
+    await fs.writeFile(path.join(versionDir, "codex"), mainBytes, { mode: 0o755 });
+    expect(await client.needsDownload()).toBe(true);
+    const result = await client.prepare(caller("alice"));
+    expect(result.path).toBe(path.join(versionDir, "codex"));
+    expect(fetched).toEqual(["https://downloads.example/codex-code-mode-host"]);
+    expect(await client.needsDownload()).toBe(false);
+    expect(await fs.readFile(path.join(versionDir, "codex-code-mode-host"), "utf8")).toBe("helper-bin\n");
+  } finally {
+    restore("TOKAMAQ_APP_DATA_DIR", previous);
+    await emptyDir(root);
   }
 });
 

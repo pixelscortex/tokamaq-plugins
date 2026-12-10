@@ -3,7 +3,8 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { tmpdir } from "node:os";
 import { claudeMcp, sweep } from "../../claude/src/server/mcp-files";
-import { codexMcp, mcpRedactor, mcpStreamRedactor } from "@tokamaq-plugin/support/mcp";
+import { codexMcp } from "../../codex/src/server/mcp";
+import { mcpRedactor, mcpStreamRedactor } from "../../ai/src/server/mcp-redact";
 import { newToken, tokenHash } from "../src/server/token";
 
 const session = {

@@ -3,7 +3,7 @@ import { action, fail, v, type AuthContext, type Id } from "@tokamaq/sdk";
 import { mkdir, realpath, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import pathModule, { isAbsolute, join } from "node:path";
-import { isFullLocalPath, joinLocalPath, nativePath } from "@tokamaq-plugin/support/paths";
+import { isFullLocalPath, joinLocalPath, nativePath } from "./local-path";
 import { memberFolders } from "../../contracts";
 import { api } from "../_generated/api";
 import { query } from "../_functions";

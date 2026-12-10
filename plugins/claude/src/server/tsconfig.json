@@ -3,7 +3,10 @@
   "compilerOptions": {
     "types": ["node"],
     "skipLibCheck": true,
-    "paths": { "plugin:*/contracts": ["../../.tokamaq/types/*/contracts.d.ts"] }
+    "paths": {
+      "plugin:*/contracts": ["../../.tokamaq/types/*/contracts.d.ts"],
+      "plugin:*/server": ["../../.tokamaq/types/*/server.d.ts"]
+    }
   },
   "include": ["../../plugin.ts", "**/*.ts"],
   "exclude": ["dist"]

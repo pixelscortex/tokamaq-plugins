@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { posix, win32 } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ancestors, gitRelativePath, isFullLocalPath, joinLocalPath, nativePath, parentsWithin, readWorktree, resolveGitPath, samePath } from "@tokamaq-plugin/support/paths";
+import { ancestors, gitRelativePath, isFullLocalPath, joinLocalPath, nativePath, parentsWithin, readWorktree, resolveGitPath, samePath } from "../src/local/paths-core";
 
 describe("Git worktree paths", () => {
   it("walks from a Windows file to the root Git printed with forward slashes", async () => {

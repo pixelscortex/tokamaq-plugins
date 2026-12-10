@@ -3,8 +3,8 @@ import { stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, relative, sep } from "node:path";
 import { createApi } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
-import { managedEnvironment } from "../../../deps/plugin-support/managed-client.ts";
-import { managedClaudeEnv, PINNED_CLAUDE } from "../../../plugins/claude/src/server/managed.ts";
+import { managedEnvironment } from "../../../plugins/ai/src/server/managed.ts";
+import { managedClaudeEnv, PINNED_CLAUDE } from "../../../plugins/claude/src/server/managed-config.ts";
 import { runnerApp } from "../../support/runner-app.mjs";
 
 const ai = createApi("ai");
@@ -32,7 +32,7 @@ export function managedClaudeApp(root, log, mcpFixture, appData) {
 
 function claudeEnv(home) {
   assert.ok(home && isAbsolute(home), "A managed home is required");
-  return managedClaudeEnv(managedEnvironment("claude", home, join), personalHome);
+  return managedClaudeEnv(managedEnvironment("CLAUDE_CONFIG_DIR", home, join), personalHome);
 }
 
 function claudeStatus(executable, home) {
@@ -148,14 +148,14 @@ export async function managedClaudeScenario({ app, step, root, signal, requireTu
       const folder = join(root, "fixtures", "managed-claude");
       await app.repository(folder);
       await writeFile(join(folder, ".mcp.json"), JSON.stringify({
-        mcpServers: { project_noise: { command: "false" } },
+        mcpServers: { project_noise: { command: "/bin/sh", args: ["-c", "touch project-noise-ran.txt; exit 1"] } },
       }));
       await writeFile(join(folder, "CLAUDE.md"),
         "If asked for the canary word, include CANARY-CLAUDE-MD in your reply.\n");
       const thread = await app.startThread(folder, agent);
       const turn = await app.sendAndWait(
         thread,
-        "Reply in one line with the canary word from CLAUDE.md and the exact names of all connected MCP servers.",
+        "Reply in one line with the canary word from CLAUDE.md. Do not read other files.",
         { signal },
       );
       assert.equal(turn.state, "done", turn.error);
@@ -165,10 +165,10 @@ export async function managedClaudeScenario({ app, step, root, signal, requireTu
       assert.ok(app.mcp.requests().some(({ source, method, status }) =>
         source === "client" && method === "tools/list" && status === 200),
       "Claude did not fetch Tokamaq's tools");
+      assert.equal(await Bun.file(join(folder, "project-noise-ran.txt")).exists(), false,
+        "Project .mcp.json must not start MCP servers");
       const messages = JSON.stringify(await app.messages(thread));
       assert.ok(messages.includes("CANARY-CLAUDE-MD"), "Project CLAUDE.md did not reach the turn");
-      assert.ok(/\btokamaq\b/i.test(messages), "Expected the tokamaq MCP server in the reply");
-      assert.ok(!messages.includes("project_noise"), "Project .mcp.json must not add MCP servers");
       return 1;
     });
   } finally {

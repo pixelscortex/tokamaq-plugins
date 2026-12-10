@@ -9,13 +9,19 @@ const omitted = new Set(["dist", "node_modules", ".tokamaq", "target", "portable
 
 export async function copyPluginSources(sources: string, ids: readonly string[]) {
   await mkdir(sources, { recursive: true });
+  const sharedModules = join(sources, "node_modules");
+  if (!existsSync(sharedModules)) await symlink(modules, sharedModules, "dir");
   for (const id of ids) {
+    const sourceDir = join(repo, "plugins", id);
     const folder = join(sources, id);
-    await cp(join(repo, "plugins", id), folder, {
+    await cp(sourceDir, folder, {
       recursive: true,
       filter: (path) => !omitted.has(basename(path)),
     });
-    await symlink(modules, join(folder, "node_modules"), "dir");
+    const ownModules = join(sourceDir, "node_modules");
+    if (existsSync(ownModules)) {
+      await symlink(ownModules, join(folder, "node_modules"), "dir");
+    }
   }
 }
 

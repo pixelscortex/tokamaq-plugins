@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import {
   checkManagedConfig, managedLoginArgs, managedLoginProgress, managedSignInCommand, stopManagedLogin,
-} from "../src/server/managed";
+} from "../src/server/managed-config";
 
 const directory = "/managed/codex";
 const mcp = { url: "http://localhost:4821/mcp", token: "unused", grant: "unused" };

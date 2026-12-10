@@ -18,6 +18,12 @@ type References = {
     readonly "release": ReferenceFromDefinition<typeof import("../liveness")["release"]>;
     readonly "releaseReloaded": ReferenceFromDefinition<typeof import("../liveness")["releaseReloaded"]>;
   };
+  readonly "managed": {
+    readonly "managedChoice": ReferenceFromDefinition<typeof import("../managed")["managedChoice"]>;
+    readonly "managedNeedsDownload": ReferenceFromDefinition<typeof import("../managed")["managedNeedsDownload"]>;
+    readonly "managedPrepare": ReferenceFromDefinition<typeof import("../managed")["managedPrepare"]>;
+    readonly "managedSetClient": ReferenceFromDefinition<typeof import("../managed")["managedSetClient"]>;
+  };
   readonly "run": {
     readonly "answer": ReferenceFromDefinition<typeof import("../run")["answer"]>;
     readonly "forceStop": ReferenceFromDefinition<typeof import("../run")["forceStop"]>;
@@ -84,6 +90,10 @@ export const api: References = createApi("ai", [
   "liveness:beat",
   "liveness:release",
   "liveness:releaseReloaded",
+  "managed:managedChoice",
+  "managed:managedNeedsDownload",
+  "managed:managedPrepare",
+  "managed:managedSetClient",
   "run:answer",
   "run:forceStop",
   "run:pending",

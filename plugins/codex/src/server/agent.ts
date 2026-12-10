@@ -4,7 +4,7 @@ import { stat } from "node:fs/promises";
 import { withAgentLaunch } from "@tokamaq/sdk/agent-launch";
 import { action, provide } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
-import { interruptibleLaunch, locate } from "@tokamaq-plugin/support/agent-start";
+import { interruptibleLaunch, locate } from "./agent-start";
 import { applyCodexClient, codexChoice, codexNeedsDownload, managedCodex, prepareManagedCodex, readCodexSignInStatus, startCodexSignIn } from "./managed";
 import { readCodexInfo } from "./info";
 import { codexTurn } from "./turn";
@@ -20,7 +20,7 @@ const info = action({
     if (launchSettings)
       return readCodexInfo(ctx, opts, (fn) => withAgentLaunch(launchSettings, "codex", ({ env }) => fn(env)));
     const { choice, revision } = await codexChoice(ctx);
-    const missing = choice === "managed" && await codexNeedsDownload();
+    const missing = choice === "managed" && await codexNeedsDownload(ctx);
     if (
       missing &&
       opts.startupDeadline === undefined &&
