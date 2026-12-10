@@ -30,7 +30,8 @@ export const narrowAgents = hook(ai.listAgents, {
     const selected = await ctx.runQuery(api["thread-profiles"].selection, thread ? { thread } : {});
     if (!selected) return agents;
     return agents.flatMap((agent) => {
-      const models = profileAgent(agent.id) ? selected.agents[agent.id] : null;
+      if (!profileAgent(agent.id)) return [agent];
+      const models = selected.agents[agent.id];
       if (!models) return [];
       return [{ ...agent, info: profileInfo(agent.info, models) }];
     });
@@ -50,7 +51,8 @@ export const launchProfile = hook(ai.turn.points.launch, {
       return { ...launch, blocked: PICK_PROFILE };
     }
     const request = launch.request;
-    if (!request || !profileAgent(request.agentId)) return { ...launch, blocked: NOT_AVAILABLE };
+    if (!request) return { ...launch, blocked: NOT_AVAILABLE };
+    if (!profileAgent(request.agentId)) return launch;
     const { agentId, model, launchId } = request;
     const models = selected.agents[agentId];
     if (!models) return { ...launch, blocked: NOT_AVAILABLE };
