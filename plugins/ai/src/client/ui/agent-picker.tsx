@@ -2,12 +2,12 @@ import { For, Show, createEffect, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { TokamaqClient } from "@tokamaq/sdk";
 import { auth } from "@tokamaq/sdk/client";
-import { Button, Chip, Icon, Menu } from "@tokamaq/ui";
+import { Button, Chip, Icon, Input, Menu } from "@tokamaq/ui";
 import type { ClientChoice } from "../../contracts";
 import { modelLabel, type AgentEntry } from "../lib/agents";
 import { ACCESS_LABEL, label, type Access, type Change, type Resolved } from "../lib/choices";
 import { computerIcon, expandIcon } from "../lib/icons";
-import { clearSignIn, signInOf, startManagedSignIn, switchClient } from "../lib/managed";
+import { clearSignIn, signInOf, startManagedSignIn, submitManagedSignIn, switchClient } from "../lib/managed";
 import { AgentMark } from "./agent-mark";
 
 /**
@@ -294,14 +294,29 @@ function ManagedSignInRow(props: {
   agent: AgentEntry;
   onSignedIn: () => void;
 }): JSX.Element {
+  const [pasted, setPasted] = createSignal("");
+  const [submitting, setSubmitting] = createSignal(false);
   const progress = () => signInOf(props.agent.id);
-  const start = () =>
+  const start = () => {
+    setPasted("");
     startManagedSignIn(
       props.client,
       props.agent.id,
       props.agent.info.signIn || undefined,
       props.onSignedIn,
     );
+  };
+  const submitPaste = async (event: SubmitEvent) => {
+    event.preventDefault();
+    const value = pasted().trim();
+    if (!value || submitting()) return;
+    setSubmitting(true);
+    try {
+      await submitManagedSignIn(props.client, props.agent.id, value);
+    } finally {
+      setSubmitting(false);
+    }
+  };
   const command = () => {
     const state = progress();
     return state?.command || props.agent.info.signIn || undefined;
@@ -337,45 +352,93 @@ function ManagedSignInRow(props: {
       >
         <Show when={signingIn()}>
           {(current) => (
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-label text-ink-2">
-                <Show
-                  when={current().url && current().code}
-                  fallback={
+            <Show
+              when={current().paste && current().url}
+              fallback={
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-label text-ink-2">
                     <Show
-                      when={current().url}
+                      when={current().url && current().code}
                       fallback={
-                        command()
-                          ? "Finish sign-in in your browser, or copy the command to sign in from a terminal."
-                          : `Preparing ${props.agent.name}. The first download may take a few minutes; sign-in will open if needed.`
+                        <Show
+                          when={current().url}
+                          fallback={
+                            command()
+                              ? "Finish sign-in in your browser, or copy the command to sign in from a terminal."
+                              : `Preparing ${props.agent.name}. The first download may take a few minutes; sign-in will open if needed.`
+                          }
+                        >
+                          {(url) => (
+                            <>
+                              Finish sign-in at{" "}
+                              <a href={url()} target="_blank" rel="noreferrer" class="text-ink underline">
+                                {url()}
+                              </a>
+                            </>
+                          )}
+                        </Show>
                       }
                     >
-                      {(url) => (
-                        <>
-                          Finish sign-in at{" "}
-                          <a href={url()} target="_blank" rel="noreferrer" class="text-ink underline">
-                            {url()}
-                          </a>
-                        </>
-                      )}
+                      Open{" "}
+                      <a href={current().url} target="_blank" rel="noreferrer" class="text-ink underline">
+                        {current().url}
+                      </a>{" "}
+                      and enter code <code class="text-data text-ink select-all">{current().code}</code>
                     </Show>
-                  }
-                >
-                  Open{" "}
-                  <a href={current().url} target="_blank" rel="noreferrer" class="text-ink underline">
-                    {current().url}
-                  </a>{" "}
-                  and enter code <code class="text-data text-ink select-all">{current().code}</code>
-                </Show>
-              </span>
-              <span class="flex-1" />
-              <Show when={current().code}>
-                {(code) => <CopyButton label="Copy code" text={code()} />}
-              </Show>
-              <Show when={command()}>
-                {(cmd) => <CopyButton label="Copy command" text={cmd()} />}
-              </Show>
-            </div>
+                  </span>
+                  <span class="flex-1" />
+                  <Show when={current().code}>
+                    {(code) => <CopyButton label="Copy code" text={code()} />}
+                  </Show>
+                  <Show when={command()}>
+                    {(cmd) => <CopyButton label="Copy command" text={cmd()} />}
+                  </Show>
+                </div>
+              }
+            >
+              {(url) => (
+                <form class="flex flex-col gap-2" onSubmit={(e) => void submitPaste(e)}>
+                  <div class="flex items-center gap-2">
+                    <span class="text-label text-ink-2">
+                      Sign in in your browser, then paste the authorization code or callback URL:
+                    </span>
+                    <span class="flex-1" />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const target = url();
+                        const desktop = globalThis as typeof globalThis & {
+                          isTauri?: boolean;
+                          __TAURI_INTERNALS__?: { invoke?: (command: string, args: { url: string }) => Promise<unknown> };
+                        };
+                        if (desktop.isTauri && target.startsWith("https:")) {
+                          void desktop.__TAURI_INTERNALS__?.invoke?.("sign_in_open_browser", { url: target }).catch(() => {});
+                        } else {
+                          window.open(target, "_blank", "noopener,noreferrer");
+                        }
+                      }}
+                    >
+                      Open sign-in page
+                    </Button>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <Input
+                      type="password"
+                      autocomplete="off"
+                      aria-label="Authorization code or callback URL"
+                      placeholder="Paste code or callback URL"
+                      value={pasted()}
+                      onInput={(e) => setPasted(e.currentTarget.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                    />
+                    <Button type="submit" size="sm" variant="primary" disabled={submitting() || !pasted().trim()}>
+                      {submitting() ? "Signing in…" : "Continue"}
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </Show>
           )}
         </Show>
         <Show when={terminal()}>

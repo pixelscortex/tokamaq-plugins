@@ -10,6 +10,7 @@ import {
   within,
   type CallerActionContext,
   type Failure,
+  type RunningProcess,
 } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
 import { api as aiApi } from "plugin:ai/server";
@@ -18,23 +19,11 @@ import { AGY_MODES, launchArgs, parseFrame, parseModelsOutput, toUsage } from ".
 const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M12 2.5 3.2 20.5h3.6l1.9-4h6.6l1.9 4h3.6L12 2.5Zm0 6.2 2.2 4.8H9.8L12 8.7Z"/></svg>`;
 
 const PROBE_MS = 10_000;
+const LOGIN_MS = 5 * 60_000;
 
 function unwrap<T>(result: T | Failure<string, unknown>): T {
   if (isFailure(result)) throw new Error(`Managed client call failed (${result.kind}).`);
   return result;
-}
-
-function shellQuote(value: string) {
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
-
-function signInCommand(executable: string, env?: Readonly<Record<string, string>>): string {
-  const vars = env
-    ? (["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"] as const)
-        .filter((key) => env[key])
-        .map((key) => `${key}=${shellQuote(env[key]!)}`)
-    : [];
-  return [...vars, shellQuote(executable), "acp", "--login"].join(" ");
 }
 
 async function findAgy(): Promise<string | undefined> {
@@ -58,7 +47,12 @@ async function resolveLaunch(
   deadline?: number,
 ): Promise<
   | { ok: true; client: ai.ClientChoice; executable: string; env?: Record<string, string>; cwd?: string }
-  | { ok: false; client: ai.ClientChoice; message?: string; kind?: ai.Info["problem"] extends infer P ? P extends { kind: infer K } ? K : never : never }
+  | {
+      ok: false;
+      client: ai.ClientChoice;
+      message?: string;
+      kind?: ai.Info["problem"] extends infer P ? (P extends { kind: infer K } ? K : never) : never;
+    }
 > {
   if (process.platform === "win32") {
     const executable = await findAgy();
@@ -123,7 +117,7 @@ const UNAVAILABLE: ai.Info = {
   installed: false,
   signedIn: false,
   install: "curl -fsSL https://antigravity.google/install.sh | bash",
-  signIn: "agy acp --login",
+  signIn: "",
   models: [],
   speeds: [],
   modes: [],
@@ -145,7 +139,6 @@ const info = action({
       };
     }
 
-    const command = signInCommand(launch.executable, launch.env);
     const budget = deadline ? Math.max(1_000, Math.min(PROBE_MS, deadline - Date.now())) : PROBE_MS;
     const result = await runProbe(ctx, launch.executable, ["models"], budget, launch.env, launch.cwd);
     if (!result) {
@@ -153,7 +146,6 @@ const info = action({
         ...UNAVAILABLE,
         ...clientProp,
         installed: true,
-        signIn: command,
         problem: { kind: "SlowToStart", message: "Antigravity took too long to respond. Try again." },
       };
     }
@@ -165,7 +157,7 @@ const info = action({
         ...clientProp,
         installed: true,
         signedIn: false,
-        signIn: command,
+        signIn: launch.client === "own" ? "agy acp --login" : "",
       };
     }
 
@@ -174,7 +166,7 @@ const info = action({
       installed: true,
       signedIn: true,
       install: UNAVAILABLE.install,
-      signIn: command,
+      signIn: "",
       models: parseModelsOutput(result.stdout),
       speeds: [],
       modes: [...AGY_MODES],
@@ -189,22 +181,99 @@ const setClient = action({
     unwrap(await ctx.use(aiApi).managedSetClient({ agentId: "antigravity", client, onlyIfMissing })),
 });
 
+type ActiveLogin = {
+  state: ai.ManagedSignInState;
+  child: RunningProcess;
+};
+
+const activeLogins = new Map<string, ActiveLogin>();
+
+async function stopChild(child: Pick<RunningProcess, "exited" | "stop">, graceMs = 2_000) {
+  const exited = child.exited.catch(() => undefined);
+  child.stop();
+  if ((await within(exited, graceMs)) === TIMED_OUT) {
+    child.stop("SIGKILL");
+    await exited;
+  }
+}
+
 const signInManaged = action({
   on: "caller",
   args: {},
   handler: async (ctx): Promise<ai.ManagedSignInState> => {
     if (process.platform === "win32") throw new Error("Managed clients are not available on Windows yet.");
     const launch = await resolveLaunch(ctx);
-    if (!launch.ok || launch.client !== "managed") {
+    if (!launch.ok || launch.client !== "managed" || !launch.cwd) {
       throw new Error("Select managed Antigravity before signing in.");
     }
-    const command = signInCommand(launch.executable, launch.env);
+    const existing = activeLogins.get(launch.cwd);
+    if (existing) return existing.state;
+
     const probe = await runProbe(ctx, launch.executable, ["models"], PROBE_MS, launch.env, launch.cwd);
-    if (probe && probe.code === 0 && !/please sign in|authentication required|not signed in/i.test(`${probe.stdout}\n${probe.stderr}`)) {
-      return { state: "signedIn", command };
+    if (
+      probe &&
+      probe.code === 0 &&
+      !/please sign in|authentication required|not signed in/i.test(`${probe.stdout}\n${probe.stderr}`)
+    ) {
+      return { state: "signedIn", command: "" };
     }
-    // `agy acp --login` prompts for the pasted OAuth code on stdin, so hand the user the exact command.
-    return { state: "terminal", command };
+
+    const child = ctx.proc([launch.executable, "acp", "--login"], {
+      cwd: launch.cwd,
+      ...(launch.env ? { env: launch.env } : {}),
+    });
+    const entry: ActiveLogin = {
+      state: { state: "starting", command: "" },
+      child,
+    };
+    activeLogins.set(launch.cwd, entry);
+
+    const readStream = async (lines: AsyncIterable<string>) => {
+      for await (const line of lines) {
+        const match = line.match(/https:\/\/accounts\.google\.com\/\S+/);
+        if (match && activeLogins.get(launch.cwd!) === entry) {
+          entry.state = { state: "paste", url: match[0], command: "" };
+        }
+      }
+    };
+
+    try {
+      const settled = await within(
+        Promise.all([child.exited, readStream(child.stdout), readStream(child.stderr)]),
+        LOGIN_MS,
+      );
+      if (settled !== TIMED_OUT && settled[0] === 0) {
+        return { state: "signedIn", command: "" };
+      }
+      throw new Error("Antigravity sign-in did not finish. Try again.");
+    } finally {
+      if (activeLogins.get(launch.cwd) === entry) activeLogins.delete(launch.cwd);
+      await stopChild(child);
+    }
+  },
+});
+
+const managedSignInStatus = action({
+  on: "caller",
+  args: {},
+  handler: async (ctx): Promise<ai.ManagedSignInState | null> => {
+    if (process.platform === "win32") return null;
+    const { choice, home } = unwrap(await ctx.use(aiApi).managedChoice({ agentId: "antigravity" }));
+    if (choice !== "managed" || !home) return null;
+    return activeLogins.get(home)?.state ?? null;
+  },
+});
+
+const finishSignInManaged = action({
+  on: "caller",
+  args: { input: v.string() },
+  handler: async (ctx, { input }) => {
+    const { choice, home } = unwrap(await ctx.use(aiApi).managedChoice({ agentId: "antigravity" }));
+    if (choice !== "managed" || !home) throw new Error("No Antigravity sign-in is in progress.");
+    const entry = activeLogins.get(home);
+    if (!entry) throw new Error("No Antigravity sign-in is in progress.");
+    entry.child.write(`${input.trim()}\n`);
+    entry.child.closeInput();
   },
 });
 
@@ -215,9 +284,10 @@ const start = action({
     if (!launch.ok) throw new Error(launch.message ?? "Antigravity CLI (agy) is not installed.");
 
     const args = launchArgs(run, run.sessionId);
-    const mergedEnv = launch.env || run.launchSettings?.env
-      ? ({ ...(launch.env ?? process.env), ...(run.launchSettings?.env ?? {}) } as Record<string, string>)
-      : undefined;
+    const mergedEnv =
+      launch.env || run.launchSettings?.env
+        ? ({ ...(launch.env ?? process.env), ...(run.launchSettings?.env ?? {}) } as Record<string, string>)
+        : undefined;
     const child = ctx.proc([launch.executable, ...args], {
       cwd: run.folder,
       ...(mergedEnv ? { env: mergedEnv } : {}),
@@ -225,12 +295,12 @@ const start = action({
     child.closeInput();
 
     let stopped = false;
-    const stopChild = () => {
+    const stopChildNow = () => {
       if (stopped) return;
       stopped = true;
       child.stop();
     };
-    ctx.signal.addEventListener("abort", stopChild, { once: true });
+    ctx.signal.addEventListener("abort", stopChildNow, { once: true });
 
     let sessionId = run.sessionId;
     let streamedText = false;
@@ -284,7 +354,7 @@ const start = action({
       }
       return { sessionId: sessionId ?? "" };
     } finally {
-      ctx.signal.removeEventListener("abort", stopChild);
+      ctx.signal.removeEventListener("abort", stopChildNow);
     }
   },
 });
@@ -297,4 +367,6 @@ export default provide(ai.agent, {
   start,
   setClient,
   signInManaged,
+  managedSignInStatus,
+  finishSignInManaged,
 });

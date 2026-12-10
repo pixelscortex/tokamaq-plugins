@@ -2,6 +2,7 @@
 import { createApi, type ReferenceFromDefinition } from "@tokamaq/sdk";
 type References = {
   readonly "agents": {
+    readonly "finishManagedSignIn": ReferenceFromDefinition<typeof import("../agents")["finishManagedSignIn"]>;
     readonly "list": ReferenceFromDefinition<typeof import("../agents")["list"]>;
     readonly "managedSignInStatus": ReferenceFromDefinition<typeof import("../agents")["managedSignInStatus"]>;
     readonly "setClient": ReferenceFromDefinition<typeof import("../agents")["setClient"]>;
@@ -80,6 +81,7 @@ type References = {
   };
 };
 export const api: References = createApi("ai", [
+  "agents:finishManagedSignIn",
   "agents:list",
   "agents:managedSignInStatus",
   "agents:setClient",

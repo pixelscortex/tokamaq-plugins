@@ -6,7 +6,7 @@ import { api, notice, refreshAgents } from "./agents";
 import { windowAction } from "./window-actions";
 
 export type SignInProgress =
-  | { readonly phase: "signingIn"; readonly url?: string; readonly code?: string; readonly command?: string }
+  | { readonly phase: "signingIn"; readonly url?: string; readonly code?: string; readonly paste?: boolean; readonly command?: string }
   | { readonly phase: "terminal"; readonly command: string }
   | { readonly phase: "error"; readonly message: string; readonly command?: string };
 
@@ -30,6 +30,19 @@ function setSignIn(agentId: string, value: SignInProgress | undefined): void {
 
 export function clearSignIn(agentId: string): void {
   setSignIn(agentId, undefined);
+}
+
+export async function submitManagedSignIn(
+  client: TokamaqClient,
+  agentId: string,
+  input: string,
+): Promise<boolean> {
+  try {
+    const result = await windowAction(client, api.agents.finishManagedSignIn, { agentId, input });
+    return !isFailure(result);
+  } catch {
+    return false;
+  }
 }
 
 /** Switches an agent on this device between Tokamaq's managed folder and the person's own setup. */
@@ -73,12 +86,13 @@ export function startManagedSignIn(
     active = false;
     if (timer !== undefined) clearTimeout(timer);
   };
-  const inProgress = (state: string) => state === "starting" || state === "device" || state === "browser";
-  const applyProgress = (status: { url?: string; code?: string; command?: string }) =>
+  const inProgress = (state: string) => state === "starting" || state === "device" || state === "browser" || state === "paste";
+  const applyProgress = (status: { state?: string; url?: string; code?: string; command?: string }) =>
     setSignIn(agentId, {
       phase: "signingIn",
       ...(status.url && { url: status.url }),
       ...(status.code && { code: status.code }),
+      ...(status.state === "paste" && { paste: true }),
       ...(status.command || fallbackCommand ? { command: status.command || fallbackCommand } : {}),
     });
 
