@@ -1,0 +1,32 @@
+plugins/antigravity/package.json
+  h_51b7a781d7f2c3 1-9
+plugins/antigravity/plugin.ts
+  h_51b7a781d7f2c3 1-9
+plugins/antigravity/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 1-4
+plugins/antigravity/src/server/_generated/internal.ts
+  h_51b7a781d7f2c3 1-4
+plugins/antigravity/src/server/agent.ts
+  h_51b7a781d7f2c3 1-182
+plugins/antigravity/src/server/stream.ts
+  h_51b7a781d7f2c3 1-101
+plugins/antigravity/src/server/tsconfig.json
+  h_51b7a781d7f2c3 1-13
+plugins/antigravity/tests/stream.test.ts
+  h_51b7a781d7f2c3 1-60
+plugins/antigravity/tsconfig.json
+  h_51b7a781d7f2c3 1-13
+plugins/mcp/src/server/excluded-functions.ts
+  h_51b7a781d7f2c3 10-12,17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "96de9a3892a6aa915ce3de453eafa398515cbf33",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
