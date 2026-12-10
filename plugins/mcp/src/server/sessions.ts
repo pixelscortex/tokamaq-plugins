@@ -93,6 +93,9 @@ export const admit = internalQuery({
     if (!row || row.closed || !row.id || !row.grant || row.expiresAt <= Date.now() ||
         row.member !== ctx.call.user?.id || row.device !== ctx.call.device?.id ||
         row.threadId !== ctx.call.threadId) return null;
+    const master = await ctx.db.query("rules")
+      .withIndex("by_rule", (q) => q.eq("member", row.member).eq("scope", "plugin").eq("name", "*")).first();
+    if (master?.enabled === false) return null;
     return { id: row.id, tools: row.tools, threadId: row.threadId, turnId: row.turnId };
   },
 });
@@ -102,9 +105,12 @@ async function taskSessionForTurn(ctx: QueryContext<ModelFromSchema<typeof schem
   if (!sessions.some((row) => row.grant && !row.closed && row.expiresAt > Date.now() &&
       row.member === ctx.auth.user.id && row.device === ctx.auth.device.id && row.threadId === ctx.call.threadId &&
       hasTaskTools(row.tools))) return false;
+  const master = await ctx.db.query("rules")
+    .withIndex("by_rule", (q) => q.eq("member", ctx.auth.user.id).eq("scope", "plugin").eq("name", "*")).first();
+  if (master?.enabled === false) return false;
   const rules = await Promise.all(taskTools.map((name) => ctx.db.query("rules")
     .withIndex("by_rule", (q) => q.eq("member", ctx.auth.user.id).eq("scope", "function").eq("name", name)).first()));
-  return rules.every((rule) => rule?.enabled === true);
+  return rules.every((rule) => rule?.enabled !== false);
 }
 
 const taskSessionArgs = { turnId: v.string() };

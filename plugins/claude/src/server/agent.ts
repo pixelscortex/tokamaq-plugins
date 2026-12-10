@@ -9,7 +9,7 @@ import {
 } from "./agent-start";
 import { action, provide, type CallerActionContext } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
-import { applyClaudeClient, claudeChoice, claudeNeedsDownload, managedClaude, managedSignInCommand, prepareManagedClaude, startClaudeSignIn } from "./managed";
+import { applyClaudeClient, claudeChoice, claudeNeedsDownload, managedClaude, managedSignInCommand, prepareManagedClaude, signOutClaudeManaged, startClaudeSignIn } from "./managed";
 import { killAfter, minimumVersion, open, parse, parseVersion, signedIn, speeds, streamArgs } from "./wire";
 import { turn } from "./turn";
 import * as mcpFiles from "./mcp-files";
@@ -213,5 +213,9 @@ const signInManaged = action({
   on: "caller",
   handler: (ctx) => startClaudeSignIn(ctx),
 });
+const signOutManaged = action({
+  on: "caller",
+  handler: (ctx) => signOutClaudeManaged(ctx),
+});
 
-export default provide(ai.agent, { id: "claude", name: "Claude", icon, info, start, setClient, prepareManaged, signInManaged });
+export default provide(ai.agent, { id: "claude", name: "Claude", icon, info, start, setClient, prepareManaged, signInManaged, signOutManaged });

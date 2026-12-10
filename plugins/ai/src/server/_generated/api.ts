@@ -2,10 +2,12 @@
 import { createApi, type ReferenceFromDefinition } from "@tokamaq/sdk";
 type References = {
   readonly "agents": {
+    readonly "finishManagedSignIn": ReferenceFromDefinition<typeof import("../agents")["finishManagedSignIn"]>;
     readonly "list": ReferenceFromDefinition<typeof import("../agents")["list"]>;
     readonly "managedSignInStatus": ReferenceFromDefinition<typeof import("../agents")["managedSignInStatus"]>;
     readonly "setClient": ReferenceFromDefinition<typeof import("../agents")["setClient"]>;
     readonly "signInManaged": ReferenceFromDefinition<typeof import("../agents")["signInManaged"]>;
+    readonly "signOutManaged": ReferenceFromDefinition<typeof import("../agents")["signOutManaged"]>;
   };
   readonly "choices": {
     readonly "creator": ReferenceFromDefinition<typeof import("../choices")["creator"]>;
@@ -34,6 +36,7 @@ type References = {
   };
   readonly "tasks": {
     readonly "cancel": ReferenceFromDefinition<typeof import("../tasks")["cancel"]>;
+    readonly "capabilities": ReferenceFromDefinition<typeof import("../tasks")["capabilities"]>;
     readonly "delegate": ReferenceFromDefinition<typeof import("../tasks")["delegate"]>;
     readonly "status": ReferenceFromDefinition<typeof import("../tasks")["status"]>;
   };
@@ -79,10 +82,12 @@ type References = {
   };
 };
 export const api: References = createApi("ai", [
+  "agents:finishManagedSignIn",
   "agents:list",
   "agents:managedSignInStatus",
   "agents:setClient",
   "agents:signInManaged",
+  "agents:signOutManaged",
   "choices:creator",
   "choices:get",
   "choices:rememberModel",
@@ -101,6 +106,7 @@ export const api: References = createApi("ai", [
   "run:stop",
   "run:turn",
   "tasks:cancel",
+  "tasks:capabilities",
   "tasks:delegate",
   "tasks:status",
   "threads:statuses",

@@ -8,8 +8,22 @@ import { ClientContext } from "@tokamaq/sdk/solid";
 import type { ComposerProps } from "plugin:chat/client";
 import { submitDraft } from "../../chat/src/client/lib/sent";
 import { isHeld } from "../../chat/src/client/lib/hold";
-import { profileInfo } from "../../ai-profiles/src/server/profile-info";
 import type { Info } from "../src/contracts";
+
+function profileInfo(
+  { problem, models: personalModels, client: _client, ...info }: Info,
+  models: readonly { id: string; name: string }[],
+): Info {
+  return {
+    ...info,
+    ...(problem && problem.kind !== "ModelsUnavailable" && !problem.account && { problem }),
+    signedIn: info.installed,
+    models: models.map((model) => ({
+      ...model,
+      efforts: personalModels.find((option) => option.id === model.id)?.efforts ?? [],
+    })),
+  };
+}
 import { refreshAgents } from "../src/client/lib/agents";
 import { clearSignIn } from "../src/client/lib/managed";
 import { startTurn } from "../src/client/lib/turn";

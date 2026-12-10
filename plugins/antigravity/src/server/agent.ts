@@ -1,13 +1,44 @@
 /// <reference types="node" />
-import { stat } from "node:fs/promises";
+import { lstat, readdir, rmdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { action, provide, TIMED_OUT, within, type CallerActionContext } from "@tokamaq/sdk";
+import {
+  action,
+  isFailure,
+  provide,
+  TIMED_OUT,
+  v,
+  within,
+  type CallerActionContext,
+  type Failure,
+  type RunningProcess,
+} from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
+import { api as aiApi } from "plugin:ai/server";
 import { AGY_MODES, launchArgs, parseFrame, parseModelsOutput, toUsage } from "./stream";
 
-const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 20h4l2-4h4l2 4h4L12 3Z"/><path d="M10.5 12.5 12 9l1.5 3.5h-3Z"/></svg>`;
+// Vendored from LobeHub icons (MIT): https://icons.lobehub.com/
+const ICON = `<svg fill="currentColor" fill-rule="evenodd" height="1em" style="flex:none;line-height:1" viewBox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><title>Antigravity</title><path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z"></path></svg>`;
+
+async function deleteTree(target: string): Promise<void> {
+  const entry = await lstat(target).catch(() => undefined);
+  if (!entry) return;
+  if (entry.isSymbolicLink() || !entry.isDirectory()) {
+    await unlink(target);
+    return;
+  }
+  for (const name of await readdir(target)) {
+    await deleteTree(join(target, name));
+  }
+  await rmdir(target);
+}
 
 const PROBE_MS = 10_000;
+const LOGIN_MS = 5 * 60_000;
+
+function unwrap<T>(result: T | Failure<string, unknown>): T {
+  if (isFailure(result)) throw new Error(`Managed client call failed (${result.kind}).`);
+  return result;
+}
 
 async function findAgy(): Promise<string | undefined> {
   const dirs = (process.env.PATH ?? "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
@@ -25,8 +56,59 @@ async function findAgy(): Promise<string | undefined> {
   return undefined;
 }
 
-async function runProbe(ctx: CallerActionContext, executable: string, args: string[], timeoutMs = PROBE_MS) {
-  const child = ctx.proc([executable, ...args]);
+async function resolveLaunch(
+  ctx: CallerActionContext,
+  deadline?: number,
+): Promise<
+  | { ok: true; client: ai.ClientChoice; executable: string; env?: Record<string, string>; cwd?: string }
+  | {
+      ok: false;
+      client: ai.ClientChoice;
+      message?: string;
+      kind?: ai.Info["problem"] extends infer P ? (P extends { kind: infer K } ? K : never) : never;
+    }
+> {
+  if (process.platform === "win32") {
+    const executable = await findAgy();
+    return executable ? { ok: true, client: "own", executable } : { ok: false, client: "own" };
+  }
+  const { choice } = unwrap(await ctx.use(aiApi).managedChoice({ agentId: "antigravity" }));
+  if (choice === "managed") {
+    const prepared = unwrap(
+      await ctx.use(aiApi).managedPrepare({
+        agentId: "antigravity",
+        displayName: "Antigravity",
+        binaryName: "agy",
+        configEnvVar: "",
+        skillsSubpath: "home/.gemini/skills",
+        ...(deadline !== undefined ? { deadline } : {}),
+      }),
+    );
+    if (!prepared.ok) {
+      return {
+        ok: false,
+        client: "managed",
+        ...(prepared.kind !== "NotInstalled" ? { kind: prepared.kind, message: prepared.message } : {}),
+      };
+    }
+    return { ok: true, client: "managed", executable: prepared.path, env: prepared.env, cwd: prepared.directory };
+  }
+  const executable = await findAgy();
+  return executable ? { ok: true, client: "own", executable } : { ok: false, client: "own" };
+}
+
+async function runProbe(
+  ctx: CallerActionContext,
+  executable: string,
+  args: string[],
+  timeoutMs = PROBE_MS,
+  env?: Record<string, string>,
+  cwd?: string,
+) {
+  const child = ctx.proc([executable, ...args], {
+    ...(env ? { env } : {}),
+    ...(cwd ? { cwd } : {}),
+  });
   child.closeInput();
   const out: string[] = [];
   const err: string[] = [];
@@ -49,7 +131,7 @@ const UNAVAILABLE: ai.Info = {
   installed: false,
   signedIn: false,
   install: "curl -fsSL https://antigravity.google/install.sh | bash",
-  signIn: "agy",
+  signIn: "",
   models: [],
   speeds: [],
   modes: [],
@@ -58,15 +140,25 @@ const UNAVAILABLE: ai.Info = {
 const info = action({
   on: "caller",
   handler: async (ctx, opts: Parameters<ai.Agent["info"]>[0]): Promise<ai.Info> => {
-    const executable = await findAgy();
-    if (!executable) return UNAVAILABLE;
-
     const deadline = opts.setupDeadline ?? opts.startupDeadline;
+    const launch = await resolveLaunch(ctx, deadline);
+    const clientProp = process.platform === "win32" ? {} : { client: launch.client };
+    if (!launch.ok) {
+      return {
+        ...UNAVAILABLE,
+        ...clientProp,
+        ...(launch.kind && launch.message
+          ? { installed: true, problem: { kind: launch.kind, message: launch.message } }
+          : {}),
+      };
+    }
+
     const budget = deadline ? Math.max(1_000, Math.min(PROBE_MS, deadline - Date.now())) : PROBE_MS;
-    const result = await runProbe(ctx, executable, ["models"], budget);
+    const result = await runProbe(ctx, launch.executable, ["models"], budget, launch.env, launch.cwd);
     if (!result) {
       return {
         ...UNAVAILABLE,
+        ...clientProp,
         installed: true,
         problem: { kind: "SlowToStart", message: "Antigravity took too long to respond. Try again." },
       };
@@ -76,17 +168,19 @@ const info = action({
     if (result.code !== 0 || /please sign in|authentication required|not signed in/i.test(combined)) {
       return {
         ...UNAVAILABLE,
+        ...clientProp,
         installed: true,
         signedIn: false,
-        signIn: "agy",
+        signIn: launch.client === "own" ? "agy acp --login" : "",
       };
     }
 
     return {
+      ...clientProp,
       installed: true,
       signedIn: true,
       install: UNAVAILABLE.install,
-      signIn: "agy",
+      signIn: "",
       models: parseModelsOutput(result.stdout),
       speeds: [],
       modes: [...AGY_MODES],
@@ -94,26 +188,149 @@ const info = action({
   },
 });
 
+const setClient = action({
+  on: "caller",
+  args: { client: v.union(v.literal("own"), v.literal("managed")), onlyIfMissing: v.optional(v.boolean()) },
+  handler: async (ctx, { client, onlyIfMissing }) =>
+    unwrap(await ctx.use(aiApi).managedSetClient({ agentId: "antigravity", client, onlyIfMissing })),
+});
+
+type ActiveLogin = {
+  state: ai.ManagedSignInState;
+  child: RunningProcess;
+};
+
+const activeLogins = new Map<string, ActiveLogin>();
+
+async function stopChild(child: Pick<RunningProcess, "exited" | "stop">, graceMs = 2_000) {
+  const exited = child.exited.catch(() => undefined);
+  child.stop();
+  if ((await within(exited, graceMs)) === TIMED_OUT) {
+    child.stop("SIGKILL");
+    await exited;
+  }
+}
+
+const signInManaged = action({
+  on: "caller",
+  args: {},
+  handler: async (ctx): Promise<ai.ManagedSignInState> => {
+    if (process.platform === "win32") throw new Error("Managed clients are not available on Windows yet.");
+    const launch = await resolveLaunch(ctx);
+    if (!launch.ok || launch.client !== "managed" || !launch.cwd) {
+      throw new Error("Select managed Antigravity before signing in.");
+    }
+    const existing = activeLogins.get(launch.cwd);
+    if (existing) return existing.state;
+
+    const probe = await runProbe(ctx, launch.executable, ["models"], PROBE_MS, launch.env, launch.cwd);
+    if (
+      probe &&
+      probe.code === 0 &&
+      !/please sign in|authentication required|not signed in/i.test(`${probe.stdout}\n${probe.stderr}`)
+    ) {
+      return { state: "signedIn", command: "" };
+    }
+
+    const child = ctx.proc([launch.executable, "acp", "--login"], {
+      cwd: launch.cwd,
+      ...(launch.env ? { env: launch.env } : {}),
+    });
+    const entry: ActiveLogin = {
+      state: { state: "starting", command: "" },
+      child,
+    };
+    activeLogins.set(launch.cwd, entry);
+
+    const readStream = async (lines: AsyncIterable<string>) => {
+      for await (const line of lines) {
+        const match = line.match(/https:\/\/accounts\.google\.com\/\S+/);
+        if (match && activeLogins.get(launch.cwd!) === entry) {
+          entry.state = { state: "paste", url: match[0], command: "" };
+        }
+      }
+    };
+
+    try {
+      const settled = await within(
+        Promise.all([child.exited, readStream(child.stdout), readStream(child.stderr)]),
+        LOGIN_MS,
+      );
+      if (settled !== TIMED_OUT && settled[0] === 0) {
+        return { state: "signedIn", command: "" };
+      }
+      throw new Error("Antigravity sign-in did not finish. Try again.");
+    } finally {
+      if (activeLogins.get(launch.cwd) === entry) activeLogins.delete(launch.cwd);
+      await stopChild(child);
+    }
+  },
+});
+
+const managedSignInStatus = action({
+  on: "caller",
+  args: {},
+  handler: async (ctx): Promise<ai.ManagedSignInState | null> => {
+    if (process.platform === "win32") return null;
+    const { choice, home } = unwrap(await ctx.use(aiApi).managedChoice({ agentId: "antigravity" }));
+    if (choice !== "managed" || !home) return null;
+    return activeLogins.get(home)?.state ?? null;
+  },
+});
+
+const finishSignInManaged = action({
+  on: "caller",
+  args: { input: v.string() },
+  handler: async (ctx, { input }) => {
+    const { choice, home } = unwrap(await ctx.use(aiApi).managedChoice({ agentId: "antigravity" }));
+    if (choice !== "managed" || !home) throw new Error("No Antigravity sign-in is in progress.");
+    const entry = activeLogins.get(home);
+    if (!entry) throw new Error("No Antigravity sign-in is in progress.");
+    entry.child.write(`${input.trim()}\n`);
+    entry.child.closeInput();
+  },
+});
+
+const signOutManaged = action({
+  on: "caller",
+  args: {},
+  handler: async (ctx) => {
+    if (process.platform === "win32") return;
+    const { choice, home } = unwrap(await ctx.use(aiApi).managedChoice({ agentId: "antigravity" }));
+    if (choice !== "managed" || !home) return;
+    const entry = activeLogins.get(home);
+    if (entry) {
+      activeLogins.delete(home);
+      await stopChild(entry.child);
+    }
+    await deleteTree(join(home, "home"));
+  },
+});
+
 const start = action({
   on: "caller",
   handler: async (ctx, run: ai.Run): Promise<ai.TurnResult> => {
-    const executable = await findAgy();
-    if (!executable) throw new Error("Antigravity CLI (agy) is not installed.");
+    const launch = await resolveLaunch(ctx, run.startupDeadline);
+    if (!launch.ok) throw new Error(launch.message ?? "Antigravity CLI (agy) is not installed.");
 
     const args = launchArgs(run, run.sessionId);
-    const child = ctx.proc([executable, ...args], {
+    const mergedEnv =
+      launch.env || run.launchSettings?.env
+        ? ({ ...(launch.env ?? process.env), ...(run.launchSettings?.env ?? {}) } as Record<string, string>)
+        : undefined;
+    const child = ctx.proc([launch.executable, ...args], {
       cwd: run.folder,
-      ...(run.launchSettings?.env ? { env: { ...process.env, ...run.launchSettings.env } as Record<string, string> } : {}),
+      ...(mergedEnv ? { env: mergedEnv } : {}),
     });
     child.closeInput();
 
     let stopped = false;
-    const stopChild = () => {
+    const stopChildNow = () => {
       if (stopped) return;
       stopped = true;
       child.stop();
     };
-    ctx.signal.addEventListener("abort", stopChild, { once: true });
+    ctx.signal.addEventListener("abort", stopChildNow, { once: true });
 
     let sessionId = run.sessionId;
     let streamedText = false;
@@ -167,7 +384,7 @@ const start = action({
       }
       return { sessionId: sessionId ?? "" };
     } finally {
-      ctx.signal.removeEventListener("abort", stopChild);
+      ctx.signal.removeEventListener("abort", stopChildNow);
     }
   },
 });
@@ -178,4 +395,9 @@ export default provide(ai.agent, {
   icon: ICON,
   info,
   start,
+  setClient,
+  signInManaged,
+  managedSignInStatus,
+  finishSignInManaged,
+  signOutManaged,
 });

@@ -134,3 +134,19 @@ export const signInManaged = action({
   args: {},
   handler: (ctx): Promise<LoginResult> => startClaudeSignIn(ctx),
 });
+
+export async function signOutClaudeManaged(ctx: CallerActionContext): Promise<void> {
+  if (process.platform === "win32") return;
+  const { choice, revision } = await claudeChoice(ctx);
+  if (choice !== "managed") return;
+  const launch = await managedClaude(ctx, revision);
+  generations.set(launch.cwd, crypto.randomUUID());
+  const child = ctx.proc([launch.path, "auth", "logout"], { cwd: launch.cwd, env: launch.env });
+  try {
+    child.closeInput();
+    await within(Promise.all([child.exited, drain(child.stdout), drain(child.stderr)]), 10_000);
+  } finally {
+    await stopManagedLogin(child);
+    generations.set(launch.cwd, crypto.randomUUID());
+  }
+}

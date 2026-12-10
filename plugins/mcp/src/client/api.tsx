@@ -24,6 +24,7 @@ const MCP_ICON =
 
 export const Settings = view({ route: "/", title: "MCP", icon: MCP_ICON }, () => {
   const client = useClient();
+  const mcpState = useQuery(client, api.settings.state, () => ({}));
   const tools = useQuery(client, api.settings.tools, () => ({}));
   const recent = useQuery(client, api.activity.recent, () => ({}));
   const [servers, setServers] = createSignal<Server[]>();
@@ -145,9 +146,22 @@ export const Settings = view({ route: "/", title: "MCP", icon: MCP_ICON }, () =>
   return (
     <ScrollArea class="min-h-0 flex-1">
       <main data-part="mcp-settings" class="mx-auto flex max-w-thread flex-col gap-8 px-8 py-8">
-        <header class="flex flex-col gap-2">
-          <h1 class="text-read font-semibold text-ink">MCP settings</h1>
-          <p class="text-read text-ink-2">Choose the tools agents receive when a turn starts.</p>
+        <header class="flex items-start justify-between gap-4">
+          <div class="flex flex-col gap-2">
+            <h1 class="text-read font-semibold text-ink">MCP settings</h1>
+            <p class="text-read text-ink-2">Choose the tools agents receive when a turn starts.</p>
+          </div>
+          <div class="flex items-center gap-2 pt-0.5">
+            <span class="text-row text-ink-2">{(mcpState.data()?.enabled ?? true) ? "On" : "Off"}</span>
+            <Switch
+              aria-label="Enable MCP"
+              checked={mcpState.data()?.enabled ?? true}
+              disabled={busy()}
+              onCheckedChange={(enabled) =>
+                void save(() => client.mutation(api.settings.setEnabled, { enabled }), "Could not update MCP status.")
+              }
+            />
+          </div>
         </header>
         <Show when={error()}>{(message) => <p role="alert" class="text-row text-removed">{message()}</p>}</Show>
         <section data-part="external-servers" class="flex flex-col gap-3">
@@ -263,7 +277,7 @@ export const Settings = view({ route: "/", title: "MCP", icon: MCP_ICON }, () =>
         </section>
         <section data-part="plugin-tools" class="flex flex-col gap-3">
           <h2 class="text-read font-semibold">Plugin tools</h2>
-          <p class="text-row text-ink-2">All tools start off. Enable the queries, mutations, and actions you want agents to use.</p>
+          <p class="text-row text-ink-2">Plugin tools start on. Turn off any queries, mutations, or actions you don’t want agents to use.</p>
           <Input aria-label="Filter plugin tools" placeholder="Find a tool" value={filter()}
             onInput={(event) => setFilter(event.currentTarget.value)} />
           <For each={[...groups().keys()].sort()}>

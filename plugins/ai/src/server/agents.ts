@@ -104,6 +104,28 @@ export const managedSignInStatus = action({
   },
 });
 
+export const finishManagedSignIn = action({
+  on: "caller",
+  args: { windowId: v.string(), agentId: v.string(), input: v.string() },
+  handler: async (ctx, { agentId, input }) => {
+    const provider = await agent.get(agentId, ctx);
+    if (!provider?.finishSignInManaged) return fail("NoAgent", { agentId });
+    await provider.finishSignInManaged({ input });
+    return null;
+  },
+});
+
+export const signOutManaged = action({
+  on: "caller",
+  args: { windowId: v.string(), agentId: v.string() },
+  handler: async (ctx, { agentId }) => {
+    const provider = await agent.get(agentId, ctx);
+    if (!provider?.signOutManaged) return fail("NoAgent", { agentId });
+    await provider.signOutManaged({});
+    return null;
+  },
+});
+
 const SETUP_PROBE_MS = 3_000;
 
 export async function infoAfterStartFailure(provider: Agent): Promise<Info | undefined> {

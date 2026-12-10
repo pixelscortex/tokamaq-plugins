@@ -27,7 +27,7 @@ export type TurnResult = CoreTurnResult | { readonly stopped: true; readonly ses
 export type ClientChoice = "managed" | "own";
 
 export interface ManagedSignInState {
-  readonly state: "starting" | "browser" | "device" | "terminal" | "signedIn";
+  readonly state: "starting" | "browser" | "device" | "paste" | "terminal" | "signedIn";
   readonly command: string;
   readonly url?: string;
   readonly code?: string;
@@ -109,6 +109,10 @@ export interface Agent {
   signInManaged?(options: Record<string, never>): Promise<ManagedSignInState>;
   /** Reads the in-progress managed sign-in instructions (e.g. device address and code). */
   managedSignInStatus?(options: Record<string, never>): Promise<ManagedSignInState | null>;
+  /** Submits a pasted authorization code or callback URL to an in-progress managed sign-in. */
+  finishSignInManaged?(options: { input: string }): Promise<void>;
+  /** Signs out of the managed folder on this device. */
+  signOutManaged?(options: Record<string, never>): Promise<void>;
 }
 
 /**
