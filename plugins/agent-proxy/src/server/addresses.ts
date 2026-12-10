@@ -50,6 +50,12 @@ function address(value: unknown): value is string {
   return Boolean(url.hostname) && !url.username && !url.password && !url.search && !url.hash;
 }
 
+function googleAddress(value: unknown): boolean {
+  if (!address(value)) return false;
+  const { protocol, hostname } = new URL(value);
+  return protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+}
+
 export async function companyAddresses(ctx: Pick<ActionContext, "env">): Promise<Addresses> {
   const addresses = await urls(ctx);
   const secret = (await ctx.env(googleSecretVariable))?.trim();
@@ -77,13 +83,13 @@ async function urls(ctx: Pick<ActionContext, "env">): Promise<Addresses> {
       ) &&
       (!google ||
         (exact(value.google, ["authorize", "token", "api", "userinfo"]) &&
-          Object.values(value.google).every(address)))
+          Object.values(value.google).every(googleAddress)))
     )
       return { ...defaults(), ...(value as Partial<Addresses>) };
   } catch {
     // Do not return the value in an error visible to callers.
   }
   throw new Error(
-    `Invalid ${addressesVariable}: expected authorize, token, and api HTTP URLs for anthropic and openai (and optionally google, with userinfo)`,
+    `Invalid ${addressesVariable}: expected authorize, token, and api HTTP URLs for anthropic and openai (Google overrides also need userinfo and HTTPS outside loopback)`,
   );
 }

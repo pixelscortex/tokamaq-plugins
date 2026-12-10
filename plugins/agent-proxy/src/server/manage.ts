@@ -367,6 +367,7 @@ export const checkAgain = pluginOnly(
       const company = companies[listed.company];
       const addresses = await companyAddresses(ctx);
       const read = [];
+      let foundWorkspace = false;
       for (const account of listed.accounts) {
         if (account.status !== "ok") continue;
         const login = await ctx.runAction(internal.logins.fresh, { owner, account: account.id });
@@ -376,6 +377,7 @@ export const checkAgain = pluginOnly(
           identity: login.workspace !== undefined ? { workspace: login.workspace } : {},
         });
         const { email, organization, workspace } = about.identity;
+        foundWorkspace ||= workspace !== undefined && workspace !== login.workspace;
         read.push({
           account: account.id,
           planKnown: about.planKnown,
@@ -388,7 +390,7 @@ export const checkAgain = pluginOnly(
       }
       if (!read.length)
         return fail("SignedOut", { message: "No account of this subscription is signed in. Sign in first." });
-      if (!read.some((answer) => answer.planKnown || answer.models.length))
+      if (!foundWorkspace && !read.some((answer) => answer.planKnown || answer.models.length))
         return fail("Unreachable", {
           message: `${company.name} did not answer. Nothing changed; try again.`,
         });

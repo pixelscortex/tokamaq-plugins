@@ -4,24 +4,18 @@ import {
   googleLimitDelay,
   googleDenial,
   unwrapJson,
-  unwrapStream,
-  upstreamModel,
+  googleStream,
+  requestedModel,
   wrapRequest,
 } from "../src/server/antigravity-wire";
 import { planOf, projectOf, readPasted, signInLink } from "../src/server/google";
 
-const known = ["gemini-4-neon-high", "gemini-4-neon-low", "gemini-3-flash", "gemini-3.1-pro-high"];
-
-describe("upstreamModel", () => {
-  test("adds the thinking level when the account offers that id", () => {
-    expect(upstreamModel("gemini-4-neon", "LOW", known)).toBe("gemini-4-neon-low");
-    expect(upstreamModel("gemini-3-flash", "HIGH", known)).toBe("gemini-3-flash");
-  });
-  test("falls back to an offered level, then to the bare id", () => {
-    expect(upstreamModel("gemini-4-neon", "MEDIUM", known)).toBe("gemini-4-neon-high");
-    expect(upstreamModel("gemini-9", "HIGH", known)).toBe("gemini-9");
-    expect(upstreamModel("gemini-4-neon", "HIGH", undefined)).toBe("gemini-4-neon");
-  });
+test("maps agy 1.5.27 path and thinking values captured on loopback", () => {
+  expect(requestedModel("gemini-4-neon", { thinkingLevel: "XHIGH" })).toBe("gemini-4-neon-xhigh");
+  expect(requestedModel("gemini-3.8-flash", { thinkingLevel: "MEDIUM" })).toBe("gemini-3.8-flash-medium");
+  expect(requestedModel("gemini-3.1-pro-preview", { thinkingBudget: 1024 })).toBe("gemini-3.1-pro-low");
+  expect(requestedModel("gemini-3.1-pro-preview", { thinkingBudget: -1 })).toBe("gemini-3.1-pro-high");
+  expect(requestedModel("gemini-3.1-pro-low", undefined)).toBe("gemini-3.1-pro-low");
 });
 
 describe("wrapRequest", () => {
@@ -67,7 +61,7 @@ describe("responses", () => {
         controller.close();
       },
     });
-    const text = await new Response(unwrapStream(body)).text();
+    const text = await (await googleStream(new Response(body), async () => {})).text();
     expect(text).toBe(`data: ${JSON.stringify(chunk)}\n\n`);
   });
   test("a single answer loses its envelope", async () => {
@@ -149,4 +143,25 @@ describe("google sign-in", () => {
     expect(planOf({ paidTier: { id: "g1-ultra-tier" }, currentTier: { id: "free-tier" } })).toMatchObject({ plan: "Ultra", planKnown: true });
     expect(planOf({})).toEqual({ plan: "", planKnown: false });
   });
+});
+
+test("unwraps one CRLF event containing multiple data lines and a split delimiter", async () => {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(out) {
+      out.enqueue(encoder.encode(': heartbeat\r\n\r\ndata: {"response": {\r\ndata: "candidates": []}}\r\n\r'));
+      out.enqueue(encoder.encode("\n"));
+      out.close();
+    },
+  });
+  expect(await (await googleStream(new Response(body), async () => {})).text()).toContain('data: {"candidates":[]}\n\n');
+});
+
+test("rejects an oversized first SSE event without returning upstream content", async () => {
+  const raw = 'data: {"response":"' + "x".repeat(2 * 1024 * 1024) + '"}\n\n';
+  const out = await googleStream(new Response(raw), async () => {
+    throw new Error("Oversized events must not record a success");
+  });
+  expect(out.status).toBe(502);
+  expect(await out.json()).toMatchObject({ error: { code: 502 } });
 });

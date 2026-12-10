@@ -190,15 +190,23 @@ export async function exchange(
 }
 
 /** Errors from Google's token endpoint that mean the refresh token is no good (CLIProxyAPI oauth_grant.go). */
-const TERMINAL = new Set([
-  "invalid_grant",
-  "invalid_client",
-  "unauthorized_client",
-  "invalid_rapt",
-  "token_revoked",
-  "refresh_token_revoked",
-  "refresh_token_expired",
+const DEAD_GRANT = new Set(["invalid_rapt", "token_revoked", "refresh_token_revoked", "refresh_token_expired"]);
+const DEAD_GRANT_DESCRIPTIONS = new Set([
+  "token has been expired or revoked",
+  "refresh token expired",
+  "refresh token revoked",
+  "refresh token has been revoked",
 ]);
+
+function deadGrant(answer: unknown): boolean {
+  const grant = answer as Record<string, unknown> | null | undefined;
+  const code = text(grant?.error)?.trim().toLowerCase();
+  if (!code) return false;
+  if (DEAD_GRANT.has(code)) return true;
+  if (code !== "invalid_grant") return false;
+  const description = text(grant?.error_description)?.trim().toLowerCase().replace(/\.$/, "");
+  return text(grant?.error_subtype)?.trim().toLowerCase() === "invalid_rapt" || DEAD_GRANT_DESCRIPTIONS.has(description ?? "");
+}
 
 export async function renew(addresses: Addresses, refresh: string): Promise<Renewal> {
   const secret = addresses.google.clientSecret;
@@ -216,10 +224,8 @@ export async function renew(addresses: Addresses, refresh: string): Promise<Rene
   }
   if (!response.ok) {
     if (response.status === 400 || response.status === 401 || response.status === 403) {
-      const answer = (await response.json().catch(() => undefined)) as { error?: unknown } | undefined;
-      const error = text(answer?.error);
-      // 401, or a 400 / 403 naming a dead grant, means sign in again; any other 400 / 403 may pass.
-      return response.status === 401 || (error && TERMINAL.has(error)) ? { kind: "refused" } : { kind: "later" };
+      const answer = await response.json().catch(() => undefined);
+      return deadGrant(answer) ? { kind: "refused" } : { kind: "later" };
     }
     await response.body?.cancel();
     const afterMs = response.status === 429 ? retryAfter(response) : undefined;
@@ -361,6 +367,7 @@ export async function models(addresses: Addresses, access: string, project: stri
 /** Google's sign-in, as the rest of the plugin uses every company's. */
 export const google: SignInCompany = {
   name: "Antigravity",
+  workspaceSetup: "Setting up the Google project…",
   link: signInLink,
   readPasted,
   exchange,

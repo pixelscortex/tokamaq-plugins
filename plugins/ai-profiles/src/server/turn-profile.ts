@@ -3,6 +3,7 @@ import { api as proxy } from "plugin:agent-proxy/server";
 import { api as ai } from "plugin:ai/server";
 import { api } from "./_generated/api";
 import { internal } from "./_generated/internal";
+import { agyLaunchProblem, agyModels } from "./agy-models";
 import { profileInfo } from "./profile-info";
 import { syncSubscription } from "./profiles";
 import schema from "./schema";
@@ -17,8 +18,6 @@ const profileAgent = (id: string | undefined): id is keyof typeof companyOf =>
  * this computer: `modelProvider: "gemini"` with the turn key as its API key.
  */
 const AGY_SETTINGS = JSON.stringify({ modelProvider: "gemini" });
-/** agy picks a thinking level per model; a profile model offers these. */
-const AGY_EFFORTS = ["low", "medium", "high"];
 
 const CODEX_TURN_KEY = "CODEX_TOKAMAQ_TURN_KEY";
 
@@ -41,9 +40,9 @@ export const narrowAgents = hook(ai.listAgents, {
       if (!profileAgent(agent.id)) return [agent];
       const models = selected.agents[agent.id];
       if (!models) return [];
-      const info = profileInfo(agent.info, models);
-      if (agent.id !== "antigravity") return [{ ...agent, info }];
-      return [{ ...agent, info: { ...info, models: info.models.map((model) => ({ ...model, efforts: model.efforts.length ? model.efforts : AGY_EFFORTS })) } }];
+      if (agent.id !== "antigravity") return [{ ...agent, info: profileInfo(agent.info, models) }];
+      const choices = agyModels(models).map(({ option }) => option);
+      return choices.length ? [{ ...agent, info: { ...profileInfo(agent.info, models), models: choices } }] : [];
     });
   },
 });
@@ -69,8 +68,12 @@ export const launchProfile = hook(ai.turn.points.launch, {
     const { agentId, model, launchId } = request;
     const models = selected.agents[agentId];
     if (!models) return { ...launch, blocked: NOT_AVAILABLE };
-    if (model !== undefined && !models.some((offered) => offered.id === model))
+    if (agentId === "antigravity") {
+      const blocked = agyLaunchProblem(models, model, request.effort);
+      if (blocked) return { ...launch, blocked };
+    } else if (model !== undefined && !models.some((offered) => offered.id === model)) {
       return { ...launch, blocked: "Pick a model offered by this profile." };
+    }
     try {
       const set = await ctx.runMutation(internal.profiles.ensureSet, { profile: selected.id });
       if (set === null) return { ...launch, blocked: PICK_PROFILE };

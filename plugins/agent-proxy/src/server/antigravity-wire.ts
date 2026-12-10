@@ -16,19 +16,21 @@ const LEVELS = ["minimal", "low", "medium", "high", "xhigh"];
 type Json = Record<string, unknown>;
 const object = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * Antigravity names a model with its thinking level (`gemini-4-neon-high`);
- * agy names the model and puts the level in `thinkingConfig`. The account's
- * own model list decides: the levelled id when it has one, else the model.
- */
-export function upstreamModel(model: string, level: string | undefined, known: readonly string[] | undefined) {
+// agy 1.5.27 sends the Pro variants through the Gemini preview path with budgets;
+// the other listed Gemini families send their catalog base id and a thinkingLevel.
+const AGY_ALIASES = new Map([
+  ["gemini-3.1-pro-preview", { id: "gemini-3.1-pro", budgets: new Map([[1024, "low"], [-1, "high"]]) }],
+]);
+
+export function requestedModel(model: string, thinking: unknown): string {
   const id = model.toLowerCase();
-  const levelled = level && LEVELS.includes(level.toLowerCase()) ? `${id}-${level.toLowerCase()}` : undefined;
-  if (!known?.length) return id;
-  if (known.includes(id)) return id;
-  if (levelled && known.includes(levelled)) return levelled;
-  // agy's level the model does not offer: its nearest offered one, high first.
-  return ["high", "medium", "low", "xhigh"].map((name) => `${id}-${name}`).find((name) => known.includes(name)) ?? id;
+  const alias = AGY_ALIASES.get(id);
+  const base = alias?.id ?? id;
+  if (!object(thinking) || LEVELS.some((level) => base.endsWith(`-${level}`))) return base;
+  const level = typeof thinking.thinkingLevel === "string" ? thinking.thinkingLevel.toLowerCase() : undefined;
+  const budgetLevel = typeof thinking.thinkingBudget === "number" ? alias?.budgets.get(thinking.thinkingBudget) : undefined;
+  const variant = level && LEVELS.includes(level) ? level : budgetLevel;
+  return variant ? `${base}-${variant}` : base;
 }
 
 /** A stable decimal session id per conversation, from its first user text (CLIProxyAPI's FNV-1a 64). */
@@ -122,45 +124,179 @@ function unwrap(value: unknown): unknown {
   return response;
 }
 
-/** Re-emits each `data:` event with its `{ response }` envelope taken off; other lines pass. */
-export function unwrapStream(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+const MAX_EVENT_LENGTH = 2 * 1024 * 1024;
+const encoder = new TextEncoder();
+const encodeEvent = (value: unknown) =>
+  encoder.encode(value === "[DONE]" ? "data: [DONE]\n\n" : `data: ${JSON.stringify(value)}\n\n`);
+
+const RPC_STATUSES = [
+  ["CANCELLED", 499], ["UNKNOWN", 500], ["INVALID_ARGUMENT", 400],
+  ["DEADLINE_EXCEEDED", 504], ["NOT_FOUND", 404], ["ALREADY_EXISTS", 409],
+  ["PERMISSION_DENIED", 403], ["RESOURCE_EXHAUSTED", 429], ["FAILED_PRECONDITION", 400],
+  ["ABORTED", 409], ["OUT_OF_RANGE", 400], ["UNIMPLEMENTED", 501], ["INTERNAL", 500],
+  ["UNAVAILABLE", 503], ["DATA_LOSS", 500], ["UNAUTHENTICATED", 401],
+] as const;
+
+const errorText: Partial<Record<number, string>> = {
+  400: "Google rejected the request.",
+  401: "Google could not authenticate the request.",
+  403: "Google denied the request.",
+  404: "Google could not find the requested resource.",
+  429: "Google rate limited the request.",
+  502: "The Antigravity request could not be forwarded.",
+  503: "Google is temporarily unavailable.",
+};
+
+function geminiErrorBody(code: number, message?: string, status?: string) {
+  return { error: {
+    code,
+    status: status ?? RPC_STATUSES.find(([, http]) => http === code)?.[0] ?? "UNKNOWN",
+    message: message ?? errorText[code] ?? "Google could not complete the request.",
+  } };
+}
+
+export const geminiError = (code: number, message?: string, headers?: HeadersInit) =>
+  Response.json(geminiErrorBody(code, message), { status: code, headers });
+
+function googleRpcError(value: unknown): Json | undefined {
+  const item: unknown = Array.isArray(value) ? value[0] : value;
+  if (!object(item)) return;
+  if (object(item.error)) return item.error;
+  if (object(item.response) && object(item.response.error)) return item.response.error;
+}
+
+function statusOf(error: Json) {
+  const named = RPC_STATUSES.find(([name]) => name === error.status);
+  if (named) return named[1];
+  const code = error.code;
+  if (typeof code !== "number" || !Number.isInteger(code)) return 502;
+  return code >= 400 && code <= 599 ? code : RPC_STATUSES[code - 1]?.[1] ?? 502;
+}
+
+function googleHeaderDelay(headers: Headers): number | undefined {
+  const ms = headers.get("retry-after-ms");
+  const values = [retryAfter({ headers }), ms?.trim() ? Number(ms) : undefined];
+  const delays = values.filter((value): value is number => value !== undefined && Number.isFinite(value) && value >= 0);
+  return delays.length ? Math.max(...delays) : undefined;
+}
+
+function rpcResponse(error: Json, headers: Headers): Response {
+  const retry = googleHeaderDelay(headers);
+  return Response.json({ error }, {
+    status: statusOf(error),
+    headers: retry === undefined ? undefined : { "retry-after-ms": String(retry) },
+  });
+}
+
+export async function sanitizeGoogleError(response: Response): Promise<Response> {
+  const error = googleRpcError(await boundedJson(response));
+  await response.body?.cancel();
+  const code = response.status >= 400 && response.status <= 599 ? response.status : 502;
+  const status = RPC_STATUSES.find(([name, http]) => name === error?.status && http === code)?.[0];
+  const wait = googleHeaderDelay(response.headers);
+  // Upstream free text and details may include addresses or resource names.
+  return Response.json(geminiErrorBody(code, undefined, status), {
+    status: code,
+    headers: wait === undefined ? undefined : { "retry-after": String(Math.ceil(wait / 1000)) },
+  });
+}
+
+function eventData(event: string) {
+  const data = event.split(/\r?\n/).flatMap((line) => {
+    if (line === "data") return [""];
+    return line.startsWith("data:") ? [line.slice(5).replace(/^ /, "")] : [];
+  }).join("\n");
+  if (data.trim() === "[DONE]") return "[DONE]";
+  if (!data.trim()) return undefined;
+  return JSON.parse(data) as unknown;
+}
+
+async function* events(reader: ReadableStreamDefaultReader<Uint8Array>) {
   const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
   let rest = "";
-  const line = (text: string) => {
-    const data = text.match(/^data:\s?(.*)$/)?.[1];
-    if (data === undefined || !data.trim().startsWith("{")) return `${text}\n`;
-    try {
-      return `data: ${JSON.stringify(unwrap(JSON.parse(data)))}\n`;
-    } catch {
-      return `${text}\n`;
+  while (true) {
+    const { done, value } = await reader.read();
+    rest += done ? decoder.decode() : decoder.decode(value, { stream: true });
+    const delimiter = /\r?\n\r?\n/g;
+    let start = 0;
+    for (let match = delimiter.exec(rest); match; match = delimiter.exec(rest)) {
+      if (match.index - start > MAX_EVENT_LENGTH) throw new RangeError();
+      const event = eventData(rest.slice(start, match.index));
+      start = delimiter.lastIndex;
+      if (event !== undefined) yield event;
     }
-  };
-  return body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, out) {
-        rest += decoder.decode(chunk, { stream: true });
-        const lines = rest.split(/\r?\n/);
-        rest = lines.pop()!;
-        if (lines.length) out.enqueue(encoder.encode(lines.map(line).join("")));
-      },
-      flush(out) {
-        rest += decoder.decode();
-        if (rest) out.enqueue(encoder.encode(line(rest)));
-      },
-    }),
-  );
+    rest = rest.slice(start);
+    if (rest.length > MAX_EVENT_LENGTH) throw new RangeError();
+    if (!done) continue;
+    const event = eventData(rest);
+    if (event !== undefined) yield event;
+    return;
+  }
+}
+
+/** Peek before committing headers. Once output starts an error can only end the stream. */
+export async function googleStream(
+  response: Response,
+  record: (outcome: Response) => Promise<void>,
+): Promise<Response> {
+  if (!response.body) return geminiError(502);
+  const reader = response.body.getReader();
+  const frames = events(reader);
+  const close = () => reader.cancel().catch(() => {});
+  let first: IteratorResult<unknown>;
+  try {
+    first = await frames.next();
+  } catch {
+    await close();
+    return geminiError(502);
+  }
+  const problem = googleRpcError(first.value);
+  if (first.done || problem) {
+    await close();
+    return problem ? rpcResponse(problem, response.headers) : geminiError(502);
+  }
+  let pending: IteratorResult<unknown> | undefined = first;
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(out) {
+      try {
+        const next = pending ?? await frames.next();
+        pending = undefined;
+        if (cancelled) return;
+        const problem = googleRpcError(next.value);
+        if (problem) {
+          const outcome = rpcResponse(problem, response.headers);
+          await record(outcome);
+          const safe = await sanitizeGoogleError(outcome);
+          if (!cancelled) out.enqueue(encodeEvent(await safe.json()));
+        } else if (next.done || next.value === "[DONE]") {
+          await record(response);
+          if (!cancelled && !next.done) out.enqueue(encodeEvent(next.value));
+        } else {
+          out.enqueue(encodeEvent(unwrap(next.value)));
+          return;
+        }
+      } catch {
+        if (!cancelled) out.enqueue(encodeEvent(geminiErrorBody(502)));
+      }
+      if (!cancelled) out.close();
+      await close();
+    },
+    cancel() {
+      cancelled = true;
+      return close();
+    },
+  });
+  return new Response(body, { status: response.status, headers: { "content-type": "text/event-stream" } });
 }
 
 export async function unwrapJson(response: Response): Promise<Response> {
-  const headers = new Headers(response.headers);
-  headers.delete("content-length");
-  headers.delete("content-encoding");
-  const text = await response.text();
   try {
-    return new Response(JSON.stringify(unwrap(JSON.parse(text))), { status: response.status, headers });
+    const value: unknown = await response.json();
+    const problem = googleRpcError(value);
+    return problem ? rpcResponse(problem, response.headers) : Response.json(unwrap(value), { status: response.status });
   } catch {
-    return new Response(text, { status: response.status, headers });
+    return geminiError(502);
   }
 }
 
@@ -174,11 +310,8 @@ export function duration(value: unknown): number | undefined {
 }
 
 async function googleErrorDetails(response: Response) {
-  let body = await boundedJson(response);
-  if (Array.isArray(body)) body = body[0];
-  const envelope = object(body) && object(body.response) ? body.response : body;
-  const error = object(envelope) ? envelope.error : undefined;
-  return object(error) && Array.isArray(error.details) ? error.details.filter(object) : [];
+  const error = googleRpcError(await boundedJson(response));
+  return Array.isArray(error?.details) ? error.details.filter(object) : [];
 }
 
 export async function googleDenial(response: Response) {
@@ -191,7 +324,7 @@ export async function googleDenial(response: Response) {
 
 /** Respect the longest wait Google gives, even if the body and header disagree. */
 export async function googleLimitDelay(response: Response): Promise<number | undefined> {
-  const delays = [retryAfter(response)];
+  const delays = [googleHeaderDelay(response.headers)];
   for (const detail of await googleErrorDetails(response)) {
     if (detail["@type"] === "type.googleapis.com/google.rpc.ErrorInfo" && object(detail.metadata))
       delays.push(duration(detail.metadata.quotaResetDelay));

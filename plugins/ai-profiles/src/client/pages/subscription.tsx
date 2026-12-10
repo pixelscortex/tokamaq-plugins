@@ -209,7 +209,7 @@ function AccountRow(props: {
         <span id={`email-${key()}`} class="truncate text-row font-medium text-ink">
           {email()}
         </span>
-        <Show when={out()} fallback={<span class="text-label text-ink-3">OK</span>}>
+        <Show when={out()} fallback={<span class="text-label text-ink-3">{props.account.reason ?? "OK"}</span>}>
           <span class="truncate text-label text-ink-3" title={props.account.reason}>
             <span class="text-warn">Signed out</span>
             <Show when={props.account.reason}> · {props.account.reason}</Show>

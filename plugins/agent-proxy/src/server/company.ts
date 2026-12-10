@@ -14,6 +14,8 @@ import type { Addresses } from "./addresses";
 export interface SignInCompany {
   /** The name a person reads in messages: "Claude would not renew the login." */
   readonly name: string;
+  /** Shown while a signed-in account still lacks its required workspace. */
+  readonly workspaceSetup?: string;
   /** The company's sign-in page, holding the PKCE challenge and `state`; never the verifier. */
   link(addresses: Addresses, verifier: string, state: string): string;
   /** What the person pasted, read into a code and the state it came back with. */
@@ -112,7 +114,7 @@ export type Renewal =
   | { readonly kind: "later"; readonly afterMs?: number };
 
 /** Seconds or an HTTP date in `Retry-After`, as milliseconds from now. */
-export function retryAfter(response: Response): number | undefined {
+export function retryAfter(response: Pick<Response, "headers">): number | undefined {
   const value = response.headers.get("retry-after")?.trim();
   if (!value) return undefined;
   const seconds = Number(value);

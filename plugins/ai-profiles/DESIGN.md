@@ -1,7 +1,7 @@
 # AI Profiles
 
 The Profiles screen: a page of its own in the rail. It draws the
-Subscriptions section with the add-subscription dialog (Claude and ChatGPT,
+Subscriptions section with the add-subscription dialog (Claude, ChatGPT and Google/Antigravity,
 TKM-261 and TKM-262), the Profiles section with its "New profile" dialog and
 dragging (TKM-264), and the subscription details and the remove confirmation
 (TKM-265). The profile details come with TKM-269. In Chat, TKM-266 adds the Profile column and the
@@ -174,8 +174,17 @@ ink-3 (the number of threads that have picked that profile).
   profiles that lose it (or "No profile uses it."), "Cancel" and a destructive
   "Remove". Removing takes the subscription out of every
   profile in the same transaction.
-- The sign-in step is one step for both companies (the same words; only the
-  title and the field's example address differ, from `lib/companies.ts`).
+- All three companies share the sign-in step. Google / Antigravity always
+  shows the paste instructions immediately, even in the desktop app. Copy
+  the full `http://localhost:51121/oauth-callback?code=…` address from the
+  browser and paste it into Profiles. Only the Claude and ChatGPT return
+  ports are watched by the desktop app.
+- If the Google login has no project yet, the last dialog step and the
+  subscription card show “Setting up the Google project…”. The account row
+  also shows the setup message. **Check again** on the card can finish setup
+  without signing in again. The server administrator sets
+  `TOKAMAQ_ANTIGRAVITY_CLIENT_SECRET`; the person signing in does not enter it.
+- Titles and example addresses come from `lib/companies.ts`.
   An account's own "Sign in" signs in that one account; signing in as another
   is refused and the dialog keeps waiting. Its words, in the layout drawn (the
   help line over "Open sign-in page" and "Copy link", then the field):
@@ -237,7 +246,11 @@ It uses the shell's sign-in return commands (`sign_in_return_listen`,
 The selected profile supplies its own account and catalog. The composer can
 send through it even if the personal account is signed out or its models
 could not load. Missing, broken, slow or outdated CLI installations still
-hold Send.
+hold Send. Antigravity offers the catalog variants supported by agy. A model
+with several available levels gets an effort column; a single available
+variant is a fixed model with no effort column. The launch uses
+`/plugins/agent-proxy/<set>/google` as `GOOGLE_GEMINI_BASE_URL` and passes
+the turn key in `GEMINI_API_KEY`.
 
 ## If you change X, check Y
 

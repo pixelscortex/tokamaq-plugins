@@ -120,6 +120,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     agentId: provider.id,
     launchId,
     ...(wanted.model !== undefined && { model: wanted.model }),
+    ...(provider.id === "antigravity" && wanted.effort !== undefined && { effort: wanted.effort }),
   });
   let settings = {
     model: wanted.model ?? "default",
@@ -429,7 +430,7 @@ function pollForStop(
 async function resolveLaunch(
   ctx: CallerActionContext,
   threadId: string,
-  request: { agentId: string; launchId: string; model?: string },
+  request: { agentId: string; launchId: string; model?: string; effort?: string },
 ): Promise<{ settings?: PrivateLaunchSettings; error?: string }> {
   const { agentId } = request;
   try {
@@ -440,7 +441,7 @@ async function resolveLaunch(
         env: Record<string, string>;
         args: string[];
         secretEnv?: string[];
-        request?: { agentId: string; launchId: string; model?: string };
+        request?: { agentId: string; launchId: string; model?: string; effort?: string };
         blocked?: string;
         identity?: string;
         provider?: { baseUrl: string; keyEnv: string; key: string };

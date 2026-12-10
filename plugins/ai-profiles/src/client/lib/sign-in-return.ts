@@ -25,8 +25,8 @@ export function watchSignInReturns(
   waiting: () => readonly SignIn[],
   finish: (signIn: SignIn, address: string) => Promise<boolean>,
 ): (id: string) => boolean {
-  // Each company's return address is written once, in `companies.ts`; its port and path come from there.
-  const watching = COMPANIES.map((company) => {
+  // The desktop listener only supports Claude and ChatGPT's ports.
+  const watching = COMPANIES.filter((company) => company !== "google").map((company) => {
     const [listening, setListening] = createSignal<string>();
     // Each company has one port. If several sign-ins are waiting, listen for the newest.
     const newest = () =>

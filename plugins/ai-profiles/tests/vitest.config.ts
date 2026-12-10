@@ -10,6 +10,9 @@ const config = windowTestConfig(
   "ai-profiles",
   {
     "plugin:chat/client": resolve(chat, "src/client/api.ts"),
+    "plugin:ai/server": resolve(profiles, "../ai/src/server/_generated/api.ts"),
+    "plugin:agent-proxy/server": resolve(profiles, "../agent-proxy/src/server/_generated/api.ts"),
+    "plugin:chat/tables": resolve(profiles, "tests/chat-tables.ts"),
     "plugin:ai/client": resolve(profiles, "../ai/src/client/ui/thread-status.tsx"),
   },
   clientSurface(() => chat, () => "chat"),
