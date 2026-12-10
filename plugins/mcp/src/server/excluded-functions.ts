@@ -7,10 +7,14 @@ const excludedPlugins: ReadonlySet<string> = new Set([
   "mcp", // An agent must not change its own tools or read their configuration.
   "agent-proxy", // Provider subscription management and credential leases belong in the app.
   "ai-profiles", // Profile settings control credentials and how an agent is launched.
+  "claude", // Agent vendor plugins expose sign-in and client setup for the app, not LLM tools.
+  "codex", // Agent vendor plugins expose sign-in and client setup for the app, not LLM tools.
+  "antigravity", // Agent vendor plugins expose sign-in and client setup for the app, not LLM tools.
 ]);
 
 const excludedModules: ReadonlySet<string> = new Set([
   "ai/agents", // Agent setup and sign-in instructions are for the window.
+  "ai/managed", // Managed client homes, downloads and choices belong to the app.
   "ai/run", // Only the app starts, steers, stops and answers questions for a running turn.
   "ai/turns", // The turn controller owns its queue, state and logs.
   "ai/liveness", // Only the turn controller sends heartbeats and releases the turn.
