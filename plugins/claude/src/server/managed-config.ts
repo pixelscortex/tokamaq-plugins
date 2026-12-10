@@ -26,7 +26,7 @@ export const PINNED_CLAUDE: Readonly<Record<string, PinnedRelease>> = {
   },
 };
 
-export const managedClaudeArgs = ["--setting-sources", "user,project", "--no-chrome"] as const;
+export const managedClaudeArgs = ["--setting-sources", "project", "--no-chrome"] as const;
 
 export function managedClaudeEnv(
   preparedEnv: Readonly<Record<string, string>>,

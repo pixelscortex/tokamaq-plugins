@@ -13,7 +13,7 @@ export function launchArgs(
   run: Pick<Run, "launchSettings" | "access" | "speed" | "model" | "effort">,
   resume?: string,
   mcp?: { args: string[] },
-  managed?: Pick<DiscoveryLaunch, "args">,
+  managed?: Pick<DiscoveryLaunch, "args"> & { readonly cwd?: string },
 ) {
   const fastMode = run.speed === speeds.fast ? true : run.speed === speeds.standard ? false : undefined;
   const settings = {
@@ -21,10 +21,14 @@ export function launchArgs(
     env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" },
     fastMode,
   };
+  const skillNote = managed?.cwd
+    ? `You are running inside Tokamaq. When creating, editing, or reloading Tokamaq plugins, read ${managed.cwd}/skills/develop-tokamaq-plugin/SKILL.md first.`
+    : undefined;
   // oxfmt-ignore
   return [
     ...(run.launchSettings?.args ?? []),
     ...(managed?.args ?? []),
+    ...(skillNote ? ["--append-system-prompt", skillNote] : []),
     ...streamArgs(),
     ...(mcp?.args ?? []),
     ...(managed ? ["--strict-mcp-config"] : []),

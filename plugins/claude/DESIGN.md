@@ -79,7 +79,7 @@ agrees across every launch path, sets `DISABLE_UPDATES=1`, and restores the
 Runner user's real `HOME` without managed `XDG_*` overrides so shell commands
 keep working with `git` and `ssh`.
 
-Managed launches pass `--setting-sources user,project`, `--no-chrome`,
+Managed launches pass `--setting-sources project`, `--no-chrome`,
 `--strict-mcp-config`, and `--settings` with `disableAllHooks: true` and
 `autoMemoryEnabled: false`. User settings, memory, hooks, plugins, skills, and
 MCP servers are not loaded. Project `.mcp.json` is ignored; Tokamaq's MCP server

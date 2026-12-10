@@ -57,7 +57,7 @@ test("managed Claude launch arguments isolate MCP, hooks, memory, and user setti
 
   const withMcp = launchArgs(baseRun, undefined, { args: ["--mcp-config", "/tmp/tokamaq-mcp.json"] }, managed);
   expect(withMcp).toContain("--setting-sources");
-  expect(withMcp[withMcp.indexOf("--setting-sources") + 1]).toBe("user,project");
+  expect(withMcp[withMcp.indexOf("--setting-sources") + 1]).toBe("project");
   expect(withMcp).toContain("--no-chrome");
   expect(withMcp).toContain("--strict-mcp-config");
   expect(withMcp).toContain("--mcp-config");
