@@ -334,7 +334,7 @@ async function withTurnMcp<T>(
         serverUrl: mcp.url,
         headers: {
           Authorization: `Bearer ${mcp.token}`,
-          "X-Tokamaq-Grant": mcp.grant,
+          "Tokamaq-Caller-Grant": mcp.grant,
         },
       },
     },
