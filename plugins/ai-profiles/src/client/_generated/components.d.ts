@@ -179,9 +179,9 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "Tooltip.Root": [["CardActions" | "button", P22], ["AddToProfile" | "Menu.Root", P24]];
   "Tooltip.Trigger": [["CardActions" | "button" | "Tooltip.Root", P22], ["AddToProfile" | "Menu.Root" | "Tooltip.Root", P24]];
   "Tooltip.Content": [["CardActions" | "button" | "Tooltip.Root", P22], ["AddToProfile" | "Menu.Root" | "Tooltip.Root", P24]];
-  "Menu.Root": [["AddToProfile", P24], ["Entry" | "li" | "span", P32]];
-  "Menu.Trigger": [["AddToProfile" | "Menu.Root" | "Tooltip.Root" | "Tooltip.Trigger", P24], ["Entry" | "li" | "span" | "Menu.Root", P32]];
-  "Menu.Content": [["AddToProfile" | "Menu.Root", P24], ["Entry" | "li" | "span" | "Menu.Root", P32]];
+  "Menu.Root": [["AddToProfile", P24], ["Entry" | "li" | "span", P32], ["ProfileSwitcher", P41]];
+  "Menu.Trigger": [["AddToProfile" | "Menu.Root" | "Tooltip.Root" | "Tooltip.Trigger", P24], ["Entry" | "li" | "span" | "Menu.Root", P32], ["ProfileSwitcher" | "Menu.Root", P41, {"aria":{"label":"Profile"}}]];
+  "Menu.Content": [["AddToProfile" | "Menu.Root", P24], ["Entry" | "li" | "span" | "Menu.Root", P32], ["ProfileSwitcher" | "Menu.Root", P41]];
   "Menu.Group": P24;
   "Menu.GroupLabel": P24;
   "Menu.Item": [["AddToProfile" | "Menu.Root" | "Menu.Content" | "Menu.Group", P26], ["AddToProfile" | "Menu.Root" | "Menu.Content" | "Menu.Group", P24], ["Entry" | "li" | "span" | "Menu.Root" | "Menu.Content", P32], ["Entry" | "li" | "span" | "Menu.Root" | "Menu.Content", P32], ["Entry" | "li" | "span" | "Menu.Root" | "Menu.Content", P32]];
@@ -202,7 +202,8 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "Dialog.Description": P8;
   "article": [["SubscriptionCard", P37], ["AwaitingCard", P39]];
   "Switch": P37;
-  "ProfileCode": [["PickerProfileChip" | "span", P41], ["ThreadProfile", P44], ["IdleThreadProfile", P44]];
+  "ProfileCode": [["ProfileSwitcher" | "Menu.Root" | "Menu.Trigger", P41], ["PickerProfileChip" | "span", P41], ["ThreadProfile", P44], ["IdleThreadProfile", P44]];
+  "PickerProfileColumn": P41;
   "Menu.RadioGroup": [["PickerProfileColumn", P42, {"aria":{"label":"Profile"}}]];
   "Menu.RadioItem": P43;
   "SavedAgentDetail": P44;
@@ -238,9 +239,10 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "SubscriptionCard": [[never, P37]];
   "AwaitingCard": [[never, P39]];
   "ProfileCode": [[never, P40]];
+  "ProfileSwitcher": [[never, P41]];
   "PickerProfileChip": [[never, P41]];
   "PickerProfileStatus": [[never, P42]];
   "PickerProfileColumn": [[never, P42]];
   "ThreadProfile": [[never, P44]];
   "IdleThreadProfile": [[never, P44]];
-}, { "SubscriptionDetails":P3; "SubscriptionCard":P37; "CardActions":P23; "AddToProfile":P24; "CardProfiles":P24; "AwaitingCard":P39; "ProfilesSection":P34; "RemoveDialog":P36; "AddDialog":P12; "Details":P5; "Breadcrumb":P9; "CompanyMark":P27; "SectionHeader":P4; "AccountRow":P7; "Label":P8; "Models":P8; "UsedBy":P8; "label-problem":"p"; "CompanyStep":P16; "MethodStep":P18; "SignInStep":P19; "ConnectedStep":P20; "Header":P13; "Problem":P15; "sign-in-help":"p"; "paste-help":"p"; "subscription-label":C<typeof import("@tokamaq/ui").Input>; "DropSlot":P31; "Entry":P32; "profile-name":C<typeof import("@tokamaq/ui").Input>; "profile-code":C<typeof import("@tokamaq/ui").Input>; "profile-code-help":"p"; "profile-problem":"p"; "ProfileBox":P29; "Ghost":P24; "ProfileDialog":P33; "Confirm":P8; "ProfileCode":P40 } & A<typeof import("@tokamaq/ui"), "Button"|"Avatar"|"Input"|"Chip"|"Icon"|"Dialog.Root"|"Dialog.Backdrop"|"Dialog.Content"|"Dialog.Title"|"Dialog.Close"|"Row"|"Tooltip.Root"|"Tooltip.Trigger"|"Tooltip.Content"|"Menu.Root"|"Menu.Trigger"|"Menu.Content"|"Menu.Group"|"Menu.GroupLabel"|"Menu.Item"|"Menu.Separator"|"Dialog.Description"|"Switch"|"Menu.RadioGroup"|"Menu.RadioItem"> & A<typeof import("@tokamaq/sdk/client"), "Region.Header"> & A<typeof import("plugin:ai/client"), "SavedAgentDetail">>;
+}, { "SubscriptionDetails":P3; "SubscriptionCard":P37; "CardActions":P23; "AddToProfile":P24; "CardProfiles":P24; "AwaitingCard":P39; "ProfilesSection":P34; "RemoveDialog":P36; "AddDialog":P12; "Details":P5; "Breadcrumb":P9; "CompanyMark":P27; "SectionHeader":P4; "AccountRow":P7; "Label":P8; "Models":P8; "UsedBy":P8; "label-problem":"p"; "CompanyStep":P16; "MethodStep":P18; "SignInStep":P19; "ConnectedStep":P20; "Header":P13; "Problem":P15; "sign-in-help":"p"; "paste-help":"p"; "subscription-label":C<typeof import("@tokamaq/ui").Input>; "DropSlot":P31; "Entry":P32; "profile-name":C<typeof import("@tokamaq/ui").Input>; "profile-code":C<typeof import("@tokamaq/ui").Input>; "profile-code-help":"p"; "profile-problem":"p"; "ProfileBox":P29; "Ghost":P24; "ProfileDialog":P33; "Confirm":P8; "ProfileCode":P40; "PickerProfileColumn":P42 } & A<typeof import("@tokamaq/ui"), "Button"|"Avatar"|"Input"|"Chip"|"Icon"|"Dialog.Root"|"Dialog.Backdrop"|"Dialog.Content"|"Dialog.Title"|"Dialog.Close"|"Row"|"Tooltip.Root"|"Tooltip.Trigger"|"Tooltip.Content"|"Menu.Root"|"Menu.Trigger"|"Menu.Content"|"Menu.Group"|"Menu.GroupLabel"|"Menu.Item"|"Menu.Separator"|"Dialog.Description"|"Switch"|"Menu.RadioGroup"|"Menu.RadioItem"> & A<typeof import("@tokamaq/sdk/client"), "Region.Header"> & A<typeof import("plugin:ai/client"), "SavedAgentDetail">>;

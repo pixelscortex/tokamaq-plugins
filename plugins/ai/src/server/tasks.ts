@@ -1,10 +1,9 @@
 import { action, isFailure, v, type CallerActionContext, type Id } from "@tokamaq/sdk";
 import { api as chat } from "plugin:chat/server";
-import { agent } from "../contracts";
 import { offered } from "../shared/offered";
 import { setupReason } from "../shared/turn-shared";
+import { api } from "./_generated/api";
 import { internal } from "./_generated/internal";
-import { ensureDefaultClient, infoOf } from "./agents";
 import { taskWorkspace } from "./schema";
 import type { Task } from "./task-data";
 import { promptRefusal, taskIsOpen, TASK_WAIT_MS, workspaceRefusal, taskWait } from "./task-limits";
@@ -31,6 +30,45 @@ async function waitForTask(ctx: CallerActionContext, taskId: Id<"tasks">, waitMs
   }
 }
 
+export const capabilities = action({
+  on: "caller",
+  description: "List the agents and models available to delegate to in this thread right now, plus any currently running delegated tasks.",
+  args: {},
+  async handler(ctx) {
+    const parent = await ctx.runQuery(internal["task-data"].readParent, {});
+    if ("error" in parent) return refused(parent.error);
+    const listed = await ctx.runAction(api.agents.list, {
+      windowId: "tasks",
+      threadId: parent.threadId,
+      preferRemembered: true,
+    });
+    const available = isFailure(listed) ? [] : listed;
+    const running = await ctx.runQuery(internal["task-data"].listForParent, {});
+    return {
+      agents: available.map((entry) => {
+        const reason = setupReason(entry.name, entry.info, false);
+        return {
+          id: entry.id,
+          name: entry.name,
+          ready: !reason,
+          ...(reason ? { reason } : {}),
+          models: entry.info.models.map(({ id, name, efforts }) => ({ id, name, efforts })),
+          ...(entry.info.modes.length ? { modes: entry.info.modes } : {}),
+          ...(entry.info.speeds.length ? { speeds: entry.info.speeds } : {}),
+        };
+      }),
+      runningTasks: running.map((task) => ({
+        taskId: task._id,
+        agent: task.agent,
+        ...(task.model ? { model: task.model } : {}),
+        state: task.state,
+        folder: task.folder,
+        ...(task.branch ? { branch: task.branch } : {}),
+      })),
+    };
+  },
+});
+
 export const delegate = action({
   on: "caller",
   description: "Start a child agent on a task. Wait for any results you need: when your turn ends, unfinished children stop.",
@@ -45,10 +83,16 @@ export const delegate = action({
     if ("error" in parent) return refused(parent.error);
     if (input.workspace === "shared" && parent.access !== "full")
       return refused("Shared folders require Full access for the parent turn.");
-    const provider = await agent.get(input.agent, ctx);
-    if (!provider) return refused("That agent is not installed.");
-    await ensureDefaultClient(ctx, provider);
-    const info = await infoOf(provider, true, undefined, Date.now() + 30_000);
+    const listed = await ctx.runAction(api.agents.list, {
+      windowId: "tasks",
+      threadId: parent.threadId,
+      agentId: input.agent,
+      preferRemembered: true,
+    });
+    if (isFailure(listed)) return refused("Could not inspect available agents.");
+    const provider = listed.find((entry) => entry.id === input.agent);
+    if (!provider) return refused("That agent is not available in this thread.");
+    const info = provider.info;
     if (setupReason(provider.name, info, false)) return refused(`${provider.name} is not ready to run.`);
     const preferred = input.model ?? await ctx.runQuery(internal.choices.rememberedModel, { agentId: provider.id });
     const selected = offered(info, preferred === null ? {} : { model: preferred });

@@ -9,14 +9,12 @@ import * as ai from "plugin:ai/client";
 import * as chat from "plugin:chat/client";
 import {
   IdleThreadProfile,
-  PickerProfileColumn,
-  PickerProfileChip,
   PickerProfileStatus,
+  ProfileSwitcher,
   ThreadProfile,
 } from "./ui/thread-profile";
 
-export const ProfileColumn = append(ai.find("extraColumns"), PickerProfileColumn);
-export const ProfileChip = append(ai.find("chipExtras"), PickerProfileChip);
+export const ComposerProfile = append(ai.find("profileSlot"), ProfileSwitcher);
 export const ProfileStatus = append(ai.find("statusExtras"), PickerProfileStatus);
 export const WorkingProfile = append(ai.find("detailExtras"), ThreadProfile);
 export const IdleProfile = append(chat.find("detail"), IdleThreadProfile, {

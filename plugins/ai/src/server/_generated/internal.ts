@@ -17,6 +17,7 @@ type References = {
     readonly "cancelOwned": ReferenceFromDefinition<typeof import("../task-data")["cancelOwned"]>;
     readonly "failedToCreate": ReferenceFromDefinition<typeof import("../task-data")["failedToCreate"]>;
     readonly "hasWorktree": ReferenceFromDefinition<typeof import("../task-data")["hasWorktree"]>;
+    readonly "listForParent": ReferenceFromDefinition<typeof import("../task-data")["listForParent"]>;
     readonly "readOwned": ReferenceFromDefinition<typeof import("../task-data")["readOwned"]>;
     readonly "readParent": ReferenceFromDefinition<typeof import("../task-data")["readParent"]>;
     readonly "reserve": ReferenceFromDefinition<typeof import("../task-data")["reserve"]>;
@@ -32,6 +33,7 @@ export const internal: References = createApi("ai", [
   "task-data:cancelOwned",
   "task-data:failedToCreate",
   "task-data:hasWorktree",
+  "task-data:listForParent",
   "task-data:readOwned",
   "task-data:readParent",
   "task-data:reserve",

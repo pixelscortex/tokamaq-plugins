@@ -42,6 +42,14 @@ import { AgentPicker } from "./agent-picker";
  * with these choices (lib/turn.ts). The row also starts following this
  * person's waiting questions (lib/questions.ts) for the permission card.
  */
+function ProfileSlot(_props: {
+  readonly threadId: string | undefined;
+  readonly refreshCatalog: (preferRemembered?: boolean) => void;
+  readonly resetCatalog: () => void;
+}): JSX.Element {
+  return <span data-part="profileSlot" class="contents" />;
+}
+
 export function AgentRow(props: ComposerProps): JSX.Element {
   const client = useClient();
   void refreshAgents(client);
@@ -224,8 +232,13 @@ function Row(props: {
           ref={(element: HTMLDivElement) => (row = element)}
           role="group"
           aria-label="Agent"
-          class="flex h-8 shrink-0 items-center pe-3"
+          class="flex h-8 shrink-0 items-center gap-1 pe-3"
         >
+          <ProfileSlot
+            threadId={props.threadId}
+            refreshCatalog={refreshCatalog}
+            resetCatalog={resetCatalog}
+          />
           <AgentPicker
             client={props.client}
             current={current()}

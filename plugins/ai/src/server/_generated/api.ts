@@ -34,6 +34,7 @@ type References = {
   };
   readonly "tasks": {
     readonly "cancel": ReferenceFromDefinition<typeof import("../tasks")["cancel"]>;
+    readonly "capabilities": ReferenceFromDefinition<typeof import("../tasks")["capabilities"]>;
     readonly "delegate": ReferenceFromDefinition<typeof import("../tasks")["delegate"]>;
     readonly "status": ReferenceFromDefinition<typeof import("../tasks")["status"]>;
   };
@@ -101,6 +102,7 @@ export const api: References = createApi("ai", [
   "run:stop",
   "run:turn",
   "tasks:cancel",
+  "tasks:capabilities",
   "tasks:delegate",
   "tasks:status",
   "threads:statuses",

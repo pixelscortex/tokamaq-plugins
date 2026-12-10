@@ -64,6 +64,18 @@ export const readParent = internalQuery({
   handler: parent,
 });
 
+export const listForParent = internalQuery({
+  async handler(ctx) {
+    const owner = await parent(ctx);
+    if ("error" in owner) return [];
+    const rows = await ctx.db
+      .query("tasks")
+      .withIndex("by_parent", (q) => q.eq("parentTurnId", owner.turnId))
+      .collect();
+    return rows.filter(taskIsOpen);
+  },
+});
+
 export const readOwned = internalQuery({
   args: { taskId: v.id("tasks") },
   async handler(ctx, { taskId }): Promise<Refusal | { task: Task }> {

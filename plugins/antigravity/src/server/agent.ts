@@ -5,7 +5,7 @@ import { action, provide, TIMED_OUT, within, type CallerActionContext } from "@t
 import * as ai from "plugin:ai/contracts";
 import { AGY_MODES, launchArgs, parseFrame, parseModelsOutput, toUsage } from "./stream";
 
-const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 20h4l2-4h4l2 4h4L12 3Z"/><path d="M10.5 12.5 12 9l1.5 3.5h-3Z"/></svg>`;
+const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M12 2.5 3.2 20.5h3.6l1.9-4h6.6l1.9 4h3.6L12 2.5Zm0 6.2 2.2 4.8H9.8L12 8.7Z"/></svg>`;
 
 const PROBE_MS = 10_000;
 

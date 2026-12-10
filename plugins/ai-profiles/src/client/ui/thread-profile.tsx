@@ -29,6 +29,37 @@ function ProfileCode(props: { code?: string }): JSX.Element {
   );
 }
 
+export function ProfileSwitcher(
+  props: PickerProps & {
+    refreshCatalog: () => void;
+    resetCatalog: () => void;
+  },
+): JSX.Element {
+  const { profiles, selection } = pickerProfiles(props);
+  onCleanup(() => queueMicrotask(untrack(() => props.resetCatalog)));
+  createEffect(
+    () => {
+      const picked = selection.data();
+      return picked ? `${picked.id}:${JSON.stringify(picked.agents)}` : undefined;
+    },
+    (current, previous) => {
+      if (current !== undefined || previous !== undefined) untrack(props.refreshCatalog);
+    },
+  );
+  return (
+    <Show when={(profiles.data()?.length ?? 0) > 0}>
+      <Menu.Root>
+        <Menu.Trigger variant="ghost" aria-label="Profile">
+          <ProfileCode code={selection.data()?.code} />
+        </Menu.Trigger>
+        <Menu.Content side="top" align="start" sideOffset={8} class="min-w-36">
+          <PickerProfileColumn threadId={props.threadId} />
+        </Menu.Content>
+      </Menu.Root>
+    </Show>
+  );
+}
+
 export function PickerProfileChip(
   props: PickerProps & {
     refreshCatalog: () => void;
