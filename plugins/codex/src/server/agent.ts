@@ -93,7 +93,6 @@ const start = action({
       return launch((active) => codexTurn(ctx, active, {
         env: provider ? { ...baseEnv, [provider.keyEnv]: provider.key } : baseEnv,
         args: [...args, ...config.flatMap((entry) => ["-c", entry])],
-        ...(managed ? { cwd: managed.cwd } : {}),
       }, path));
     });
   }),
