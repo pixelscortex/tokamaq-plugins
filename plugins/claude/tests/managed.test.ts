@@ -40,13 +40,11 @@ test("managed Claude environment keeps real HOME, isolates CLAUDE_CONFIG_DIR, an
   expect(env).toEqual({
     PATH: parent.PATH,
     HOME: "/Users/person",
-    USER: parent.USER,
     SHELL: parent.SHELL,
     SSH_AUTH_SOCK: parent.SSH_AUTH_SOCK,
     LC_CTYPE: parent.LC_CTYPE,
     https_proxy: parent.https_proxy,
     CLAUDE_CONFIG_DIR: dir,
-    CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
     DISABLE_UPDATES: "1",
   });
   expect(() => managedClaudeEnv(prepared, "")).toThrow("Runner's home directory");
@@ -92,7 +90,6 @@ test("managed sign-in command clears the environment, sets CLAUDE_CONFIG_DIR and
       PATH: "/opt/homebrew/bin:/usr/bin",
       HOME: "/Users/person",
       CLAUDE_CONFIG_DIR: "/data/managed/id-abc/claude",
-      CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
       DISABLE_UPDATES: "1",
       https_proxy: "http://secret:pass@proxy.internal:3128",
     },
@@ -100,8 +97,8 @@ test("managed sign-in command clears the environment, sets CLAUDE_CONFIG_DIR and
   expect(cmd).toContain("env -i");
   expect(cmd).toContain("'HOME=/Users/person'");
   expect(cmd).toContain("'CLAUDE_CONFIG_DIR=/data/managed/id-abc/claude'");
-  expect(cmd).toContain("'CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1'");
   expect(cmd).toContain("'DISABLE_UPDATES=1'");
+  expect(cmd).not.toContain("USER=");
   expect(cmd).toContain('${PATH+"PATH=${PATH}"}');
   expect(cmd).toContain('${https_proxy+"https_proxy=${https_proxy}"}');
   expect(cmd).not.toContain("secret:pass");
