@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { lstat, readdir, rmdir, stat, unlink } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   action,
@@ -307,6 +307,54 @@ const signOutManaged = action({
   },
 });
 
+async function withTurnMcp<T>(
+  home: string | undefined,
+  mcp: ai.McpSession | undefined,
+  run: () => Promise<T>,
+): Promise<T> {
+  if (!home || !mcp) return run();
+  const configDir = join(home, ".gemini", "config");
+  const configPath = join(configDir, "mcp_config.json");
+  await mkdir(configDir, { recursive: true, mode: 0o700 });
+  let previous: string | undefined;
+  let parsed: { mcpServers?: Record<string, unknown>; [key: string]: unknown } = {};
+  try {
+    previous = await readFile(configPath, "utf8");
+    const json = JSON.parse(previous);
+    if (json && typeof json === "object" && !Array.isArray(json)) parsed = json;
+  } catch {
+    // Missing or unreadable config starts fresh.
+  }
+  const next = {
+    ...parsed,
+    mcpServers: {
+      ...(parsed.mcpServers && typeof parsed.mcpServers === "object" ? parsed.mcpServers : {}),
+      tokamaq: {
+        disabled: false,
+        serverUrl: mcp.url,
+        headers: {
+          Authorization: `Bearer ${mcp.token}`,
+          "X-Tokamaq-Grant": mcp.grant,
+        },
+      },
+    },
+  };
+  await writeFile(configPath, JSON.stringify(next, null, 2), { mode: 0o600 });
+  try {
+    return await run();
+  } finally {
+    try {
+      if (previous !== undefined) {
+        await writeFile(configPath, previous, { mode: 0o600 });
+      } else {
+        await unlink(configPath);
+      }
+    } catch {
+      // Best-effort cleanup of per-turn MCP config.
+    }
+  }
+}
+
 const start = action({
   on: "caller",
   handler: async (ctx, run: ai.Run): Promise<ai.TurnResult> => {
@@ -318,74 +366,77 @@ const start = action({
       launch.env || run.launchSettings?.env
         ? ({ ...(launch.env ?? process.env), ...(run.launchSettings?.env ?? {}) } as Record<string, string>)
         : undefined;
-    const child = ctx.proc([launch.executable, ...args], {
-      cwd: run.folder,
-      ...(mergedEnv ? { env: mergedEnv } : {}),
-    });
-    child.closeInput();
+    const activeHome = mergedEnv?.HOME ?? process.env.HOME ?? process.env.USERPROFILE;
+    return withTurnMcp(activeHome, run.mcp, async () => {
+      const child = ctx.proc([launch.executable, ...args], {
+        cwd: run.folder,
+        ...(mergedEnv ? { env: mergedEnv } : {}),
+      });
+      child.closeInput();
 
-    let stopped = false;
-    const stopChildNow = () => {
-      if (stopped) return;
-      stopped = true;
-      child.stop();
-    };
-    ctx.signal.addEventListener("abort", stopChildNow, { once: true });
+      let stopped = false;
+      const stopChildNow = () => {
+        if (stopped) return;
+        stopped = true;
+        child.stop();
+      };
+      ctx.signal.addEventListener("abort", stopChildNow, { once: true });
 
-    let sessionId = run.sessionId;
-    let streamedText = false;
-    let resultText: string | undefined;
-    let resultError: string | undefined;
-    const stderrLines: string[] = [];
+      let sessionId = run.sessionId;
+      let streamedText = false;
+      let resultText: string | undefined;
+      let resultError: string | undefined;
+      const stderrLines: string[] = [];
 
-    const readOut = async () => {
-      for await (const line of child.stdout) {
-        const frame = parseFrame(line);
-        if (!frame) continue;
-        if (frame.event === "init" && frame.conversation_id) {
-          sessionId = frame.conversation_id;
-          if (sessionId !== run.sessionId) run.sessionChanged(sessionId);
-        } else if (frame.event === "step_update" && frame.step_update) {
-          const update = frame.step_update;
-          if (update.conversation_id && update.conversation_id !== sessionId) {
-            sessionId = update.conversation_id;
-            run.sessionChanged(sessionId);
+      const readOut = async () => {
+        for await (const line of child.stdout) {
+          const frame = parseFrame(line);
+          if (!frame) continue;
+          if (frame.event === "init" && frame.conversation_id) {
+            sessionId = frame.conversation_id;
+            if (sessionId !== run.sessionId) run.sessionChanged(sessionId);
+          } else if (frame.event === "step_update" && frame.step_update) {
+            const update = frame.step_update;
+            if (update.conversation_id && update.conversation_id !== sessionId) {
+              sessionId = update.conversation_id;
+              run.sessionChanged(sessionId);
+            }
+            if (update.step_type === "agent_response" && update.text_delta) {
+              streamedText = true;
+              run.text(update.text_delta);
+            }
+            const usage = toUsage(update.usage);
+            if (usage) run.usage(usage);
+          } else if (frame.event === "result" && frame.result) {
+            if (frame.result.conversation_id) sessionId = frame.result.conversation_id;
+            if (frame.result.response) resultText = frame.result.response;
+            if (frame.result.error) resultError = frame.result.error;
+            const usage = toUsage(frame.result.usage);
+            if (usage) run.usage(usage);
           }
-          if (update.step_type === "agent_response" && update.text_delta) {
-            streamedText = true;
-            run.text(update.text_delta);
-          }
-          const usage = toUsage(update.usage);
-          if (usage) run.usage(usage);
-        } else if (frame.event === "result" && frame.result) {
-          if (frame.result.conversation_id) sessionId = frame.result.conversation_id;
-          if (frame.result.response) resultText = frame.result.response;
-          if (frame.result.error) resultError = frame.result.error;
-          const usage = toUsage(frame.result.usage);
-          if (usage) run.usage(usage);
         }
-      }
-    };
+      };
 
-    const readErr = async () => {
-      for await (const line of child.stderr) {
-        if (line.trim()) stderrLines.push(line.trim());
-      }
-    };
+      const readErr = async () => {
+        for await (const line of child.stderr) {
+          if (line.trim()) stderrLines.push(line.trim());
+        }
+      };
 
-    try {
-      const [code] = await Promise.all([child.exited, readOut(), readErr()]);
-      if (stopped || ctx.signal.aborted) return { stopped: true, sessionId };
-      if (!streamedText && resultText) run.text(resultText);
-      if (resultError) throw new Error(resultError);
-      if (code !== 0) {
-        const detail = stderrLines.find((line) => !/^fetching\b/i.test(line)) ?? `agy exited with code ${code}`;
-        throw new Error(detail);
+      try {
+        const [code] = await Promise.all([child.exited, readOut(), readErr()]);
+        if (stopped || ctx.signal.aborted) return { stopped: true, sessionId };
+        if (!streamedText && resultText) run.text(resultText);
+        if (resultError) throw new Error(resultError);
+        if (code !== 0) {
+          const detail = stderrLines.find((line) => !/^fetching\b/i.test(line)) ?? `agy exited with code ${code}`;
+          throw new Error(detail);
+        }
+        return { sessionId: sessionId ?? "" };
+      } finally {
+        ctx.signal.removeEventListener("abort", stopChildNow);
       }
-      return { sessionId: sessionId ?? "" };
-    } finally {
-      ctx.signal.removeEventListener("abort", stopChildNow);
-    }
+    });
   },
 });
 
