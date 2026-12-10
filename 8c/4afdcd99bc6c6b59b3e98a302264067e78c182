@@ -1,0 +1,30 @@
+bun.lock
+  h_51b7a781d7f2c3 20-23,31-33,74-75,82-83
+plugins/ai/src/client/ui/reply-cards.tsx
+  h_51b7a781d7f2c3 5,91-93
+plugins/chat/package.json
+  h_51b7a781d7f2c3 6-8
+plugins/chat/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 28-33,41-43,49-54,63,70-71,78,83-88,90-122,133-142
+plugins/chat/src/client/api.ts
+  h_51b7a781d7f2c3 10
+plugins/chat/src/client/styles.css
+  h_51b7a781d7f2c3 5-127
+plugins/chat/src/client/ui/markdown.tsx
+  h_51b7a781d7f2c3 1-34
+plugins/chat/src/client/ui/message.tsx
+  h_51b7a781d7f2c3 7,55-59,65-67
+plugins/chat/tests/markdown.test.tsx
+  h_51b7a781d7f2c3 1-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8c4afdcd99bc6c6b59b3e98a302264067e78c182",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
