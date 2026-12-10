@@ -74,7 +74,7 @@ for (const id of ["chat", "ai"]) {
 }
 for (const [directory, ids] of [
   [plugins, ["code", "basic-auth"]],
-  [env.TOKAMAQ_E2E_EXTRA_PLUGINS, ["agent-proxy", "ai-profiles", "claude", "codex", "code-sync", "mcp"]],
+  [env.TOKAMAQ_E2E_EXTRA_PLUGINS, ["claude", "codex", "code-sync", "mcp"]],
 ] as const) {
   for (const id of ids) {
     const source = join(workspace, "plugins", id);
@@ -82,11 +82,6 @@ for (const [directory, ids] of [
     await cp(join(source, "dist"), join(directory, id, "dist"), { recursive: true });
   }
 }
-// Only the disposable copy can reach the fake sign-in companies.
-const proxyManifest = join(env.TOKAMAQ_E2E_EXTRA_PLUGINS, "agent-proxy/dist/manifest.json");
-const manifest = JSON.parse(await readFile(proxyManifest, "utf8"));
-manifest.plugin.permissions.push("net:127.0.0.1");
-await writeFile(proxyManifest, JSON.stringify(manifest));
 
 const app = join(tokamaqDir, "app");
 const build = [

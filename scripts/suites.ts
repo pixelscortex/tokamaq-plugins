@@ -1,5 +1,4 @@
 import { buildPluginsIn } from "../tests/support/build-plugins.ts";
-import { proxyFiles } from "../tests/support/server-vitest.config.ts";
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmdirSync, statSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,8 +22,6 @@ const suites: Record<string, Suite> = {
   "code-worktrees": { kind: "server", script: "tests/server/code-worktrees-driver.mjs", mode: "run" },
   "code-snapshots": { kind: "server", script: "tests/server/code-snapshots-driver.mjs", mode: "run" },
   "agent-routing": { kind: "server", script: "tests/runner/agent-routing.mjs", mode: "runner" },
-  "agent-proxy-server": { kind: "server", script: "node_modules/vitest/vitest.mjs", mode: "vitest", files: proxyFiles },
-  "ai-profiles-server": { kind: "server", script: "node_modules/vitest/vitest.mjs", mode: "vitest", files: ["plugins/ai-profiles/tests/profiles-server.test.ts"] },
   starter: { kind: "server", script: "tests/starter.mjs", mode: "run" },
   "chat-schema": { kind: "server", script: "tests/server/chat-schema-driver.mjs", mode: "run" },
   "measure-linux-memory": { kind: "server", script: "tests/runner/measure-linux-memory.mjs", mode: "runner", optIn: true, linuxOnly: true },
@@ -132,7 +129,7 @@ async function run(name: string, suite: Suite, extra: string[]) {
             TOKAMAQ_TEST_CLOUD_PLUGIN_HOST: binary("cloudHost"),
             TOKAMAQ_TEST_BUN: process.execPath,
           });
-          await buildPluginsIn(sources, ["chat", "ai", "basic-auth", "agent-proxy", "ai-profiles"]);
+          await buildPluginsIn(sources, ["chat", "ai", "basic-auth"]);
           args.push("run", "--config", "tests/support/server-vitest.config.ts", ...suite.files!);
         } else {
           args.push(suite.mode === "run" ? server : runner);
