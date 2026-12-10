@@ -44,21 +44,27 @@ link() {
   echo "  $name -> $target"
 }
 
-# Packages the plugins import that Tokamaq itself does not install. They are
-# declared in deps/package.json, pinned by deps/bun.lock and installed there.
-echo "Installing the plugins' own packages in deps/"
+# Third-party packages a plugin imports live in that plugin's own package.json
+# and are installed directly inside that plugin folder so the plugin compiler
+# bundles them without touching the shared node_modules links at the repo root.
+bun_cmd="bun"
 if command -v proto >/dev/null 2>&1; then
-  (cd "$repo/deps" && proto run bun -- install --frozen-lockfile)
-else
-  (cd "$repo/deps" && bun install --frozen-lockfile)
+  bun_cmd="proto run bun --"
 fi
+for pkg in "$repo"/plugins/*/package.json; do
+  if grep -q '"dependencies"' "$pkg"; then
+    dir="$(dirname "$pkg")"
+    echo "Installing third-party packages for $(basename "$dir")"
+    (cd "$dir" && $bun_cmd install)
+  fi
+done
 
 # Name in node_modules, then the folder in the checkout it links to.
 # Tokamaq's own packages: the SDK, the builder, the UI kit and the runtime.
 # Then the toolchain a plugin with a window imports or type-checks against,
 # taken from the checkout's own installs so the versions always match what
-# Tokamaq builds with. A plugin that imports anything else Tokamaq does not
-# install adds it to deps/package.json (then run `bun install` in deps/).
+# Tokamaq builds with. Any third-party npm package a plugin needs belongs in
+# that plugin's own package.json and is bundled by the plugin compiler.
 links=(
   "@tokamaq/sdk" "packages/sdk"
   "@tokamaq/build" "packages/build"
@@ -79,29 +85,14 @@ links=(
   "@ui-sdk/core" "packages/ui/node_modules/@ui-sdk/core"
   "@ui-sdk/solid" "packages/ui/node_modules/@ui-sdk/solid"
 )
-# From deps/, not from the checkout.
-own=(
-  "@modelcontextprotocol/client" "deps/node_modules/@modelcontextprotocol/client"
-  "marked" "deps/node_modules/marked"
-  "@noble/ciphers" "deps/node_modules/@noble/ciphers"
-  "@noble/hashes" "deps/node_modules/@noble/hashes"
-  "@tokamaq-plugin/support" "deps/node_modules/@tokamaq-plugin/support"
-)
-
 # Check everything first, so a problem never leaves half the links changed.
 for ((i = 0; i < ${#links[@]}; i += 2)); do
   check "${links[i]}" "$tokamaq/${links[i + 1]}"
-done
-for ((i = 0; i < ${#own[@]}; i += 2)); do
-  check "${own[i]}" "$repo/${own[i + 1]}"
 done
 
 echo "Linking from the Tokamaq checkout at $tokamaq"
 for ((i = 0; i < ${#links[@]}; i += 2)); do
   link "${links[i]}" "$tokamaq/${links[i + 1]}"
-done
-for ((i = 0; i < ${#own[@]}; i += 2)); do
-  link "${own[i]}" "$repo/${own[i + 1]}"
 done
 
 echo "Tokamaq commit: $(git -C "$tokamaq" rev-parse --short HEAD 2>/dev/null || echo unknown)"

@@ -2,7 +2,7 @@ import type { CallerActionContext, RunningProcess } from "@tokamaq/sdk";
 import {
   accountIdentity, compareSemver, failure, firstOutput, probe, remaining, DISCOVERY_MS, spawnFailure,
   type DiscoveryLaunch,
-} from "@tokamaq-plugin/support/agent-start";
+} from "./agent-start";
 
 export const minimumVersion = "2.1.330";
 export const speeds = { standard: "Standard", fast: "Fast" } as const;

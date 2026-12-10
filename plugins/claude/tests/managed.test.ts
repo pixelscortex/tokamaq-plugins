@@ -5,8 +5,8 @@ import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import type { CallerActionContext } from "@tokamaq/sdk";
-import { managedClient, managedEnvironment } from "@tokamaq-plugin/support/managed-client";
-import { managedClaudeArgs, managedClaudeEnv, managedSignInCommand, PINNED_CLAUDE } from "../src/server/managed";
+import { managedClient, managedEnvironment } from "../../ai/src/server/managed";
+import { managedClaudeArgs, managedClaudeEnv, managedSignInCommand, PINNED_CLAUDE } from "../src/server/managed-config";
 import { launchArgs } from "../src/server/turn";
 import { parseVersion } from "../src/server/wire";
 
@@ -35,18 +35,16 @@ test("managed Claude environment keeps real HOME, isolates CLAUDE_CONFIG_DIR, an
     OPENAI_API_KEY: "discard",
     TOKAMAQ_MCP_GRANT: "discard",
   };
-  const prepared = managedEnvironment("claude", dir, path.join, parent);
+  const prepared = managedEnvironment("CLAUDE_CONFIG_DIR", dir, path.join, parent);
   const env = managedClaudeEnv(prepared, "/Users/person");
   expect(env).toEqual({
     PATH: parent.PATH,
     HOME: "/Users/person",
-    USER: parent.USER,
     SHELL: parent.SHELL,
     SSH_AUTH_SOCK: parent.SSH_AUTH_SOCK,
     LC_CTYPE: parent.LC_CTYPE,
     https_proxy: parent.https_proxy,
     CLAUDE_CONFIG_DIR: dir,
-    CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
     DISABLE_UPDATES: "1",
   });
   expect(() => managedClaudeEnv(prepared, "")).toThrow("Runner's home directory");
@@ -92,7 +90,6 @@ test("managed sign-in command clears the environment, sets CLAUDE_CONFIG_DIR and
       PATH: "/opt/homebrew/bin:/usr/bin",
       HOME: "/Users/person",
       CLAUDE_CONFIG_DIR: "/data/managed/id-abc/claude",
-      CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
       DISABLE_UPDATES: "1",
       https_proxy: "http://secret:pass@proxy.internal:3128",
     },
@@ -100,8 +97,8 @@ test("managed sign-in command clears the environment, sets CLAUDE_CONFIG_DIR and
   expect(cmd).toContain("env -i");
   expect(cmd).toContain("'HOME=/Users/person'");
   expect(cmd).toContain("'CLAUDE_CONFIG_DIR=/data/managed/id-abc/claude'");
-  expect(cmd).toContain("'CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1'");
   expect(cmd).toContain("'DISABLE_UPDATES=1'");
+  expect(cmd).not.toContain("USER=");
   expect(cmd).toContain('${PATH+"PATH=${PATH}"}');
   expect(cmd).toContain('${https_proxy+"https_proxy=${https_proxy}"}');
   expect(cmd).not.toContain("secret:pass");
@@ -111,7 +108,7 @@ test("managed sign-in command clears the environment, sets CLAUDE_CONFIG_DIR and
 test("Windows refuses managed Claude with the same message as Codex", async () => {
   const previous = process.env.TOKAMAQ_APP_DATA_DIR;
   process.env.TOKAMAQ_APP_DATA_DIR = path.resolve(tmpdir(), "no-managed-claude-windows");
-  const client = managedClient("claude", {
+  const client = managedClient({ agentId: "claude", displayName: "Claude", configEnvVar: "CLAUDE_CONFIG_DIR" }, {
     ...fs,
     mkdir: async () => { throw new Error("Windows directory was touched"); },
   }, path, crypto, "win32");
@@ -155,7 +152,11 @@ test.skipIf(process.platform === "win32")("pinned Claude fetches into managed/bi
   const key = `${process.platform}-${process.arch}`;
   const version = PINNED_CLAUDE[key]?.version ?? "2.1.332";
   let fetches = 0;
-  const client = managedClient("claude", fs, path, crypto, process.platform, {
+  const client = managedClient({
+    agentId: "claude",
+    displayName: "Claude",
+    configEnvVar: "CLAUDE_CONFIG_DIR",
+    skillsSubpath: "skills",
     pinned: {
       [key]: {
         version,
@@ -167,7 +168,7 @@ test.skipIf(process.platform === "win32")("pinned Claude fetches into managed/bi
       fetches++;
       return new Response(bytes, { status: 200 });
     }) as typeof fetch,
-  });
+  }, fs, path, crypto, process.platform);
 
   async function emptyDir(dir: string) {
     for (const entry of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {

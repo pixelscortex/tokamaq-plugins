@@ -13,7 +13,7 @@ import {
   type Infer,
   type CallerActionContext,
 } from "@tokamaq/sdk";
-import { mcpRedactor } from "@tokamaq-plugin/support/mcp";
+import { mcpRedactor } from "./mcp-redact";
 import { hasLocalChannel } from "@tokamaq/sdk/agent-turn";
 import { agent, type LaunchSettings, type McpSession, type Run, type Usage } from "../contracts";
 import { errorText, hookRunnerUpdate, setupReason } from "../shared/turn-shared";

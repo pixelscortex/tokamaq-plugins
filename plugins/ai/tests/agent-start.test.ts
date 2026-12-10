@@ -14,7 +14,7 @@ import {
   recordStartupFailure,
   VERSION_CHECK_MS,
   versionCheck,
-} from "@tokamaq-plugin/support/agent-start";
+} from "../src/server/agent-start";
 
 afterEach(() => {
   vi.useRealTimers();

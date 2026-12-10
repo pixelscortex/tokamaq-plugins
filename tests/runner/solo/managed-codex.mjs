@@ -4,8 +4,8 @@ import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createApi } from "../../../node_modules/@tokamaq/sdk/src/index.ts";
-import { managedEnvironment } from "../../../deps/plugin-support/managed-client.ts";
-import { PINNED_CODEX } from "../../../plugins/codex/src/server/managed.ts";
+import { managedEnvironment } from "../../../plugins/ai/src/server/managed.ts";
+import { PINNED_CODEX } from "../../../plugins/codex/src/server/managed-config.ts";
 import { runnerApp } from "../../support/runner-app.mjs";
 import { realModel } from "./scenarios.mjs";
 
@@ -54,7 +54,7 @@ export function managedApp(root, log, mcpFixture, appData) {
 function managedAuth(executable, home, ...cmd) {
   assert.ok(home && isAbsolute(home), "A managed home is required");
   return Bun.spawnSync([executable, ...cmd, "-c", 'cli_auth_credentials_store="file"'], {
-    cwd: home, env: managedEnvironment("codex", home, join), stdout: "ignore", stderr: "ignore",
+    cwd: home, env: managedEnvironment("CODEX_HOME", home, join), stdout: "ignore", stderr: "ignore",
   }).exitCode;
 }
 

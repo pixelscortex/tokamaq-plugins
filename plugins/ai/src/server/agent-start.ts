@@ -1,5 +1,5 @@
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { createHash } from "node:crypto";
+const sha256Hex = (value: string) => createHash("sha256").update(value).digest("hex");
 import { TIMED_OUT, within, type CallerActionContext, type RunningProcess } from "@tokamaq/sdk";
 
 export const FIND_PROGRAM_MS = 2_000;
@@ -240,7 +240,7 @@ export function versionCheck(
 
 export function accountIdentity(...identifiers: unknown[]) {
   const identity = identifiers.find((value): value is string => typeof value === "string" && value.trim().length > 0);
-  return identity === undefined ? undefined : bytesToHex(sha256(utf8ToBytes(identity.trim())));
+  return identity === undefined ? undefined : sha256Hex(identity.trim());
 }
 
 type Scope = { key: string; revision?: string };
@@ -274,7 +274,7 @@ export async function discoveryScope(
   if (stamps === TIMED_OUT || stamps.some((stamp) => stamp === false)) return { key };
   const auth = codex ? [env.OPENAI_API_KEY, env.CODEX_API_KEY]
     : [env.ANTHROPIC_API_KEY, env.ANTHROPIC_AUTH_TOKEN, env.CLAUDE_CODE_OAUTH_TOKEN, env.ANTHROPIC_BASE_URL];
-  const revision = bytesToHex(sha256(utf8ToBytes(JSON.stringify([path ?? env.PATH ?? env.Path, stamps, auth, generation]))));
+  const revision = sha256Hex(JSON.stringify([path ?? env.PATH ?? env.Path, stamps, auth, generation]));
   return { key, revision };
 }
 

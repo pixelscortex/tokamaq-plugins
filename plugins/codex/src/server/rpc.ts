@@ -1,6 +1,6 @@
 import { TIMED_OUT, within, type CallerActionContext, type RunningProcess } from "@tokamaq/sdk";
 
-import { execFailure, failure, firstLine, firstOutput, HANDSHAKE_MS, remaining, spawnFailure, THREAD_SETUP_MS } from "@tokamaq-plugin/support/agent-start";
+import { execFailure, failure, firstLine, firstOutput, HANDSHAKE_MS, remaining, spawnFailure, THREAD_SETUP_MS } from "./agent-start";
 
 class RpcTimeout extends Error {}
 

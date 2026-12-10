@@ -3,18 +3,63 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "tokamaq-plugins-deps",
+      "name": "tokamaq-plugins",
+    },
+    "plugins/agent-proxy": {
+      "name": "agent-proxy",
+      "version": "0.1.0",
+    },
+    "plugins/ai": {
+      "name": "ai",
+      "version": "0.1.1",
+    },
+    "plugins/ai-profiles": {
+      "name": "ai-profiles",
+      "version": "0.1.0",
+    },
+    "plugins/antigravity": {
+      "name": "antigravity",
+      "version": "0.1.0",
+    },
+    "plugins/basic-auth": {
+      "name": "basic-auth",
+      "version": "0.1.0",
+    },
+    "plugins/chat": {
+      "name": "chat",
+      "version": "0.3.1",
+      "dependencies": {
+        "@tanstack/markdown": "1.2.1",
+      },
+    },
+    "plugins/claude": {
+      "name": "claude",
+      "version": "0.1.0",
+    },
+    "plugins/code": {
+      "name": "code",
+      "version": "0.1.1",
+    },
+    "plugins/code-sync": {
+      "name": "code-sync",
+      "version": "0.1.2",
+    },
+    "plugins/codex": {
+      "name": "codex",
+      "version": "0.1.0",
+    },
+    "plugins/hello": {
+      "name": "hello",
+      "version": "0.1.0",
+    },
+    "plugins/mcp": {
+      "name": "mcp",
+      "version": "0.1.0",
       "dependencies": {
         "@modelcontextprotocol/client": "2.4.0",
         "@noble/ciphers": "2.4.0",
         "@noble/hashes": "2.0.1",
-        "@tokamaq-plugin/support": "workspace:*",
-        "marked": "18.2.0",
       },
-    },
-    "plugin-support": {
-      "name": "@tokamaq-plugin/support",
-      "version": "0.0.0",
     },
   },
   "packages": {
@@ -26,7 +71,27 @@
 
     "@noble/hashes": ["@noble/hashes@2.0.1", "", {}, "sha512-XlOlEbQcE9fmuXxrVTXCTlG2nlRXa9Rj3rr5Ue/+tX+nmkgbX720YHh0VR3hBF9xDvwnb8D2shVGOwNx+ulArw=="],
 
-    "@tokamaq-plugin/support": ["@tokamaq-plugin/support@workspace:plugin-support"],
+    "@tanstack/markdown": ["@tanstack/markdown@1.2.1", "", { "peerDependencies": { "octane": ">=0.1.12", "react": ">=18" }, "optionalPeers": ["octane", "react"] }, "sha512-D/W8VHZe39mTGh74E5ZdmUPz9f/Gqso7ogKab3TRt3Mcto/IUGP94FTeI53hcNz1djwmo/s4hwU1og0rCPinOQ=="],
+
+    "agent-proxy": ["agent-proxy@workspace:plugins/agent-proxy"],
+
+    "ai": ["ai@workspace:plugins/ai"],
+
+    "ai-profiles": ["ai-profiles@workspace:plugins/ai-profiles"],
+
+    "antigravity": ["antigravity@workspace:plugins/antigravity"],
+
+    "basic-auth": ["basic-auth@workspace:plugins/basic-auth"],
+
+    "chat": ["chat@workspace:plugins/chat"],
+
+    "claude": ["claude@workspace:plugins/claude"],
+
+    "code": ["code@workspace:plugins/code"],
+
+    "code-sync": ["code-sync@workspace:plugins/code-sync"],
+
+    "codex": ["codex@workspace:plugins/codex"],
 
     "cross-spawn": ["cross-spawn@7.1.2", "", { "dependencies": { "path-key": "^3.1.0", "shebang-command": "^2.0.0", "which": "^2.0.1" } }, "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg=="],
 
@@ -34,11 +99,13 @@
 
     "eventsource-parser": ["eventsource-parser@3.1.1", "", {}, "sha512-EKN1vKAMcZ8MlYMpaNuxN6R9yakzH6uajHcHVTqWJzvu5pWw9DyhbP35HH8MVBQ+dZjAfDxk+A8NiR9KWaXiyQ=="],
 
+    "hello": ["hello@workspace:plugins/hello"],
+
     "isexe": ["isexe@2.0.0", "", {}, "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw=="],
 
-    "jose": ["jose@6.3.0", "", {}, "sha512-LlJZRLi7aBKfJWPFaikQ28HrxWWDU6a0j6zW0L/N+4rpZ5zdTWuf6QlBwGlsJufZuh/rajqt1Hx4JIZ6LaSqFg=="],
+    "jose": ["jose@6.3.1", "", {}, "sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg=="],
 
-    "marked": ["marked@18.2.0", "", { "bin": { "marked": "bin/marked.js" } }, "sha512-KaeL+tAbtvI930q7HE2PN5lYXYdT8EiSmxHlN6F3rsfb57wd5mp5W5TLazpdj4inTQBJdgjYwbs40W/0VUGU+Q=="],
+    "mcp": ["mcp@workspace:plugins/mcp"],
 
     "path-key": ["path-key@3.1.1", "", {}, "sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q=="],
 

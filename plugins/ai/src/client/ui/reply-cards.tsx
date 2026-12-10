@@ -2,7 +2,7 @@ import { For, Show, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useClient } from "@tokamaq/sdk/client";
 import { Icon, icons } from "@tokamaq/ui";
-import type { MessageProps } from "plugin:chat/client";
+import { Markdown, type MessageProps } from "plugin:chat/client";
 import type { Task } from "../../contracts";
 import { fileIcon, pendingIcon, tasksIcon } from "../lib/icons";
 import { usageLine, useTurn, type Turn } from "../lib/replies";
@@ -88,7 +88,9 @@ function PlanCard(props: { text: string }): JSX.Element {
         </span>
         <span class="text-label text-ink-2">Plan</span>
       </div>
-      <p class="px-3 text-row break-words whitespace-pre-wrap text-ink-2">{props.text}</p>
+      <div class="px-3 text-row text-ink-2">
+        <Markdown text={props.text} />
+      </div>
     </section>
   );
 }

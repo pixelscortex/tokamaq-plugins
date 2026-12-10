@@ -1,7 +1,11 @@
 /// <reference types="node" />
 import { lstat, mkdir, mkdtemp, readdir, rmdir, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { tokamaqHeaders, type Session } from "@tokamaq-plugin/support/mcp";
+type Session = { readonly url: string; readonly token: string; readonly grant: string };
+const tokamaqHeaders = (session: Session) => ({
+  Authorization: "Bearer " + session.token,
+  "Tokamaq-Caller-Grant": session.grant,
+});
 
 const folderPattern = /^turn-(\d+)-[A-Za-z0-9]+$/;
 const configName = "claude.json";

@@ -30,7 +30,8 @@ export const narrowAgents = hook(ai.listAgents, {
     const selected = await ctx.runQuery(api["thread-profiles"].selection, thread ? { thread } : {});
     if (!selected) return agents;
     return agents.flatMap((agent) => {
-      const models = profileAgent(agent.id) ? selected.agents[agent.id] : null;
+      if (!profileAgent(agent.id)) return [agent];
+      const models = selected.agents[agent.id];
       if (!models) return [];
       return [{ ...agent, info: profileInfo(agent.info, models) }];
     });
@@ -40,8 +41,11 @@ export const narrowAgents = hook(ai.listAgents, {
 export const launchProfile = hook(ai.turn.points.launch, {
   async before(ctx, launch) {
     const thread = ctx.call.threadId as Id<"chat.threads"> | undefined;
-    const selected =
+    let selected =
       thread && launch.request ? await ctx.runQuery(api["thread-profiles"].selection, { thread }) : null;
+    if (!selected && thread && launch.request && await ctx.use(ai).isTaskThread({})) {
+      selected = await ctx.runQuery(api["thread-profiles"].selection, {});
+    }
     if (!selected) {
       const profiles = await ctx.runQuery(api.profiles.list, {});
       if (profiles.length === 0) return launch;
@@ -50,7 +54,8 @@ export const launchProfile = hook(ai.turn.points.launch, {
       return { ...launch, blocked: PICK_PROFILE };
     }
     const request = launch.request;
-    if (!request || !profileAgent(request.agentId)) return { ...launch, blocked: NOT_AVAILABLE };
+    if (!request) return { ...launch, blocked: NOT_AVAILABLE };
+    if (!profileAgent(request.agentId)) return launch;
     const { agentId, model, launchId } = request;
     const models = selected.agents[agentId];
     if (!models) return { ...launch, blocked: NOT_AVAILABLE };

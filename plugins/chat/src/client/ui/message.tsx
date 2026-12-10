@@ -4,6 +4,7 @@ import { Avatar } from "@tokamaq/ui";
 import type { MessageDoc } from "../lib/api";
 import { timeOfDay } from "../lib/time";
 import { textOf } from "../../shared/text";
+import { Markdown } from "./markdown";
 
 export interface MessageProps {
   readonly message: MessageDoc;
@@ -51,14 +52,19 @@ export const Message = (props: MessageProps) => (
     <div
       data-part="body"
       class={[
-        "max-w-read text-read break-words whitespace-pre-wrap text-ink",
-        { "rounded-sm border border-dashed border-edge-strong px-3 py-2": props.message.status === "queued" },
+        "max-w-read text-read break-words text-ink",
+        {
+          "whitespace-pre-wrap": props.message.role === "user",
+          "rounded-sm border border-dashed border-edge-strong px-3 py-2": props.message.status === "queued",
+        },
       ]}
     >
       <Show when={props.message.status === "queued"}>
         <div class="text-label text-ink-3">Queued</div>
       </Show>
-      {textOf(props.message)}
+      <Show when={props.message.role !== "user"} fallback={textOf(props.message)}>
+        <Markdown text={textOf(props.message)} streaming={props.message.status === "streaming"} />
+      </Show>
     </div>
     <Show when={endLine(props.message)}>
       <span class="text-label text-ink-3">{endLine(props.message)}</span>

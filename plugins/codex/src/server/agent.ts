@@ -1,11 +1,13 @@
 /// <reference types="node" />
 /// <reference path="./svg.d.ts" />
 import { stat } from "node:fs/promises";
+import { delimiter, dirname } from "node:path";
 import { withAgentLaunch } from "@tokamaq/sdk/agent-launch";
 import { action, provide } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
-import { interruptibleLaunch, locate } from "@tokamaq-plugin/support/agent-start";
+import { interruptibleLaunch, locate } from "./agent-start";
 import { applyCodexClient, codexChoice, codexNeedsDownload, managedCodex, prepareManagedCodex, readCodexSignInStatus, startCodexSignIn } from "./managed";
+import { featureOff, featureOn } from "./managed-config";
 import { readCodexInfo } from "./info";
 import { codexTurn } from "./turn";
 // The agent's mark, vendored from LobeHub icons (MIT; see icons/LICENSE.md).
@@ -17,10 +19,16 @@ const info = action({
     ctx,
     { launchSettings, ...opts }: Parameters<ai.Agent["info"]>[0],
   ): Promise<ai.Info> => {
-    if (launchSettings)
-      return readCodexInfo(ctx, opts, (fn) => withAgentLaunch(launchSettings, "codex", ({ env }) => fn(env)));
+    if (launchSettings) {
+      const { choice, revision } = await codexChoice(ctx);
+      const managedDir = choice === "managed"
+        ? dirname((await managedCodex(ctx, revision, await codexNeedsDownload(ctx) ? undefined : opts.startupDeadline)).path)
+        : undefined;
+      return readCodexInfo(ctx, opts, (fn) => withAgentLaunch(launchSettings, "codex", ({ env }) =>
+        fn(managedDir ? { ...env, PATH: `${managedDir}${delimiter}${env.PATH ?? ""}` } : env)));
+    }
     const { choice, revision } = await codexChoice(ctx);
-    const missing = choice === "managed" && await codexNeedsDownload();
+    const missing = choice === "managed" && await codexNeedsDownload(ctx);
     if (
       missing &&
       opts.startupDeadline === undefined &&
@@ -63,10 +71,22 @@ const start = action({
       const path = await locate("Codex", stat, undefined, run.startupDeadline);
       return launch((active) => codexTurn(ctx, active, undefined, path));
     }
+    const { choice, revision } = await codexChoice(ctx);
+    const managed = choice === "managed"
+      ? await managedCodex(ctx, revision, await codexNeedsDownload(ctx) ? undefined : run.startupDeadline)
+      : undefined;
     return withAgentLaunch(run.launchSettings, "codex", async ({ env, args, provider }) => {
       const config = [
         // This turn must not fall back to a login in the system keyring.
         'cli_auth_credentials_store="file"',
+        ...(managed
+          ? [
+              "allow_login_shell=false",
+              "project_doc_fallback_filenames=[]",
+              ...featureOff.map((feature) => `features.${feature}=false`),
+              ...featureOn.map((feature) => `features.${feature}=true`),
+            ]
+          : []),
       ];
       if (provider) {
         const keyEnv = JSON.stringify(provider.keyEnv);
@@ -77,9 +97,10 @@ const start = action({
           `shell_environment_policy.exclude=[${keyEnv}]`,
         );
       }
-      const path = await locate("Codex", stat, env, run.startupDeadline);
+      const path = managed?.path ?? await locate("Codex", stat, env, run.startupDeadline);
+      const baseEnv = managed ? { ...managed.env, ...env, CODEX_HOME: managed.cwd } : env;
       return launch((active) => codexTurn(ctx, active, {
-        env: provider ? { ...env, [provider.keyEnv]: provider.key } : env,
+        env: provider ? { ...baseEnv, [provider.keyEnv]: provider.key } : baseEnv,
         args: [...args, ...config.flatMap((entry) => ["-c", entry])],
       }, path));
     });

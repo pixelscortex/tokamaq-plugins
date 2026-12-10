@@ -3,7 +3,7 @@ import { stat } from "node:fs/promises";
 import {
   accountIdentity, compareSemver, createAgentInfo, discoverCatalog, failure, remaining,
   DISCOVERY_MS, StartFailure,
-} from "@tokamaq-plugin/support/agent-start";
+} from "./agent-start";
 import type { Info } from "plugin:ai/contracts";
 import { checkManagedConfig, managedSignInCommand } from "./managed";
 import { AppServer, isRecord } from "./rpc";
