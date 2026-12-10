@@ -38,10 +38,10 @@ function pending<T>() {
 }
 
 let id = 0;
-function mount() {
+function mount(company: SignIn["company"] = "anthropic", answer = subscription) {
   const signIn: SignIn = {
     id: `sign-in-${++id}`,
-    company: "anthropic",
+    company,
     method: "subscription",
     link: "https://claude.example/authorize?state=test",
     startedAt: Date.now(),
@@ -55,8 +55,8 @@ function mount() {
     publish();
   };
   const finish = vi.fn(async (_args: JsonValue) => {
-    update({ signIns: [], subscriptions: [subscription] });
-    return subscription as unknown as JsonValue;
+    update({ signIns: [], subscriptions: [answer] });
+    return answer as unknown as JsonValue;
   });
   const cancel = vi.fn(async (_args: JsonValue) => {
     update({ signIns: [], subscriptions: [] });
@@ -245,4 +245,23 @@ test("a newer sign-in replaces the previous listener on its company's port", asy
   expect(desktop.listenForSignInReturn).toHaveBeenLastCalledWith(
     expect.objectContaining({ expectedState: "new" }),
   );
+});
+
+test("Google starts with the paste instructions and shows setup when no project is ready", async () => {
+  vi.mocked(desktop.listenForSignInReturn).mockReturnValue(pending<Return>().promise);
+  const reason = "Setting up the Google project…";
+  const { finish, signIn } = mount("google", { ...subscription, company: "google", reason });
+  const user = userEvent.setup({ document });
+  await user.click(await screen.findByRole("button", { name: "Continue" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Sign in to Antigravity" }));
+  expect(dialog.getByText(/Copy its whole address and paste it here/)).toBeTruthy();
+  expect(desktop.listenForSignInReturn).not.toHaveBeenCalled();
+  const pasted = "http://localhost:51121/oauth-callback?code=synthetic&state=test";
+  const input = dialog.getByRole("textbox", { name: "Address the sign-in ended on" });
+  await user.clear(input);
+  await user.type(input, pasted);
+  await user.click(dialog.getByRole("button", { name: "Continue" }));
+  expect(finish).toHaveBeenCalledWith({ id: signIn.id, pasted });
+  expect(await screen.findByRole("dialog", { name: reason })).toBeTruthy();
+  expect(screen.getByText(/Use Check again/)).toBeTruthy();
 });

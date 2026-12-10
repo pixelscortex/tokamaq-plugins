@@ -48,21 +48,28 @@ export const read = internalQuery({
       .withIndex("by_account", (q) => q.eq("account", args.account))
       .first();
     if (!row || row.owner !== args.owner) return null;
-    const workspace = (await ctx.db.get(args.account))?.workspace;
-    return { ...row, ...(workspace !== undefined && { workspace }) };
+    const account = await ctx.db.get(args.account);
+    const workspace = account?.workspace;
+    // Antigravity's proxy picks the model id that names the thinking level from these.
+    const models = account?.models?.map(({ id }) => id);
+    return { ...row, ...(workspace !== undefined && { workspace }), ...(models && { models }) };
   },
 });
 
-/** Expire this login and let the 401 trigger a renewal even during a previous backoff. */
+/** A 401 permits renewal; an explicit provider denial requires action by the owner. */
 export const rejectAccess = internalMutation({
-  args: { owner, account, access: v.string(), expiresAt: v.number() },
+  args: { owner, account, access: v.string(), expiresAt: v.number(), denial: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const row = await ctx.db
       .query("logins")
       .withIndex("by_account", (q) => q.eq("account", args.account))
       .first();
     // Another request may already have expired or rotated this login.
-    if (row?.owner === args.owner && row.access === args.access && row.expiresAt === args.expiresAt)
+    if (!row || row.owner !== args.owner || row.access !== args.access || row.expiresAt !== args.expiresAt) return;
+    if (args.denial) {
+      await ctx.db.delete(row._id);
+      await ctx.db.patch(args.account, { status: "signed-out", reason: args.denial });
+    } else
       await ctx.db.patch(row._id, { expiresAt: 0, retryAt: 0 });
   },
 });
@@ -194,9 +201,12 @@ export const later = internalMutation({
  * `workspace` is the id every request of this login must name, when the
  * company has one (ChatGPT's `chatgpt-account-id` header); absent for Claude.
  */
-type Fresh = { access: string; expiresAt: number; renewed: boolean; workspace?: string } | null;
-type Stored = { access: string; expiresAt: number; workspace?: string };
-const workspace = (login: Stored) => (login.workspace !== undefined ? { workspace: login.workspace } : {});
+type Fresh = { access: string; expiresAt: number; renewed: boolean; workspace?: string; models?: string[] } | null;
+type Stored = { access: string; expiresAt: number; workspace?: string; models?: string[] };
+const workspace = (login: Stored) => ({
+  ...(login.workspace !== undefined && { workspace: login.workspace }),
+  ...(login.models !== undefined && { models: login.models }),
+});
 const usable = (login: Stored | null, margin = 0): Fresh =>
   login && login.expiresAt > Date.now() + margin
     ? { access: login.access, expiresAt: login.expiresAt, renewed: false, ...workspace(login) }

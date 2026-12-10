@@ -77,8 +77,8 @@ export function SubscriptionCard(props: {
         </Match>
         <Match when={subscription().status === "ok"}>
           <div class="flex h-4 items-center gap-2">
-            <Icon path={icons.done} size={12} class="text-ink-3" />
-            <span class="text-label text-ink-2">OK</span>
+            <Icon path={subscription().reason ? icons.running : icons.done} size={12} class="text-ink-3" />
+            <span class="text-label text-ink-2">{subscription().reason ?? "OK"}</span>
           </div>
         </Match>
       </Choose>

@@ -25,8 +25,21 @@ async function findAgy(): Promise<string | undefined> {
   return undefined;
 }
 
-async function runProbe(ctx: CallerActionContext, executable: string, args: string[], timeoutMs = PROBE_MS) {
-  const child = ctx.proc([executable, ...args]);
+/** A profile turn's launch settings (agent-proxy's address and key, `--settings`) apply to the probe too. */
+function launchEnv(settings: ai.LaunchSettings | undefined) {
+  return settings?.env && Object.keys(settings.env).length
+    ? { env: { ...process.env, ...settings.env } as Record<string, string> }
+    : {};
+}
+
+async function runProbe(
+  ctx: CallerActionContext,
+  executable: string,
+  args: string[],
+  timeoutMs = PROBE_MS,
+  settings?: ai.LaunchSettings,
+) {
+  const child = ctx.proc([executable, ...(settings?.args ?? []), ...args], launchEnv(settings));
   child.closeInput();
   const out: string[] = [];
   const err: string[] = [];
@@ -63,7 +76,7 @@ const info = action({
 
     const deadline = opts.setupDeadline ?? opts.startupDeadline;
     const budget = deadline ? Math.max(1_000, Math.min(PROBE_MS, deadline - Date.now())) : PROBE_MS;
-    const result = await runProbe(ctx, executable, ["models"], budget);
+    const result = await runProbe(ctx, executable, ["models"], budget, opts.launchSettings);
     if (!result) {
       return {
         ...UNAVAILABLE,
@@ -101,10 +114,7 @@ const start = action({
     if (!executable) throw new Error("Antigravity CLI (agy) is not installed.");
 
     const args = launchArgs(run, run.sessionId);
-    const child = ctx.proc([executable, ...args], {
-      cwd: run.folder,
-      ...(run.launchSettings?.env ? { env: { ...process.env, ...run.launchSettings.env } as Record<string, string> } : {}),
-    });
+    const child = ctx.proc([executable, ...args], { cwd: run.folder, ...launchEnv(run.launchSettings) });
     child.closeInput();
 
     let stopped = false;

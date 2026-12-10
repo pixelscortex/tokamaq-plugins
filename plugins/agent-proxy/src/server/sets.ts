@@ -84,7 +84,7 @@ export const turnKey = pluginOnly(
         ...(lease !== undefined && { lease }),
       });
       if (!saved) return notFound("set");
-      const suffix = company === "openai" ? "/openai" : "";
+      const suffix = company === "anthropic" ? "" : `/${company}`;
       return { address: new URL(`/plugins/agent-proxy/${saved}${suffix}`, origin).href, key };
     },
   }),
@@ -189,8 +189,9 @@ export const candidates = internalQuery({
       args.company,
       now,
       snapshot !== undefined,
+      key.pinnedAccount,
     );
-    return { ok: true as const, owner: key.owner, touch: needsTouch(key, now), ...availability };
+    return { ok: true as const, owner: key.owner, touch: needsTouch(key, now) || (args.company === "google" && !key.pinnedAccount), ...availability };
   },
 });
 
@@ -200,11 +201,16 @@ function needsTouch(key: { lastAcceptedAt?: number }, now: number) {
 }
 
 export const touch = internalMutation({
-  args: keyArgs,
+  args: { ...keyArgs, account: v.optional(v.id("accounts")) },
   handler: async (ctx, args) => {
     const now = Date.now();
     const result = await validKey(ctx, args, now);
     if (!result.key) return result.error;
+    // Concurrent first requests must agree before either sends conversation data.
+    if (args.account && result.key.pinnedAccount !== args.account) {
+      if (result.key.pinnedAccount) return "This turn is bound to another account.";
+      await ctx.db.patch(result.key._id, { pinnedAccount: args.account });
+    }
     if (needsTouch(result.key, now)) await ctx.db.patch(result.key._id, { lastAcceptedAt: now });
     return null;
   },
@@ -217,6 +223,7 @@ async function eligibleAccounts(
   company: Company,
   now: number,
   snapshot: boolean,
+  pinnedAccount?: Id<"accounts">,
 ) {
   const accounts = [];
   let earliestReset = 0;
@@ -234,7 +241,8 @@ async function eligibleAccounts(
       .withIndex("by_subscription", (q) => q.eq("subscription", id))
       .collect();
     for (const account of members) {
-      if (account.owner !== owner || account.status !== "ok" || (company === "openai" && !account.workspace))
+      if (pinnedAccount && account._id !== pinnedAccount) continue;
+      if (account.owner !== owner || account.status !== "ok" || (company !== "anthropic" && !account.workspace))
         continue;
       const until = account.limitedUntil ?? 0;
       if (until <= now) accounts.push({ id: account._id, subscription: id });

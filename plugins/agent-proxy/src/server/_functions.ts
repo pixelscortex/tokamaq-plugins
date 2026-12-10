@@ -7,6 +7,7 @@ import {
   type ModelFromSchema,
 } from "@tokamaq/sdk";
 import type { Company } from "./addresses";
+import { companies } from "./companies";
 import schema from "./schema";
 
 export const { query, mutation, action, internalQuery, internalMutation, internalAction } =
@@ -67,7 +68,7 @@ export interface SubscriptionView {
    * offers "Sign in". A mix shows on each account's own `status`.
    */
   readonly status: "ok" | "signed-out";
-  /** Why the subscription is signed out: the first signed-out account's reason. */
+  /** The setup message when no signed-in account is ready, or the first signed-out account's reason. */
   readonly reason?: string;
   /** Oldest first. `id` is the account row's, for signing that one account out. */
   readonly accounts: readonly {
@@ -119,7 +120,9 @@ export function viewOf(
   accounts: readonly Doc<Model, "accounts">[],
 ): SubscriptionView {
   const signedIn = accounts.some((account) => account.status === "ok");
-  const out = signedIn ? undefined : accounts.find((account) => account.status === "signed-out");
+  const setup = companies[subscription.company].workspaceSetup;
+  const ready = accounts.some((account) => account.status === "ok" && (!setup || account.workspace));
+  const reason = signedIn ? (ready ? undefined : setup) : accounts.find((account) => account.status === "signed-out")?.reason;
   return {
     id: subscription._id,
     company: subscription.company,
@@ -128,16 +131,19 @@ export function viewOf(
     plan: subscription.plan,
     enabled: subscription.enabled,
     status: signedIn ? "ok" : "signed-out",
-    ...(out?.reason !== undefined && { reason: out.reason }),
+    ...(reason !== undefined && { reason }),
     accounts: [...accounts]
       .sort((a, b) => a._creationTime - b._creationTime)
-      .map(({ _id, email, organization, status, reason }) => ({
-        id: _id,
-        ...(email !== undefined && { email }),
-        ...(organization !== undefined && { organization }),
-        status,
-        ...(status === "signed-out" && reason !== undefined && { reason }),
-      })),
+      .map(({ _id, email, organization, status, reason, workspace }) => {
+        const message = status === "signed-out" ? reason : workspace ? undefined : setup;
+        return {
+          id: _id,
+          ...(email !== undefined && { email }),
+          ...(organization !== undefined && { organization }),
+          status,
+          ...(message !== undefined && { reason: message }),
+        };
+      }),
     models: subscription.models,
     ...(subscription.lastUsedAt !== undefined && { lastUsedAt: subscription.lastUsedAt }),
     createdAt: subscription.createdAt,

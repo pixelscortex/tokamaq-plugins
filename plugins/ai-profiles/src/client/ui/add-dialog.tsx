@@ -409,7 +409,7 @@ function ConnectedStep(props: {
   }
   return (
     <>
-      <Header step="connected">Connected</Header>
+      <Header step="connected">{props.subscription.reason ?? "Connected"}</Header>
       <div class="flex items-center gap-3 rounded-md p-4 surface-tray">
         <CompanyMark company={props.subscription.company} size={24} />
         <div class="flex min-w-0 flex-1 flex-col">
@@ -418,8 +418,11 @@ function ConnectedStep(props: {
             <span class="truncate text-data text-ink-2">{email()}</span>
           </Show>
         </div>
-        <Icon path={icons.done} class="text-ink-3" />
+        <Icon path={props.subscription.reason ? icons.running : icons.done} class="text-ink-3" />
       </div>
+      <Show when={props.subscription.reason}>
+        <p class="m-0 text-label text-ink-2">Use Check again on the subscription card to retry setup.</p>
+      </Show>
       <div class="flex flex-col gap-2">
         <span class="text-data text-ink-3">{countOf(props.subscription.models.length, "model")} found</span>
         <ul aria-label="Models" class="m-0 flex list-none flex-wrap gap-2 p-0">

@@ -58,3 +58,12 @@ test("parseModelsOutput extracts listed models and falls back to defaults when e
   ]);
   expect(parseModelsOutput("")).toEqual(DEFAULT_MODELS.map((m) => ({ ...m, efforts: [...m.efforts] })));
 });
+
+test("agy's listed TSV variants are fixed and launch without an effort flag", () => {
+  expect(parseModelsOutput("gemini-4-neon-low\tGemini 4 Neon (Low)")).toEqual([
+    { id: "gemini-4-neon-low", name: "Gemini 4 Neon (Low)", efforts: [] },
+  ]);
+  const run = { access: "full", model: "gemini-4-neon-low", prompt: "hi", history: [], mode: undefined, launchSettings: undefined } as const;
+  expect(launchArgs({ ...run, effort: "high" })).not.toContain("--effort");
+  expect(launchArgs({ ...run, model: "gemini-4-neon", effort: "high" })).toContain("--effort");
+});
