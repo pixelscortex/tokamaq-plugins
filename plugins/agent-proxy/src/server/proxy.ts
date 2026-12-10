@@ -2,6 +2,7 @@ import { httpAction, type HttpActionContext, type Id } from "@tokamaq/sdk";
 import type {} from "@tokamaq/sdk/web";
 import { internal } from "./_generated/internal";
 import { companyAddresses, type Company } from "./addresses";
+import { googleLimitDelay, unwrapJson, unwrapStream, upstreamHeaders, upstreamModel, wrapRequest } from "./antigravity-wire";
 import { OAUTH_BETA } from "./claude";
 import { retryAfter } from "./company";
 import { turnKeyHash } from "./sets";
@@ -10,7 +11,8 @@ const error = (status: number, type: string, message: string, headers?: HeadersI
   Response.json({ type: "error", error: { type, message } }, { status, headers });
 
 function requestKey(headers: Headers) {
-  const apiKey = headers.get("x-api-key");
+  // agy, speaking the Gemini API, sends its key as `x-goog-api-key`.
+  const apiKey = headers.get("x-api-key") ?? headers.get("x-goog-api-key");
   const auth = headers.get("authorization");
   const bearer = auth?.match(/^Bearer ([A-Za-z0-9_-]+)$/i)?.[1];
   if (auth !== null && (!bearer || (apiKey !== null && apiKey !== bearer))) return null;
@@ -65,6 +67,11 @@ function openaiLimitHeaders(headers: Headers, now: number) {
 
 async function accountLimit(response: Response, company: Company): Promise<number> {
   const now = Date.now();
+  if (company === "google") {
+    if (response.status !== 429) return 0;
+    const wait = (await googleLimitDelay(response)) ?? retryAfter(response);
+    return now + (wait !== undefined && Number.isFinite(wait) ? Math.max(1000, wait) : 60_000);
+  }
   let rejected = response.status === 429;
   let reset = 0;
   for (const prefix of company === "openai"
@@ -155,6 +162,9 @@ function openaiHeaders(incoming: Headers, access: string, workspace: string) {
 
 function provider(method: string, path: string | undefined) {
   if (!path) return;
+  const gemini = method === "POST" && /^google\/v1(?:beta)?\/models\/([\w.-]+):(streamGenerateContent|generateContent)$/.exec(path);
+  if (gemini)
+    return { company: "google", name: "Antigravity", model: gemini[1]!, stream: gemini[2] === "streamGenerateContent" } as const;
   if (method === "POST" && path === "openai/responses")
     return { company: "openai", name: "ChatGPT", upstream: "/codex/responses" } as const;
   if (allowsClaude(method, path)) return { company: "anthropic", name: "Claude" } as const;
@@ -168,6 +178,13 @@ function allowsClaude(method: string, path: string) {
 function targetUrl(base: string, remainder: string, requestUrl: string) {
   const query = requestUrl.indexOf("?");
   return base.replace(/\/$/, "") + remainder + (query === -1 ? "" : requestUrl.slice(query));
+}
+
+/** The upstream id for agy's model and the thinking level it asked for. */
+function googleModel(gemini: Record<string, unknown>, model: string, known: readonly string[] | undefined) {
+  const config = gemini.generationConfig as { thinkingConfig?: { thinkingLevel?: unknown } } | undefined;
+  const level = config?.thinkingConfig?.thinkingLevel;
+  return upstreamModel(model, typeof level === "string" ? level : undefined, known);
 }
 
 type Candidate = { id: Id<"accounts">; subscription: Id<"subscriptions"> };
@@ -213,6 +230,7 @@ export const proxy = httpAction({
     const endpoint = provider(request.method, ctx.params["*"]);
     if (!endpoint) return error(404, "not_found_error", "API endpoint not found.");
     const { company, name } = endpoint;
+    const google = endpoint.company === "google" ? endpoint : undefined;
     const hash = requestKey(request.headers);
     if (!hash) return error(401, "authentication_error", "Missing or invalid turn key.");
 
@@ -226,17 +244,36 @@ export const proxy = httpAction({
       const addresses = await companyAddresses(ctx);
       // Match decoded segments, but keep the original Claude path spelling on the wire.
       const path =
-        endpoint.company === "openai" ? endpoint.upstream : ctx.path.slice(ctx.path.indexOf("/", 1));
-      const url = targetUrl(addresses[company].api, path, request.url);
+        endpoint.company === "openai"
+          ? endpoint.upstream
+          : endpoint.company === "google"
+            ? endpoint.stream
+              ? "/v1internal:streamGenerateContent?alt=sse"
+              : "/v1internal:generateContent"
+            : ctx.path.slice(ctx.path.indexOf("/", 1));
+      const url =
+        endpoint.company === "google"
+          ? addresses.google.api.replace(/\/$/, "") + path
+          : targetUrl(addresses[company].api, path, request.url);
       // The server buffers and bounds HTTP action uploads. Keep those bytes for one retry.
       const body = request.body ? await request.arrayBuffer() : undefined;
+      let gemini: Record<string, unknown> | undefined;
+      if (endpoint.company === "google") {
+        try {
+          const parsed: unknown = JSON.parse(new TextDecoder().decode(body ?? new ArrayBuffer(0)));
+          if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new TypeError();
+          gemini = parsed as Record<string, unknown>;
+        } catch {
+          return error(400, "invalid_request_error", "The request body is not a Gemini request.");
+        }
+      }
       const lookup = (candidate: Candidate) => ({ owner, account: candidate.id });
 
       async function send(
         candidate: Candidate,
-        { access, expiresAt, workspace }: Credential & { workspace?: string },
+        { access, expiresAt, workspace, models }: Credential & { workspace?: string; models?: string[] },
       ) {
-        if (company === "openai" && !workspace) return null;
+        if (company !== "anthropic" && !workspace) return null;
         // Recheck after renewal: the turn or the account may have changed meanwhile.
         const current = await candidates();
         if (!current.ok) return { error: error(401, "authentication_error", current.error) };
@@ -250,10 +287,15 @@ export const proxy = httpAction({
         response = await fetch(url, {
           method: request.method,
           headers:
-            workspace && company === "openai"
-              ? openaiHeaders(request.headers, access, workspace)
-              : claudeHeaders(request.headers, access),
-          body,
+            google
+              ? upstreamHeaders(access, google.stream)
+              : workspace && company === "openai"
+                ? openaiHeaders(request.headers, access, workspace)
+                : claudeHeaders(request.headers, access),
+          body:
+            google && gemini && workspace
+              ? JSON.stringify(wrapRequest(gemini, googleModel(gemini, google.model, models), workspace))
+              : body,
           redirect: "manual",
           signal: request.signal,
         });
@@ -300,8 +342,13 @@ export const proxy = httpAction({
         return current.ok ? unavailable(current, name) : error(401, "authentication_error", current.error);
       }
       if (first.error) return first.error;
-      if (first.upstream.status !== 401) return forward(first.upstream);
-      return forward(await recover(first.candidate, first.login, first.upstream));
+      const done = first.upstream.status !== 401 ? first.upstream : await recover(first.candidate, first.login, first.upstream);
+      if (endpoint.company !== "google" || !done.ok || !done.body) return forward(done);
+      // Antigravity wraps each answer in `{ response }`; agy reads the Gemini API's own shape.
+      if (!endpoint.stream) return forward(await unwrapJson(done));
+      const headers = new Headers(done.headers);
+      headers.delete("content-length");
+      return forward(new Response(unwrapStream(done.body), { status: done.status, headers }));
     } catch {
       await discard(response)?.catch(() => {});
       // Fetch and host errors may carry request details. Never surface those.

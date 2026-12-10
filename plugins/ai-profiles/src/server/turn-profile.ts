@@ -8,9 +8,17 @@ import { syncSubscription } from "./profiles";
 import schema from "./schema";
 
 const hook = createHook(schema);
-const companyOf = { claude: "anthropic", codex: "openai" } as const;
+const companyOf = { claude: "anthropic", codex: "openai", antigravity: "google" } as const;
 const profileAgent = (id: string | undefined): id is keyof typeof companyOf =>
-  id === "claude" || id === "codex";
+  id === "claude" || id === "codex" || id === "antigravity";
+
+/**
+ * `agy` talks the Gemini API to agent-proxy instead of signing in to Google on
+ * this computer: `modelProvider: "gemini"` with the turn key as its API key.
+ */
+const AGY_SETTINGS = JSON.stringify({ modelProvider: "gemini" });
+/** agy picks a thinking level per model; a profile model offers these. */
+const AGY_EFFORTS = ["low", "medium", "high"];
 
 const CODEX_TURN_KEY = "CODEX_TOKAMAQ_TURN_KEY";
 
@@ -33,7 +41,9 @@ export const narrowAgents = hook(ai.listAgents, {
       if (!profileAgent(agent.id)) return [agent];
       const models = selected.agents[agent.id];
       if (!models) return [];
-      return [{ ...agent, info: profileInfo(agent.info, models) }];
+      const info = profileInfo(agent.info, models);
+      if (agent.id !== "antigravity") return [{ ...agent, info }];
+      return [{ ...agent, info: { ...info, models: info.models.map((model) => ({ ...model, efforts: model.efforts.length ? model.efforts : AGY_EFFORTS })) } }];
     });
   },
 });
@@ -79,6 +89,15 @@ export const launchProfile = hook(ai.turn.points.launch, {
             ? "The server has no address for profile turns."
             : "Could not start the turn through this profile.";
         return { ...launch, blocked };
+      }
+      if (agentId === "antigravity") {
+        return {
+          ...launch,
+          identity: selected.id,
+          args: [...launch.args, "--settings", AGY_SETTINGS],
+          secretEnv: [...(launch.secretEnv ?? []), "GEMINI_API_KEY"],
+          env: { ...launch.env, GOOGLE_GEMINI_BASE_URL: reply.address, GEMINI_API_KEY: reply.key },
+        };
       }
       if (agentId === "codex") {
         return {

@@ -277,7 +277,7 @@ export const Profiles = view({ route: "/", title: "Profiles", icon: profilesIcon
         </div>
         <Show when={listed.data() && !subscriptions().length && !signIns().length}>
           <p class="m-0 text-row text-ink-3">
-            No subscriptions yet. Add one to sign in to Claude or ChatGPT once for every thread.
+            No subscriptions yet. Add one to sign in to Claude, ChatGPT or Antigravity once for every thread.
           </p>
         </Show>
       </section>

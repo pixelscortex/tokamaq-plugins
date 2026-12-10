@@ -57,7 +57,7 @@ export const selection = query({
     return {
       id: row._id as string,
       code: row.code,
-      agents: { claude: offering("anthropic"), codex: offering("openai") },
+      agents: { claude: offering("anthropic"), codex: offering("openai"), antigravity: offering("google") },
     };
   },
 });

@@ -84,7 +84,7 @@ export const turnKey = pluginOnly(
         ...(lease !== undefined && { lease }),
       });
       if (!saved) return notFound("set");
-      const suffix = company === "openai" ? "/openai" : "";
+      const suffix = company === "anthropic" ? "" : `/${company}`;
       return { address: new URL(`/plugins/agent-proxy/${saved}${suffix}`, origin).href, key };
     },
   }),
@@ -234,7 +234,7 @@ async function eligibleAccounts(
       .withIndex("by_subscription", (q) => q.eq("subscription", id))
       .collect();
     for (const account of members) {
-      if (account.owner !== owner || account.status !== "ok" || (company === "openai" && !account.workspace))
+      if (account.owner !== owner || account.status !== "ok" || (company !== "anthropic" && !account.workspace))
         continue;
       const until = account.limitedUntil ?? 0;
       if (until <= now) accounts.push({ id: account._id, subscription: id });

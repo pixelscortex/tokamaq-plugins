@@ -31,7 +31,7 @@ type P13 = Extract<NonNullable<{ step: keyof typeof STEPS; mark?: import("../lib
 type P14 = Extract<NonNullable<P13 & { readonly $row: { readonly item: number; readonly index: () => number } }>, object>;
 type P15 = Extract<NonNullable<{ message: string | undefined }>, object>;
 type P16 = Extract<NonNullable<{ onPick: (company: import("../lib/api").Company) => void }>, object>;
-type P17 = Extract<NonNullable<P16 & { readonly $row: { readonly item: "anthropic" | "openai"; readonly index: () => number } }>, object>;
+type P17 = Extract<NonNullable<P16 & { readonly $row: { readonly item: "anthropic" | "openai" | "google"; readonly index: () => number } }>, object>;
 type P18 = Extract<NonNullable<{
   company: import("../lib/api").Company;
   start: () => Promise<unknown>;

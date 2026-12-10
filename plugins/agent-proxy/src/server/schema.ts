@@ -1,7 +1,7 @@
 import { defineSchema, defineTable, v } from "@tokamaq/sdk";
 
 /** The companies a subscription can be with; `companies.ts` holds each one's sign-in. */
-export const company = v.union(v.literal("anthropic"), v.literal("openai"));
+export const company = v.union(v.literal("anthropic"), v.literal("openai"), v.literal("google"));
 
 /**
  * Every row carries `owner`, the member who added it: a subscription is one

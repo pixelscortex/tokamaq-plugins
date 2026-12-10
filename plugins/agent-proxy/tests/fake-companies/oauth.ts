@@ -1,5 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { Company } from "../../src/server/addresses";
+import type { Company as AnyCompany } from "../../src/server/addresses";
+
+/** The fake signs in to Claude and ChatGPT only. */
+type Company = Exclude<AnyCompany, "google">;
 
 export const oauth = {
   anthropic: {
