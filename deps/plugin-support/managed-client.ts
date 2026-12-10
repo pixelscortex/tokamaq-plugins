@@ -39,12 +39,17 @@ export function managedEnvironment(
 type Files = Pick<typeof import("node:fs/promises"),
   "chmod" | "lstat" | "mkdir" | "open" | "readFile" | "rename" | "rmdir" | "stat" | "unlink" | "writeFile">;
 
-export type PinnedRelease = {
-  readonly version: string;
+export type PinnedAsset = {
   readonly sha256: string;
   readonly address: string;
   /** Archive member inside a .tar.gz download; omit when the asset is a standalone executable. */
   readonly entry?: string;
+};
+
+export type PinnedRelease = PinnedAsset & {
+  readonly version: string;
+  /** Sibling executables unpacked into the same version directory alongside the main CLI. */
+  readonly companions?: Readonly<Record<string, PinnedAsset>>;
 };
 
 export type ManagedClientOptions = {
@@ -160,7 +165,7 @@ export function managedClient(
 
   async function downloadPinned(
     ctx: CallerActionContext,
-    release: PinnedRelease,
+    release: PinnedAsset,
     versionDir: string,
     target: string,
     started: number,
@@ -284,6 +289,35 @@ export function managedClient(
     }
   }
 
+  function releaseTargets(versionDir: string, release: PinnedRelease): [string, PinnedAsset][] {
+    return [
+      [join(versionDir, cli), release],
+      ...Object.entries(release.companions ?? {}).map(([bin, asset]): [string, PinnedAsset] => [join(versionDir, bin), asset]),
+    ];
+  }
+
+  async function ensureAsset(
+    ctx: CallerActionContext,
+    asset: PinnedAsset,
+    versionDir: string,
+    target: string,
+    started: number,
+    deadline?: number,
+  ): Promise<string> {
+    if (await isExecutable(target)) return target;
+
+    let task = downloads.get(target);
+    if (!task) {
+      task = downloadPinned(ctx, asset, versionDir, target, started).finally(() => downloads.delete(target));
+      void task.catch(() => {});
+      downloads.set(target, task);
+    }
+    if (deadline === undefined) return task;
+    const result = await within(task, Math.max(0, deadline - Date.now()));
+    if (result === TIMED_OUT) throw failure(name, target, "find program", started, "SlowToStart");
+    return result;
+  }
+
   async function ensurePinned(ctx: CallerActionContext, deadline?: number): Promise<string> {
     const started = Date.now();
     const release = pinned![`${platform}-${arch}`];
@@ -292,19 +326,11 @@ export function managedClient(
         `Managed ${name} is not available for ${platform} (${arch})`, false);
     }
     const versionDir = join(dataFolder(), "managed", "bin", cli, release.version);
-    const target = join(versionDir, cli);
-    if (await isExecutable(target)) return target;
-
-    let task = downloads.get(target);
-    if (!task) {
-      task = downloadPinned(ctx, release, versionDir, target, started).finally(() => downloads.delete(target));
-      void task.catch(() => {});
-      downloads.set(target, task);
+    const targets = releaseTargets(versionDir, release);
+    for (const [target, asset] of targets) {
+      await ensureAsset(ctx, asset, versionDir, target, started, deadline);
     }
-    if (deadline === undefined) return task;
-    const result = await within(task, Math.max(0, deadline - Date.now()));
-    if (result === TIMED_OUT) throw failure(name, target, "find program", started, "SlowToStart");
-    return result;
+    return targets[0][0];
   }
 
   async function prepare(ctx: CallerActionContext, deadline?: number) {
@@ -331,7 +357,11 @@ export function managedClient(
     if (!pinned || !process.env.TOKAMAQ_APP_DATA_DIR || platform === "win32") return false;
     const release = pinned[`${platform}-${arch}`];
     if (!release) return false;
-    return !(await isExecutable(join(dataFolder(), "managed", "bin", cli, release.version, cli)));
+    const versionDir = join(dataFolder(), "managed", "bin", cli, release.version);
+    for (const [target] of releaseTargets(versionDir, release)) {
+      if (!(await isExecutable(target))) return true;
+    }
+    return false;
   }
 
   return { choice, setChoice, prepare, home, needsDownload };

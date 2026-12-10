@@ -221,6 +221,50 @@ test.skipIf(process.platform === "win32")("pinned client downloads, verifies SHA
   }
 });
 
+test.skipIf(process.platform === "win32")("pinned client fetches missing companion binaries alongside an existing cached binary", async () => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), "managed-companion-"));
+  const previous = process.env.TOKAMAQ_APP_DATA_DIR;
+  process.env.TOKAMAQ_APP_DATA_DIR = root;
+  const mainBytes = new TextEncoder().encode("main-bin\n");
+  const helperBytes = new TextEncoder().encode("helper-bin\n");
+  const digest = (bytes: Uint8Array) => crypto.createHash("sha256").update(bytes).digest("hex");
+  const key = `${process.platform}-${process.arch}`;
+  const fetched: string[] = [];
+  const release: PinnedRelease = {
+    version: "0.175.0",
+    sha256: digest(mainBytes),
+    address: "https://downloads.example/codex",
+    companions: {
+      "codex-code-mode-host": {
+        sha256: digest(helperBytes),
+        address: "https://downloads.example/codex-code-mode-host",
+      },
+    },
+  };
+  const client = managedClient("codex", fs, path, crypto, process.platform, {
+    pinned: { [key]: release },
+    fetch: (async (url: string | URL | Request) => {
+      fetched.push(String(url));
+      return new Response(String(url).endsWith("host") ? helperBytes : mainBytes, { status: 200 });
+    }) as typeof fetch,
+  });
+
+  try {
+    const versionDir = path.join(root, "managed", "bin", "codex", "0.175.0");
+    await fs.mkdir(versionDir, { recursive: true, mode: 0o700 });
+    await fs.writeFile(path.join(versionDir, "codex"), mainBytes, { mode: 0o755 });
+    expect(await client.needsDownload()).toBe(true);
+    const result = await client.prepare(caller("alice"));
+    expect(result.path).toBe(path.join(versionDir, "codex"));
+    expect(fetched).toEqual(["https://downloads.example/codex-code-mode-host"]);
+    expect(await client.needsDownload()).toBe(false);
+    expect(await fs.readFile(path.join(versionDir, "codex-code-mode-host"), "utf8")).toBe("helper-bin\n");
+  } finally {
+    restore("TOKAMAQ_APP_DATA_DIR", previous);
+    await emptyDir(root);
+  }
+});
+
 test.skipIf(process.platform === "win32")("pinned client deletes temp file on wrong digest and never falls back to PATH", async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), "managed-digest-"));
   const pathDir = path.join(root, "on-path");

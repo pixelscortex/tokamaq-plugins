@@ -43,14 +43,6 @@ export async function codexTurn(
     if (controls.stopped()) return { stopped: true };
     const sessionId = thread.thread.id;
     openedSession = sessionId;
-    if (launch?.cwd && run.mcp) {
-      const inventory = await app.call<{ data: { name: string; toolsError?: string | null }[]; nextCursor: string | null }>(
-        "mcpServerStatus/list", { threadId: sessionId, detail: "toolsAndAuthOnly", limit: 2 },
-      );
-      if (inventory.nextCursor || inventory.data.length !== 1 || inventory.data[0]?.name !== "tokamaq")
-        throw new Error("Managed Codex requires an MCP catalogue containing only Tokamaq.");
-      if (inventory.data[0].toolsError) throw new Error("Managed Codex could not load Tokamaq's MCP tools.");
-    }
     // Injected history can be buffered in the session file. A failed
     // handshake with no recorded work only needs a stop.
     mustFlushSession = !resumed && run.history.length > 0;

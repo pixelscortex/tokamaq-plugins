@@ -54,8 +54,8 @@ path. "My own setup" still uses the person's installed `codex`.
 
 Managed Codex fetches its own pinned copy of the Codex CLI from OpenAI's
 GitHub releases (`openai/codex`) and never falls back to a `codex` on `PATH`.
-The binary is kept at `<app data>/managed/bin/codex/<version>/codex`, shared
-by all members on the device. When that file is missing, general agent discovery
+The binary and its companion `codex-code-mode-host` are kept at
+`<app data>/managed/bin/codex/<version>/`, shared by all members on the device. When that file is missing, general agent discovery
 returns a selectable Codex row immediately without downloading so other agents
 are not blocked; the download starts when the person signs in to or targets
 managed Codex. The first time managed Codex is prepared and
@@ -90,8 +90,10 @@ applies. Managed Codex pins OpenAI's ChatGPT endpoint. If enterprise policy
 conflicts with managed isolation, discovery or the turn
 reports the conflict and tells the person what to check.
 
-Tokamaq's MCP server is the only registration on managed turns with MCP.
-When the MCP plugin is absent there are no registrations. The CLI's shell
+Tokamaq registers its own MCP server on managed turns with MCP; when the MCP
+plugin is absent Tokamaq registers none. A repository's own `.codex/config.toml`
+MCP servers are allowed because Codex loads them on `thread/start`, while the
+person's own `~/.codex` registrations stay isolated. The CLI's shell
 runs non-login commands with the Runner user's real `HOME` and the allowed
 `PATH`, `SHELL` and `SSH_AUTH_SOCK` when present. On Unix, `ZDOTDIR` points
 to the managed OS home so non-login zsh skips the person's `.zshenv`. The shell

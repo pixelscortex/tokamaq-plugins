@@ -15,24 +15,52 @@ export const PINNED_CODEX: Readonly<Record<string, PinnedRelease>> = {
     sha256: "256570f8e2078e860bf28b03edd0f4494f30423a7ac87dfd6c4ea1263b263c3d",
     address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-aarch64-apple-darwin.tar.gz",
     entry: "codex-aarch64-apple-darwin",
+    companions: {
+      "codex-code-mode-host": {
+        sha256: "1d2b513a71cfa7715684fd3902c973eb098d7088c42068149c54f017daae5453",
+        address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-code-mode-host-aarch64-apple-darwin.tar.gz",
+        entry: "codex-code-mode-host-aarch64-apple-darwin",
+      },
+    },
   },
   "darwin-x64": {
     version: "0.175.0",
     sha256: "35674209c472b04fb458ca4d02f46652b29de25d537cd7eea3cf21b8031e3356",
     address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-x86_64-apple-darwin.tar.gz",
     entry: "codex-x86_64-apple-darwin",
+    companions: {
+      "codex-code-mode-host": {
+        sha256: "01edd20fb594117b548273a90fe1bd24e1b9e04ae4223890eba110ab3fd40f74",
+        address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-code-mode-host-x86_64-apple-darwin.tar.gz",
+        entry: "codex-code-mode-host-x86_64-apple-darwin",
+      },
+    },
   },
   "linux-arm64": {
     version: "0.175.0",
     sha256: "c0a23098ae235cb4336e04fe86a19dc0ffc81bcbcc07f7c1cc5e39dc88e11bad",
     address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-aarch64-unknown-linux-musl.tar.gz",
     entry: "codex-aarch64-unknown-linux-musl",
+    companions: {
+      "codex-code-mode-host": {
+        sha256: "04f160c7fe00678cbd307dee2287d30bfd04327a25fb6be945966c4bfa091611",
+        address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-code-mode-host-aarch64-unknown-linux-musl.tar.gz",
+        entry: "codex-code-mode-host-aarch64-unknown-linux-musl",
+      },
+    },
   },
   "linux-x64": {
     version: "0.175.0",
     sha256: "9ed2110b4f0a2792faa7ee5a6bec2c56c14204470affbdef0f03c4c184299c42",
     address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-x86_64-unknown-linux-musl.tar.gz",
     entry: "codex-x86_64-unknown-linux-musl",
+    companions: {
+      "codex-code-mode-host": {
+        sha256: "be7a350db0abde72fe8a945f8939852b5ef4390dc3e12be0aaa7043f23bf2bca",
+        address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-code-mode-host-x86_64-unknown-linux-musl.tar.gz",
+        entry: "codex-code-mode-host-x86_64-unknown-linux-musl",
+      },
+    },
   },
 };
 
