@@ -1,0 +1,14 @@
+plugins/code/src/client/ui/code-sidebar.tsx
+  h_51b7a781d7f2c3 221,226-228,231,237,240,300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bf73bd518b7c3c81f72545ea49d9904ecfdd14a3",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
