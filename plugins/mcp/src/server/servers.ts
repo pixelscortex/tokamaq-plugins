@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { v } from "@tokamaq/sdk";
+import { v, type CallerActionContext } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
 import { action } from "./functions";
 import { recoverClosed } from "./recovery";
@@ -25,8 +25,16 @@ const serverInput = v.union(
 
 type Connection = "connected" | "connecting" | "not-connected" | "needs-attention" | "ready";
 
+function counts(server: Registration) {
+  const denied = new Set(server.denied);
+  const known = new Set([...Object.keys(server.grants ?? {}), ...denied]);
+  const on = server.off ? 0 : Object.keys(server.grants ?? {}).filter((name) => !denied.has(name)).length;
+  const changed = (server.changed ?? []).filter((name) => !denied.has(name)).length;
+  return { on, total: known.size, changed };
+}
+
 function visible(server: Registration) {
-  const info = { lastError: server.lastError ?? null };
+  const info = { lastError: server.lastError ?? null, off: Boolean(server.off), tools: counts(server) };
   const connection: Connection = server.type === "http" && server.auth === "oauth"
     ? server.lastError ? "needs-attention" : server.oauth?.pending && server.oauth.pending.expiresAt > Date.now()
       ? "connecting" : server.oauth?.tokens ? "connected" : "not-connected"
@@ -85,7 +93,10 @@ export const set = action({
       const old = servers[index];
       revision = old?.revision;
       if (!old && servers.length >= serverLimit) throw new Error("This device has too many registered MCP servers.");
-      const base = { name, scope: "personal" as const, revision: newToken() };
+      const base = {
+        name, scope: "personal" as const, revision: newToken(),
+        ...(old?.denied?.length && { denied: old.denied }), ...(old?.off && { off: true }),
+      };
       let updated: Registration;
       if (server.type === "http") {
         const url = checkedUrl(server.url);
@@ -120,8 +131,17 @@ export const set = action({
       return [...servers, updated];
     });
     if (revision) disconnectClients(store, name, revision);
+    await discover(ctx, name);
   },
 });
+
+// Lists a server's tools right after it is registered or switched on, so they reach agents
+// from the next turn. A server that is signed out or unreachable is listed later.
+async function discover(ctx: CallerActionContext, name: string) {
+  const server = (await registrations(ctx).list()).find((row) => row.name === name);
+  if (!server || server.off || server.type === "http" && server.auth === "oauth" && !server.oauth?.tokens) return;
+  await inspectServer(ctx, name, async () => {}).catch(() => {});
+}
 
 export const remove = action({
   on: "caller",
@@ -159,7 +179,7 @@ export const tools = action({
           ...(tool.description !== undefined && { description: toolDescription(tool.description) }),
           inputSchema: JSON.stringify(tool.inputSchema),
           fingerprint,
-          enabled: current.grants?.[tool.name] === fingerprint,
+          enabled: !current.off && !current.denied?.includes(tool.name) && current.grants?.[tool.name] === fingerprint,
           changed: current.changed?.includes(tool.name) ?? false,
         });
       }
@@ -168,51 +188,81 @@ export const tools = action({
   },
 });
 
+async function switchServer(ctx: CallerActionContext, name: string, enabled: boolean) {
+  const store = registrations(ctx);
+  const server = (await store.list()).find((row) => row.name === name);
+  if (!server) throw new Error("That server is unavailable.");
+  await editServer(store, server, (row) => enabled
+    ? { ...row, off: false, denied: [] }
+    : { ...row, off: true });
+  if (enabled) await discover(ctx, name);
+}
+
+export const setServer = action({
+  on: "caller",
+  description: "Turn every tool on a registered MCP server on or off at once.",
+  args: { name: v.string(), enabled: v.boolean() },
+  handler: (ctx, { name, enabled }) => switchServer(ctx, name, enabled),
+});
+
 const reviewedTool = v.object({ name: v.string(), fingerprint: v.string() });
 
 export const setTool = action({
   on: "caller",
-  description: "Enable or disable tools on a registered MCP server (pass reviewed [{ name, fingerprint }] from mcp__servers__tools when enabling).",
+  description: "Turn tools on a registered MCP server on or off. Tools start on. Leave out tool to switch the whole server. " +
+    "Turning a tool on also marks a changed definition as reviewed; pass reviewed [{ name, fingerprint }] from mcp__servers__tools to require the definition you saw.",
   args: {
     name: v.string(), tool: v.optional(v.string()), enabled: v.boolean(),
     reviewed: v.optional(v.array(reviewedTool)),
   },
   async handler(ctx, { name, tool, enabled, reviewed }) {
+    if (tool === undefined && !reviewed) {
+      await switchServer(ctx, name, enabled);
+      return { changed: [] as string[] };
+    }
     const store = registrations(ctx);
     if (!enabled) {
       const server = (await store.list()).find((row) => row.name === name);
-      if (server) await editServer(store, server, (row) => {
+      if (!server) throw new Error("That server is unavailable.");
+      if (tool === undefined) await switchServer(ctx, name, false);
+      else await editServer(store, server, (row) => {
         const grants = { ...row.grants };
-        if (tool !== undefined) delete grants[tool];
-        return { ...row, grants: tool === undefined ? {} : grants };
+        delete grants[tool];
+        return {
+          ...row, grants, denied: [...new Set([...(row.denied ?? []), tool])],
+          changed: (row.changed ?? []).filter((name) => name !== tool),
+        };
       });
       return { changed: [] as string[] };
     }
-    if (!reviewed?.length || reviewed.length > 200 ||
+    if (reviewed && (!reviewed.length || reviewed.length > 200 ||
         new Set(reviewed.map(({ name }) => name)).size !== reviewed.length ||
         reviewed.some(({ name, fingerprint }) => !/^[\w-]{1,64}$/.test(name) || !/^[0-9a-f]{64}$/.test(fingerprint)) ||
-        (tool !== undefined && (reviewed.length !== 1 || reviewed[0]?.name !== tool)))
+        (tool !== undefined && (reviewed.length !== 1 || reviewed[0]?.name !== tool))))
       throw new Error("Review the current tool definitions before turning them on.");
+    if (tool !== undefined && !/^[\w-]{1,64}$/.test(tool)) throw new Error("That tool is unavailable.");
     if (reserved(name, reservedNames(await ctx.functions.list()))) throw new Error("That server name is reserved.");
+    const wanted = reviewed ?? [{ name: tool!, fingerprint: undefined }];
     const changed: string[] = [];
     await inspectServer(ctx, name, async (conn, server) => {
       const current = new Map(conn.tools.map((tool) => [tool.name, toolFingerprint(tool)]));
       const saved = await editServer(store, server, (row) => {
         const grants = new Map(Object.entries(row.grants ?? {}));
         const stale = new Set(row.changed);
-        for (const { name, fingerprint } of reviewed) {
-          if (current.get(name) === fingerprint) {
-            grants.set(name, fingerprint);
+        const denied = new Set(row.denied);
+        for (const { name, fingerprint } of wanted) {
+          const now = current.get(name);
+          if (now !== undefined && (fingerprint === undefined || now === fingerprint)) {
+            grants.set(name, now);
             stale.delete(name);
+            denied.delete(name);
           } else {
-            if (grants.get(name) === fingerprint) grants.delete(name);
-            stale.add(name);
             changed.push(name);
           }
         }
-        return { ...row, grants: Object.fromEntries(grants), changed: [...stale] };
+        return { ...row, off: false, grants: Object.fromEntries(grants), changed: [...stale], denied: [...denied] };
       });
-      if (!saved) changed.push(...reviewed.map(({ name }) => name));
+      if (!saved) changed.push(...wanted.map(({ name }) => name));
     });
     return { changed };
   },

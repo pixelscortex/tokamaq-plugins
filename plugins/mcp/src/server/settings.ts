@@ -83,6 +83,15 @@ export const enableQueries = mutation({
   },
 });
 
+export const setPlugin = mutation({
+  args: { plugin: v.string(), enabled: v.boolean() },
+  handler: async (ctx, { plugin, enabled }) => {
+    const tools = toCatalog(await publicFunctions(ctx)).filter((tool) => tool.plugin === plugin);
+    if (!tools.length) throw new Error("That plugin has no tools.");
+    for (const { functionName } of tools) await saveRule(ctx, functionName, enabled);
+  },
+});
+
 export const setSource = internalMutation({
   args: { rule: v.string(), enabled: v.boolean() },
   handler: (ctx, { rule, enabled }) => saveRule(ctx, rule, enabled),

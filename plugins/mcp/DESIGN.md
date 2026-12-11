@@ -2,24 +2,57 @@
 
 ## Screens
 
-**MCP settings** (`src/client/api.tsx`): three sections in the shell's main
-region. Device-local registered servers open to show their tools. Each row
-shows whether OAuth is connected and offers Connect or Disconnect as
-applicable. The person can open sign-in in their browser or paste the return
-address or code. Add and edit show the selected transport and authentication
-fields and never fill in stored secrets. Each tool starts off; the person can
-review its description and compact input schema, then turn it on or approve all
-displayed tools together. A changed description or input schema turns the tool
-off and prompts the person to review it again. Plugin sharing stays unavailable until the
-Runner can identify a calling plugin.
-Plugin tools are grouped by plugin and start off. Each tool has a switch.
-Delegation requires all three AI task switches on; child threads do not get those tools.
-“Turn on all queries” enables the current queries in that group. Queries
-that can show data from other threads carry a visible note. Recent calls
-show the tool, turn, time and outcome.
+**MCP settings** (`src/client/api.tsx`, with its parts in `src/client/`): a
+master–detail screen in the shell's main region.
 
-Paper: [App 1:1 · MCP](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/p-U-0),
-covers tool review, stdio registration, OAuth setup, and the paste-code fallback.
+- Header (48): "MCP" and the line "Tools start on. Agents receive every tool
+  you leave on when a turn starts.", then the master On/Off switch and the one
+  primary action, **Add server**.
+- Sources column (376 wide, `sources.tsx`): one search field (⌘F) that
+  filters servers, plugins and plugin tool names. **Registered servers** are
+  48 px two-line rows: the top line is a centred row of status icon, name, and
+  "N of M" with the server switch, nudged down 1 px so the mono digits sit on
+  the name's baseline; the address (or "Signed out") hangs under the name,
+  indented to it. A signed-out OAuth server shows **Connect** in place of the
+  switch. **Plugin tools** are 40 px rows per plugin with "N of M" (or "Off")
+  and one switch that turns every tool of the plugin on or off.
+- Detail card (`surface-tray`, radius 8, 32 sides):
+  - **Overview** when nothing is selected: "N tools reach agents" and where
+    they come from, **Needs you** (signed-out servers, servers with an error,
+    changed tools) with one action each, and **Recent calls** with an
+    All / Failed filter.
+  - **Server tools** (`server-detail.tsx`): name, connection state, address
+    and transport; Refresh, Edit, a ⋯ menu with Disconnect and Remove, and
+    the "All N tools on" switch for the whole server. Below, a find field and
+    All / On / Off / Changed with counts, then 40 px single-line tool rows:
+    name (mono, 200), the description on one truncated line, "N inputs" and
+    the tool's switch. Changed tools sort first with an amber mark, a
+    "Changed since you reviewed it. Still on." line and **Review**. Opening a
+    row shows the description, a readable inputs table (name, type,
+    required, note) on `surface-card`, **View JSON schema · size** and, for a
+    changed tool, **Mark reviewed**.
+  - **JSON schema** (`schema-dialog.tsx`): a Dialog with the pretty-printed
+    input schema, line numbers and Copy. Raw schemas never appear in the list.
+  - **Plugin tools** (`plugin-detail.tsx`): plugin name, the bulk switch,
+    and one row per function (name, kind, "Can see other threads" for
+    cross-thread queries, switch) and per contributed tool.
+  - **Add / Edit server** (`server-form.tsx`): transport, address or command,
+    authentication and write-only secret fields, as before.
+- Signing in: Connect opens the sign-in page in the system browser; the
+  server's detail shows "Open sign-in page" and a field for pasting the return
+  address or code when the browser is on another device.
+
+Tools start on. A registered server's tools are on as soon as Tokamaq lists
+them (right after saving the server, on Refresh, or when a turn connects); a
+tool whose definition changes stays on and is flagged as changed until the
+person reviews it or turns it off. A tool the person turns off stays off, and
+a server switched off gives agents none of its tools. Plugin sharing stays
+unavailable until the Runner can identify a calling plugin. Delegation
+requires all three AI task switches on; child threads do not get those tools.
+
+Paper: [Flow · MCP settings redesign](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/PaV)
+is the approved layout. [App 1:1 · MCP](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/p-U-0)
+still shows the previous single-column screen and needs the same update.
 
 ## Parts it offers
 
@@ -40,7 +73,7 @@ agents and may add an MCP availability notice to the existing turn details.
 
 ## Primitives used
 
-Button, Collapsible, Input, ScrollArea, Select, StatusIcon, Switch and Textarea.
+Button, Dialog, Icon, Input, Menu, ScrollArea, Select, Switch and Textarea.
 
 ## Turn credentials
 
@@ -58,7 +91,7 @@ Tokamaq’s stored connections. A stdio server receives a minimal environment
 plus its own saved secrets. Closing the turn or editing or removing the
 registration stops its clients and children.
 
-The proxy checks approved tool definitions, keeps sessions scoped to a turn,
+The proxy checks that each tool's definition matches the one it last saw, keeps sessions scoped to a turn,
 does not resend tool calls, and bounds tool catalogs, concurrent calls and
 replies. The catalog limit includes all pages and their metadata. The proxy
 forwards bounded replies without applying upstream output schemas; the

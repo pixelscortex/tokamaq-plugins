@@ -19,8 +19,15 @@ type Base = {
   name: string;
   scope: "personal";
   revision: string;
+  // Tools start on. grants holds the fingerprint each listed tool had when it was last
+  // seen and allowed; a tool whose definition moved on keeps working under its new
+  // fingerprint and is listed in changed until the person reviews it.
   grants?: Record<string, string>;
   changed?: readonly string[];
+  // Tools the person turned off, by upstream name.
+  denied?: readonly string[];
+  // The whole server is switched off; no tool reaches agents.
+  off?: boolean;
   lastError?: string;
 };
 

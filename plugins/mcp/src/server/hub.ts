@@ -168,6 +168,7 @@ async function currentServers(ctx: CallerActionContext, hub: Hub) {
 
 function allowed(before: Registration, now: Registration, tool: McpTool) {
   const hash = toolFingerprint(tool);
+  if (now.off || now.denied?.includes(tool.name)) return false;
   return Object.hasOwn(before.grants ?? {}, tool.name) && before.grants?.[tool.name] === hash &&
     Object.hasOwn(now.grants ?? {}, tool.name) && now.grants?.[tool.name] === hash;
 }
@@ -187,7 +188,6 @@ export const listTools = internalAction({
     if (!hub?.active) return [];
     const [servers, sources] = await Promise.all([currentServers(ctx, hub), sourceTools(ctx, hub)]);
     const groups = await Promise.all(servers.map(async ({ before, now }) => {
-      if (!Object.keys(now.grants ?? {}).length) return [];
       const conn = await connect(hub, now).catch(() => null);
       return conn?.tools.flatMap((tool) => {
         const name = toolName(now.name, tool.name);
