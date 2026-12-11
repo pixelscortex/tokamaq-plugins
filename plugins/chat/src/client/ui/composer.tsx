@@ -26,9 +26,9 @@ export interface ComposerProps {
  * Send (the button and Enter) is off while another plugin holds it (`holdSend`).
  */
 export const Composer = (props: ComposerProps) => (
-  <div class="nest-lg/1 flex flex-col gap-1 surface-tray">
+  <div class="nest-lg/1 flex flex-col gap-1 surface-tray inset-ring inset-ring-edge-soft">
     <div data-part="top" class="flex flex-col gap-1 empty:hidden" />
-    <div data-part="box" class="flex min-h-0 flex-col gap-2 rounded-inner surface-card py-3 ps-2 pe-3">
+    <div data-part="box" class="flex min-h-0 flex-col gap-2 rounded-inner surface-card inset-ring inset-ring-edge-soft py-3 ps-2 pe-3">
       {/* @tokamaq/ui's Textarea draws a well with an edge; the composer's anatomy
           has none, so this is the same ui-sdk textarea with the composer's own look. */}
       <Textarea

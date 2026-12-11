@@ -101,6 +101,10 @@ Chat fills the shell's `Region.Sidebar` (thread list) and `Region.Header`
 
 ## If you change X, check Y
 
+- The composer's edges: the tray (`#1A1A1A`) and the box inside it (a card, `#222222`)
+  each carry the soft hairline `inset-ring-edge-soft` (ink at 7%), the resting-surface
+  edge from the shell's tone ladder (Tokamaq `design/shell.md`, Tones and hairlines). It
+  needs a Tokamaq build with `edge-soft`; without it the ring draws nothing.
 - The composer tray (`nest-lg/1 surface-tray`, gap 4) or the box padding
   (`py-3 ps-2 pe-3`, plus the input's own `ps-2`): `ai` agent row (no start padding, so its first button
   sits on the box edge), `ai` permission card (`ps-3 pe-1` on the tray), `ai`

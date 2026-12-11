@@ -98,21 +98,40 @@ turn states, for Paper"), with code and code-sync on.
 ### The agent picker
 
 The agent row holds one picker, drawn by the owner in the Paper file "Tokamaq — Directions"
-(artboard "6 · Thread · picker open"; the extra column is supplied by [AI Profiles](../ai-profiles/DESIGN.md)).
+(artboard "6 · Thread · picker open"; the extra column is supplied by [AI Profiles](../ai-profiles/DESIGN.md)),
+restyled by the page "Flow · Contrast + agent picker (proposal)" (artboard "2 · Proposed";
+icons on "3 · Tokens", Picker icons).
 
-- **Closed chip** (`PickerChip`): the agent's mark, then the model and its effort,
-  "work" or "Opus 5.5 · High", then ⇅. It is the standard ghost `Menu.Trigger` (32 tall,
-  fills while open). A missing or signed-out agent shows only its name; the row's line says why.
-  Screen readers read "Agent: Claude · Opus 5.5 · High".
+- **Closed chip** (`PickerChip`): the agent's mark, the model, the effort meter and its
+  level ("Opus 5.5 ▂▄▆ High"), then ⇅; no dots between them. It is the standard ghost
+  `Menu.Trigger` (32 tall, fills while open). A missing or signed-out agent shows only its
+  name; the row's line says why. Screen readers read "Agent: Claude · Opus 5.5 · High".
+- **At a glance** (`Glance` in `agent-row.tsx`): after the chip, the thread's mode (when
+  the agent offers one) and access level as quiet `text-ink-2` words with their icons in
+  `ink-3`, 32 tall, `px-2`. They only show; the picker changes them. Left out while the
+  agent cannot answer.
+- **Icons** (`ui/picker-icons.tsx`, 14 px, text colour): Effort is four rising bars, a
+  level filling its share (four levels fill one to four), empty bars at 20%; Mode is a
+  hammer for Build and a checklist for Plan (no icon for another mode); Access is an open
+  lock for Full access and a closed one for Ask first.
 - **Popover**: opens 8 px above the composer tray, aligned to its start (the anchor is the
   agent row's parent). It is the standard `Menu.Content` card (padding 4, radius 12).
-- **Columns** (`PickerColumns`, one element, side by side, 4 apart):
-  - "Agent and model" (at least 344 wide): each agent's mark and name as a quiet title
-    (28 tall), with a small `managed` `Chip` beside the name when managed is on, then its
-    models as radio items (32 tall), indented past the mark. Picking another agent's model
-    switches agent and takes this device's last picks for it. An agent that offers no model
-    (signed out, not installed) is one item with its name (and `managed` chip when on).
-  - "Effort" (152 wide): the picked model's levels; left out when it has none.
+- **Search** (`PickerSearch`, top of the card): a borderless field, 32 tall, a 14 px search
+  mark and "Search models" in `ink-3`, then a 1 px `edge` hairline. Focus moves to it as the
+  popover opens. It filters the agent and model column: an agent whose name matches keeps
+  all its models, otherwise only its matching models stay ("No models match." when none do).
+  Typed keys stay in the field; ↓ moves to the first row left, Enter picks it, ↑, Tab and
+  Escape reach the menu as usual.
+- **Columns** (`PickerColumns`, one element, side by side, 4 apart), with no column title
+  over the agents (the group keeps the name "Agent and model" for screen readers):
+  - Agents and models (at least 344 wide): each agent's mark and name (`text-label`,
+    medium, `ink-2`) as a 28 tall title, with how it is set up on this device ("Managed" or
+    "My own setup") quiet on the right, then its models as radio items (32 tall), indented
+    past the mark. Picking another agent's model switches agent and takes this device's last
+    picks for it. An agent that offers no model (signed out, not installed) is one item with
+    its name and setup word.
+  - "Effort" (152 wide): the picked model's levels, each with the effort meter; the picked
+    one in medium `ink`. Left out when the model has none.
 - **Setup tray** (`ClientSection`, when the selected agent supports managed clients): a tray
   box (`bg-tray`, radius 8) with a radio choice between "Managed by Tokamaq" and "My own
   setup" for this agent on this device, and one quiet line noting that switching starts a
@@ -124,9 +143,10 @@ The agent row holds one picker, drawn by the owner in the Paper file "Tokamaq �
   "Preparing &lt;agent&gt;. The first download may take a few minutes; sign-in will open if needed.").
   On Send, `ai` awaits `prepareManaged` (when offered) before starting the 60-second turn
   start-up clock so a first download does not trip the start-up timeout.
-- **Bar** under the columns (40 tall, tray tone, radius 8): Speed and Mode (with the quiet
-  word "Mode") when the agent offers them, the access level (Full access, Ask first), and on
-  the right "Runs on" with this computer's name. Each is a row of radio items. Left out while
+- **Bar** under the columns (40 tall, tray tone, radius 8, gap 12): Speed and Mode when the
+  agent offers them, the access level (Full access, Ask first), and on the right this
+  computer's mark and name in `ink-3`. Each is a row of radio items in `text-label` medium,
+  `ink-2` with the picked one in `ink`; Mode and Access carry their icons. Left out while
   the agent cannot answer.
 - Every option is a menu radio item, so the popover stays open while several change; each
   pick is stored at once (`choices:set`, or the new thread's window state) as before.
@@ -280,7 +300,7 @@ replace that check.
 
 ## Primitives used
 
-`Avatar` (steers), `Button`, `Chip` (`managed` tag in the picker), `Collapsible` (Thinking uses its `quiet` trigger), `Icon`, `icons`, `Kbd`, `Menu` (the picker: `Trigger`, `Content`, `RadioGroup`, `RadioItem`), `rowVariants`,
+`Avatar` (steers), `Button`, `Collapsible` (Thinking uses its `quiet` trigger), `Icon`, `icons`, `Kbd`, `Menu` (the picker: `Trigger`, `Content`, `RadioGroup`, `RadioItem`), `rowVariants`,
 `StatusIcon`, `Textarea` (queued editor), `Tooltip`; its own `AgentMark` and `Spinning`.
 
 ## Open questions
@@ -299,6 +319,6 @@ replace that check.
   read in the popover.
 - The agent rows on every `AI ·` artboard and the whole `AI · picker open` artboard were
   taken again from `feature/tkm-259` (TKM-259); the rest of those artboards is still the
-  earlier copy. The picker's "Runs on" shows "This Mac" in Paper, not the test computer's name.
+  earlier copy. The picker's computer shows "This Mac" in Paper, not the test computer's name.
 - The Paper copy uses the test agent ("Fake agent", models named after
   replays such as "work"). Real agents show their own names and models.
