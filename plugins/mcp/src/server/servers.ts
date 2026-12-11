@@ -61,6 +61,8 @@ function checkName(name: string) {
 
 export const list = action({
   on: "caller",
+  description: "List external MCP servers registered in Tokamaq on this device.",
+  args: {},
   handler: async (ctx) => {
     await recoverClosed(ctx, internal.sessions);
     return (await registrations(ctx).list()).map(visible);
@@ -69,6 +71,7 @@ export const list = action({
 
 export const set = action({
   on: "caller",
+  description: "Register or update an external HTTP or stdio MCP server in Tokamaq on this device.",
   args: { name: v.string(), server: serverInput },
   handler: async (ctx, { name, server }) => {
     await recoverClosed(ctx, internal.sessions);
@@ -122,6 +125,7 @@ export const set = action({
 
 export const remove = action({
   on: "caller",
+  description: "Remove a registered external MCP server from Tokamaq on this device.",
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
     checkName(name);
@@ -138,6 +142,7 @@ export const remove = action({
 
 export const tools = action({
   on: "caller",
+  description: "Connect to a registered MCP server and list its tools with fingerprints and enabled status.",
   args: { name: v.string() },
   async handler(ctx, { name }) {
     const store = registrations(ctx);
@@ -167,6 +172,7 @@ const reviewedTool = v.object({ name: v.string(), fingerprint: v.string() });
 
 export const setTool = action({
   on: "caller",
+  description: "Enable or disable tools on a registered MCP server (pass reviewed [{ name, fingerprint }] from mcp__servers__tools when enabling).",
   args: {
     name: v.string(), tool: v.optional(v.string()), enabled: v.boolean(),
     reviewed: v.optional(v.array(reviewedTool)),
