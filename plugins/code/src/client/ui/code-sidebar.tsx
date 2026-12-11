@@ -218,24 +218,26 @@ export function CodeSidebar(props: CodeSidebarProps): JSX.Element {
 
       <Dialog.Root open={creatingProject()} onOpenChange={setCreatingProject}>
         <Dialog.Backdrop />
-        <Dialog.Content class="w-[420px]">
+        <Dialog.Content>
           <Dialog.Title>New project</Dialog.Title>
           <Dialog.Description>
             Group one or more repositories under a single project badge.
           </Dialog.Description>
-          <form onSubmit={(e) => void submitNewProject(e)} class="mt-4 flex flex-col gap-3">
-            <div class="flex gap-2">
-              <div class="flex flex-1 flex-col gap-1">
+          <form onSubmit={(e) => void submitNewProject(e)} class="flex flex-col gap-3">
+            <div class="flex min-w-0 gap-2">
+              <div class="flex min-w-0 flex-1 flex-col gap-1">
                 <label class="text-label text-ink-2">Name</label>
                 <Input
+                  class="w-full min-w-0"
                   value={projName()}
                   placeholder="Tokamaq"
                   onInput={(e) => setProjName(e.currentTarget.value)}
                 />
               </div>
-              <div class="flex w-20 flex-col gap-1">
+              <div class="flex w-[72px] shrink-0 flex-col gap-1">
                 <label class="text-label text-ink-2">Badge</label>
                 <Input
+                  class="w-full min-w-0 text-center font-mono"
                   value={projBadge()}
                   maxlength={2}
                   placeholder="TK"
@@ -295,9 +297,7 @@ export function CodeSidebar(props: CodeSidebarProps): JSX.Element {
             </Show>
 
             <div class="mt-2 flex justify-end gap-2">
-              <Dialog.Close>
-                <Button variant="ghost" type="button">Cancel</Button>
-              </Dialog.Close>
+              <Dialog.Close variant="ghost" type="button">Cancel</Dialog.Close>
               <Button variant="primary" type="submit" disabled={savingProj()}>
                 Create project
               </Button>
