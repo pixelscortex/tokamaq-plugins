@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { lstat, mkdir, readdir, readFile, rmdir, stat, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   action,
@@ -56,6 +56,18 @@ async function findAgy(): Promise<string | undefined> {
   return undefined;
 }
 
+async function linkMacKeychains(managedHome: string | undefined): Promise<void> {
+  if (process.platform !== "darwin" || !managedHome) return;
+  const realHome = process.env.HOME;
+  if (!realHome || realHome === managedHome) return;
+  const libraryDir = join(managedHome, "Library");
+  const target = join(libraryDir, "Keychains");
+  await mkdir(libraryDir, { recursive: true, mode: 0o700 });
+  if (!(await lstat(target).catch(() => undefined))) {
+    await symlink(join(realHome, "Library", "Keychains"), target);
+  }
+}
+
 async function resolveLaunch(
   ctx: CallerActionContext,
   deadline?: number,
@@ -91,6 +103,7 @@ async function resolveLaunch(
         ...(prepared.kind !== "NotInstalled" ? { kind: prepared.kind, message: prepared.message } : {}),
       };
     }
+    await linkMacKeychains(prepared.env.HOME);
     return { ok: true, client: "managed", executable: prepared.path, env: prepared.env, cwd: prepared.directory };
   }
   const executable = await findAgy();
