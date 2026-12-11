@@ -37,4 +37,13 @@ export default defineSchema({
     name: v.string(),
     addedAt: v.number(),
   }).index("by_caller_thread", ["userId", "deviceId", "threadId"]),
+  projects: defineTable({
+    userId: v.string(),
+    deviceId: v.string(),
+    name: v.string(),
+    badge: v.string(),
+    color: v.string(),
+    repos: v.array(v.string()),
+    createdAt: v.number(),
+  }).index("by_caller", ["userId", "deviceId"]),
 });

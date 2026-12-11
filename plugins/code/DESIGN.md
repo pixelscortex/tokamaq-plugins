@@ -29,6 +29,7 @@ Chat when that Runner next processes the cleanup.
 | New thread with a Git folder: worktree choice, base branch and dirty repository notice | `ui/worktree-choice.tsx` | `Code · new worktree` |
 | Open thread with a missing worktree: Restore and Locate, with recovery dialogs | `ui/worktree-recovery.tsx` | `Code · worktree missing` |
 | Base: chat's open thread without this plugin (a copy of `Chat · open thread`)                                                                                        | `plugins/chat`                                                                              | `Base · Chat · open thread` |
+| Dedicated **Code** rail tab with Projects-with-badges sidebar (`[TK]` badge, repo count, inline `+`, rounded tree connectors, two-line agent summary + hover popover), spawned-agents block, and child-thread back chip | `plugins/code/src/client/pages/code.tsx`, `ui/code-sidebar.tsx`, `shared/project-groups.ts`, `server/projects.ts` | `Flow · Code workspace + multi-harness` (`Code workspace · projects with badges`) |
 | Multi-repo header chips (`+` to attach repos) and the **Files** panel (collapsible multi-repo tree with Go to file + amber modified dots, read-only syntax-highlighted file viewer with amber changed-line gutters, click-to-open from chat, and highlight-and-type inline commenting) | `plugins/code/src/client/ui/files-panel.tsx`, `ui/thread-header.tsx`, `lib/syntax.ts`, `lib/files-state.ts` | `Flow · Multi-repo Code + Thread MCP` (`Code view · Files`) |
 
 Not drawn yet: "Started tracking · 12 files", a binary-only change, the

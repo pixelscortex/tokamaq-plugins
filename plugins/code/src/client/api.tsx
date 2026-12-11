@@ -9,6 +9,7 @@ import { onRunner, rememberClient, runnerMissing, watchRunnerFocus } from "./lib
 import { ChangeCard } from "./ui/change-card";
 import { WorktreeChoice } from "./ui/worktree-choice";
 import { BranchChip, ReviewPanelMount, ReviewToggle } from "./ui/thread-header";
+export { Code } from "./pages/code";
 
 /**
  * code's window entry. Everything here is read from this computer's Git

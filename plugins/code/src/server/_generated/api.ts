@@ -17,6 +17,12 @@ type References = {
   readonly "notices": {
     readonly "forTurn": ReferenceFromDefinition<typeof import("../notices")["forTurn"]>;
   };
+  readonly "projects": {
+    readonly "create": ReferenceFromDefinition<typeof import("../projects")["create"]>;
+    readonly "list": ReferenceFromDefinition<typeof import("../projects")["list"]>;
+    readonly "remove": ReferenceFromDefinition<typeof import("../projects")["remove"]>;
+    readonly "update": ReferenceFromDefinition<typeof import("../projects")["update"]>;
+  };
   readonly "repo-data": {
     readonly "attach": ReferenceFromDefinition<typeof import("../repo-data")["attach"]>;
     readonly "detach": ReferenceFromDefinition<typeof import("../repo-data")["detach"]>;
@@ -57,6 +63,10 @@ export const api: References = createApi("code", [
   "files:tree",
   "hooks:prune",
   "notices:forTurn",
+  "projects:create",
+  "projects:list",
+  "projects:remove",
+  "projects:update",
   "repo-data:attach",
   "repo-data:detach",
   "repo-data:list",
