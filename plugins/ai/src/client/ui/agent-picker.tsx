@@ -179,23 +179,22 @@ function PickerChip(props: {
   return (
     // The standard ghost trigger: its size owns height, padding and text, and it fills while
     // open. No start padding of its own, so its edge sits on the composer box's edge above.
-    <Menu.Trigger variant="ghost" lead={<AgentMark agentId={props.current.agent.id} />}>
+    <Menu.Trigger variant="ghost" class="rounded-inner" lead={<AgentMark agentId={props.current.agent.id} />}>
       <span class="sr-only">{spoken()}</span>
-      <span aria-hidden="true" class="inline-flex items-center gap-1.5">
+      <span aria-hidden="true" class="inline-flex items-center gap-2">
         <Show when={model()} fallback={props.current.agent.name}>
           {(shown) => (
             <>
-              {shown()}
+              <span>{shown()}</span>
               <Show when={props.current.effort}>
                 {(effort) => (
-                  <>
+                  <span class="inline-flex items-center gap-1">
                     <EffortMeter
                       effort={effort()}
                       efforts={props.current.model?.efforts ?? []}
-                      class="ms-0.5"
                     />
-                    {label(effort())}
-                  </>
+                    <span>{label(effort())}</span>
+                  </span>
                 )}
               </Show>
             </>
@@ -586,7 +585,7 @@ function ManagedSignInRow(props: {
           )}
         </Show>
         <Show when={terminal()}>
-          <div class="flex min-w-0 flex-col gap-1.5">
+          <div class="flex min-w-0 flex-col gap-2">
             <div class="flex items-center gap-2">
               <span class="text-label text-ink-2">
                 Run this command in your terminal to sign in, then reopen the picker:
@@ -683,7 +682,7 @@ function PickerSettings(props: { current: Resolved; change: (next: Change) => vo
       />
       <span class="flex-1" />
       {/* A fact, not a choice: kept out of the menu's own tree, where plain text is skipped or misread. */}
-      <span aria-hidden="true" class="inline-flex h-8 items-center gap-1.5 px-2 text-label text-ink-3">
+      <span aria-hidden="true" class="inline-flex h-8 items-center gap-2 px-2 text-label text-ink-3">
         <Icon path={computerIcon} size={12} />
         <span>{me.device.name}</span>
       </span>
@@ -717,7 +716,7 @@ function Choice(props: {
           {(option) => (
             <Menu.RadioItem
               value={option.id}
-              class="gap-1.5 text-label font-medium text-ink-2 data-checked:text-ink"
+              class="gap-2 text-label font-medium text-ink-2 data-checked:text-ink"
             >
               {props.icon?.(option.id)}
               {option.label}

@@ -282,13 +282,13 @@ function Glance(props: { current: Resolved }): JSX.Element {
     <span class="flex items-center gap-1 ps-1 text-row font-medium text-ink-2">
       <Show when={props.current.mode}>
         {(mode) => (
-          <span class="flex h-8 items-center gap-1.5 px-2">
+          <span class="flex h-8 items-center gap-2 px-2">
             <ModeIcon mode={mode()} class="text-ink-3" />
             {label(mode())}
           </span>
         )}
       </Show>
-      <span class="flex h-8 items-center gap-1.5 px-2">
+      <span class="flex h-8 items-center gap-2 px-2">
         <AccessIcon access={props.current.access} class="text-ink-3" />
         {ACCESS_LABEL[props.current.access]}
       </span>
