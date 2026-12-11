@@ -2,19 +2,21 @@ import { For, Show, createEffect, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { TokamaqClient } from "@tokamaq/sdk";
 import { auth } from "@tokamaq/sdk/client";
-import { Button, Chip, Icon, Input, Menu } from "@tokamaq/ui";
+import { Button, Icon, Input, Menu } from "@tokamaq/ui";
 import type { ClientChoice } from "../../contracts";
 import { modelLabel, type AgentEntry } from "../lib/agents";
 import { ACCESS_LABEL, label, type Access, type Change, type Resolved } from "../lib/choices";
-import { computerIcon, expandIcon } from "../lib/icons";
+import { computerIcon, expandIcon, searchIcon } from "../lib/icons";
 import { clearSignIn, signInOf, signOutManaged, startManagedSignIn, submitManagedSignIn, switchClient } from "../lib/managed";
 import { AgentMark } from "./agent-mark";
+import { AccessIcon, EffortMeter, ModeIcon } from "./picker-icons";
 
 /**
- * The agent picker (Paper artboard "6 · Thread · picker open"):
- * one popover above the composer. Its columns choose the agent and model, then that
- * model's effort; the bar under them holds speed, mode, access level and the computer the
- * turn runs on. Every choice is a radio item, so the popover stays open while several
+ * The agent picker (Paper artboard "6 · Thread · picker open", restyled by "Flow ·
+ * Contrast + agent picker (proposal)"): one popover above the composer. A search field on
+ * top filters the agents and models; the columns under it choose the agent and model, then
+ * that model's effort; the bar under them holds speed, mode, access level and the computer
+ * the turn runs on. Every choice is a radio item, so the popover stays open while several
  * change; each one is stored as it is picked.
  *
  * The chip (`PickerChip`) and the column area (`PickerColumns`) are one element each, so
@@ -39,8 +41,24 @@ export function AgentPicker(props: {
   onOpen: (open: boolean) => void;
   change: (next: Change) => void;
 }): JSX.Element {
+  const [query, setQuery] = createSignal("");
+  let search: HTMLInputElement | undefined;
+  let models: HTMLElement | undefined;
+  // The menu puts focus on its card or first item as it opens; the first focus after
+  // opening moves on to the search, so typing goes straight to it.
+  let justOpened = false;
+  const opened = (open: boolean) => {
+    setQuery("");
+    justOpened = open;
+    props.onOpen(open);
+  };
+  const toSearch = (event: FocusEvent) => {
+    if (!justOpened) return;
+    justOpened = false;
+    if (event.target !== search) search?.focus({ preventScroll: true });
+  };
   return (
-    <Menu.Root onOpenChange={props.onOpen}>
+    <Menu.Root onOpenChange={opened}>
       <PickerChip
         current={props.current}
         missing={props.missing}
@@ -48,11 +66,25 @@ export function AgentPicker(props: {
         refreshCatalog={props.refreshCatalog}
         resetCatalog={props.resetCatalog}
       />
-      <Menu.Content side="top" align="start" sideOffset={8} anchor={props.anchor() ?? null}>
+      <Menu.Content
+        side="top"
+        align="start"
+        sideOffset={8}
+        anchor={props.anchor() ?? null}
+        onFocusIn={toSearch}
+      >
         {/* Held to the popover's height, so a long model list scrolls inside the columns and
             the settings bar under them stays in view. */}
         <div class="flex min-h-0 flex-col gap-1">
+          <PickerSearch
+            ref={(element) => (search = element)}
+            value={query()}
+            onInput={setQuery}
+            first={() => models?.querySelector<HTMLElement>("[role=menuitemradio]") ?? undefined}
+          />
           <PickerColumns
+            ref={(element) => (models = element)}
+            query={query()}
             current={props.current}
             missing={props.missing}
             change={props.change}
@@ -77,7 +109,54 @@ export function AgentPicker(props: {
 }
 
 /**
- * The closed picker: the agent's mark, the model and its effort ("✳ Opus 5.5 · High ⇅").
+ * The search on top of the popover: borderless, a search mark and a hairline under it.
+ * Typed keys stay in the field (the menu would read them as typeahead); ↑, Tab and Escape
+ * still reach the menu. ↓ moves to the first model left after the filter, and Enter picks it.
+ */
+function PickerSearch(props: {
+  ref: (element: HTMLInputElement) => void;
+  value: string;
+  onInput: (value: string) => void;
+  first: () => HTMLElement | undefined;
+}): JSX.Element {
+  const passed = new Set(["ArrowUp", "Tab", "Escape"]);
+  return (
+    <div class="flex shrink-0 flex-col gap-1">
+      <label class="flex h-8 items-center gap-2 px-2 text-ink-3">
+        <Icon path={searchIcon} size={14} />
+        <input
+          ref={props.ref}
+          type="text"
+          autocomplete="off"
+          spellcheck={false}
+          aria-label="Search models"
+          placeholder="Search models"
+          value={props.value}
+          onInput={(event) => props.onInput(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (passed.has(event.key)) return;
+            event.stopPropagation();
+            if (event.key === "ArrowDown") {
+              // Straight to the first row, whatever the menu highlighted as it opened; the
+              // menu reads its next move from the focused row.
+              event.preventDefault();
+              props.first()?.focus({ preventScroll: true });
+            } else if (event.key === "Enter") {
+              event.preventDefault();
+              props.first()?.click();
+            }
+          }}
+          class="min-w-0 flex-1 bg-transparent text-row text-ink outline-none placeholder:text-ink-3 focus-visible:outline-none"
+        />
+      </label>
+      <div class="h-px shrink-0 bg-edge" />
+    </div>
+  );
+}
+
+/**
+ * The closed picker: the agent's mark, the model, the effort meter and its level
+ * ("✳ Opus 5.5 ▂▄▆ High ⇅").
  * Without a model to show (a missing agent, or one that offers none) it names the agent.
  * Screen readers (and tests) read "Agent: <name> · <model> · <effort>".
  */
@@ -100,20 +179,26 @@ function PickerChip(props: {
   return (
     // The standard ghost trigger: its size owns height, padding and text, and it fills while
     // open. No start padding of its own, so its edge sits on the composer box's edge above.
-    <Menu.Trigger variant="ghost" lead={<AgentMark agentId={props.current.agent.id} />}>
+    <Menu.Trigger variant="ghost" class="rounded-inner" lead={<AgentMark agentId={props.current.agent.id} />}>
       <span class="sr-only">{spoken()}</span>
-      <span aria-hidden="true">
-        <Show when={parts().length > 0} fallback={props.current.agent.name}>
-          <For each={parts()}>
-            {(part, index) => (
-              <>
-                <Show when={index() > 0}>
-                  <span class="px-1">·</span>
-                </Show>
-                {part}
-              </>
-            )}
-          </For>
+      <span aria-hidden="true" class="inline-flex items-center gap-2">
+        <Show when={model()} fallback={props.current.agent.name}>
+          {(shown) => (
+            <>
+              <span>{shown()}</span>
+              <Show when={props.current.effort}>
+                {(effort) => (
+                  <span class="inline-flex items-center gap-1">
+                    <EffortMeter
+                      effort={effort()}
+                      efforts={props.current.model?.efforts ?? []}
+                    />
+                    <span>{label(effort())}</span>
+                  </span>
+                )}
+              </Show>
+            </>
+          )}
         </Show>
       </span>
       <span data-part="chipExtras" class="contents" />
@@ -127,11 +212,14 @@ function PickerChip(props: {
 const modelKey = (agentId: string, modelId?: string) => JSON.stringify([agentId, modelId ?? null]);
 
 /**
- * The popover's columns, side by side: "Agent and model", then "Effort" when the model
- * offers levels. Each column is a radio group with its title; the effort column follows
- * the model picked in the first.
+ * The popover's columns, side by side: the agents and their models, then "Effort" when the
+ * model offers levels. Each column is a radio group; the effort column follows the model
+ * picked in the first. The search keeps an agent whose name matches whole, and otherwise
+ * only its models that match.
  */
 function PickerColumns(props: {
+  ref: (element: HTMLElement) => void;
+  query: string;
   current: Resolved;
   threadId: string | undefined;
   agents: readonly AgentEntry[];
@@ -140,6 +228,18 @@ function PickerColumns(props: {
   change: (next: Change) => void;
 }): JSX.Element {
   const efforts = () => (props.missing === undefined ? (props.current.model?.efforts ?? []) : []);
+  const shown = () => {
+    const query = props.query.trim().toLowerCase();
+    if (!query) return props.agents.map((agent) => ({ agent, models: agent.info.models }));
+    const hit = (text: string | undefined) => text?.toLowerCase().includes(query) ?? false;
+    return props.agents.flatMap((agent) => {
+      if (hit(agent.name)) return [{ agent, models: agent.info.models }];
+      const models = agent.info.models.filter(
+        (model) => hit(model.name) || hit(model.id) || hit(modelLabel(agent.name, model.name)),
+      );
+      return models.length > 0 ? [{ agent, models }] : [];
+    });
+  };
   const pickModel = (key: string) => {
     const [agentId, modelId] = JSON.parse(key) as [string, string | null];
     const agent = props.agents.find((entry) => entry.id === agentId);
@@ -153,20 +253,25 @@ function PickerColumns(props: {
   return (
     <div class="flex min-h-0 shrink gap-1 overflow-y-auto overscroll-contain">
       <Menu.RadioGroup
+        ref={props.ref}
         name="Agent and model"
         aria-label="Agent and model"
         value={modelKey(props.current.agent.id, props.current.model?.id)}
         onValueChange={pickModel}
         class="flex min-w-models flex-1 flex-col"
       >
-        <ColumnTitle>Agent and model</ColumnTitle>
-        <Show when={props.notOffered}>
+        <Show when={props.notOffered && !props.query.trim()}>
           <ColumnTitle>
             <AgentMark agentId={props.current.agent.id} />
             <span>{props.current.agent.name} · Not available</span>
           </ColumnTitle>
         </Show>
-        <For each={props.agents}>{(agent) => <AgentModels agent={agent} />}</For>
+        <For
+          each={shown()}
+          fallback={<p class="px-2 py-2 text-label font-normal text-ink-3">No models match.</p>}
+        >
+          {(entry) => <AgentModels agent={entry.agent} models={entry.models} />}
+        </For>
       </Menu.RadioGroup>
       <Show when={efforts().length > 0}>
         <Menu.RadioGroup
@@ -178,7 +283,12 @@ function PickerColumns(props: {
         >
           <ColumnTitle>Effort</ColumnTitle>
           <For each={efforts()}>
-            {(effort) => <Menu.RadioItem value={effort}>{label(effort)}</Menu.RadioItem>}
+            {(effort) => (
+              <Menu.RadioItem value={effort} class="text-ink-2 data-checked:font-medium data-checked:text-ink">
+                <EffortMeter effort={effort} efforts={efforts()} />
+                <span class="text-ink">{label(effort)}</span>
+              </Menu.RadioItem>
+            )}
           </For>
         </Menu.RadioGroup>
       </Show>
@@ -188,13 +298,13 @@ function PickerColumns(props: {
 }
 
 /**
- * A column's or an agent's title: 28 tall (16 line, 8 above, 4 below), quiet label text.
+ * A column's or an agent's title: 28 tall, quiet label text.
  * Plain text, not a group label: one radio group holds every agent's models, and its
  * name comes from `aria-label`.
  */
 function ColumnTitle(props: { children: JSX.Element }): JSX.Element {
   return (
-    <div class="flex items-center gap-2 px-2 pt-2 pb-1 text-label text-ink-3 select-none">
+    <div class="flex h-7 shrink-0 items-center gap-2 px-2 text-label text-ink-3 select-none">
       {props.children}
     </div>
   );
@@ -202,33 +312,33 @@ function ColumnTitle(props: { children: JSX.Element }): JSX.Element {
 
 /**
  * One agent in the agent and model column: its mark and name over its models, each model
- * indented past the mark. An agent that offers no model (signed out, not installed) is
- * picked by its name instead, so it can still be chosen and its line read.
+ * indented past the mark, with how it is set up on this device ("Managed", "My own setup")
+ * quiet on the right. An agent that offers no model (signed out, not installed) is picked
+ * by its name instead, so it can still be chosen and its line read.
  */
-function AgentModels(props: { agent: AgentEntry }): JSX.Element {
+function AgentModels(props: {
+  agent: AgentEntry;
+  models: AgentEntry["info"]["models"];
+}): JSX.Element {
   return (
     // Named by the agent, so two agents' models of the same name stay apart.
     <div role="group" aria-label={props.agent.name} class="flex flex-col">
       <Show
-        when={props.agent.info.models.length > 0}
+        when={props.models.length > 0}
         fallback={
           <Menu.RadioItem value={modelKey(props.agent.id)}>
-            <AgentMark agentId={props.agent.id} class="text-ink-2" />
-            <span>{props.agent.name}</span>
-            <Show when={props.agent.info.client === "managed"}>
-              <Chip size="sm">managed</Chip>
-            </Show>
+            <AgentMark agentId={props.agent.id} class="text-ink-3" />
+            <span class="text-label font-medium text-ink-2">{props.agent.name}</span>
+            <SetupWord agent={props.agent} />
           </Menu.RadioItem>
         }
       >
         <ColumnTitle>
           <AgentMark agentId={props.agent.id} class="text-ink-2" />
-          <span class="text-ink-2">{props.agent.name}</span>
-          <Show when={props.agent.info.client === "managed"}>
-            <Chip size="sm">managed</Chip>
-          </Show>
+          <span class="flex-1 font-medium text-ink-2">{props.agent.name}</span>
+          <SetupWord agent={props.agent} />
         </ColumnTitle>
-        <For each={props.agent.info.models}>
+        <For each={props.models}>
           {(model) => (
             <Menu.RadioItem value={modelKey(props.agent.id, model.id)}>
               {/* The mark's empty lane: models line up under the agent's name. */}
@@ -239,6 +349,17 @@ function AgentModels(props: { agent: AgentEntry }): JSX.Element {
         </For>
       </Show>
     </div>
+  );
+}
+
+/** How an agent is set up on this device, as a quiet word; nothing when it has no choice. */
+function SetupWord(props: { agent: AgentEntry }): JSX.Element {
+  return (
+    <Show when={props.agent.info.client}>
+      {(client) => (
+        <span class="text-label font-normal text-ink-3">{client() === "managed" ? "Managed" : "My own setup"}</span>
+      )}
+    </Show>
   );
 }
 
@@ -464,7 +585,7 @@ function ManagedSignInRow(props: {
           )}
         </Show>
         <Show when={terminal()}>
-          <div class="flex min-w-0 flex-col gap-1.5">
+          <div class="flex min-w-0 flex-col gap-2">
             <div class="flex items-center gap-2">
               <span class="text-label text-ink-2">
                 Run this command in your terminal to sign in, then reopen the picker:
@@ -523,13 +644,14 @@ function CopyButton(props: { label: string; text: string }): JSX.Element {
  * The bar under the columns: speed and mode when the agent offers them, the access level,
  * and the computer the turn runs on. Each choice is a short radio group laid out in a row
  * (the picked one carries the check), so the keys that move through the columns reach it.
- * Turns use caller placement, so "Runs on" names it and offers nothing.
+ * Mode and access carry their icons. Turns use caller placement, so the computer is named
+ * and offers nothing.
  */
 function PickerSettings(props: { current: Resolved; change: (next: Change) => void }): JSX.Element {
   const me = auth.me();
   const labelled = (ids: readonly string[]) => ids.map((id) => ({ id, label: label(id) }));
   return (
-    <div class="flex h-10 shrink-0 items-center gap-4 rounded-sm bg-tray px-1">
+    <div class="flex h-10 shrink-0 items-center gap-3 rounded-sm bg-tray px-1">
       <Show when={props.current.speed}>
         {(speed) => (
           <Choice
@@ -544,8 +666,8 @@ function PickerSettings(props: { current: Resolved; change: (next: Change) => vo
         {(mode) => (
           <Choice
             name="Mode"
-            title="Mode"
             options={labelled(props.current.agent.info.modes)}
+            icon={(id) => <ModeIcon mode={id} />}
             value={mode()}
             onPick={(next) => props.change({ mode: next })}
           />
@@ -554,24 +676,25 @@ function PickerSettings(props: { current: Resolved; change: (next: Change) => vo
       <Choice
         name="Access level"
         options={(["full", "ask"] as const).map((id) => ({ id, label: ACCESS_LABEL[id] }))}
+        icon={(id) => <AccessIcon access={id as Access} />}
         value={props.current.access}
         onPick={(next) => props.change({ access: next as Access })}
       />
       <span class="flex-1" />
       {/* A fact, not a choice: kept out of the menu's own tree, where plain text is skipped or misread. */}
-      <span aria-hidden="true" class="inline-flex h-8 items-center gap-2 px-2 text-label">
-        <span class="font-normal text-ink-3">Runs on</span>
-        <Icon path={computerIcon} size={12} class="text-ink-2" />
-        <span class="text-ink-2">{me.device.name}</span>
+      <span aria-hidden="true" class="inline-flex h-8 items-center gap-2 px-2 text-label text-ink-3">
+        <Icon path={computerIcon} size={12} />
+        <span>{me.device.name}</span>
       </span>
     </div>
   );
 }
 
-/** One choice in the bar: its options side by side, after a quiet word when it has one ("Mode"). */
+/** One choice in the bar: its options side by side (each with its icon when it has one), after a quiet word when it has one ("Setup"). */
 function Choice(props: {
   name: string;
   title?: string;
+  icon?: (id: string) => JSX.Element;
   options: readonly { id: string; label: string }[];
   value: string;
   onPick: (id: string) => void;
@@ -590,7 +713,15 @@ function Choice(props: {
       {/* Apart, so each check reads as its own option's. */}
       <div class="flex items-center gap-1">
         <For each={props.options}>
-          {(option) => <Menu.RadioItem value={option.id}>{option.label}</Menu.RadioItem>}
+          {(option) => (
+            <Menu.RadioItem
+              value={option.id}
+              class="gap-2 text-label font-medium text-ink-2 data-checked:text-ink"
+            >
+              {props.icon?.(option.id)}
+              {option.label}
+            </Menu.RadioItem>
+          )}
         </For>
       </div>
     </Menu.RadioGroup>

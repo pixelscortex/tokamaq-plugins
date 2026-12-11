@@ -16,9 +16,11 @@ import {
   type AgentEntry,
 } from "../lib/agents";
 import {
+  ACCESS_LABEL,
   creatorOnlyLine,
   deviceChoices,
   newThreadChoices,
+  label,
   pick,
   storedChoices,
   type Change,
@@ -28,6 +30,7 @@ import { watchQuestions } from "../lib/questions";
 import { listenForQueue } from "../lib/turn";
 import { activeFor, isLocalTurn, onTurnDraft, stopTurn, threadActiveTurn } from "../lib/turn-controls";
 import { AgentPicker } from "./agent-picker";
+import { AccessIcon, ModeIcon } from "./picker-icons";
 
 /**
  * The agent row under the composer box: the agent picker on the left (one chip that
@@ -252,6 +255,9 @@ function Row(props: {
             onOpen={refresh}
             change={(next) => change(current(), next)}
           />
+          <Show when={missing() === undefined}>
+            <Glance current={current()} />
+          </Show>
           <span class="flex-1" />
           <span data-part="statusExtras" class="contents" />
           <Show when={machineNotice() ?? notice() ?? props.turnLine() ?? missing()}>
@@ -264,5 +270,28 @@ function Row(props: {
         </div>
       )}
     </Show>
+  );
+}
+
+/**
+ * Mode and access level at a glance after the chip (Paper "Flow · Contrast + agent picker
+ * (proposal)"): quiet text with their icons, changed in the picker.
+ */
+function Glance(props: { current: Resolved }): JSX.Element {
+  return (
+    <span class="flex items-center gap-1 ps-1 text-row font-medium text-ink-2">
+      <Show when={props.current.mode}>
+        {(mode) => (
+          <span class="flex h-8 items-center gap-2 px-2">
+            <ModeIcon mode={mode()} class="text-ink-3" />
+            {label(mode())}
+          </span>
+        )}
+      </Show>
+      <span class="flex h-8 items-center gap-2 px-2">
+        <AccessIcon access={props.current.access} class="text-ink-3" />
+        {ACCESS_LABEL[props.current.access]}
+      </span>
+    </span>
   );
 }

@@ -469,7 +469,9 @@ test("the picker is one popover: agent and model, effort, then speed, mode, acce
   mount("t1");
   // The closed chip: the agent's model without the agent's name, then the level.
   const menu = await open(chip("Solo · Opus 5.5 · High"));
-  expect(menu.textContent).toContain("Agent and model");
+  // A search field on top; no column titles over the agents.
+  expect(screen.getByRole("textbox", { name: "Search models" })).toBeTruthy();
+  expect(menu.textContent).not.toContain("Agent and model");
   // Every agent with its models; the thread's model is checked.
   expect(choices("Agent and model")).toEqual(["Opus 5.5 ✓", "Haiku 5.5", "opus 5.5"]);
   expect(choices("Effort")).toEqual(["Low", "High ✓"]);
@@ -477,7 +479,47 @@ test("the picker is one popover: agent and model, effort, then speed, mode, acce
   // The mode was never picked: the first one the agent offers.
   expect(choices("Mode")).toEqual(["Build ✓", "Plan"]);
   expect(choices("Access level")).toEqual(["Full access ✓", "Ask first"]);
-  expect(menu.textContent).toContain("Runs onThis computer");
+  // The computer is named on its own, without "Runs on".
+  expect(menu.textContent).toContain("This computer");
+  expect(menu.textContent).not.toContain("Runs on");
+});
+
+test("the picker's search takes typing at once, filters agents and models, and keeps the arrow keys", async () => {
+  installed = [solo, other];
+  stored = { agent: { id: "solo", name: "Solo" }, model: "opus", effort: "high", access: "full" };
+  mount("t1");
+  await open(chip("Solo · Opus 5.5 · High"));
+  const search = screen.getByRole("textbox", { name: "Search models" });
+  await waitFor(() => expect(document.activeElement).toBe(search));
+
+  // A model's name keeps only that model; typed letters never jump the menu.
+  await user.keyboard("haiku");
+  expect((search as HTMLInputElement).value).toBe("haiku");
+  expect(choices("Agent and model")).toEqual(["Haiku 5.5"]);
+  // An agent's name keeps all its models.
+  await user.clear(search);
+  await user.keyboard("other");
+  expect(choices("Agent and model")).toEqual(["opus 5.5"]);
+  await user.clear(search);
+  await user.keyboard("nothing");
+  expect(choices("Agent and model")).toEqual([]);
+  expect(screen.getByText("No models match.")).toBeTruthy();
+
+  // ↓ leaves the field for the list.
+  await user.clear(search);
+  await user.keyboard("haiku");
+  await user.keyboard("{ArrowDown}");
+  expect(document.activeElement?.textContent).toBe("Haiku 5.5");
+  expect(document.activeElement?.hasAttribute("data-highlighted")).toBe(true);
+  // The menu's own keys carry on from there: ↓ goes on to the effort column.
+  await user.keyboard("{ArrowDown}");
+  expect(document.activeElement?.textContent).toBe("Low");
+
+  // Enter in the field picks the first match.
+  search.focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(saved).toHaveLength(1));
+  expect(saved[0]).toMatchObject({ agent: { id: "solo", name: "Solo" }, model: "haiku" });
 });
 
 test("a pick is stored on the thread as it is made, and another agent's model switches agent", async () => {
@@ -559,9 +601,10 @@ test("managed agent shows a managed tag, lets the person switch between managed 
   mount(threadId);
   const menu = await open(chip("Codex · opus 5.5"));
 
-  // Managed tag sits beside Codex's name, not beside Claude's.
-  expect(within(screen.getByRole("group", { name: "Codex" })).getByText("managed")).toBeTruthy();
-  expect(within(screen.getByRole("group", { name: "Claude" })).queryByText("managed")).toBeNull();
+  // Each agent's setup is a quiet word beside its name.
+  expect(within(screen.getByRole("group", { name: "Codex" })).getByText("Managed")).toBeTruthy();
+  expect(within(screen.getByRole("group", { name: "Claude" })).queryByText("Managed")).toBeNull();
+  expect(within(screen.getByRole("group", { name: "Claude" })).getByText("My own setup")).toBeTruthy();
 
   // Setup radio group and fresh session line.
   expect(choices("Codex setup")).toEqual(["Managed by Tokamaq ✓", "My own setup"]);
@@ -572,7 +615,8 @@ test("managed agent shows a managed tag, lets the person switch between managed 
   await user.click(screen.getByRole("menuitemradio", { name: "My own setup" }));
   await waitFor(() => expect(clientSwitches).toEqual([{ agentId: "codex", client: "own" }]));
   await waitFor(() => expect(choices("Codex setup")).toEqual(["Managed by Tokamaq", "My own setup ✓"]));
-  expect(within(screen.getByRole("group", { name: "Codex" })).queryByText("managed")).toBeNull();
+  expect(within(screen.getByRole("group", { name: "Codex" })).queryByText("Managed")).toBeNull();
+  expect(within(screen.getByRole("group", { name: "Codex" })).getByText("My own setup")).toBeTruthy();
 });
 
 test("a signed-out managed Codex shows Sign in, polls device code, and refreshes on sign-in", async () => {
@@ -596,7 +640,7 @@ test("a signed-out managed Codex shows Sign in, polls device code, and refreshes
   expect(isHeld(composer(undefined))).toBe(true);
 
   await open(chip("Codex"));
-  expect(within(screen.getByRole("group", { name: "Codex" })).getByText("managed")).toBeTruthy();
+  expect(within(screen.getByRole("group", { name: "Codex" })).getByText("Managed")).toBeTruthy();
   expect(choices("Codex setup")).toEqual(["Managed by Tokamaq ✓", "My own setup"]);
 
   await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -626,7 +670,7 @@ test("a signed-out managed Claude shows Sign in and falls back to the copyable t
   mount(undefined);
   await screen.findByText("Claude is signed out. Sign in, then come back.");
   await open(chip("Claude"));
-  expect(within(screen.getByRole("group", { name: "Claude" })).getByText("managed")).toBeTruthy();
+  expect(within(screen.getByRole("group", { name: "Claude" })).getByText("Managed")).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByText(/Run this command in your terminal to sign in/);
