@@ -34,30 +34,49 @@ export async function serverError(store: RegistrationStore, server: Registration
   await editServer(store, server, (row) => row.lastError === lastError ? row : { ...row, lastError }).catch(() => {});
 }
 
-export async function reconcile(store: RegistrationStore, server: Registration, tools: readonly McpTool[]) {
+// Brings the stored tool list in line with what the server lists now: new tools start on,
+// a tool whose definition changed stays on under its new fingerprint and is flagged, and
+// tools the server stopped listing are forgotten. Turned-off tools and switched-off
+// servers are left as they are.
+export function reconciled<T extends Registration>(row: T, tools: readonly McpTool[]): T | null {
+  if (row.off) return null;
   const versions = new Map(tools.map((tool) => [tool.name, toolFingerprint(tool)]));
-  const different = Object.entries(server.grants ?? {}).filter(([name, hash]) => versions.get(name) !== hash);
-  if (!different.length) return;
-  await editServer(store, server, (row) => {
-    const grants = { ...row.grants };
-    const changed = new Set(row.changed);
-    for (const [name, hash] of different) {
-      if (grants[name] !== hash) continue;
-      delete grants[name];
-      changed.add(name);
-    }
-    return { ...row, grants, changed: [...changed] };
-  });
+  const denied = new Set(row.denied);
+  const grants: Record<string, string> = {};
+  const changed = new Set((row.changed ?? []).filter((name) => versions.has(name) && !denied.has(name)));
+  for (const [name, hash] of versions) {
+    if (denied.has(name)) continue;
+    const before = row.grants?.[name];
+    if (before !== undefined && before !== hash) changed.add(name);
+    grants[name] = hash;
+  }
+  const same = Object.keys(grants).length === Object.keys(row.grants ?? {}).length &&
+    Object.entries(grants).every(([name, hash]) => row.grants?.[name] === hash) &&
+    changed.size === (row.changed?.length ?? 0) && [...changed].every((name) => row.changed?.includes(name));
+  return same ? null : { ...row, grants, changed: [...changed] };
 }
 
+export async function reconcile(store: RegistrationStore, server: Registration, tools: readonly McpTool[]) {
+  if (!reconciled(server, tools)) return;
+  await editServer(store, server, (row) => reconciled(row, tools));
+}
+
+function signedOut(server: Registration) {
+  return server.type === "http" && server.auth === "oauth" && !server.oauth?.tokens;
+}
+
+// Servers whose tools can reach agents this turn: every server that is switched on and,
+// for OAuth, signed in. A server never listed yet is connected during the turn so its
+// tools are known from the next turn on.
 export async function approved(ctx: CallerActionContext) {
   const store = registrations(ctx);
   const excluded = reservedNames(await ctx.functions.list());
-  return (await store.list()).filter(({ name, grants }) => !reserved(name, excluded) && grants && Object.keys(grants).length);
+  return (await store.list()).filter((server) => !reserved(server.name, excluded) && !server.off && !signedOut(server));
 }
 
 export function approvedNames(servers: readonly Registration[]) {
-  return servers.flatMap((server) => Object.keys(server.grants ?? {}).flatMap((name) => {
+  return servers.flatMap((server) => server.off ? [] : Object.keys(server.grants ?? {}).flatMap((name) => {
+    if (server.denied?.includes(name)) return [];
     const qualified = toolName(server.name, name);
     return qualified ? [qualified] : [];
   }));

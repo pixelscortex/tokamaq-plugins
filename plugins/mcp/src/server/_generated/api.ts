@@ -16,12 +16,14 @@ type References = {
     readonly "list": ReferenceFromDefinition<typeof import("../servers")["list"]>;
     readonly "remove": ReferenceFromDefinition<typeof import("../servers")["remove"]>;
     readonly "set": ReferenceFromDefinition<typeof import("../servers")["set"]>;
+    readonly "setServer": ReferenceFromDefinition<typeof import("../servers")["setServer"]>;
     readonly "setTool": ReferenceFromDefinition<typeof import("../servers")["setTool"]>;
     readonly "tools": ReferenceFromDefinition<typeof import("../servers")["tools"]>;
   };
   readonly "settings": {
     readonly "enableQueries": ReferenceFromDefinition<typeof import("../settings")["enableQueries"]>;
     readonly "setEnabled": ReferenceFromDefinition<typeof import("../settings")["setEnabled"]>;
+    readonly "setPlugin": ReferenceFromDefinition<typeof import("../settings")["setPlugin"]>;
     readonly "setTool": ReferenceFromDefinition<typeof import("../settings")["setTool"]>;
     readonly "state": ReferenceFromDefinition<typeof import("../settings")["state"]>;
     readonly "tools": ReferenceFromDefinition<typeof import("../settings")["tools"]>;
@@ -40,10 +42,12 @@ export const api: References = createApi("mcp", [
   "servers:list",
   "servers:remove",
   "servers:set",
+  "servers:setServer",
   "servers:setTool",
   "servers:tools",
   "settings:enableQueries",
   "settings:setEnabled",
+  "settings:setPlugin",
   "settings:setTool",
   "settings:state",
   "settings:tools",
