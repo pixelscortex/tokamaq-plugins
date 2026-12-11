@@ -4,7 +4,6 @@ import type { PublicFunction } from "./core";
 const excludedPlugins: ReadonlySet<string> = new Set([
   "auth", // Host sign-in and account operations are for the member.
   "basic-auth", // Credentials and member sign-in belong in the app.
-  "mcp", // An agent must not change its own tools or read their configuration.
   "agent-proxy", // Provider subscription management and credential leases belong in the app.
   "ai-profiles", // Profile settings control credentials and how an agent is launched.
   "claude", // Agent vendor plugins expose sign-in and client setup for the app, not LLM tools.
@@ -62,6 +61,7 @@ export const crossThreadQueries: ReadonlySet<string> = new Set([
 // Core member, device and plugin administration are outside the function catalog.
 export function excludedFunction(plugin: string, module: string, qualifiedName: string, kind?: PublicFunction["kind"]): boolean {
   return excludedPlugins.has(plugin) ||
+    (plugin === "mcp" && module !== "servers") ||
     excludedModules.has(`${plugin}/${module}`) ||
     excludedFunctions.has(qualifiedName) ||
     (plugin === "code" && module === "worktree-data" && kind === "mutation") ||
