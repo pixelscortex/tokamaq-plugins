@@ -8,6 +8,7 @@ import { api, type Folder } from "../lib/api";
 import { createFollow } from "../lib/follow";
 import { chatIcon } from "../lib/icons";
 import { createSend } from "../lib/send";
+import { formatQuoteComment } from "../lib/quote-comment";
 import { startWithFolder } from "../lib/sent";
 import { NEW_THREAD, createChatState, error, errorText, openThread, type ChatState } from "../lib/state";
 import { Composer, focusComposer } from "../ui/composer";
@@ -98,7 +99,13 @@ export const Chat = view({ route: "/", icon: chatIcon }, () => {
             return (
               <Show keyed when={openThread()} fallback={<NewThread client={client} drafts={drafts} />}>
                 {(threadId: Id<"threads">) => (
-                  <OpenThread client={client} drafts={drafts} threadId={threadId} folder={current()?.folder} />
+                  <OpenThread
+                    client={client}
+                    drafts={drafts}
+                    threadId={threadId}
+                    folder={current()?.folder}
+                    currentUserName={caller.data()?.user.name}
+                  />
                 )}
               </Show>
             );
@@ -159,6 +166,7 @@ function OpenThread(props: {
   drafts: ChatState;
   threadId: Id<"threads">;
   folder: Folder | undefined;
+  currentUserName?: string;
 }): JSX.Element {
   const messages = useQuery(props.client, api.messages.list, () => ({ threadId: props.threadId }));
   const follow = createFollow();
@@ -202,6 +210,8 @@ function OpenThread(props: {
                   threadId={props.threadId}
                   next={list()[index() + 1]}
                   isLast={index() === list().length - 1}
+                  currentUserName={props.currentUserName}
+                  onInlineComment={(entry) => sender.sendDirect(formatQuoteComment(entry))}
                 />
               )}
             </For>

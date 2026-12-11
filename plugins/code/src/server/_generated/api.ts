@@ -6,11 +6,24 @@ type References = {
     readonly "diff": ReferenceFromDefinition<typeof import("../changes")["diff"]>;
     readonly "forTurn": ReferenceFromDefinition<typeof import("../changes")["forTurn"]>;
   };
+  readonly "files": {
+    readonly "grammar": ReferenceFromDefinition<typeof import("../files")["grammar"]>;
+    readonly "read": ReferenceFromDefinition<typeof import("../files")["read"]>;
+    readonly "tree": ReferenceFromDefinition<typeof import("../files")["tree"]>;
+  };
   readonly "hooks": {
     readonly "prune": ReferenceFromDefinition<typeof import("../hooks")["prune"]>;
   };
   readonly "notices": {
     readonly "forTurn": ReferenceFromDefinition<typeof import("../notices")["forTurn"]>;
+  };
+  readonly "repo-data": {
+    readonly "attach": ReferenceFromDefinition<typeof import("../repo-data")["attach"]>;
+    readonly "detach": ReferenceFromDefinition<typeof import("../repo-data")["detach"]>;
+    readonly "list": ReferenceFromDefinition<typeof import("../repo-data")["list"]>;
+  };
+  readonly "repos": {
+    readonly "allForThread": ReferenceFromDefinition<typeof import("../repos")["allForThread"]>;
   };
   readonly "snapshots": {
     readonly "after": ReferenceFromDefinition<typeof import("../snapshots")["after"]>;
@@ -39,8 +52,15 @@ export const api: References = createApi("code", [
   "changes:branch",
   "changes:diff",
   "changes:forTurn",
+  "files:grammar",
+  "files:read",
+  "files:tree",
   "hooks:prune",
   "notices:forTurn",
+  "repo-data:attach",
+  "repo-data:detach",
+  "repo-data:list",
+  "repos:allForThread",
   "snapshots:after",
   "worktree-data:begin",
   "worktree-data:finishRecovery",

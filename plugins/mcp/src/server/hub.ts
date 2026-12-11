@@ -8,6 +8,7 @@ import { providers, sourceArgs, sourceCatalog, sourceName, sourceRules } from ".
 import type { McpTool, ToolResult } from "./protocol";
 import { approved, approvedNames, reconcile, reserved, reservedNames, serverError } from "./registered-tools";
 import { registrations, type Registration, type RegistrationStore } from "./registration-store";
+import { disabledNames, filterServers } from "./thread-overrides";
 import { callMs, openUpstream, privateValues, problem, problems, safeReply, toolName, UpstreamError, type Upstream } from "./upstream";
 
 type Hub = {
@@ -75,7 +76,14 @@ export const hold = pluginOnly(action({
     try {
       const folder = await ctx.runQuery(internal.sessions.hubFolder, { id });
       if (!folder || controller.signal.aborted) return null;
-      const [snapshot, rules] = await Promise.all([approved(ctx), sourceRules(ctx)]);
+      const [allSnapshot, allRules, overrides] = await Promise.all([
+        approved(ctx),
+        sourceRules(ctx),
+        ctx.call.threadId ? ctx.runQuery(internal.settings.ownThreadOverrides, { threadId: ctx.call.threadId }) : Promise.resolve([]),
+      ]);
+      const disabledPlugins = disabledNames(overrides, "plugin");
+      const snapshot = filterServers(allSnapshot, overrides);
+      const rules = new Set([...allRules].filter((rule) => !disabledPlugins.has(rule.split(":")[1] ?? "")));
       if (controller.signal.aborted) return null;
       return await ctx.withPrograms(async (stop, scoped) => {
         try {
@@ -158,11 +166,15 @@ function connect(hub: Hub, server: Registration) {
 }
 
 async function currentServers(ctx: CallerActionContext, hub: Hub) {
-  const names = reservedNames(await ctx.functions.list());
-  const current = await hub.store.list();
+  const [names, current, overrides] = await Promise.all([
+    ctx.functions.list().then(reservedNames),
+    hub.store.list(),
+    ctx.call.threadId ? ctx.runQuery(internal.settings.ownThreadOverrides, { threadId: ctx.call.threadId }) : Promise.resolve([]),
+  ]);
+  const disabledServers = disabledNames(overrides, "server");
   return hub.snapshot.flatMap((before) => {
     const now = current.find((server) => server.name === before.name && server.revision === before.revision);
-    return now && !hub.revisions.get(now.name)?.signal.aborted && !reserved(now.name, names) ? [{ before, now }] : [];
+    return now && !disabledServers.has(now.name) && !hub.revisions.get(now.name)?.signal.aborted && !reserved(now.name, names) ? [{ before, now }] : [];
   });
 }
 
@@ -175,9 +187,13 @@ function allowed(before: Registration, now: Registration, tool: McpTool) {
 
 async function sourceTools(ctx: CallerActionContext, hub: Hub) {
   if (!hub.rules.size) return [];
-  const rules = await sourceRules(ctx);
+  const [rules, overrides] = await Promise.all([
+    sourceRules(ctx),
+    ctx.call.threadId ? ctx.runQuery(internal.settings.ownThreadOverrides, { threadId: ctx.call.threadId }) : Promise.resolve([]),
+  ]);
+  const disabledPlugins = disabledNames(overrides, "plugin");
   if (!hub.contributions) hub.contributions = providers(hub.ctx).then(sourceCatalog);
-  return (await hub.contributions).filter(({ rule }) => hub.rules.has(rule) && rules.has(rule));
+  return (await hub.contributions).filter(({ rule, plugin }) => hub.rules.has(rule) && rules.has(rule) && !disabledPlugins.has(plugin));
 }
 
 export const listTools = internalAction({

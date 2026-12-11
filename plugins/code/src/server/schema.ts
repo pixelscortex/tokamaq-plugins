@@ -29,4 +29,12 @@ export default defineSchema({
   }).index("by_thread", ["threadId"])
     .index("by_caller", ["userId", "deviceId", "threadId"])
     .index("by_device", ["deviceId", "pendingCleanup"]),
+  threadRepos: defineTable({
+    threadId: v.id("threads"),
+    userId: v.string(),
+    deviceId: v.string(),
+    path: v.string(),
+    name: v.string(),
+    addedAt: v.number(),
+  }).index("by_caller_thread", ["userId", "deviceId", "threadId"]),
 });

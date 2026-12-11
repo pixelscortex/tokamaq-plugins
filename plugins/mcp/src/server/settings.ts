@@ -96,3 +96,63 @@ export const setSource = internalMutation({
   args: { rule: v.string(), enabled: v.boolean() },
   handler: (ctx, { rule, enabled }) => saveRule(ctx, rule, enabled),
 });
+
+async function readThreadOverrides(ctx: QueryContext<Model>, threadId: string) {
+  const rows = await ctx.db.query("threadOverrides")
+    .withIndex("by_member_thread", (q) => q.eq("member", ctx.auth.user.id).eq("threadId", threadId))
+    .collect();
+  return rows.map(({ kind, name, enabled }) => ({ kind, name, enabled }));
+}
+
+export const threadOverrides = query({
+  args: { threadId: v.string() },
+  handler: (ctx, { threadId }) => readThreadOverrides(ctx, threadId),
+});
+
+export const ownThreadOverrides = internalQuery({
+  args: { threadId: v.string() },
+  handler: (ctx, { threadId }) => readThreadOverrides(ctx, threadId),
+});
+
+export const setThreadOverride = mutation({
+  args: {
+    threadId: v.string(),
+    kind: v.union(v.literal("server"), v.literal("plugin")),
+    name: v.string(),
+    enabled: v.boolean(),
+  },
+  handler: async (ctx, { threadId, kind, name, enabled }) => {
+    const member = ctx.auth.user.id;
+    const row = await ctx.db.query("threadOverrides")
+      .withIndex("by_override", (q) => q.eq("member", member).eq("threadId", threadId).eq("kind", kind).eq("name", name))
+      .first();
+    if (enabled) {
+      if (row) await ctx.db.delete(row._id);
+    } else if (row) {
+      if (row.enabled !== false) await ctx.db.patch(row._id, { enabled: false });
+    } else {
+      await ctx.db.insert("threadOverrides", { member, threadId, kind, name, enabled: false });
+    }
+  },
+});
+
+export const clearThreadOverrides = mutation({
+  args: { threadId: v.string() },
+  handler: async (ctx, { threadId }) => {
+    const rows = await ctx.db.query("threadOverrides")
+      .withIndex("by_member_thread", (q) => q.eq("member", ctx.auth.user.id).eq("threadId", threadId))
+      .collect();
+    for (const row of rows) await ctx.db.delete(row._id);
+  },
+});
+
+export const threadActive = query({
+  args: { threadId: v.string() },
+  handler: async (ctx, { threadId }) => {
+    const now = Date.now();
+    const rows = await ctx.db.query("sessions")
+      .withIndex("by_member_thread", (q) => q.eq("member", ctx.auth.user.id).eq("threadId", threadId))
+      .collect();
+    return rows.some((row) => !row.closed && row.expiresAt > now);
+  },
+});

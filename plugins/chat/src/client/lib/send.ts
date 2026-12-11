@@ -54,7 +54,34 @@ export function createSend(
       setSending(false);
     }
   }
-  return { send, sending };
+  async function sendDirect(rawText: string, intent: DraftIntent = "steer") {
+    const text = rawText.trim();
+    if (!text || sending()) return;
+    setSending(true);
+    error.set(undefined);
+    try {
+      const threadId = options.threadId?.();
+      if (threadId && (await submitDraft({ threadId, text, intent }))) return;
+      const stored = await options.store(text);
+      if (stored.warning) {
+        error.set(stored.warning);
+        return;
+      }
+      let folder: string | undefined;
+      try {
+        folder = await resolveFolder(client, stored.threadId);
+      } catch (cause) {
+        error.set(`Couldn't make this thread's folder: ${errorText(cause)}`);
+        return;
+      }
+      announceSent({ ...stored, text, folder });
+    } catch (cause) {
+      error.set(errorText(cause));
+    } finally {
+      setSending(false);
+    }
+  }
+  return { send, sendDirect, sending };
 }
 
 export async function resolveFolder(client: TokamaqClient, threadId: Id<"threads">) {

@@ -28,6 +28,7 @@ it; sending removes it only if its text is unchanged.
 | Child thread: “Started by” and the parent thread’s title under its own title | `pages/chat.tsx`, `ui/thread-header.tsx` | `Chat · delegated thread` |
 | Thread menu open (Rename, Delete thread)                           | `ui/thread-header.tsx` (`ThreadMenu`)                                     | `Chat · thread menu`         |
 | Thread list in the sidebar ("New thread ⌘N", then threads)         | `ui/thread-list.tsx`                                                      | shown on every chat artboard |
+| Highlight-and-type inline commenting & collapsible `1 comment` card | `ui/inline-comment.tsx`, `lib/quote-comment.ts`, `ui/message.tsx`         | `Flow · Multi-repo Code + Thread MCP` (`Thread · Highlight & inline comment`) |
 
 Not drawn yet: the composer with text in it (Send filled), the delete dialog, a failed or
 stopped reply line ("Stopped · by Ari", "Failed · …"), and a queued message

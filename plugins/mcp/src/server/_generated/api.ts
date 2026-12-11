@@ -21,11 +21,15 @@ type References = {
     readonly "tools": ReferenceFromDefinition<typeof import("../servers")["tools"]>;
   };
   readonly "settings": {
+    readonly "clearThreadOverrides": ReferenceFromDefinition<typeof import("../settings")["clearThreadOverrides"]>;
     readonly "enableQueries": ReferenceFromDefinition<typeof import("../settings")["enableQueries"]>;
     readonly "setEnabled": ReferenceFromDefinition<typeof import("../settings")["setEnabled"]>;
     readonly "setPlugin": ReferenceFromDefinition<typeof import("../settings")["setPlugin"]>;
+    readonly "setThreadOverride": ReferenceFromDefinition<typeof import("../settings")["setThreadOverride"]>;
     readonly "setTool": ReferenceFromDefinition<typeof import("../settings")["setTool"]>;
     readonly "state": ReferenceFromDefinition<typeof import("../settings")["state"]>;
+    readonly "threadActive": ReferenceFromDefinition<typeof import("../settings")["threadActive"]>;
+    readonly "threadOverrides": ReferenceFromDefinition<typeof import("../settings")["threadOverrides"]>;
     readonly "tools": ReferenceFromDefinition<typeof import("../settings")["tools"]>;
   };
   readonly "sources": {
@@ -45,11 +49,15 @@ export const api: References = createApi("mcp", [
   "servers:setServer",
   "servers:setTool",
   "servers:tools",
+  "settings:clearThreadOverrides",
   "settings:enableQueries",
   "settings:setEnabled",
   "settings:setPlugin",
+  "settings:setThreadOverride",
   "settings:setTool",
   "settings:state",
+  "settings:threadActive",
+  "settings:threadOverrides",
   "settings:tools",
   "sources:list",
   "sources:set",

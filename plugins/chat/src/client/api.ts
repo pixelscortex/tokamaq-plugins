@@ -19,3 +19,14 @@ export { isDesktopWindow, runnerFailureMessage } from "./lib/runner-failure";
 export { projectFolderPicker } from "./lib/folder-picker";
 
 export { showNotice, showThread } from "./lib/state";
+export {
+  formatQuoteComment,
+  parseQuoteComment,
+  type QuoteComment,
+} from "./lib/quote-comment";
+export {
+  InlineCommentBox,
+  QuoteCommentCard,
+  useHighlightToType,
+  type InlineCommentBoxProps,
+} from "./ui/inline-comment";

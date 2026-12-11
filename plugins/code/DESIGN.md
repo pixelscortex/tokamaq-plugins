@@ -29,8 +29,7 @@ Chat when that Runner next processes the cleanup.
 | New thread with a Git folder: worktree choice, base branch and dirty repository notice | `ui/worktree-choice.tsx` | `Code · new worktree` |
 | Open thread with a missing worktree: Restore and Locate, with recovery dialogs | `ui/worktree-recovery.tsx` | `Code · worktree missing` |
 | Base: chat's open thread without this plugin (a copy of `Chat · open thread`)                                                                                        | `plugins/chat`                                                                              | `Base · Chat · open thread` |
-| The review panel open beside the thread ("Turn 2", files, plain diffs), with the change cards under the replies and the branch chip and layout control in the header | `plugins/code/src/client/ui/review-panel.tsx`, `ui/change-card.tsx`, `ui/thread-header.tsx` | `Code · review panel`       |
-| The review panel when this computer is missing the server’s Code build | `ui/review-panel.tsx` | `Code · review build missing` |
+| Multi-repo header chips (`+` to attach repos) and the **Files** panel (collapsible multi-repo tree with Go to file + amber modified dots, read-only syntax-highlighted file viewer with amber changed-line gutters, click-to-open from chat, and highlight-and-type inline commenting) | `plugins/code/src/client/ui/files-panel.tsx`, `ui/thread-header.tsx`, `lib/syntax.ts`, `lib/files-state.ts` | `Flow · Multi-repo Code + Thread MCP` (`Code view · Files`) |
 
 Not drawn yet: "Started tracking · 12 files", a binary-only change, the
 panel's notes ("Reading the changes…", "No turn in this thread has changed
