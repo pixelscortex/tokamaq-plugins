@@ -1,0 +1,32 @@
+plugins/code/DESIGN.md
+  h_51b7a781d7f2c3 32
+plugins/code/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 6-47,49-50,54-71,74-95,98-99,101-111
+plugins/code/src/client/api.tsx
+  h_51b7a781d7f2c3 12
+plugins/code/src/client/pages/code.tsx
+  h_51b7a781d7f2c3 1-334
+plugins/code/src/client/ui/code-sidebar.tsx
+  h_51b7a781d7f2c3 1-413
+plugins/code/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 20-25,66-69
+plugins/code/src/server/projects.ts
+  h_51b7a781d7f2c3 1-88
+plugins/code/src/server/schema.ts
+  h_51b7a781d7f2c3 40-48
+plugins/code/src/shared/project-groups.ts
+  h_51b7a781d7f2c3 1-173
+plugins/code/tests/projects.test.ts
+  h_51b7a781d7f2c3 1-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "162964eedb89bfcf9c3deaee0bed75be4028d47c",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
