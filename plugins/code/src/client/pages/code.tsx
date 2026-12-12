@@ -6,7 +6,11 @@ import { Button, Icon, ScrollArea, StatusIcon, icons } from "@tokamaq/ui";
 import {
   Composer,
   Message,
+  announceSent,
   formatQuoteComment,
+  resolveFolder,
+  submitDraft,
+  type DraftIntent,
   type Folder,
   type MessageDoc,
   type Thread,
@@ -80,15 +84,21 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
 
   usePageTitle(() => currentThread()?.title ?? (newProject() ? `New thread · ${newProject()!.name}` : "Code"));
 
-  async function sendInExisting(text: string) {
+  async function sendInExisting(text: string, intent: DraftIntent = "steer") {
     const thread = currentThread();
     const trimmed = text.trim();
     if (!thread || !trimmed || sending()) return;
     setSending(true);
     setSendError(undefined);
     try {
-      await client.mutation(chatApi.messages.post, { threadId: thread._id, text: trimmed });
+      if (await submitDraft({ threadId: thread._id, text: trimmed, intent })) {
+        setDraft("");
+        return;
+      }
+      const messageId = await client.mutation(chatApi.messages.post, { threadId: thread._id, text: trimmed });
       setDraft("");
+      const folder = await resolveFolder(client, thread._id);
+      announceSent({ threadId: thread._id, messageId, text: trimmed, folder, first: false });
     } catch (err) {
       setSendError(err instanceof Error ? err.message : "Could not send message.");
     } finally {
@@ -116,6 +126,14 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
       setNewProject(undefined);
       activeCodeThread.set(started.threadId);
       openReview(started.threadId);
+      const folder = await resolveFolder(client, started.threadId);
+      announceSent({
+        threadId: started.threadId,
+        messageId: started.messageId,
+        text: trimmed,
+        folder,
+        first: true,
+      });
     } catch (err) {
       setSendError(err instanceof Error ? err.message : "Could not start code thread.");
     } finally {
@@ -242,7 +260,7 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
               sendError={sendError()}
               onDraft={setDraft}
               onSelectThread={(id) => activeCodeThread.set(id)}
-              onSend={(text) => sendInExisting(text)}
+              onSend={(text, intent) => sendInExisting(text, intent)}
             />
           )}
         </Show>
@@ -260,7 +278,7 @@ function CodeThreadStage(props: {
   readonly sendError?: string;
   readonly onDraft: (text: string) => void;
   readonly onSelectThread: (id: Id<"threads">) => void;
-  readonly onSend: (text: string) => Promise<void>;
+  readonly onSend: (text: string, intent?: DraftIntent) => Promise<void>;
 }): JSX.Element {
   const client = useClient();
   const messages = useQuery(client, chatApi.messages.list, () => ({ threadId: props.thread._id }));
@@ -325,7 +343,7 @@ function CodeThreadStage(props: {
             draft={props.draft}
             sending={props.sending}
             onDraft={props.onDraft}
-            onSend={() => void props.onSend(props.draft)}
+            onSend={(intent) => void props.onSend(props.draft, intent)}
           />
         </div>
       </div>

@@ -5,7 +5,10 @@ import { useClient } from "@tokamaq/sdk/client";
 import { Button, Chip, Icon, ScrollArea, icons } from "@tokamaq/ui";
 import {
   InlineCommentBox,
+  announceSent,
   formatQuoteComment,
+  resolveFolder,
+  submitDraft,
   useHighlightToType,
 } from "plugin:chat/client";
 import { api } from "../../server/_generated/api";
@@ -211,7 +214,11 @@ export function FilesPanel(props: { readonly threadId: Id<"threads"> }): JSX.Ele
     try {
       const source = `${file.repoName}/${file.filePath}`;
       const text = formatQuoteComment({ source, quote: draft.quote, comment });
-      await client.mutation(chatApi.messages.post, { threadId: props.threadId, text });
+      if (!(await submitDraft({ threadId: props.threadId, text, intent: "steer" }))) {
+        const messageId = await client.mutation(chatApi.messages.post, { threadId: props.threadId, text });
+        const folder = await resolveFolder(client, props.threadId);
+        announceSent({ threadId: props.threadId, messageId, text, folder, first: false });
+      }
       setCommentDraft(undefined);
     } finally {
       setSubmittingComment(false);
