@@ -1,0 +1,32 @@
+plugins/mcp/src/client/controller.ts
+  s_f9f05a504986af::t_3f9d2835f570ce 124-130
+tests/e2e/browser/mcp-settings.spec.ts
+  s_f9f05a504986af::t_6fc9dd33a078a5 61,70,72-75,77,81-85,107
+  s_f9f05a504986af::t_a82c7e7c514105 30,60,71,80
+  s_f9f05a504986af::t_4a7ea508fd140c 100-101
+workers/sandbox/README.md
+  s_f9f05a504986af::t_b06a941a9793a2 29-54,118
+tests/e2e/browser/sandbox.spec.ts
+  s_f9f05a504986af::t_69911495840abf 1-7,22,24,33,35,44,47-48,50-52,54-55,59
+  s_f9f05a504986af::t_7919d93fd4ed79 8-21,23,25-32,34,36-43,45-46,49,53,56-58
+tests/e2e/browser.ts
+  s_f9f05a504986af::t_af40d1d4e16a25 77
+tests/e2e/browser/ai.spec.ts
+  s_f9f05a504986af::t_4b38de52bb120f 89-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ffd47f3deaba6c9fc4b69726458b68bd91ac58b2",
+  "prompts": {},
+  "sessions": {
+    "s_f9f05a504986af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26904-eb42-7481-9200-a040a3b7d6dd",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
