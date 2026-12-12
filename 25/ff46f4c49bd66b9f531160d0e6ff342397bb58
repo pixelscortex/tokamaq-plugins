@@ -1,0 +1,82 @@
+plugins/ai/src/server/updates.ts
+  s_6dd412d914dabe::t_eea1ac8149133c 3,24-25
+  s_6dd412d914dabe::t_1b2c9154002a43 1-2,4-23,26-35
+plugins/codex/DESIGN.md
+  s_6dd412d914dabe::t_3d68c05da0db39 69-71
+plugins/ai/DESIGN.md
+  s_6dd412d914dabe::t_95dee1f5e33414 66-68
+  s_6dd412d914dabe::t_3d68c05da0db39 63,65,69-72
+  s_6dd412d914dabe::t_73971d805b8753 3,49,57-59
+  s_6dd412d914dabe::t_661e52c0fcc5c4 64
+plugins/ai/src/contracts.ts
+  s_6dd412d914dabe::t_75d5c0765a00b1 88-96,116
+plugins/ai/src/client/ui/agent-picker.tsx
+  s_6dd412d914dabe::t_e306241c848338 435
+plugins/ai/src/server/managed.ts
+  s_6dd412d914dabe::t_75d5c0765a00b1 50-51,60,168-176,337-338,379,381,458,476,480,519,521,530,545-546,562-563,574,579,653
+  s_6dd412d914dabe::t_eea1ac8149133c 457,488
+  s_6dd412d914dabe::t_2d23f29c2f69c3 464,466,489-491
+  s_6dd412d914dabe::t_f462e8725dbd2e 447-456,459-463,465,467-475,477-478
+tests/e2e/browser/agents-page.spec.ts
+  s_6dd412d914dabe::t_b5bcd3d4d5ce9b 30-33,36
+  s_6dd412d914dabe::t_44fba2971bc6f4 28
+  s_6dd412d914dabe::t_1f31ce2d6abadc 1-19,21-27,35,39-43
+  s_6dd412d914dabe::t_7fd840514364b5 20,29,34,37-38
+plugins/ai/src/client/_generated/components.d.ts
+  s_6dd412d914dabe::t_4fefba8c93078b 94-125,134-135,170,176-177,179-215,235,237-248,250-264,266-267
+  s_6dd412d914dabe::t_e149a5d6521f56 136,138-139,145,147-149,154,160-161,178,268
+plugins/claude/src/server/releases.ts
+  s_6dd412d914dabe::t_1b2c9154002a43 1-5,7-19
+  s_6dd412d914dabe::t_d4d3fe8e46ef4e 6,20-21
+tests/e2e/browser.ts
+  s_6dd412d914dabe::t_1f31ce2d6abadc 77
+plugins/codex/src/server/agent.ts
+  s_6dd412d914dabe::t_1b2c9154002a43 138
+  s_6dd412d914dabe::t_fd5295de5c7726 8,133-137
+plugins/ai/src/client/ui/agents-page.tsx
+  s_6dd412d914dabe::t_95dee1f5e33414 17-18,38,56-58,75-81,92,116,140-141,145
+  s_6dd412d914dabe::t_44fba2971bc6f4 101-115,121-130,132-136,138-139,142-143,146,149-156
+  s_6dd412d914dabe::t_0e7e1088e81bba 117,131
+  s_6dd412d914dabe::t_e306241c848338 1-2,4-5,7,9-16,19-37,39-55,59-74,82-86,88,90,93-99,137,144,147,158-160,162-163
+  s_6dd412d914dabe::t_d31b421ec632dc 118-120
+  s_6dd412d914dabe::t_2ea237bb1b1c31 3,6,8,87,89,91,100,148,157,161
+plugins/ai/tests/managed-client.test.ts
+  s_6dd412d914dabe::t_2efdc349ca8577 67-80,82-99
+  s_6dd412d914dabe::t_2d23f29c2f69c3 81
+plugins/ai/src/client/api.tsx
+  s_6dd412d914dabe::t_e306241c848338 91
+plugins/antigravity/src/server/agent.ts
+  s_6dd412d914dabe::t_1b2c9154002a43 94,154-169,174-175,227,475-479,484-485
+  s_6dd412d914dabe::t_3d68c05da0db39 108
+  s_6dd412d914dabe::t_ab98c4a7adeda3 16
+plugins/claude/DESIGN.md
+  s_6dd412d914dabe::t_3d68c05da0db39 68-70
+plugins/codex/src/server/releases.ts
+  s_6dd412d914dabe::t_1b2c9154002a43 1-5,7-10,12-28
+  s_6dd412d914dabe::t_0fd2ae9a477f47 6,11
+plugins/claude/src/server/agent.ts
+  s_6dd412d914dabe::t_1b2c9154002a43 227
+  s_6dd412d914dabe::t_565fe2ff7b1da5 12,222-226
+plugins/antigravity/DESIGN.md
+  s_6dd412d914dabe::t_3d68c05da0db39 1-25
+plugins/ai/src/server/_generated/api.ts
+  s_6dd412d914dabe::t_6defbf012722c3 79-81,147
+plugins/antigravity/src/server/releases.ts
+  s_6dd412d914dabe::t_d0c490c779de2a 1-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "25ff46f4c49bd66b9f531160d0e6ff342397bb58",
+  "prompts": {},
+  "sessions": {
+    "s_6dd412d914dabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22d80-360e-7433-b6a4-4405c424088d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
