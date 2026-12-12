@@ -1,0 +1,18 @@
+plugins/chat/src/client/api.ts
+  h_51b7a781d7f2c3 13-22
+plugins/code/src/client/pages/code.tsx
+  h_51b7a781d7f2c3 9,11-13,87,94-98,100-101,129-136,263,281,346
+plugins/code/src/client/ui/files-panel.tsx
+  h_51b7a781d7f2c3 8,10-11,217-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "23e4614008999b632757786efa4a3e0cabd766dd",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
