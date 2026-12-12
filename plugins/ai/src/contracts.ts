@@ -85,6 +85,15 @@ export interface Info {
   // empty list hides that picker.
 }
 
+export interface ManagedRelease {
+  version: string;
+  address: string;
+  sha256?: string;
+  sha512?: string;
+  entry?: string;
+  companions?: Readonly<Record<string, { address: string; sha256: string; entry?: string }>>;
+}
+
 export interface Agent {
   /** Stable id, recorded on each turn ("claude", "codex"). */
   readonly id: string;
@@ -104,6 +113,7 @@ export interface Agent {
   /** Switches this device between Tokamaq's managed folder and the person's own CLI setup. */
   setClient?(options: { client: ClientChoice; onlyIfMissing?: boolean }): Promise<{ client: ClientChoice; home?: string }>;
   /** Prepares a missing managed CLI copy before the turn start-up clock begins. */
+  managedRelease?(options: { latest: boolean }): Promise<ManagedRelease>;
   prepareManaged?(options: Record<string, never>): Promise<void>;
   /** Starts the vendor's own sign-in inside the managed folder. */
   signInManaged?(options: Record<string, never>): Promise<ManagedSignInState>;

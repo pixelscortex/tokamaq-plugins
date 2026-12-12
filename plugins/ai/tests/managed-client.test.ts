@@ -64,3 +64,36 @@ describe("ai managed client API", () => {
     }
   });
 });
+
+it.skipIf(process.platform === "win32")("activates only a complete verified release and remembers it across launches", async () => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), "ai-update-"));
+  const previous = process.env.TOKAMAQ_APP_DATA_DIR;
+  process.env.TOKAMAQ_APP_DATA_DIR = root;
+  const bytes = new TextEncoder().encode("test download");
+  const release = {
+    version: "1.0.0", address: "https://example.invalid/cli",
+    sha512: crypto.createHash("sha512").update(bytes).digest("hex"),
+  };
+  const ctx = caller("alice");
+  const make = () => managedClient({
+    agentId: "demo", displayName: "Demo", configEnvVar: "",
+    pinned: { [`${process.platform}-${process.arch}`]: release },
+    fetch: (async () => new Response(bytes)) as typeof fetch,
+  });
+  try {
+    const client = make();
+    await client.setChoice(ctx, "managed");
+    const original = await client.prepare(ctx);
+    const next = { ...release, version: "1.0.1" };
+    await expect(client.activate(ctx, { ...next, sha512: "0".repeat(128) })).rejects.toThrow("SHA-512");
+    expect((await make().prepare(ctx)).path).toBe(original.path);
+    await client.activate(ctx, next);
+    expect((await make().prepare(ctx)).path).toBe(path.join(root, "managed/bin/demo/1.0.1/demo"));
+    expect((await make().prepare(caller("alice", "other"))).path).toBe(original.path);
+    expect(await fs.readFile(original.path, "utf8")).toBe("test download");
+  } finally {
+    if (previous === undefined) delete process.env.TOKAMAQ_APP_DATA_DIR;
+    else process.env.TOKAMAQ_APP_DATA_DIR = previous;
+    await emptyDir(root);
+  }
+});

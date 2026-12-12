@@ -47,7 +47,8 @@ type Files = Pick<typeof import("node:fs/promises"),
   "chmod" | "lstat" | "mkdir" | "open" | "readFile" | "rename" | "rmdir" | "stat" | "unlink" | "writeFile">;
 
 export type PinnedAsset = {
-  readonly sha256: string;
+  readonly sha256?: string;
+  readonly sha512?: string;
   readonly address: string;
   /** Archive member inside a .tar.gz download; omit when the asset is a standalone executable. */
   readonly entry?: string;
@@ -56,7 +57,7 @@ export type PinnedAsset = {
 export type PinnedRelease = PinnedAsset & {
   readonly version: string;
   /** Sibling executables unpacked into the same version directory alongside the main CLI. */
-  readonly companions?: Readonly<Record<string, PinnedAsset>>;
+  readonly companions?: Readonly<Record<string, PinnedAsset & { sha256: string }>>;
 };
 
 export type ManagedClientSpec = {
@@ -162,6 +163,15 @@ async function locateOnPath(
     if (entry?.isFile() && (platform === "win32" || (entry.mode & 0o111) !== 0)) return candidate;
   }
   return undefined;
+}
+
+export function newer(candidate: string, current: string) {
+  if (!/^\d{1,8}\.\d{1,8}\.\d{1,8}$/.test(candidate)) return false;
+  const previous = current.split(".").map(Number);
+  for (const [i, part] of candidate.split(".").entries()) {
+    if (Number(part) !== previous[i]) return Number(part) > previous[i];
+  }
+  return false;
 }
 
 export function managedClient(
@@ -324,7 +334,8 @@ export function managedClient(
           `Could not download managed ${displayName} (HTTP ${response.status})`));
       }
 
-      const hash = createHash("sha256");
+      const algorithm = release.sha512 ? "sha512" : "sha256";
+      const hash = createHash(algorithm);
       let handle: Awaited<ReturnType<Files["open"]>>;
       try {
         handle = await open(archive, "wx", 0o600);
@@ -365,9 +376,9 @@ export function managedClient(
         await handle.close();
       }
 
-      if (hash.digest("hex") !== release.sha256.toLowerCase()) {
+      if (hash.digest("hex") !== (release.sha512 ?? release.sha256)?.toLowerCase()) {
         throw new ManagedError(makeFailure(displayName, target, started, "AgentStartFailed",
-          `Downloaded managed ${displayName} did not match its expected SHA-256 digest`));
+          `Downloaded managed ${displayName} did not match its expected ${algorithm === "sha512" ? "SHA-512" : "SHA-256"} digest`));
       }
 
       if (extractDir && release.entry) {
@@ -433,9 +444,40 @@ export function managedClient(
     return result;
   }
 
-  async function ensurePinned(ctx: CallerActionContext, deadline?: number): Promise<string> {
+  async function selected(ctx?: CallerActionContext) {
+    const base = pinned?.[`${platform}-${arch}`];
+    if (!ctx || !base) return base;
+    const version = await readFile(settingPath(ctx) + ".version", "utf8").catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+      return "";
+    });
+    if (!version || !newer(version, base.version)) return base;
+    const dir = join(dataFolder(), "managed", "bin", agentId, version);
+    for (const [file] of releaseTargets(dir, base)) if (!(await isExecutable(file))) return base;
+    return { ...base, version, installedOnly: true };
+  }
+
+  async function activate(ctx: CallerActionContext, release: PinnedRelease) {
+    const current = await selected(ctx);
+    if (!current || (release.version !== current.version && !newer(release.version, current.version)))
+      throw new Error("This version is no longer available.");
+    if ((await choice(ctx)).choice !== "managed") throw new Error("The agent setup changed.");
+    await ensurePinned(ctx, undefined, release);
+    if ((await choice(ctx)).choice !== "managed") throw new Error("The agent setup changed.");
+    await privateMember(ctx);
+    const target = settingPath(ctx) + ".version";
+    const stage = target + "." + randomUUID();
+    await writeFile(stage, release.version, { flag: "wx", mode: 0o600 });
+    try {
+      await rename(stage, target);
+    } finally {
+      await unlink(stage).catch(() => {});
+    }
+  }
+
+  async function ensurePinned(ctx: CallerActionContext, deadline?: number, requested?: PinnedRelease): Promise<string> {
     const started = Date.now();
-    const release = pinned![`${platform}-${arch}`];
+    const release = requested ?? await selected(ctx);
     if (!release) {
       throw new ManagedError(makeFailure(displayName, undefined, started, "AgentStartFailed",
         `Managed ${displayName} is not available for ${platform} (${arch})`, false));
@@ -443,6 +485,10 @@ export function managedClient(
     const versionDir = join(dataFolder(), "managed", "bin", agentId, release.version);
     const targets = releaseTargets(versionDir, release);
     for (const [target, asset] of targets) {
+      if ("installedOnly" in release) {
+        if (!await isExecutable(target)) throw new Error("The installed release is missing. Check for updates again.");
+        continue;
+      }
       await ensureAsset(ctx, asset, versionDir, target, started, deadline);
     }
     return targets[0][0];
@@ -470,9 +516,9 @@ export function managedClient(
     return { directory, env, path: binPath };
   }
 
-  async function needsDownload(): Promise<boolean> {
+  async function needsDownload(ctx?: CallerActionContext): Promise<boolean> {
     if (!pinned || !process.env.TOKAMAQ_APP_DATA_DIR || platform === "win32") return false;
-    const release = pinned[`${platform}-${arch}`];
+    const release = await selected(ctx);
     if (!release) return false;
     const versionDir = join(dataFolder(), "managed", "bin", agentId, release.version);
     for (const [target] of releaseTargets(versionDir, release)) {
@@ -481,7 +527,7 @@ export function managedClient(
     return false;
   }
 
-  return { choice, setChoice, prepare, home, needsDownload };
+  return { choice, setChoice, prepare, home, needsDownload, activate, selected };
 }
 
 // ---- Caller actions published by `plugin:ai/server` -------------------------
@@ -496,7 +542,8 @@ const pinnedCompanionValidator = v.object({
 const pinnedEntryValidator = v.object({
   target: v.string(),
   version: v.string(),
-  sha256: v.string(),
+  sha256: v.optional(v.string()),
+  sha512: v.optional(v.string()),
   address: v.string(),
   entry: v.optional(v.string()),
   companions: v.optional(v.array(pinnedCompanionValidator)),
@@ -512,7 +559,8 @@ type PinnedCompanionEntry = {
 type PinnedEntry = {
   readonly target: string;
   readonly version: string;
-  readonly sha256: string;
+  readonly sha256?: string;
+  readonly sha512?: string;
   readonly address: string;
   readonly entry?: string;
   readonly companions?: readonly PinnedCompanionEntry[];
@@ -523,11 +571,12 @@ const pinnedListValidator = v.array(pinnedEntryValidator);
 function toPinnedMap(entries?: readonly PinnedEntry[]): Readonly<Record<string, PinnedRelease>> | undefined {
   if (!entries) return undefined;
   return Object.fromEntries(
-    entries.map(({ target, version, sha256, address, entry, companions }) => [
+    entries.map(({ target, version, sha256, sha512, address, entry, companions }) => [
       target,
       {
         version,
         sha256,
+        sha512,
         address,
         ...(entry !== undefined ? { entry } : {}),
         ...(companions?.length
@@ -601,7 +650,7 @@ export const managedNeedsDownload = action({
     agentId: v.string(),
     pinned: v.optional(pinnedListValidator),
   },
-  handler: (_ctx, { agentId, pinned }) => clientFor({ agentId, pinned: toPinnedMap(pinned) }).needsDownload(),
+  handler: (ctx, { agentId, pinned }) => clientFor({ agentId, pinned: toPinnedMap(pinned) }).needsDownload(ctx),
 });
 
 /** Prepare the isolated home, install Tokamaq's global skills, and ensure the pinned binary is present. */

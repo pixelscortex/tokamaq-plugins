@@ -432,7 +432,7 @@ function ClientSection(props: {
   );
 }
 
-function ManagedSignInRow(props: {
+export function ManagedSignInRow(props: {
   client: TokamaqClient;
   agent: AgentEntry;
   onSignedIn: () => void;

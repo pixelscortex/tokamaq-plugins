@@ -12,7 +12,7 @@ type P3 = Extract<NonNullable<{
   readonly sendError?: string;
   readonly onDraft: (text: string) => void;
   readonly onSelectThread: (id: import("@tokamaq/sdk").Id<"threads">) => void;
-  readonly onSend: (text: string) => Promise<void>;
+  readonly onSend: (text: string, intent?: import("plugin:chat/client").DraftIntent) => Promise<void>;
 }>, object>;
 type P4 = Extract<NonNullable<P3 & { readonly $row: { readonly item: () => import("plugin:chat/client").Thread; readonly index: () => number } }>, object>;
 type P5 = Extract<NonNullable<P3 & { readonly $row: { readonly item: () => import("plugin:chat/client").MessageDoc; readonly index: () => number } }>, object>;
@@ -73,7 +73,7 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "Row": P1;
   "Counts": P6;
   "nav": [["CodeSidebar", P7, {"aria":{"label":"Code projects"}}]];
-  "Button": [["CodeSidebar" | "nav" | "div", P7], ["CodeSidebar" | "nav" | "ScrollArea" | "div" | "project-group", P8], ["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P7], ["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div" | "Dialog.Close", P7, {"type":"button"}], ["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P7, {"type":"submit"}], ["FilesPanel" | "files-panel" | "header" | "div", P18], ["FilesPanel" | "files-panel" | "header" | "div", P18], ["BranchChip" | "div", P23], ["ReviewToggle" | "div", P23], ["ReviewToggle" | "div", P23], ["WorktreeChoice" | "div", P25], ["WorktreeChoice" | "div", P25], ["WorktreeRecovery", P26], ["WorktreeRecovery", P26], ["WorktreeRecovery" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P26, {"type":"button"}], ["WorktreeRecovery" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P26, {"type":"submit"}]];
+  "Button": [["CodeSidebar" | "nav" | "div", P7], ["CodeSidebar" | "nav" | "ScrollArea" | "div" | "project-group", P8], ["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P7], ["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P7, {"type":"submit"}], ["FilesPanel" | "files-panel" | "header" | "div", P18], ["FilesPanel" | "files-panel" | "header" | "div", P18], ["BranchChip" | "div", P23], ["ReviewToggle" | "div", P23], ["ReviewToggle" | "div", P23], ["WorktreeChoice" | "div", P25], ["WorktreeChoice" | "div", P25], ["WorktreeRecovery", P26], ["WorktreeRecovery", P26], ["WorktreeRecovery" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P26, {"type":"button"}], ["WorktreeRecovery" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P26, {"type":"submit"}]];
   "project-group": P8;
   "CodeThreadRow": P9;
   "Dialog.Root": [["CodeSidebar" | "nav", P7], ["WorktreeRecovery", P26]];
@@ -84,7 +84,7 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "form": [["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content", P7], ["WorktreeRecovery" | "Dialog.Root" | "Dialog.Content", P26]];
   "label": [["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P7], ["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P7], ["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P7], ["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P7], ["WorktreeChoice" | "div", P25]];
   "Input": [["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P7], ["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P7], ["WorktreeChoice" | "div" | "label", P25], ["WorktreeRecovery" | "Dialog.Root" | "Dialog.Content" | "form", P26, {"aria":{"label":"Worktree folder path"}}]];
-  "Dialog.Close": [["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P7], ["WorktreeRecovery" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P26]];
+  "Dialog.Close": [["CodeSidebar" | "nav" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P7, {"type":"button"}], ["WorktreeRecovery" | "Dialog.Root" | "Dialog.Content" | "form" | "div", P26]];
   "files-panel": [["FilesPanel", P18, {"aria":{"label":"Files"}}]];
   "header": P18;
   "aside": P18;

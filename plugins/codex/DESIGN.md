@@ -66,10 +66,9 @@ the temporary file and fails with a retryable error. Once the file is present,
 no network is used. If the file is missing and there is no network, managed
 Codex fails with a retryable message. Managed Codex passes
 `check_for_update_on_startup=false` so the pinned copy does not prompt for
-updates. To change the version, update the pinned table (`PINNED_CODEX` in
-`src/server/managed.ts`) with the new version, release URL, and SHA-256
-digests; the next preparation fetches the new version into its own versioned
-folder.
+updates. AI → Agents can also check the vendor release and install it explicitly.
+A newer selected version takes precedence over the bundled default on this
+device. The previous binary stays in its versioned folder.
 
 Each member still gets one persistent, owner-only directory on the Runner:
 `<app data>/managed/id-<SHA-256 of member ID>/codex`. Version, account and

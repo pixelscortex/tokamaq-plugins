@@ -65,10 +65,9 @@ into place; a wrong digest deletes the temporary file and fails with a retryable
 error. Once the file is present, no network is used. If the file is missing and
 there is no network, managed Claude fails with a retryable message. Managed
 Claude sets `DISABLE_UPDATES=1` so the pinned copy does not self-update or write
-into the person's own folders. To change the version, update the pinned table
-(`PINNED_CLAUDE` in `src/server/managed.ts`) with the new version, release URL,
-and SHA-256 digests; the next preparation fetches the new version into its own
-versioned folder.
+into the person's own folders. AI → Agents can also check the vendor release and install it explicitly.
+A newer selected version takes precedence over the bundled default on this
+device. The previous binary stays in its versioned folder.
 
 Each member still gets one persistent, owner-only folder on the Runner:
 `<app data>/managed/id-<SHA-256 of member ID>/claude`, passed via

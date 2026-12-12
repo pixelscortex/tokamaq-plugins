@@ -76,6 +76,9 @@ type References = {
     readonly "useDiscoveredSettings": ReferenceFromDefinition<typeof import("../turns")["useDiscoveredSettings"]>;
     readonly "write": ReferenceFromDefinition<typeof import("../turns")["write"]>;
   };
+  readonly "updates": {
+    readonly "release": ReferenceFromDefinition<typeof import("../updates")["release"]>;
+  };
   readonly "working": {
     readonly "list": ReferenceFromDefinition<typeof import("../working")["list"]>;
     readonly "stopAll": ReferenceFromDefinition<typeof import("../working")["stopAll"]>;
@@ -141,6 +144,7 @@ export const api: References = createApi("ai", [
   "turns:thinking",
   "turns:useDiscoveredSettings",
   "turns:write",
+  "updates:release",
   "working:list",
   "working:stopAll",
 ], {"run:turn":"action"}, {"run:turn":["ended","launch"]});
