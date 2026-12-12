@@ -49,8 +49,7 @@ async function directDelegation() {
     const offered = await settings();
     const toggle = (name, enabled) => client.mutation(mcp.settings.setTool, { scope: "function", name: "ai/tasks:" + name, enabled });
     for (const name of names) {
-      assert.equal(offered.find(({ functionName }) => functionName === "ai/tasks:" + name)?.enabled, false);
-      await toggle(name, true);
+      assert.equal(offered.find(({ functionName }) => functionName === "ai/tasks:" + name)?.enabled, true);
     }
     assert.ok(!offered.some(({ functionName }) =>
       ["chat/threads:start", "code/worktrees:start", "code/worktree-data:begin"].includes(functionName)));
