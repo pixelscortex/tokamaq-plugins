@@ -1,0 +1,131 @@
+workers/sandbox/main.mjs
+  s_6dd412d914dabe::t_cee881415ab17b 19,53-54,61,63,65-66,75-76
+  s_6dd412d914dabe::t_93543fa5e861ba 1,27-30,35-36,55-58,60,64
+  s_6dd412d914dabe::t_30dd4e45f1f68d 20-26,68-70
+  s_6dd412d914dabe::t_af49a0a365c197 31-34,59
+  s_6dd412d914dabe::t_dad6d55874177e 2
+workers/sandbox/environment.mjs
+  s_6dd412d914dabe::t_30dd4e45f1f68d 3-13
+  s_6dd412d914dabe::t_dad6d55874177e 1-2,14
+plugins/sandbox/src/server/_generated/internal.ts
+  s_6dd412d914dabe::t_3e8b3d7eca9bc8 9-12,25-26
+  s_6dd412d914dabe::t_13bb2ef1f83e5d 8,27
+plugins/sandbox/src/server/settings.ts
+  s_6dd412d914dabe::t_c3d04123716441 5,7-12,15-21,24-25,31,33,39-43,45-47,49-55,63-67,73-78,80,90,119,122
+  s_6dd412d914dabe::t_af49a0a365c197 13-14,22-23,26-30,34-38,44,48,56-62,68-72,81,123-131
+  s_6dd412d914dabe::t_30dd4e45f1f68d 93-96,102-110,113-118,121,132,139-140,142-143,146-151,155-160,166-170,172-176,180-187,191-196,200-203,205-209
+  s_6dd412d914dabe::t_abe0b5c3b50a75 3
+  s_6dd412d914dabe::t_268bd8ca61978c 1-2,99-101
+  s_6dd412d914dabe::t_90a01e888f987e 4,79,82-89,91-92,97-98,111-112,133-138,141,144-145,152-154,161-165,171,177-179,188-190,197-199,204,210-211
+  s_6dd412d914dabe::t_811720c5b8f0d6 120
+  s_6dd412d914dabe::t_529a68014cb2d4 6,32
+plugins/sandbox/src/server/worker.ts
+  s_6dd412d914dabe::t_30dd4e45f1f68d 36-39,41,56-60,157-165,230-231,233-241
+  s_6dd412d914dabe::t_1a0b3ec0a23a4e 55,61,207-208,210,223-227,229
+  s_6dd412d914dabe::t_c3d04123716441 40,42-45,54,209,216-221
+  s_6dd412d914dabe::t_af49a0a365c197 232
+tests/server/sandbox-driver.mjs
+  s_6dd412d914dabe::t_e5ca37d47fde70 149
+  s_6dd412d914dabe::t_e14223c6a17dd4 1,15-17,20,27,29,38-39,156,159,161,170,172,292
+  s_6dd412d914dabe::t_ee20a99020a98d 143,173-186,229-230,238-242,285
+  s_6dd412d914dabe::t_af49a0a365c197 18-19,21-26,30-37,106,144-148,150-155,157-158,160,162-169,171
+workers/sandbox/README.md
+  s_6dd412d914dabe::t_e396a21e8919ab 4,55-83,103
+  s_6dd412d914dabe::t_ebfab1fcd017ad 100-102,104-108
+plugins/sandbox/src/server/_generated/api.ts
+  s_6dd412d914dabe::t_3e8b3d7eca9bc8 12-15,25-27
+  s_6dd412d914dabe::t_460ab63c41941a 10-11,28
+plugins/sandbox/src/client/sandboxes.tsx
+  s_6dd412d914dabe::t_30dd4e45f1f68d 8-15,17,19,26,39,41-42,72-82,85,95,97-99,101-105,107-112,161-173,175-188,198-231,233-240
+  s_6dd412d914dabe::t_84b35eafa75885 18,25,38
+  s_6dd412d914dabe::t_a2b583e69fdf32 1-3,5-7,70-71,83-84,113,123,189,232
+  s_6dd412d914dabe::t_af49a0a365c197 27,29-36,52-56,65-69,89-91,115-120,125-137,139-151,153,156,190-197
+  s_6dd412d914dabe::t_0522d018998f35 100,154-155,174
+  s_6dd412d914dabe::t_91e20419f6ec4b 106
+  s_6dd412d914dabe::t_811720c5b8f0d6 4,16,20-24,28,37,40,43-51,57-64,86-88,92-94,96,114,121-122,124,138,152,157-160
+workers/sandbox/managed.test.mjs
+  s_6dd412d914dabe::t_416d59dbaff59b 2,4-8,10-35
+  s_6dd412d914dabe::t_dafa1194adb9ed 37-38,40-43,46-47,53-54,60
+  s_6dd412d914dabe::t_e396a21e8919ab 3,9,36,63
+  s_6dd412d914dabe::t_90a99427530c41 1,39,44-45,48-52,55-59,61-62
+plugins/sandbox/package.json
+  s_6dd412d914dabe::t_a6ddc30aeedf18 6-8
+plugins/sandbox/tests/thread-sandbox.test.tsx
+  s_6dd412d914dabe::t_170727826784f4 47
+  s_6dd412d914dabe::t_811720c5b8f0d6 170
+tests/e2e/browser/sandbox.spec.ts
+  s_6dd412d914dabe::t_af49a0a365c197 40-41
+  s_6dd412d914dabe::t_0b03b18dd791c2 37-38,51,60-65,75-87,89-90
+  s_6dd412d914dabe::t_e14223c6a17dd4 36,39,42,47-48,50
+  s_6dd412d914dabe::t_213fddf9633888 6,17,44
+  s_6dd412d914dabe::t_416d59dbaff59b 49
+  s_6dd412d914dabe::t_30dd4e45f1f68d 52-59
+  s_6dd412d914dabe::t_268bd8ca61978c 43,45-46,88
+plugins/sandbox/src/server/sandbox.ts
+  s_6dd412d914dabe::t_30dd4e45f1f68d 27,93-99
+  s_6dd412d914dabe::t_c3d04123716441 22,78
+  s_6dd412d914dabe::t_1a0b3ec0a23a4e 21,76-77,81
+  s_6dd412d914dabe::t_af49a0a365c197 28-30,79-80
+workers/sandbox/Dockerfile
+  s_6dd412d914dabe::t_93543fa5e861ba 5
+workers/sandbox/managed.mjs
+  s_6dd412d914dabe::t_93543fa5e861ba 1-7,9-19,21-26,33,39-42
+  s_6dd412d914dabe::t_af49a0a365c197 8,20,27,29-32,34-38
+  s_6dd412d914dabe::t_529a68014cb2d4 28
+workers/sandbox/environment.test.mjs
+  s_6dd412d914dabe::t_30dd4e45f1f68d 9-16,30-33
+  s_6dd412d914dabe::t_dad6d55874177e 1-8,17-29,34-35
+plugins/sandbox/src/client/_generated/components.d.ts
+  s_6dd412d914dabe::t_aa8ca80efc8e2d 6,8-9,11-14,19,25-34,36-38
+  s_6dd412d914dabe::t_3e8b3d7eca9bc8 15-17,20-23,39
+  s_6dd412d914dabe::t_535c8d349cbf8a 7,18,24
+plugins/sandbox/src/client/thread-sandbox.tsx
+  s_6dd412d914dabe::t_170727826784f4 34,176,185-187
+  s_6dd412d914dabe::t_30dd4e45f1f68d 177-184,289
+  s_6dd412d914dabe::t_811720c5b8f0d6 290
+plugins/sandbox/src/server/functions.ts
+  s_6dd412d914dabe::t_90a01e888f987e 3
+plugins/sandbox/plugin.ts
+  s_6dd412d914dabe::t_a6ddc30aeedf18 5
+  s_6dd412d914dabe::t_af49a0a365c197 11-16
+workers/sandbox/daytona.mjs
+  s_6dd412d914dabe::t_90a99427530c41 15-31
+  s_6dd412d914dabe::t_dafa1194adb9ed 4,6,13-14,32-42
+  s_6dd412d914dabe::t_93543fa5e861ba 1-2,5
+  s_6dd412d914dabe::t_cee881415ab17b 8-11
+workers/sandbox/server.mjs
+  s_6dd412d914dabe::t_93543fa5e861ba 1-8,11,21-22,26-28,32
+  s_6dd412d914dabe::t_af49a0a365c197 9-10,12-20,23-25,29-31,33
+plugins/sandbox/src/server/schema.ts
+  s_6dd412d914dabe::t_811720c5b8f0d6 6
+  s_6dd412d914dabe::t_90a01e888f987e 14-21,41
+  s_6dd412d914dabe::t_a6ddc30aeedf18 4-5,7-10
+workers/sandbox/Server.Dockerfile
+  s_6dd412d914dabe::t_93543fa5e861ba 1-6,8-13
+  s_6dd412d914dabe::t_abe0b5c3b50a75 7
+plugins/sandbox/DESIGN.md
+  s_6dd412d914dabe::t_e396a21e8919ab 39-45,82
+  s_6dd412d914dabe::t_ebfab1fcd017ad 35-37,50
+  s_6dd412d914dabe::t_dafa1194adb9ed 38
+plugins/sandbox/src/client/api.tsx
+  s_6dd412d914dabe::t_170727826784f4 1-2,8-9,16-17,19,24
+  s_6dd412d914dabe::t_30dd4e45f1f68d 10-15
+bun.lock
+  s_6dd412d914dabe::t_c4908ae0b9ab63 66-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f980975007d55fcd9398bf467dbf9a582569c543",
+  "prompts": {},
+  "sessions": {
+    "s_6dd412d914dabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22d80-360e-7433-b6a4-4405c424088d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
