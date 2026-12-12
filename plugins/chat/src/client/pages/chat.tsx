@@ -188,7 +188,7 @@ function OpenThread(props: {
   // same width, centred in the same box (the scrollbar lies over the edge and
   // takes no room), so their edges line up.
   return (
-    <div class="flex min-h-0 flex-1 flex-col">
+    <div class="relative flex min-h-0 flex-1 flex-col">
       <ScrollArea
         class="min-h-0 flex-1"
         viewportRef={(element) => {

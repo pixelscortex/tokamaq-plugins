@@ -284,7 +284,7 @@ function CodeThreadStage(props: {
   const messages = useQuery(client, chatApi.messages.list, () => ({ threadId: props.thread._id }));
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col">
+    <div class="relative flex min-h-0 flex-1 flex-col">
       <ScrollArea class="min-h-0 flex-1">
         <div class="flex flex-1 flex-col items-center px-8">
           <div class="mt-auto flex w-full max-w-thread flex-col pt-6 pb-6">

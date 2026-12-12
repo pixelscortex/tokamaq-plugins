@@ -130,8 +130,7 @@ export function ThreadMcpFloating(props: { threadId: string }) {
   }
 
   return (
-    <div ref={(el) => (root = el)} class="pointer-events-none relative h-0 w-full">
-      <div class="pointer-events-auto absolute top-4 left-4 z-20">
+    <div ref={(el) => (root = el)} class="pointer-events-auto absolute bottom-4 left-4 z-20">
         <Show when={open()}>
           <div
             role="dialog"
@@ -297,7 +296,6 @@ export function ThreadMcpFloating(props: { threadId: string }) {
           </span>
           <span class="text-data">{activeSourceCount()}</span>
         </button>
-      </div>
     </div>
   );
 }
