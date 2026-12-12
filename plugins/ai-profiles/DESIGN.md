@@ -1,7 +1,7 @@
 # AI Profiles
 
 The Profiles screen: a page of its own in the rail. It draws the
-Subscriptions section with the add-subscription dialog (Claude, ChatGPT and Google/Antigravity,
+Subscriptions section with the add-subscription dialog (Claude and ChatGPT,
 TKM-261 and TKM-262), the Profiles section with its "New profile" dialog and
 dragging (TKM-264), and the subscription details and the remove confirmation
 (TKM-265). The profile details come with TKM-269. In Chat, TKM-266 adds the Profile column and the
@@ -176,14 +176,9 @@ ink-3 (the number of threads that have picked that profile).
   profiles that lose it (or "No profile uses it."), "Cancel" and a destructive
   "Remove". Removing takes the subscription out of every
   profile in the same transaction.
-- All three companies use the caller Runner for loopback returns. The Profiles
+- Both companies use the caller Runner for loopback returns. The Profiles
   plugin chooses the port and path and checks OAuth state. If listening is
   unavailable, paste the complete return address in Profiles.
-- If the Google login has no project yet, the last dialog step and the
-  subscription card show “Setting up the Google project…”. The account row
-  also shows the setup message. **Check again** on the card can finish setup
-  without signing in again. The server administrator sets
-  `TOKAMAQ_ANTIGRAVITY_CLIENT_SECRET`; the person signing in does not enter it.
 - Titles and example addresses come from `lib/companies.ts`.
   An account's own "Sign in" signs in that one account; signing in as another
   is refused and the dialog keeps waiting. Its words, in the layout drawn (the
@@ -254,7 +249,7 @@ None for its thread UI. It fills named parts published by AI and Chat.
 
 The sign-in return listener is a Node program run as a caller action
 (`callback:listen`, the program in `src/server/listener.ts`) on the member's
-machine, for all three companies; the window starts it through `lib/desktop.ts`
+machine, for both companies; the window starts it through `lib/desktop.ts`
 and cancels it by aborting the action. No shell runtime callback is involved:
 only opening the browser still goes through the shell's `sign_in_open_browser`
 (`design/shell.md`).
@@ -262,11 +257,7 @@ only opening the browser still goes through the shell's `sign_in_open_browser`
 The selected profile supplies its own account and catalog. The composer can
 send through it even if the personal account is signed out or its models
 could not load. Missing, broken, slow or outdated CLI installations still
-hold Send. Antigravity offers the catalog variants supported by agy. A model
-with several available levels gets an effort column; a single available
-variant is a fixed model with no effort column. The launch uses
-`/plugins/agent-proxy/<set>/google` as `GOOGLE_GEMINI_BASE_URL` and passes
-the turn key in `GEMINI_API_KEY`.
+hold Send. Profiles issue turn keys only for Claude and Codex. Other installed agents use their own device sign-in.
 
 ## If you change X, check Y
 
@@ -352,7 +343,7 @@ the turn key in `GEMINI_API_KEY`.
   cancel it did not ask for after 1 s, and only the return finished, a cancel,
   expiry or leaving the page stop it. The listener itself is the Node program
   `callback:listen` runs as a caller action (`src/server/listener.ts`), for
-  all three companies — no shell or runtime callback. It binds 127.0.0.1 on
+  both companies — no shell or runtime callback. It binds 127.0.0.1 on
   the company's port, answers one GET whose host, path, `state` and `code`
   all check out and exits; anything else is refused with a 400, and
   cancelling the action stops the child.

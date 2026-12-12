@@ -50,9 +50,7 @@ export const read = internalQuery({
     if (!row || row.owner !== args.owner) return null;
     const account = await ctx.db.get(args.account);
     const workspace = account?.workspace;
-    // Antigravity's proxy picks the model id that names the thinking level from these.
-    const models = account?.models?.map(({ id }) => id);
-    return { ...row, ...(workspace !== undefined && { workspace }), ...(models && { models }) };
+    return { ...row, ...(workspace !== undefined && { workspace }) };
   },
 });
 
@@ -136,7 +134,7 @@ export const claim = internalMutation({
     if ((row.retryAt ?? 0) > now) return { kind: "later" as const };
     const account = await ctx.db.get(args.account);
     const subscription = account && (await ctx.db.get(account.subscription));
-    if (!subscription) return { kind: "gone" as const };
+    if (!subscription || !Object.hasOwn(companies, subscription.company)) return { kind: "gone" as const };
     await ctx.db.patch(row._id, { renewingUntil: now + CLAIM_MS });
     return { kind: "claimed" as const, refresh: row.refresh, company: subscription.company };
   },
@@ -201,11 +199,10 @@ export const later = internalMutation({
  * `workspace` is the id every request of this login must name, when the
  * company has one (ChatGPT's `chatgpt-account-id` header); absent for Claude.
  */
-type Fresh = { access: string; expiresAt: number; renewed: boolean; workspace?: string; models?: string[] } | null;
-type Stored = { access: string; expiresAt: number; workspace?: string; models?: string[] };
+type Fresh = { access: string; expiresAt: number; renewed: boolean; workspace?: string } | null;
+type Stored = { access: string; expiresAt: number; workspace?: string };
 const workspace = (login: Stored) => ({
   ...(login.workspace !== undefined && { workspace: login.workspace }),
-  ...(login.models !== undefined && { models: login.models }),
 });
 const usable = (login: Stored | null, margin = 0): Fresh =>
   login && login.expiresAt > Date.now() + margin

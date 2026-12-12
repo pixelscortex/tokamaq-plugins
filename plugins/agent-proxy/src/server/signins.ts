@@ -362,7 +362,7 @@ export const finishSignIn = pluginOnly(
       const settle = (end: boolean) =>
         end ? ctx.runMutation(internal.signins.drop, args) : ctx.runMutation(internal.signins.release, args);
       const waiting = await ctx.runQuery(internal.signins.pending, args);
-      if (!waiting) return fail("Cancelled", { message: "This sign-in is no longer waiting. Start again." });
+      if (!waiting || !Object.hasOwn(companies, waiting.company)) return fail("Cancelled", { message: "This sign-in is no longer waiting. Start again." });
       const company = companies[waiting.company];
       const read = company.readPasted(pasted);
       // A paste that cannot be read changes nothing, not even the claim.

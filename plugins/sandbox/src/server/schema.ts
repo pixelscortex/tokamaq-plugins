@@ -1,5 +1,5 @@
 import { defineSchema, defineTable, v } from "@tokamaq/sdk";
-export const agent = v.union(v.literal("claude"), v.literal("codex"), v.literal("antigravity"));
+export const agent = v.union(v.literal("claude"), v.literal("codex"));
 export default defineSchema({
   workers: defineTable({ provider: v.string(), seen: v.number() }).unique("by_provider", [
     "provider",

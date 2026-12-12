@@ -3,7 +3,7 @@ import { api as proxy } from "plugin:agent-proxy/server";
 import { api as ai } from "plugin:ai/server";
 import { api } from "./_generated/api";
 import { internal } from "./_generated/internal";
-import { launchProblem, companyOf, agyModels } from "./agy-models";
+import { launchProblem, companyOf } from "./profile-models";
 import { profileInfo } from "./profile-info";
 import { syncSubscription } from "./profiles";
 import schema from "./schema";
@@ -11,13 +11,7 @@ import schema from "./schema";
 const hook = createHook(schema);
 
 const profileAgent = (id: string | undefined): id is keyof typeof companyOf =>
-  id === "claude" || id === "codex" || id === "antigravity";
-
-/**
- * `agy` talks the Gemini API to agent-proxy instead of signing in to Google on
- * this computer: `modelProvider: "gemini"` with the turn key as its API key.
- */
-const AGY_SETTINGS = JSON.stringify({ modelProvider: "gemini" });
+  id === "claude" || id === "codex";
 
 const CODEX_TURN_KEY = "CODEX_TOKAMAQ_TURN_KEY";
 
@@ -40,9 +34,7 @@ export const narrowAgents = hook(ai.listAgents, {
       if (!profileAgent(agent.id)) return [agent];
       const models = selected.agents[agent.id];
       if (!models) return [];
-      if (agent.id !== "antigravity") return [{ ...agent, info: profileInfo(agent.info, models) }];
-      const choices = agyModels(models).map(({ option }) => option);
-      return choices.length ? [{ ...agent, info: { ...profileInfo(agent.info, models), models: choices } }] : [];
+      return [{ ...agent, info: profileInfo(agent.info, models) }];
     });
   },
 });
@@ -61,7 +53,7 @@ export const launchProfile = hook(ai.turn.points.launch, {
     if (!request) return { ...launch, blocked: NOT_AVAILABLE };
     if (!profileAgent(request.agentId)) return launch;
     const { agentId, model, launchId } = request;
-    const blocked = launchProblem(agentId, selected.agents[agentId], model, request.effort);
+    const blocked = launchProblem(selected.agents[agentId], model);
     if (blocked) return { ...launch, blocked };
     try {
       const set = await ctx.runMutation(internal.profiles.ensureSet, { profile: selected.id });
@@ -81,15 +73,6 @@ export const launchProfile = hook(ai.turn.points.launch, {
             ? "The server has no address for profile turns."
             : "Could not start the turn through this profile.";
         return { ...launch, blocked };
-      }
-      if (agentId === "antigravity") {
-        return {
-          ...launch,
-          identity: selected.id,
-          args: [...launch.args, "--settings", AGY_SETTINGS],
-          secretEnv: [...(launch.secretEnv ?? []), "GEMINI_API_KEY"],
-          env: { ...launch.env, GOOGLE_GEMINI_BASE_URL: reply.address, GEMINI_API_KEY: reply.key },
-        };
       }
       if (agentId === "codex") {
         return {

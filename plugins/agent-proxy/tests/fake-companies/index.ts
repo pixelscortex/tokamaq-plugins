@@ -482,13 +482,6 @@ export async function startFakeCompanies({
       authorize: `${address}/openai/oauth/authorize`,
       token: `${address}/openai/oauth/token`,
     },
-    // Not faked: Antigravity's tests drive its wire module directly.
-    google: {
-      api: `${address}/google`,
-      authorize: `${address}/google/oauth/authorize`,
-      token: `${address}/google/token`,
-      userinfo: `${address}/google/userinfo`,
-    },
   };
   return {
     address,

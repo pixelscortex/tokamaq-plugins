@@ -23,7 +23,7 @@ try {
   );
   if (check.exitCode !== 0 || check.result.trim() !== "42") throw Error();
   console.log("Verified Node execution");
-  for (const name of ["codex", "claude", "agy"]) {
+  for (const name of ["codex", "claude"]) {
     const c = await box.process.executeCommand("command -v " + name, undefined, undefined, 10);
     console.log(name, c.exitCode === 0 ? "present" : "needs custom snapshot");
   }

@@ -26,7 +26,7 @@ export interface CompanyWords {
   readonly returnAddress: string;
 }
 
-export const COMPANIES: readonly Company[] = ["anthropic", "openai", "google"];
+export const COMPANIES: readonly Company[] = ["anthropic", "openai"];
 
 export const wordsOf: Record<Company, CompanyWords> = {
   anthropic: {
@@ -45,17 +45,9 @@ export const wordsOf: Record<Company, CompanyWords> = {
     signIn: "Sign in to ChatGPT",
     returnAddress: redirects.openai,
   },
-  google: {
-    name: "Google",
-    method: "Antigravity subscription",
-    plans: "Google AI Pro · Ultra",
-    keys: "From Google AI Studio",
-    signIn: "Sign in to Antigravity",
-    returnAddress: redirects.google,
-  },
 };
 
-/** The port the company's return address is on: 54545 for Claude, 1455 for ChatGPT, 51121 for Antigravity. */
+/** The port the company's return address is on: 54545 for Claude, 1455 for ChatGPT. */
 export const returnPort = (company: Company) => Number(new URL(wordsOf[company].returnAddress).port);
 
 /** The path of the company's return address: `/callback`, `/auth/callback`. */

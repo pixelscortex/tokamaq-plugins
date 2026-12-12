@@ -2,7 +2,7 @@
 
 This plugin owns a person's AI subscriptions, the provider accounts in them,
 their logins and the sign-in that makes them. It knows nothing about threads.
-The inbound proxy sends Claude, Codex and Antigravity requests through the subscriptions in the calling plugin's set.
+The proxy routes Claude and Codex requests through the subscriptions selected for each turn.
 
 ## Exports
 
@@ -16,7 +16,7 @@ table; a malformed id, an id of another table, or another member's gets
 | Function             | Kind     | Arguments                                                               | Result                                                                                           |
 | -------------------- | -------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `listSubscriptions`  | query    | none                                                                    | `{ subscriptions: SubscriptionView[], signIns: SignInView[] }`                                   |
-| `startSignIn`        | action   | `{ company: "anthropic" \| "openai" \| "google", method: "subscription", repair? }` | `SignInView` (the link to open), or `fail("NotFound")` (also when `repair` is another company's) |
+| `startSignIn`        | action   | `{ company: "anthropic" \| "openai", method: "subscription", repair? }` | `SignInView` (the link to open), or `fail("NotFound")` (also when `repair` is another company's) |
 | `finishSignIn`       | action   | `{ id, pasted }`: the address the browser ended on, or code             | `SubscriptionView`, or a failure with `data.message`                                             |
 | `cancelSignIn`       | mutation | `{ id }`                                                                | `null`, or `fail("NotFound")`                                                                    |
 | `setLabel`           | mutation | `{ id, label }`                                                         | `null`, or `fail("NotFound" \| "TooLong")`                                                       |
@@ -28,7 +28,7 @@ table; a malformed id, an id of another table, or another member's gets
 | `checkAgain`         | action   | `{ id }` of a subscription                                              | `SubscriptionView`, or `fail("Unreachable" \| "SignedOut")`                                      |
 | `removeSubscription` | mutation | `{ id }` of a subscription                                              | `null`, or `fail("NotFound")`                                                                    |
 | `registerSet`        | mutation | `{ subscriptions: string[], set?: string }`                             | `{ set }`; supply an existing set id to replace its ordered list                                 |
-| `turnKey`            | action   | `{ set }`                                                               | `{ address, key }` for one turn                                                                  |
+| `turnKey`            | action   | `{ set, lease?, company?, deadline? }`                                   | `{ address, key }` for one turn                                                                  |
 | `endTurnKey`         | mutation | `{ key }`                                                               | `null`; makes the key stop accepting requests                                                    |
 
 `finishSignIn` failures that keep the sign-in waiting: `Unreadable`,
@@ -40,8 +40,8 @@ end it: `AlreadyAdded`, `Gone`, `Expired`, `Cancelled`, `NotFound`.
 
 ## Subscription proxy
 
-Set `TOKAMAQ_PUBLIC_URL` to the server origin reachable from the CLIs.
-`turnKey({ set, lease, company })` issues a company-bound key for that set.
+Set `TOKAMAQ_PUBLIC_URL` to the server origin reachable from both CLIs.
+`turnKey({ set, lease, company, deadline })` issues a company-bound key for that set.
 For Claude, the address remains `<origin>/plugins/agent-proxy/<set>`;
 the launcher supplies it as `ANTHROPIC_BASE_URL` and the key as
 `ANTHROPIC_AUTH_TOKEN`. For Codex, the address adds `/openai`; the launcher
@@ -49,7 +49,7 @@ sets a Responses provider whose bearer is the turn key. The upstream is
 `https://chatgpt.com/backend-api/codex/responses` with the selected login's
 bearer and `chatgpt-account-id`. See [the route and header allowlists](DESIGN.md#subscription-proxy).
 
-The Claude and Codex routes stream the response, preserve query and request body, and abort
+Both routes stream the response, preserve query and request body, and abort
 the upstream on downstream disconnect. Each request tries the first usable
 account of its company in set order and renews logins that are about to
 expire. A rejected login gets one renewal and replay; a refused renewal
@@ -57,29 +57,9 @@ signs the account out and the replay can use the next account. HTTP 429
 holds the account out of subsequent requests until reset. A successful
 forward updates the subscription's last use.
 
-For Antigravity, set `TOKAMAQ_ANTIGRAVITY_CLIENT_SECRET` on the Tokamaq server
-(for example, in the installation's `.env.local`). Keep it out of source control.
-In AI Profiles, add Google → Antigravity subscription, open the sign-in page,
-then copy its full return URL from the browser even if the page does not load.
-Paste it in Profiles; the desktop app does not listen on Google's port 51121.
-If Profiles shows “Setting up the Google project…”, use **Check again** on the
-subscription card. Google endpoint overrides require HTTPS except on loopback.
-
-The Antigravity address is `<origin>/plugins/agent-proxy/<set>/google`.
-AI Profiles runs `agy` with `modelProvider: "gemini"`, sets
-`GOOGLE_GEMINI_BASE_URL` to that address and puts the turn key in
-`GEMINI_API_KEY`. The proxy translates Gemini generation requests to Cloud
-Code's `v1internal` API and returns Gemini-shaped replies. It selects a login
-whose catalog offers the requested model and thinking variant.
-
-An Antigravity turn binds to the account that sends its first request. If that
-account is limited or signed out, the turn cannot switch Google projects. A
-Google suspension or verification denial signs the account out and records
-what the owner needs to resolve. Google errors return a code, status and safe message without account or project details.
-
 Call `endTurnKey` when the turn ends. The database stores only the key
 hash. Keys expire after 15 minutes without activity and no later than eight
-hours after issue. A key with a lease keeps its subscription snapshot if the
+hours after issue, or sooner if the caller supplies a job deadline. A key with a lease keeps its subscription snapshot if the
 set is deleted; a key without a lease requires the set to exist.
 
 ## Several accounts, signing out, checking again, removing

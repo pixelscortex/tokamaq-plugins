@@ -43,6 +43,7 @@ export const listSubscriptions = pluginOnly(
         .collect();
       return {
         subscriptions: subscriptions
+          .filter(({ company }) => company === "anthropic" || company === "openai")
           .sort((a, b) => a.createdAt - b.createdAt)
           .map((subscription) =>
             viewOf(
@@ -50,7 +51,11 @@ export const listSubscriptions = pluginOnly(
               accounts.filter((account) => account.subscription === subscription._id),
             ),
           ),
-        signIns: signIns.sort((a, b) => a.startedAt - b.startedAt).map((row) => signInViewOf(row, now)),
+        // A saved attempt from a retired provider cannot be resumed.
+        signIns: signIns
+          .filter(({ company }) => company === "anthropic" || company === "openai")
+          .sort((a, b) => a.startedAt - b.startedAt)
+          .map((row) => signInViewOf(row, now)),
       };
     },
   }),

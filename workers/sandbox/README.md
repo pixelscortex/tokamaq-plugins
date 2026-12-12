@@ -39,7 +39,7 @@ runtime=$(git -C ../tokamaq rev-parse --short=12 HEAD)
 plugins=$(git rev-parse --short=12 HEAD)
 export TOKAMAQ_SERVER_DIR="$(mktemp -d)"
 export TOKAMAQ_PLUGIN_DIR="$TOKAMAQ_SERVER_DIR/plugins"
-./install.sh basic-auth chat ai claude codex antigravity agent-proxy ai-profiles mcp sandbox code code-sync
+./install.sh basic-auth chat ai claude codex agent-proxy ai-profiles mcp sandbox code code-sync
 docker build -t "tokamaq-base:$runtime" ../tokamaq
 docker build --build-arg "BASE=tokamaq-base:$runtime" -t "tokamaq-dev:$runtime-$plugins" -f - "$TOKAMAQ_PLUGIN_DIR" <<'DOCKERFILE'
 ARG BASE
@@ -60,9 +60,9 @@ would hide the packaged artifacts. Keep the previous digest for rollback.
    agent-proxy, ai-profiles, mcp, sandbox and the desired agent plugins.
    Set TOKAMAQ_PUBLIC_URL to the exact HTTPS origin without a trailing slash.
    Set a random TOKAMAQ_SANDBOX_WORKER_KEY (at least 32 bytes). Do not set test
-   endpoint overrides. Google sign-in needs TOKAMAQ_ANTIGRAVITY_CLIENT_SECRET.
+   endpoint overrides.
 2. Build Snapshot.Dockerfile as a private linux/amd64 Daytona snapshot. Never
-   bake credentials into it. Pin and test all three CLIs before promotion.
+   bake credentials into it. Pin and test both CLIs before promotion.
 3. Build the coordinator Dockerfile in this directory, or run npm ci and npm
    start on Node 24. Inject the same origin and worker key, plus DAYTONA_API_KEY
    and DAYTONA_SNAPSHOT only in the coordinator. It needs no public port.

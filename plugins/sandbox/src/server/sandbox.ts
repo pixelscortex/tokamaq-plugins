@@ -79,7 +79,7 @@ export const enqueue = internalMutation({
     if (!last || turns.some((t) => t.state === "running" || t.state === "waiting"))
       throw new Error("Finish a turn before sending this thread.");
     const agent = last.agent.id;
-    if (agent !== "codex" && agent !== "claude" && agent !== "antigravity")
+    if (agent !== "codex" && agent !== "claude")
       throw new Error("Unsupported agent.");
     const profileId = await ctx
       .use(profiles)

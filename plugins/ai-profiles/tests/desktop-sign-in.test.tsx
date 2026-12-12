@@ -246,22 +246,3 @@ test("a newer sign-in replaces the previous listener on its company's port", asy
     expect.objectContaining({ expectedState: "new" }),
   );
 });
-
-test("Google listens locally, supports paste and shows setup when no project is ready", async () => {
-  vi.mocked(desktop.listenForSignInReturn).mockReturnValue(pending<Return>().promise);
-  const reason = "Setting up the Google project…";
-  const { finish, signIn } = mount("google", { ...subscription, company: "google", reason });
-  const user = userEvent.setup({ document });
-  await user.click(await screen.findByRole("button", { name: "Continue" }));
-  const dialog = within(await screen.findByRole("dialog", { name: "Sign in to Antigravity" }));
-  expect(dialog.getByText(/Copy its whole address and paste it here/)).toBeTruthy();
-  expect(desktop.listenForSignInReturn).toHaveBeenCalledWith(expect.objectContaining({port: 51121, path: "/oauth-callback"}));
-  const pasted = "http://localhost:51121/oauth-callback?code=synthetic&state=test";
-  const input = dialog.getByRole("textbox", { name: "Address the sign-in ended on" });
-  await user.clear(input);
-  await user.type(input, pasted);
-  await user.click(dialog.getByRole("button", { name: "Continue" }));
-  expect(finish).toHaveBeenCalledWith({ id: signIn.id, pasted });
-  expect(await screen.findByRole("dialog", { name: reason })).toBeTruthy();
-  expect(screen.getByText(/Use Check again/)).toBeTruthy();
-});

@@ -29,12 +29,6 @@ test("the server addresses default to the real providers and reject malformed ov
       authorize: "https://claude.ai/oauth/authorize",
       token: "https://platform.claude.com/v1/oauth/token",
     },
-    google: {
-      api: "https://daily-cloudcode-pa.googleapis.com",
-      authorize: "https://accounts.google.com/o/oauth2/v2/auth",
-      token: "https://oauth2.googleapis.com/token",
-      userinfo: "https://www.googleapis.com/oauth2/v2/userinfo",
-    },
     openai: {
       api: "https://chatgpt.com/backend-api",
       authorize: "https://auth.openai.com/oauth/authorize",

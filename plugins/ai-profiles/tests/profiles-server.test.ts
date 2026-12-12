@@ -102,8 +102,8 @@ describe.skipIf(!available.length).each(available)("$name", (build) => {
     workspace = await startWorkspace(build, fake.addresses, {
       patches: [
         {
-          find: "subscriptions: subscriptions.sort(",
-          replace: 'subscriptions: subscriptions.filter((row) => row.label !== "Removed").sort(',
+          find: "subscriptions: subscriptions.filter(",
+          replace: 'subscriptions: subscriptions.filter((row) => row.label !== "Removed").filter(',
         },
         {
           plugin: "ai-profiles",

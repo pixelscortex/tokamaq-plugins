@@ -193,7 +193,7 @@ export const candidates = internalQuery({
       snapshot !== undefined,
       key.pinnedAccount,
     );
-    return { ok: true as const, owner: key.owner, touch: needsTouch(key, now) || (args.company === "google" && !key.pinnedAccount), ...availability };
+    return { ok: true as const, owner: key.owner, touch: needsTouch(key, now), ...availability };
   },
 });
 

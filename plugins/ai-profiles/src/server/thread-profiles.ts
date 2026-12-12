@@ -45,7 +45,7 @@ export const selection = query({
     const subscriptions = enabledOf(row, await subscriptionsOf(ctx));
     const offering = (company: SubscriptionView["company"]) => {
       const matching = subscriptions.filter((subscription) =>
-        subscription.company === company && (company !== "google" || (subscription.status === "ok" && !subscription.reason)),
+        subscription.company === company,
       );
       if (matching.length === 0) return null;
       const models = new Map<string, SubscriptionView["models"][number]>();
@@ -59,7 +59,7 @@ export const selection = query({
     return {
       id: row._id as string,
       code: row.code,
-      agents: { claude: offering("anthropic"), codex: offering("openai"), antigravity: offering("google") },
+      agents: { claude: offering("anthropic"), codex: offering("openai") },
     };
   },
 });

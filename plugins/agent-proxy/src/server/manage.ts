@@ -61,7 +61,7 @@ export const addAccount = pluginOnly(
       const owner = ownerOf(ctx.auth);
       // The subscription's own company signs the account in: its link, and its check in `begin`.
       const company = await ctx.runQuery(internal.manage.companyOf, { owner, subscription: target });
-      if (!company) return notFound("subscription");
+      if (!company || !Object.hasOwn(companies, company)) return notFound("subscription");
       const verifier = randomToken();
       const state = randomToken();
       const link = companies[company].link(await companyAddresses(ctx), verifier, state);
@@ -90,7 +90,7 @@ export const signInAccount = pluginOnly(
       if (!target) return notFound("account");
       const owner = ownerOf(ctx.auth);
       const company = await ctx.runQuery(internal.manage.companyOf, { owner, account: target });
-      if (!company) return notFound("account");
+      if (!company || !Object.hasOwn(companies, company)) return notFound("account");
       const verifier = randomToken();
       const state = randomToken();
       const link = companies[company].link(await companyAddresses(ctx), verifier, state);
