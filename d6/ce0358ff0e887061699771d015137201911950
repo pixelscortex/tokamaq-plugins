@@ -1,0 +1,16 @@
+plugins/mcp/plugin.ts
+  h_51b7a781d7f2c3 9
+plugins/mcp/src/client/api.tsx
+  h_51b7a781d7f2c3 4,95-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d6ce0358ff0e887061699771d015137201911950",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
