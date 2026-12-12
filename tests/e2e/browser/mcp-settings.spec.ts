@@ -27,7 +27,7 @@ test("MCP settings reviews tools, warns about local commands, and accepts a past
       });
       return;
     }
-    if (request.url === "/oauth") { response.writeHead(401).end(); return; }
+    if (request.url === "/oauth" && request.headers.authorization !== "Bearer fixture-access") { response.writeHead(401).end(); return; }
     if (request.method !== "POST") { response.writeHead(405).end(); return; }
     let body = "";
     for await (const chunk of request) body += chunk;
@@ -57,8 +57,8 @@ test("MCP settings reviews tools, warns about local commands, and accepts a past
     await asDesktop(context, { plugins });
     const page = await context.newPage();
     await page.goto("/p/mcp");
-    await expect(page.getByRole("heading", { name: "MCP settings" })).toBeVisible();
-    await expect(page.getByText("No servers registered.")).toBeVisible();
+    await expect(page.getByRole("banner").getByRole("heading", { name: "MCP", exact: true })).toBeVisible();
+    await expect(page.getByText("No servers yet. Add one to give agents its tools.")).toBeVisible();
     await page.getByRole("button", { name: "Add server" }).click();
     const transport = page.getByRole("switch", { name: "Use stdio transport" });
     await transport.press("Space");
@@ -67,21 +67,25 @@ test("MCP settings reviews tools, warns about local commands, and accepts a past
     await page.getByRole("textbox", { name: "Server name" }).fill("references");
     await page.getByRole("textbox", { name: "Server URL" }).fill(`http://127.0.0.1:${address.port}/mcp`);
     await page.getByRole("button", { name: "Save server" }).click();
-    await page.getByRole("button", { name: /^references/ }).click();
-    await page.getByRole("button", { name: "Refresh tools" }).click();
-    await expect(page.getByText(description)).toBeVisible();
-    await expect(page.getByText(/"title":\{"type":"string"\}/)).toBeVisible();
+    const tool = page.getByRole("button", { name: "find_document", exact: true });
+    await expect(page.getByText(description, { exact: true }).first()).toBeVisible();
+    await tool.click();
+    const inputs = page.getByRole("table", { name: "find_document inputs" });
+    for (const name of ["title", "string", "Required"])
+      await expect(inputs.getByRole("cell", { name, exact: true })).toBeVisible();
     const allow = page.getByRole("switch", { name: "Allow references: find_document" });
-    await expect(allow).not.toBeChecked();
+    await expect(allow).toBeChecked();
     if (out) await shot(page, "mcp-settings");
     description = "Find a document by its unique title.";
-    await page.getByRole("button", { name: "Turn on all tools" }).click();
-    await expect(page.getByText("Changed. Review before turning back on.")).toBeVisible();
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(page.getByText("Changed since you reviewed it. Still on.")).toBeVisible();
+    await expect(allow).toBeChecked();
+    await page.getByRole("button", { name: "Mark reviewed" }).click();
+    await expect(page.getByText("Changed since you reviewed it. Still on.")).toHaveCount(0);
+    await allow.press("Space");
     await expect(allow).not.toBeChecked();
-    await expect(allow).toBeEnabled();
     await allow.press("Space");
     await expect(allow).toBeChecked();
-    await page.getByRole("button", { name: /^references/ }).click();
     await page.getByRole("button", { name: "Add server" }).click();
     await transport.press("Space");
     if (out) await shot(page, "mcp-settings-stdio");
@@ -93,13 +97,14 @@ test("MCP settings reviews tools, warns about local commands, and accepts a past
     await page.getByRole("textbox", { name: "OAuth client ID" }).fill("fixture-client");
     if (out) await shot(page, "mcp-settings-oauth");
     await page.getByRole("button", { name: "Save server" }).click();
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await page.getByRole("navigation", { name: "MCP sources" })
+      .getByRole("button", { name: "Connect", exact: true }).click();
     const paste = page.getByLabel("Return address or code");
     await expect(paste).toBeVisible();
     if (out) await shot(page, "mcp-settings-oauth-paste");
     await paste.fill("fixture-code");
     await page.getByRole("button", { name: "Finish connection" }).click();
-    await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(page.locator('[data-part="mcp-settings"]').getByText("Connected", { exact: true }).first()).toBeVisible();
   } finally {
     await context.close();
     service.closeAllConnections();

@@ -26,6 +26,32 @@ plugin update does not normally need a Rust rebuild. Rebuild the runtime for
 SDK/host changes such as hosted caller grants. Drain active jobs before
 restarting the server or replacing a plugin: grants are memory-only.
 
+## Build a development image
+
+Run this from the plugins checkout on a Linux build machine with Docker and
+both sibling checkouts set up. Use clean commits for both repos. This builds
+the web client, hosted server and plugin artifacts together without updating
+the shared dev tag. Only the disposable plugin folder enters the second build.
+
+```sh
+set -eu
+runtime=$(git -C ../tokamaq rev-parse --short=12 HEAD)
+plugins=$(git rev-parse --short=12 HEAD)
+export TOKAMAQ_SERVER_DIR="$(mktemp -d)"
+export TOKAMAQ_PLUGIN_DIR="$TOKAMAQ_SERVER_DIR/plugins"
+./install.sh basic-auth chat ai claude codex antigravity agent-proxy ai-profiles mcp sandbox code code-sync
+docker build -t "tokamaq-base:$runtime" ../tokamaq
+docker build --build-arg "BASE=tokamaq-base:$runtime" -t "tokamaq-dev:$runtime-$plugins" -f - "$TOKAMAQ_PLUGIN_DIR" <<'DOCKERFILE'
+ARG BASE
+FROM ${BASE}
+COPY --chown=tokamaq:tokamaq . /opt/tokamaq/plugins/
+DOCKERFILE
+```
+
+Push the combined image to a private registry and use its digest in Coolify.
+Mount only the data volume; mounting an empty folder over the plugin path
+would hide the packaged artifacts. Keep the previous digest for rollback.
+
 ## Deploy
 
 1. Deploy the matching hosted Server image with HTTPS, a separate persistent
@@ -89,7 +115,7 @@ connection per member and service and refreshes it when the issuer returns
 a refresh token. The local device does not need to stay on. Append disconnect
 to forget the hosted login. Revoke the grant at the issuer if needed.
 Changing the vault key invalidates stored connections.
- No desktop stdio configuration,
+No desktop stdio configuration,
 refresh token or upstream bearer is sent to the sandbox. The sandbox can use
 its scoped tokens during the job; treat all code inside it accordingly.
 

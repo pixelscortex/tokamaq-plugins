@@ -86,9 +86,13 @@ async function expectFinishedReply(page: Page) {
     "Run the auth tests",
     "Push the branch and open a PR",
   ]);
-  await expect(reply.getByRole("region", { name: "Plan" })).toContainText(
-    "1. Refresh the cached token together with the session.",
-  );
+  // Markdown renders numbering as ordered-list markers, not text nodes.
+  const plan = reply.getByRole("region", { name: "Plan" });
+  await expect(plan.locator("ol").getByRole("listitem")).toHaveText([
+    "Refresh the cached token together with the session.",
+    "Run the auth tests.",
+    "Push the branch and open a PR.",
+  ]);
   await expect(reply.getByLabel("Usage")).toHaveText("12.4k in · 1.1k out · $0.04");
   await expect(reply).toContainText("The cache outlived the token. I fixed the cache, not the test.");
 }

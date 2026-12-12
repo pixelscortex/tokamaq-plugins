@@ -121,7 +121,13 @@ export function createController() {
     }, "Could not change this plugin tool."),
     saveServer: (args: ArgsOf<typeof api.servers.set>) => save(async () => {
       if (isFailure(await client.action(api.servers.set, args))) throw new Error();
-      setServerTools((current) => ({ ...current, [args.name]: [] }));
+      // An empty list means discovery completed. Invalidate instead so the
+      // detail pane fetches definitions for the newly saved registration.
+      setServerTools((current) => {
+        const next = { ...current };
+        delete next[args.name];
+        return next;
+      });
       if (attempt()?.name === args.name) setAttempt(undefined);
       await refresh();
       setSelection({ kind: "server", name: args.name });
