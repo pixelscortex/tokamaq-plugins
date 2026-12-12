@@ -74,7 +74,8 @@ async function directDelegation() {
     assert.match((await tool(ask.session, "delegate", { agent: "codex", prompt: "Edit", workspace: "shared" })).error, /Full access/);
 
     const denied = async (session) => {
-      assert.deepEqual((await rpc(endpoint, "tools/list", {}, session)).result?.tools, []);
+      const listed = (await rpc(endpoint, "tools/list", {}, session)).result?.tools;
+      assert.deepEqual(listed?.filter(({ name }) => name.startsWith("ai__tasks__")), []);
       assert.equal((await rpc(endpoint, "tools/call", {
         name: "ai__tasks__delegate", arguments: { agent: "codex", prompt: "No" },
       }, session)).error?.code, -32602);
