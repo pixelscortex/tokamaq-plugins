@@ -164,7 +164,8 @@ function PickerChip(props: {
   current: Resolved;
   missing: string | undefined;
   threadId: string | undefined;
-  refreshCatalog: () => void;
+  /** `false` refreshes quietly, without the "Checking agents…" hold; chip extras use it on a selection change. */
+  refreshCatalog: (check?: boolean) => void;
   resetCatalog: () => void;
 }): JSX.Element {
   const model = () =>

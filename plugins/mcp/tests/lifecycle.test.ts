@@ -17,13 +17,20 @@ test("a failed open keeps a closed row when revocation also fails", async () => 
   const host: HostBridge = {
     op(operation, payload) {
       switch (operation) {
-        case "functions.list": return [];
-        case "callerGrant.mint": return "fixture-grant";
-        case "callerGrant.revoke": throw new Error("Temporary registry failure");
+        case "functions.list":
+          return [];
         case "action.runQuery":
           return [];
-        case "plugin.call":
-          return "http://127.0.0.1:5000/plugins/mcp/turn";
+        case "plugin.call": {
+          const { name, args } = payload as { name: string; args: Record<string, JsonValue> };
+          if (name.endsWith(":endpoint")) return "http://127.0.0.1:5000/plugins/mcp/turn";
+          if (name.endsWith(":issue")) {
+            expect(args.id).toBe(reservation?.id);
+            return "fixture-grant";
+          }
+          if (name.endsWith(":release")) throw new Error("Temporary registry failure");
+          throw Error("Unexpected action");
+        }
         case "action.runMutation": {
           const { name, args } = payload as { name: string; args: Record<string, JsonValue> };
           if (name.endsWith(":reserve")) {
@@ -48,9 +55,18 @@ test("a failed open keeps a closed row when revocation also fails", async () => 
       throw new Error("Unexpected host operation");
     },
   };
-  const result = await openTurn.invokeLocal!({
-    threadId, turnId: "ai/turns:fixture", folder: "/fixture", agentId: "codex", ticket: "1".repeat(64),
-  }, host, auth, call);
+  const result = await openTurn.invokeLocal!(
+    {
+      threadId,
+      turnId: "ai/turns:fixture",
+      folder: "/fixture",
+      agentId: "codex",
+      ticket: "1".repeat(64),
+    },
+    host,
+    auth,
+    call,
+  );
   expect(result).toEqual({ notice: "MCP unavailable: could not create a session for this turn." });
   expect(closed).toBe(true);
   expect(dropped).toBe(false);
@@ -62,13 +78,18 @@ test("a settings action retries each closed grant and keeps the failed row for n
   const now = Date.now();
   const host: HostBridge = {
     op(operation, payload) {
-      if (operation === "action.runQuery") return [
-        { grant: "try-later", hash: "a", expiresAt: now + 60_000 },
-        { grant: "revoked", hash: "b", expiresAt: now + 60_000 },
-        { grant: "already-expired", hash: "c", expiresAt: now - 1 },
-      ];
-      if (operation === "callerGrant.revoke") {
-        const { grant } = payload as { grant: string };
+      if (operation === "action.runQuery")
+        return [
+          { grant: "try-later", hash: "a", expiresAt: now + 60_000 },
+          { grant: "revoked", hash: "b", expiresAt: now + 60_000 },
+          { grant: "already-expired", hash: "c", expiresAt: now - 1 },
+        ];
+      if (operation === "plugin.call") {
+        const {
+          name,
+          args: { grant },
+        } = payload as { name: string; args: { grant: string } };
+        expect(name.endsWith(":release")).toBe(true);
         tried.push(grant);
         if (grant === "try-later") throw new Error("Temporary registry failure");
         return true;

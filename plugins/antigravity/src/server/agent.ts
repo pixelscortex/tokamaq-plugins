@@ -186,7 +186,11 @@ const info = action({
     }
 
     const budget = deadline ? Math.max(1_000, Math.min(PROBE_MS, deadline - Date.now())) : PROBE_MS;
-    const result = await runProbe(ctx, launch.executable, ["models"], budget, launch.env, launch.cwd);
+    const settings = opts.launchSettings;
+    const env = settings?.env
+      ? { ...(launch.env ?? process.env), ...settings.env } as Record<string, string>
+      : launch.env;
+    const result = await runProbe(ctx, launch.executable, [...(settings?.args ?? []), "models"], budget, env, launch.cwd);
     if (!result) {
       return {
         ...UNAVAILABLE,

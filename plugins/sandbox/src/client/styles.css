@@ -1,0 +1,10 @@
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@tokamaq/ui/theme.css" reference;
+@source "./";
+
+@theme inline {
+  --spacing-sandbox: var(--sandbox-width, 368px);
+  --max-height-sandbox: var(--sandbox-height, 70dvh);
+  --spacing-result: 176px;
+  --spacing-dot: 6px;
+}

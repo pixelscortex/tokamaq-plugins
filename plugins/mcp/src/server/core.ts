@@ -8,7 +8,7 @@ export type { PublicFunction, ValidatorDescription };
 // The supported CLIs use launch-time headers and have no hard turn limit.
 export const grantLifetime = 6 * 60 * 60 * 1_000;
 
-export function mintGrant(ctx: CallerActionContext) {
+export function mintGrant(ctx: Pick<ActionContext, "callerGrant">) {
   return ctx.callerGrant.mint(grantLifetime);
 }
 
@@ -16,9 +16,9 @@ export function revokeGrant(ctx: Pick<CallerActionContext, "callerGrant">, grant
   return ctx.callerGrant.revoke(grant as CallerGrant);
 }
 
-export async function loopbackEndpoint(ctx: ActionContext) {
+export async function turnEndpoint(ctx: ActionContext) {
   const origin = await ctx.server.url();
-  if (!origin || !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(origin)) return null;
+  if (!origin || (!/^https:\/\/[^/?#@]+$/.test(origin) && !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(origin))) return null;
   return `${origin}/plugins/mcp/turn`;
 }
 

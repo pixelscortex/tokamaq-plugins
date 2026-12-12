@@ -5,12 +5,14 @@ import { callPublic, publicFunctions } from "./core";
 import { dispatchMcp } from "./protocol";
 import { bindThreadArguments } from "./thread-arguments";
 import { isTaskTool } from "./task-tools";
+import { hostedTools } from "./hosted-tools";
 import { tokenHash } from "./token";
 
-const unauthorized = () => new Response(null, {
-  status: 401,
-  headers: { "cache-control": "no-store", "www-authenticate": "Bearer" },
-});
+const unauthorized = () =>
+  new Response(null, {
+    status: 401,
+    headers: { "cache-control": "no-store", "www-authenticate": "Bearer" },
+  });
 
 export const turn = httpAction({
   path: "/turn",
@@ -22,11 +24,26 @@ export const turn = httpAction({
     const read = () => ctx.runQuery(internal.sessions.admit, { hash });
     const session = await read().catch(() => null);
     if (!session) return unauthorized();
+    const hosted = async () => {
+      const overrides = await ctx.runQuery(internal.settings.ownThreadOverrides, {
+        threadId: session.threadId,
+      });
+      return hostedTools(
+        await ctx.env("TOKAMAQ_CLOUD_MCP"),
+        session.member,
+        overrides,
+        request.signal,
+        async () => Boolean(await read()),
+        async (row) => ctx.runAction(internal["hosted-login"].access, { name: row.name }),
+      );
+    };
+    const cloud = session.turnId.startsWith("sandbox:");
     const available = async (enabled: typeof session) => {
       const current = toCatalog(await publicFunctions(ctx));
       const snapshot = new Map(enabled.tools.map((tool) => [tool.name, tool]));
-      const tasks = enabled.tools.some(({ functionName }) => isTaskTool(functionName)) &&
-        await ctx.runQuery(internal.sessions.taskSessionEnabled, { turnId: enabled.turnId });
+      const tasks =
+        enabled.tools.some(({ functionName }) => isTaskTool(functionName)) &&
+        (await ctx.runQuery(internal.sessions.taskSessionEnabled, { turnId: enabled.turnId }));
       return current.filter(({ name, functionName, kind }) => {
         if (!tasks && isTaskTool(functionName)) return false;
         const tool = snapshot.get(name);
@@ -35,10 +52,19 @@ export const turn = httpAction({
     };
     return dispatchMcp(request, {
       async list() {
-        const local = (await available(session)).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
-        const proxied = await ctx.runAction(internal.hub.listTools, { id: session.id }).catch(() => []);
+        const local = (await available(session)).map(({ name, description, inputSchema }) => ({
+          name,
+          description,
+          inputSchema,
+        }));
+        const proxied = cloud
+          ? await (await hosted()).list()
+          : await ctx.runAction(internal.hub.listTools, { id: session.id }).catch(() => []);
         const names = new Set(local.map(({ name }) => name));
-        return [...local, ...(isFailure(proxied) ? [] : proxied.filter(({ name }) => !names.has(name)))];
+        return [
+          ...local,
+          ...(isFailure(proxied) ? [] : proxied.filter(({ name }) => !names.has(name))),
+        ];
       },
       async call(name, args): Promise<import("./protocol").ToolResult> {
         const current = await read();
@@ -47,10 +73,16 @@ export const turn = httpAction({
         const record = (tool: string, ok: boolean) =>
           ctx.runMutation(internal.activity.record, { hash, tool, ok }).catch(() => {});
         if (!target) {
-          const routed = await ctx.runAction(internal.hub.callTool, { id: current.id, name, args })
-            .catch(() => ({ ok: false, error: "disabled" } as const));
-          const result = isFailure(routed) ? { ok: false, error: "disabled" } as const : routed;
-          await record(result.ok || result.error !== "disabled" ? name : "Unavailable tool", result.ok);
+          const routed = cloud
+            ? await (await hosted()).call(name, args)
+            : await ctx
+                .runAction(internal.hub.callTool, { id: current.id, name, args })
+                .catch(() => ({ ok: false, error: "disabled" }) as const);
+          const result = isFailure(routed) ? ({ ok: false, error: "disabled" } as const) : routed;
+          await record(
+            result.ok || result.error !== "disabled" ? name : "Unavailable tool",
+            result.ok,
+          );
           return result;
         }
         try {

@@ -67,7 +67,9 @@ export function deviceChoices(
   access: Access = "full",
   catalog?: readonly AgentEntry[],
 ): Resolved | undefined {
-  const list = catalog ?? agents();
+  // Keep the picker reachable when a profile offers no agents. The row's
+  // notOffered check holds Send until the member changes selection.
+  const list = catalog?.length ? catalog : agents();
   const preferred = list.find((entry) => entry.id === lastAgent());
   const agent = preferred ?? list.find((entry) => !unavailable(entry)) ?? list[0];
   return agent && resolveWith(agent, lastPicks()[agent.id] ?? {}, access);

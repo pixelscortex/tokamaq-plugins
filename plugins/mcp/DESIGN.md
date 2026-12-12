@@ -78,6 +78,9 @@ agents and may add an MCP availability notice to the existing turn details.
 
 ## If you change X, check Y
 
+- The thread trigger's geometry (24 px high, 12 px mark, 8 px radius, `text-data`
+  count) is shared with the Sandbox trigger beside it: check
+  [Sandbox](../sandbox/DESIGN.md) when it changes.
 - Changes to tool outcomes or turn notices: check the agent work line and
   reply cards in [AI](../ai/DESIGN.md).
 - Changes to registered server forms or shortcuts: check keyboard navigation,
@@ -127,3 +130,12 @@ opens in the system browser, which controls any subsequent navigation.
 
 Follow-up: add a resolve-time check. The Runner cannot check what address
 an arbitrary DNS name will resolve to today.
+
+## Hosted connections
+
+A hosted sandbox receives the same scoped MCP headers, with enabled local
+queries and an explicit allowlist of remote HTTP tools for that member.
+It cannot start a desktop command. Cloud sign-in is separate from local
+device registrations: the operator registers the OAuth client, a member
+consents once, and the server protects and rotates that member's tokens.
+See [hosted execution](../../workers/sandbox/README.md) for setup.

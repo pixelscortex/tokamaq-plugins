@@ -17,7 +17,7 @@ const page = (ok: boolean) => new Response(
 export const callback = httpAction({
   path: "/oauth/return",
   async handler(ctx, request) {
-    if (request.method !== "GET" || !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(ctx.serverUrl))
+    if (request.method !== "GET" || (!/^https:\/\/[^/?#@]+$/.test(ctx.serverUrl) && !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(ctx.serverUrl)))
       return page(false);
     const query = new URL(request.url).searchParams;
     const state = query.get("state");

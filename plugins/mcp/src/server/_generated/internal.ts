@@ -4,6 +4,15 @@ type References = {
   readonly "activity": {
     readonly "record": ReferenceFromDefinition<typeof import("../activity")["record"]>;
   };
+  readonly "cloud": {
+    readonly "record": ReferenceFromDefinition<typeof import("../cloud")["record"]>;
+  };
+  readonly "hosted-login": {
+    readonly "access": ReferenceFromDefinition<typeof import("../hosted-login")["access"]>;
+    readonly "lock": ReferenceFromDefinition<typeof import("../hosted-login")["lock"]>;
+    readonly "read": ReferenceFromDefinition<typeof import("../hosted-login")["read"]>;
+    readonly "save": ReferenceFromDefinition<typeof import("../hosted-login")["save"]>;
+  };
   readonly "hub": {
     readonly "callTool": ReferenceFromDefinition<typeof import("../hub")["callTool"]>;
     readonly "listTools": ReferenceFromDefinition<typeof import("../hub")["listTools"]>;
@@ -24,8 +33,11 @@ type References = {
     readonly "drop": ReferenceFromDefinition<typeof import("../sessions")["drop"]>;
     readonly "endpoint": ReferenceFromDefinition<typeof import("../sessions")["endpoint"]>;
     readonly "hubFolder": ReferenceFromDefinition<typeof import("../sessions")["hubFolder"]>;
+    readonly "issue": ReferenceFromDefinition<typeof import("../sessions")["issue"]>;
     readonly "markClosed": ReferenceFromDefinition<typeof import("../sessions")["markClosed"]>;
+    readonly "release": ReferenceFromDefinition<typeof import("../sessions")["release"]>;
     readonly "reserve": ReferenceFromDefinition<typeof import("../sessions")["reserve"]>;
+    readonly "reserved": ReferenceFromDefinition<typeof import("../sessions")["reserved"]>;
     readonly "sweep": ReferenceFromDefinition<typeof import("../sessions")["sweep"]>;
     readonly "taskSessionEnabled": ReferenceFromDefinition<typeof import("../sessions")["taskSessionEnabled"]>;
   };
@@ -38,6 +50,11 @@ type References = {
 };
 export const internal: References = createApi("mcp", [
   "activity:record",
+  "cloud:record",
+  "hosted-login:access",
+  "hosted-login:lock",
+  "hosted-login:read",
+  "hosted-login:save",
   "hub:callTool",
   "hub:listTools",
   "invoke:read",
@@ -51,8 +68,11 @@ export const internal: References = createApi("mcp", [
   "sessions:drop",
   "sessions:endpoint",
   "sessions:hubFolder",
+  "sessions:issue",
   "sessions:markClosed",
+  "sessions:release",
   "sessions:reserve",
+  "sessions:reserved",
   "sessions:sweep",
   "sessions:taskSessionEnabled",
   "settings:isEnabled",

@@ -1,3 +1,4 @@
+import { proxyFiles } from "../tests/support/server-vitest.config.ts";
 import { buildPluginsIn } from "../tests/support/build-plugins.ts";
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmdirSync, statSync, unlinkSync } from "node:fs";
@@ -8,7 +9,10 @@ type Suite = { kind: "server" | "unit" | "browser"; script: string; mode?: "run"
 const suites: Record<string, Suite> = {
   unit: { kind: "unit", script: "scripts/test.ts" },
   browser: { kind: "browser", script: "tests/e2e/browser.ts" },
+  "agent-proxy-server": { kind: "server", script: "node_modules/vitest/vitest.mjs", mode: "vitest", files: proxyFiles },
+  "ai-profiles-server": { kind: "server", script: "node_modules/vitest/vitest.mjs", mode: "vitest", files: ["plugins/ai-profiles/tests/profiles-server.test.ts"] },
   "chat-threads": { kind: "server", script: "tests/server/chat-threads-driver.mjs", mode: "run" },
+  sandbox: { kind:"server",script:"tests/server/sandbox-driver.mjs",mode:"run" },
   "mcp-turns": { kind: "server", script: "tests/server/mcp-turns-driver.mjs", mode: "run" },
   "ai-turns": { kind: "server", script: "tests/server/ai-turns-driver.mjs", mode: "run" },
   "ai-tasks": { kind: "server", script: "tests/server/ai-tasks-driver.mjs", mode: "run" },
@@ -102,9 +106,9 @@ async function run(name: string, suite: Suite, extra: string[]) {
     }
     const args = [suite.script];
     if (suite.mode || suite.kind === "browser") {
-      const server = binary("server");
+      const server = binary(name === "sandbox" ? "cloudServer" : "server");
       const runner = binary("runner");
-      const host = binary("host");
+      const host = binary(name === "sandbox" ? "cloudHost" : "host");
       Object.assign(env, {
         TOKAMAQ_TEST_SERVER_BIN: server,
         TOKAMAQ_TEST_RUNNER_BIN: runner,
@@ -123,13 +127,14 @@ async function run(name: string, suite: Suite, extra: string[]) {
           XDG_CACHE_HOME: join(root, "cache"),
         });
         if (suite.mode === "vitest") {
+          if (name === "agent-proxy-server") env.PATH = process.env.PATH;
           const sources = join(root, "sources");
           Object.assign(env, {
             TOKAMAQ_TEST_CLOUD_SERVER_BIN: binary("cloudServer"),
             TOKAMAQ_TEST_CLOUD_PLUGIN_HOST: binary("cloudHost"),
             TOKAMAQ_TEST_BUN: process.execPath,
           });
-          await buildPluginsIn(sources, ["chat", "ai", "basic-auth"]);
+          await buildPluginsIn(sources, ["chat", "ai", "basic-auth", "agent-proxy", "ai-profiles"]);
           args.push("run", "--config", "tests/support/server-vitest.config.ts", ...suite.files!);
         } else {
           args.push(suite.mode === "run" ? server : runner);

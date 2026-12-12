@@ -63,6 +63,8 @@ export function toUsage(raw?: RawUsage): Usage | undefined {
   return { inputTokens, outputTokens, ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}) };
 }
 
+const fixedVariant = (id: string) => /-(?:minimal|low|medium|high|xhigh)$/i.test(id);
+
 export function launchArgs(
   run: Pick<Run, "access" | "model" | "effort" | "mode" | "prompt" | "history" | "launchSettings">,
   resume?: string,
@@ -78,7 +80,7 @@ export function launchArgs(
     "--mode", modeArg,
     ...(run.access === "full" ? ["--dangerously-skip-permissions"] : []),
     ...(run.model && run.model !== "default" ? ["--model", run.model] : []),
-    ...(run.effort ? ["--effort", run.effort] : []),
+    ...(run.effort && !fixedVariant(run.model ?? "") ? ["--effort", run.effort] : []),
     ...(resume ? ["--conversation", resume] : []),
   ];
 }
@@ -89,13 +91,13 @@ export function parseModelsOutput(stdout: string): { id: string; name: string; e
   for (const rawLine of stdout.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line || /^fetching\b/i.test(line) || /^available\b/i.test(line) || /^[-=]+$/.test(line)) continue;
-    const match = line.match(/^(?:[-*•]\s+)?([a-z0-9][a-z0-9._-]{2,})(?:\s+\(([^)]+)\)|\s+[-–:]\s+(.+))?$/i);
+    const match = line.match(/^(?:[-*•]\s+)?([a-z0-9][a-z0-9._-]{2,})(?:\t+(.+)|\s+\(([^)]+)\)|\s+[-–:]\s+(.+))?$/i);
     if (!match) continue;
     const id = match[1]!;
     if (seen.has(id)) continue;
     seen.add(id);
-    const label = (match[2] ?? match[3] ?? id).trim();
-    models.push({ id, name: label, efforts: [...AGY_EFFORTS] });
+    const label = (match[2] ?? match[3] ?? match[4] ?? id).trim();
+    models.push({ id, name: label, efforts: fixedVariant(id) ? [] : [...AGY_EFFORTS] });
   }
   return models.length ? models : DEFAULT_MODELS.map((m) => ({ ...m, efforts: [...m.efforts] }));
 }

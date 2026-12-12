@@ -5,6 +5,10 @@ type References = {
     readonly "callTool": ReferenceFromDefinition<typeof import("../client")["callTool"]>;
     readonly "listTools": ReferenceFromDefinition<typeof import("../client")["listTools"]>;
   };
+  readonly "cloud": {
+    readonly "closeCloud": ReferenceFromDefinition<typeof import("../cloud")["closeCloud"]>;
+    readonly "openCloud": ReferenceFromDefinition<typeof import("../cloud")["openCloud"]>;
+  };
   readonly "hub": {
     readonly "activate": ReferenceFromDefinition<typeof import("../hub")["activate"]>;
     readonly "hold": ReferenceFromDefinition<typeof import("../hub")["hold"]>;
@@ -21,6 +25,8 @@ type References = {
 export const plugin: References = createApi("mcp", [
   "client:callTool",
   "client:listTools",
+  "cloud:closeCloud",
+  "cloud:openCloud",
   "hub:activate",
   "hub:hold",
   "hub:ready",

@@ -1,7 +1,7 @@
 import { createApi, pluginOnly, v, type FunctionReference } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
 import { enabledTools, toCatalog } from "./catalog";
-import { grantLifetime, mintGrant, publicFunctions, revokeGrant, unavailable } from "./core";
+import { grantLifetime, publicFunctions, unavailable } from "./core";
 import { action } from "./functions";
 import { recoverClosed } from "./recovery";
 import { newToken, tokenHash } from "./token";
@@ -48,7 +48,7 @@ export const openTurn = pluginOnly(action({
         id, hash, tools, ...turn, expiresAt, ticketHash: tokenHash(ticket),
       });
       if (!reserved) return { notice: "MCP unavailable: the turn did not authorize a session." };
-      grant = await mintGrant(ctx);
+      grant = await ctx.runAction(internal.sessions.issue, {id});
       expiresAt = Date.now() + grantLifetime;
       if (!await ctx.runMutation(internal.sessions.attachGrant, { id, grant, expiresAt, closing: false }))
         throw new Error("The turn closed before its MCP session was ready");
@@ -57,7 +57,7 @@ export const openTurn = pluginOnly(action({
       if (reserved) await ctx.runMutation(internal.sessions.markClosed, { id }).catch(() => {});
       if (grant) {
         try {
-          await revokeGrant(ctx, grant);
+          await ctx.runAction(internal.sessions.release, {grant});
         } catch {
           await ctx.runMutation(internal.sessions.attachGrant, { id, grant, expiresAt, closing: true }).catch(() => {});
           return { notice: unavailable(cause) };

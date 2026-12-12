@@ -1,11 +1,31 @@
+import { internal } from "./_generated/internal";
 import { createApi, createTrigger, pluginOnly, v, type AuthContext, type DatabaseReader, type FunctionReference, type ModelFromSchema, type QueryContext } from "@tokamaq/sdk";
-import { loopbackEndpoint } from "./core";
+import { turnEndpoint, mintGrant, revokeGrant } from "./core";
 import { internalAction, internalMutation, internalQuery, query } from "./functions";
 import schema, { tool } from "./schema";
 import { hasTaskTools, taskTools } from "./task-tools";
 import { tables } from "plugin:ai/tables";
 
-export const endpoint = internalAction({ handler: loopbackEndpoint });
+export const endpoint = internalAction({ handler: turnEndpoint });
+
+// Mint on the server that receives the HTTP call, after the AI ticket is consumed.
+export const issue = internalAction({
+  args: {id: v.string()},
+  async handler(ctx,{id}):Promise<string> {
+    if (!await ctx.runQuery(internal.sessions.reserved,{id})) throw new Error("Missing session reservation.");
+    return mintGrant(ctx);
+  },
+});
+export const release = internalAction({
+  args:{grant:v.string()}, handler: async (ctx,{grant})=>{await revokeGrant(ctx,grant);return null;},
+});
+export const reserved = internalQuery({
+  args:{id:v.string()},
+  async handler(ctx,{id}) {
+    const row=await ownedSession(ctx.db,ctx.auth,id);
+    return !!row && !row.closed && !row.grant && row.expiresAt>Date.now() && row.threadId===ctx.call.threadId;
+  },
+});
 
 const ai = createApi<{ mcpTicket: {
   consume: FunctionReference<"mutation", { turnId: string; ticketHash: string }, boolean>;
@@ -96,7 +116,7 @@ export const admit = internalQuery({
     const master = await ctx.db.query("rules")
       .withIndex("by_rule", (q) => q.eq("member", row.member).eq("scope", "plugin").eq("name", "*")).first();
     if (master?.enabled === false) return null;
-    return { id: row.id, tools: row.tools, threadId: row.threadId, turnId: row.turnId };
+    return { member:row.member, id: row.id, tools: row.tools, threadId: row.threadId, turnId: row.turnId };
   },
 });
 

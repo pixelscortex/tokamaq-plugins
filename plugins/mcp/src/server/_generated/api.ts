@@ -4,6 +4,11 @@ type References = {
   readonly "activity": {
     readonly "recent": ReferenceFromDefinition<typeof import("../activity")["recent"]>;
   };
+  readonly "hosted-login": {
+    readonly "begin": ReferenceFromDefinition<typeof import("../hosted-login")["begin"]>;
+    readonly "disconnect": ReferenceFromDefinition<typeof import("../hosted-login")["disconnect"]>;
+    readonly "finish": ReferenceFromDefinition<typeof import("../hosted-login")["finish"]>;
+  };
   readonly "oauth-pending": {
     readonly "status": ReferenceFromDefinition<typeof import("../oauth-pending")["status"]>;
   };
@@ -39,6 +44,9 @@ type References = {
 };
 export const api: References = createApi("mcp", [
   "activity:recent",
+  "hosted-login:begin",
+  "hosted-login:disconnect",
+  "hosted-login:finish",
   "oauth-pending:status",
   "oauth:disconnect",
   "oauth:finish",

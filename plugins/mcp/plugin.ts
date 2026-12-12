@@ -8,5 +8,5 @@ export default definePlugin({
   depends: ["ai"],
   optional: ["chat", "code"],
   maintenance: "sessions:sweep",
-  permissions: ["functions:list", "functions:call", "caller-grants:manage"],
+  permissions: ["env:TOKAMAQ_CLOUD_MCP", "env:TOKAMAQ_MCP_VAULT_KEY", "net:api.linear.app", "net:mcp.linear.app", "functions:list", "functions:call", "caller-grants:manage"],
 });

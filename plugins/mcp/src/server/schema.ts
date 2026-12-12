@@ -7,6 +7,9 @@ export const tool = v.object({
 });
 
 export default defineSchema({
+  hostedLogins: defineTable({
+    member:v.string(), name:v.string(), sealed:v.string(), version:v.string(), busyUntil:v.number(),
+  }).unique("by_member_name",["member","name"]),
   oauthReturns: defineTable({
     hash: v.string(),
     member: v.string(),

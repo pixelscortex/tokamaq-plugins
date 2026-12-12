@@ -159,7 +159,7 @@ export function safeReply(value: unknown, secrets: readonly string[]): JsonValue
 type Bearer = (rejected?: string) => Promise<string | undefined>;
 
 export async function openUpstream(
-  ctx: CallerActionContext,
+  ctx: CallerActionContext | undefined,
   server: Registration,
   folder: string | undefined,
   signal: Cancellation,
@@ -191,6 +191,7 @@ export async function openUpstream(
   try {
     if (signal.aborted) throw new UpstreamError(problems.timeout);
     if (server.type === "stdio") {
+      if (!ctx) throw new UpstreamError(problems.list);
       const env: Record<string, string> = {};
       for (const key of ["PATH", "HOME", "LANG", "TMPDIR"]) {
         const value = process.env[key];

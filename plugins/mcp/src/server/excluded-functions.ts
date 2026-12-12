@@ -4,6 +4,7 @@ import type { PublicFunction } from "./core";
 const excludedPlugins: ReadonlySet<string> = new Set([
   "auth", // Host sign-in and account operations are for the member.
   "basic-auth", // Credentials and member sign-in belong in the app.
+  "sandbox", // Execution and cancellation require a direct user request.
   "agent-proxy", // Provider subscription management and credential leases belong in the app.
   "ai-profiles", // Profile settings control credentials and how an agent is launched.
   "claude", // Agent vendor plugins expose sign-in and client setup for the app, not LLM tools.
