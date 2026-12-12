@@ -42,6 +42,18 @@ master–detail screen in the shell's main region.
   server's detail shows "Open sign-in page" and a field for pasting the return
   address or code when the browser is on another device.
 
+**Thread MCP popover** (`src/client/thread-popover.tsx`): in Chat and Code,
+a compact trigger sits in `Region.Footer` on the left, opposite the connection
+status. It shows the MCP mark, active source count and a live dot when
+the thread has an open MCP session. Clicking it opens a 368 px popover anchored
+above the trigger listing registered servers and plugin tool groups with
+one-click thread-scoped switches (narrowing global settings for that thread),
+an **All on** reset when any source is turned off in the thread, and a footer
+linking to **MCP settings →**.
+
+Paper: [Flow · Multi-repo Code + Thread MCP](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/Pa12)
+shows the original floating proposal. The trigger now uses the shell footer.
+
 Tools start on. A registered server's tools are on as soon as Tokamaq lists
 them (right after saving the server, on Refresh, or when a turn connects); a
 tool whose definition changes stays on and is flagged as changed until the

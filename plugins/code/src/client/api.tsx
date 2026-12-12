@@ -4,10 +4,12 @@ import { after, append, attach, before, useClient, useQuery } from "@tokamaq/sdk
 import * as chat from "plugin:chat/client";
 import { api } from "../server/_generated/api";
 import { lastOfTurn, oneAtATime, turnChanged, turnOf } from "./lib/changes";
+import { tryOpenPathFromChat } from "./lib/files-state";
 import { onRunner, rememberClient, runnerMissing, watchRunnerFocus } from "./lib/runner";
 import { ChangeCard } from "./ui/change-card";
 import { WorktreeChoice } from "./ui/worktree-choice";
 import { BranchChip, ReviewPanelMount, ReviewToggle } from "./ui/thread-header";
+export { Code } from "./pages/code";
 
 /**
  * code's window entry. Everything here is read from this computer's Git
@@ -163,3 +165,24 @@ export const Review = before(chat.find("ThreadMenu"), ReviewToggle);
 
 /** The review panel itself, in the shell's panel region; mounted with the thread's header. */
 export const Panel = attach(chat.find("Header"), ReviewPanelMount);
+
+function ChatFileLinkListener(props: { readonly threadId: Id<"threads"> }) {
+  const onClick = (event: MouseEvent) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const code = target.closest("code");
+    if (!code || code.closest("pre")) return;
+    const text = code.textContent ?? "";
+    if (tryOpenPathFromChat(props.threadId, text)) {
+      event.preventDefault();
+    }
+  };
+  document.addEventListener("click", onClick);
+  onCleanup(() => document.removeEventListener("click", onClick));
+  return null;
+}
+
+/** Click any inline code file path in chat to open it directly in the Files panel. */
+export const FileLinks = attach(chat.find("Header"), (props) => (
+  <ChatFileLinkListener threadId={props.thread._id} />
+));

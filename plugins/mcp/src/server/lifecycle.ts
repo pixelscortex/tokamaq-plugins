@@ -7,6 +7,7 @@ import { recoverClosed } from "./recovery";
 import { newToken, tokenHash } from "./token";
 import { stopHub } from "./hub";
 import { hasTaskTools, isTaskTool } from "./task-tools";
+import { filterPluginTools } from "./thread-overrides";
 
 const ai = createApi<{ "task-data": { isChild: FunctionReference<"query", Record<string, never>, boolean> } }>("ai");
 
@@ -33,9 +34,12 @@ export const openTurn = pluginOnly(action({
       const url = await ctx.runAction(internal.sessions.endpoint, {});
       if (!url) return { notice: "MCP unavailable: this Runner is connected to a hosted Server." };
       const catalog = toCatalog(await publicFunctions(ctx));
-      const rules = await ctx.runQuery(internal.settings.ownRules, {});
-      const child = await ctx.runQuery(ai["task-data"].isChild, {});
-      const enabled = enabledTools(catalog, new Map(rules));
+      const [rules, overrides, child] = await Promise.all([
+        ctx.runQuery(internal.settings.ownRules, {}),
+        ctx.runQuery(internal.settings.ownThreadOverrides, { threadId: turn.threadId }),
+        ctx.runQuery(ai["task-data"].isChild, {}),
+      ]);
+      const enabled = filterPluginTools(enabledTools(catalog, new Map(rules)), overrides);
       const canDelegate = !child && hasTaskTools(enabled);
       const tools = enabled
         .filter(({ functionName }) => canDelegate || !isTaskTool(functionName))

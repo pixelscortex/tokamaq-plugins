@@ -32,6 +32,7 @@ type References = {
   readonly "settings": {
     readonly "isEnabled": ReferenceFromDefinition<typeof import("../settings")["isEnabled"]>;
     readonly "ownRules": ReferenceFromDefinition<typeof import("../settings")["ownRules"]>;
+    readonly "ownThreadOverrides": ReferenceFromDefinition<typeof import("../settings")["ownThreadOverrides"]>;
     readonly "setSource": ReferenceFromDefinition<typeof import("../settings")["setSource"]>;
   };
 };
@@ -56,5 +57,6 @@ export const internal: References = createApi("mcp", [
   "sessions:taskSessionEnabled",
   "settings:isEnabled",
   "settings:ownRules",
+  "settings:ownThreadOverrides",
   "settings:setSource",
 ]);

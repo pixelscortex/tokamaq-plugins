@@ -6,6 +6,7 @@ import { folderHooks } from "../contracts";
 import { AFTER_SNAPSHOT_WARNING, deleteSnapshots, repository, snapshot } from "../local/git";
 import { ensureAfter, pruneSnapshots, trackSnapshots } from "../local/snapshots";
 import { BEFORE_NOT_SAVED } from "../shared/text";
+import { resolveThreadRepos } from "./repos";
 import { checkTurnWorktree, closeWorktree } from "./worktrees";
 
 const NOT_READY = "Couldn't bring this folder to the newest code version.";
@@ -35,6 +36,17 @@ export const snapshotHooks = provide(
   ai.turnHooks,
   {
     afterTimeoutNotice: AFTER_SNAPSHOT_WARNING,
+    note: action({
+      on: "caller",
+      handler: async (ctx, turn: ai.TurnInfo) => {
+        const repos = await resolveThreadRepos(ctx, turn.threadId).catch(() => []);
+        if (repos.length < 2) return undefined;
+        const lines = repos.map((repo) =>
+          `- ${repo.name} (${repo.path})${repo.primary ? " [primary]" : ""}${repo.branch ? ` · ${repo.branch}` : ""}`,
+        );
+        return `Attached repositories for this thread:\n${lines.join("\n")}`;
+      },
+    }),
     before: action({
       on: "caller",
       handler: async (ctx, turn: ai.TurnInfo) => {

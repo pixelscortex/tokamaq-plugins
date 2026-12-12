@@ -121,6 +121,8 @@ export async function dispatchMcp(request: Request, tools: TurnTools): Promise<R
           protocolVersion: supported(version) ? version : latestVersion,
           serverInfo: { name: "tokamaq", version: "0.1.0" },
           capabilities: { tools: {} },
+          instructions:
+            "Manage MCP servers through Tokamaq's MCP tools (mcp__servers__list, mcp__servers__set, mcp__servers__remove, mcp__servers__tools, mcp__servers__setTool) instead of editing CLI config files or running claude/codex/agy mcp commands.",
         });
       }
       case "ping":

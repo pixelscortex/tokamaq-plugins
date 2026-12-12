@@ -13,6 +13,7 @@ import {
   type RunningProcess,
 } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
+import { resolveRelease, pins } from "./releases";
 import { api as aiApi } from "plugin:ai/server";
 import { AGY_MODES, launchArgs, parseFrame, parseModelsOutput, toUsage } from "./stream";
 
@@ -90,7 +91,7 @@ async function resolveLaunch(
       await ctx.use(aiApi).managedPrepare({
         agentId: "antigravity",
         displayName: "Antigravity",
-        binaryName: "agy",
+        pinned: pins,
         configEnvVar: "",
         skillsSubpath: "home/.gemini/skills",
         ...(deadline !== undefined ? { deadline } : {}),
@@ -104,7 +105,7 @@ async function resolveLaunch(
       };
     }
     await linkMacKeychains(prepared.env.HOME);
-    return { ok: true, client: "managed", executable: prepared.path, env: prepared.env, cwd: prepared.directory };
+    return { ok: true, client: "managed", executable: prepared.path, env: { ...prepared.env, AGY_CLI_DISABLE_AUTO_UPDATE: "1" }, cwd: prepared.directory };
   }
   const executable = await findAgy();
   return executable ? { ok: true, client: "own", executable } : { ok: false, client: "own" };
@@ -150,10 +151,28 @@ const UNAVAILABLE: ai.Info = {
   modes: [],
 };
 
+async function missingManaged(ctx: CallerActionContext) {
+  if (process.platform === "win32") return false;
+  const api = ctx.use(aiApi);
+  return unwrap(await api.managedChoice({ agentId: "antigravity" })).choice === "managed" &&
+    unwrap(await api.managedNeedsDownload({ agentId: "antigravity", pinned: pins }));
+}
+
+const prepareManaged = action({
+  on: "caller",
+  handler: async (ctx) => {
+    if (!await missingManaged(ctx)) return;
+    const result = await resolveLaunch(ctx);
+    if (!result.ok) throw new Error(result.message ?? "Could not install Antigravity.");
+  },
+});
+
 const info = action({
   on: "caller",
   handler: async (ctx, opts: Parameters<ai.Agent["info"]>[0]): Promise<ai.Info> => {
     const deadline = opts.setupDeadline ?? opts.startupDeadline;
+    if (deadline === undefined && await missingManaged(ctx))
+      return { ...UNAVAILABLE, client: "managed", install: "", installed: true };
     const launch = await resolveLaunch(ctx, deadline);
     const clientProp = process.platform === "win32" ? {} : { client: launch.client };
     if (!launch.ok) {
@@ -205,7 +224,7 @@ const setClient = action({
   on: "caller",
   args: { client: v.union(v.literal("own"), v.literal("managed")), onlyIfMissing: v.optional(v.boolean()) },
   handler: async (ctx, { client, onlyIfMissing }) =>
-    unwrap(await ctx.use(aiApi).managedSetClient({ agentId: "antigravity", client, onlyIfMissing })),
+    unwrap(await ctx.use(aiApi).managedSetClient({ agentId: "antigravity", client, onlyIfMissing: onlyIfMissing ?? false })),
 });
 
 type ActiveLogin = {
@@ -453,10 +472,17 @@ const start = action({
   },
 });
 
+const managedRelease = action({
+  on: "caller",
+  handler: (_ctx, { latest }: { latest: boolean }) => resolveRelease(latest),
+});
+
 export default provide(ai.agent, {
   id: "antigravity",
   name: "Antigravity",
   icon: ICON,
+  managedRelease,
+  prepareManaged,
   info,
   start,
   setClient,

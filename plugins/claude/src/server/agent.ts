@@ -9,6 +9,7 @@ import {
 } from "./agent-start";
 import { action, provide, type CallerActionContext } from "@tokamaq/sdk";
 import * as ai from "plugin:ai/contracts";
+import { resolveRelease } from "./releases";
 import { applyClaudeClient, claudeChoice, claudeNeedsDownload, managedClaude, managedSignInCommand, prepareManagedClaude, signOutClaudeManaged, startClaudeSignIn } from "./managed";
 import { killAfter, minimumVersion, open, parse, parseVersion, signedIn, speeds, streamArgs } from "./wire";
 import { turn } from "./turn";
@@ -218,4 +219,9 @@ const signOutManaged = action({
   handler: (ctx) => signOutClaudeManaged(ctx),
 });
 
-export default provide(ai.agent, { id: "claude", name: "Claude", icon, info, start, setClient, prepareManaged, signInManaged, signOutManaged });
+const managedRelease = action({
+  on: "caller",
+  handler: (_ctx, { latest }: { latest: boolean }) => resolveRelease(latest),
+});
+
+export default provide(ai.agent, { id: "claude", name: "Claude", icon, info, start, managedRelease, setClient, prepareManaged, signInManaged, signOutManaged });

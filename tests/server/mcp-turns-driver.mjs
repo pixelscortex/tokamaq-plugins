@@ -16,7 +16,7 @@ const ai = createApi("ai");
 const root = process.env.TOKAMAQ_TEST_TEMP;
 const fixture = fixtures();
 const h = await signedIn({
-  name: "mcp-turns", plugins: ["mcp"], fixtures: ["mcp-probe"],
+  name: "mcp-turns", plugins: ["code", "mcp"], fixtures: ["mcp-probe"],
   async prepare(sources) {
     for (const [file, plugin, target] of [
       ["ai-mcp-client.ts", "ai", "test-mcp-client.ts"],
@@ -81,6 +81,10 @@ try {
   const catalog = await (await fetch(app.http + "/plugins", { headers: { authorization: `Bearer ${app.token}` } })).json();
   assert.ok(catalog.plugins.some(({ plugin }) => plugin.id === "mcp"), "MCP plugin is not loaded");
   const owner = app.client;
+  const offered = await owner.query(mcp.settings.tools, {});
+  assert.ok(offered.some(({ functionName, enabled }) => functionName === "chat/threads:rename" && enabled));
+  for (const { functionName } of offered)
+    await owner.mutation(mcp.settings.setTool, { scope: "function", name: functionName, enabled: false });
   assert.ok((await owner.query(mcp.settings.tools, {})).every(({ enabled }) => !enabled));
   await configure(owner);
   const listed = await owner.action(mcp.servers.list, {});

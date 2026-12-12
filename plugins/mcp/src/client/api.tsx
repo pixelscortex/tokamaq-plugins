@@ -1,5 +1,7 @@
 import { Match, Show, Switch as Choose, createSignal } from "solid-js";
-import { view } from "@tokamaq/sdk/client";
+import { after, view } from "@tokamaq/sdk/client";
+import * as chat from "plugin:chat/client";
+import * as code from "plugin:code/client";
 import { Button, ScrollArea, Switch } from "@tokamaq/ui";
 import { createController } from "./controller";
 import { Overview } from "./overview";
@@ -7,9 +9,7 @@ import { PluginDetail } from "./plugin-detail";
 import { ServerDetail } from "./server-detail";
 import { ServerForm } from "./server-form";
 import { Sources } from "./sources";
-
-const MCP_ICON =
-  "M15.688 2.343a2.588 2.588 0 00-3.61 0l-9.626 9.44a.863.863 0 01-1.203 0 .823.823 0 010-1.18l9.626-9.44a4.313 4.313 0 016.016 0 4.116 4.116 0 011.204 3.54 4.3 4.3 0 013.609 1.18l.05.05a4.115 4.115 0 010 5.9l-8.706 8.537a.274.274 0 000 .393l1.788 1.754a.823.823 0 010 1.18.863.863 0 01-1.203 0l-1.788-1.753a1.92 1.92 0 010-2.754l8.706-8.538a2.47 2.47 0 000-3.54l-.05-.049a2.588 2.588 0 00-3.607-.003l-7.172 7.034-.002.002-.098.097a.863.863 0 01-1.204 0 .823.823 0 010-1.18l7.273-7.133a2.47 2.47 0 00-.003-3.537z M14.485 4.703a.823.823 0 000-1.18.863.863 0 00-1.204 0l-7.119 6.982a4.115 4.115 0 000 5.9 4.314 4.314 0 006.016 0l7.12-6.982a.823.823 0 000-1.18.863.863 0 00-1.204 0l-7.119 6.982a2.588 2.588 0 01-3.61 0 2.47 2.47 0 010-3.54l7.12-6.982z";
+import { MCP_ICON, ThreadMcpFloating } from "./thread-popover";
 
 /**
  * MCP settings: a header with the master switch and Add server, the sources column on the
@@ -88,3 +88,11 @@ export const Settings = view({ route: "/", title: "MCP", icon: MCP_ICON }, () =>
     </main>
   );
 });
+
+export const ThreadMcp = after(chat.find("ScrollArea"), (props) => (
+  <ThreadMcpFloating threadId={props.threadId} />
+));
+
+export const CodeThreadMcp = after(code.find("ScrollArea", { in: "CodeThreadStage" }), (props) => (
+  <ThreadMcpFloating threadId={props.thread._id} />
+));

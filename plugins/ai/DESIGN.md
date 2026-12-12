@@ -1,7 +1,6 @@
 # AI
 
-Puts agents into chat threads. It has no screen of its own: everything it
-draws goes into chat's parts. Agents (`claude`, `codex`) give it only data
+Lists agents in the AI tab and puts agent controls into chat threads. Agents (`claude`, `codex`, `antigravity`) give it only data
 (name, mark, models, reports) through the `agent` contract.
 Paper page: `App 1:1 · AI plugin`: chat's open thread as the base, then each
 screen as the app draws it with every plugin on (code's branch chip, layout
@@ -47,7 +46,7 @@ Force stop stay in the window that runs the turn. Other windows get Stop
 only, disabled as “Stopping…” once somebody asks.
 
 An agent plugin can use a managed client on the sender's device. Managed
-Claude and Codex run the installed CLI in a persistent, owner-only folder
+Claude, Codex and Antigravity run a dedicated CLI in a persistent, owner-only folder
 Tokamaq owns for that member, free of personal settings, hooks, memory,
 skills and MCP servers. Each agent is chosen per device in the agent picker
 ("Managed by Tokamaq" or "My own setup"). A person with no remembered choice
@@ -55,12 +54,22 @@ for an agent on this device gets managed; a person who already used that agent
 on this device keeps their own setup until they switch. Delegated children use
 the same device choice. Discovery reports a missing managed login and never
 falls back to the person's own setup; see
-[Managed Claude](../claude/DESIGN.md#managed-claude) and
-[Managed Codex](../codex/DESIGN.md#managed-codex).
+[Managed Claude](../claude/DESIGN.md#managed-claude),
+[Managed Codex](../codex/DESIGN.md#managed-codex) and
+[Antigravity](../antigravity/DESIGN.md).
 
 ## Screens
 
-All of these are chat screens with ai's parts in them. The client draws them
+The AI rail view (`src/client/ui/agents-page.tsx`, Paper: AI · Agents) lists
+agents on this machine. Each row shows the provider mark, setup, CLI version
+and account state. Check for updates asks each managed provider for its stable
+release. Install and Update apply only to the selected managed copy. Each download
+locks its own row and shows Installing… or Updating…; other agents can download
+at the same time. Check for updates waits until the downloads finish. A personal
+CLI is never updated here. Windows has personal setups only. The setup switch
+and sign-in controls share the picker's state.
+
+The other screens are chat screens with ai's parts in them. The client draws them
 when the caller has a Runner. Caller actions discover agents, run turns and handle controls.
 The agent row says “Checking agents…” while the thread’s profile can still change
 which agents are available. Send waits for the scoped catalog. A turn start with no Runner

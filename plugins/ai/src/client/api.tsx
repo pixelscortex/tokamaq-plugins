@@ -88,3 +88,4 @@ export const Helpers = after(chat.find("detail"), ThreadHelpers, {
 
 export { hasLiveThreadDetail, SavedAgentDetail } from "./ui/thread-status";
 export { AgentMark } from "./ui/agent-mark";
+export { Agents } from "./ui/agents-page";

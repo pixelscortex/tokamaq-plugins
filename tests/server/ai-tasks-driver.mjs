@@ -49,8 +49,7 @@ async function directDelegation() {
     const offered = await settings();
     const toggle = (name, enabled) => client.mutation(mcp.settings.setTool, { scope: "function", name: "ai/tasks:" + name, enabled });
     for (const name of names) {
-      assert.equal(offered.find(({ functionName }) => functionName === "ai/tasks:" + name)?.enabled, false);
-      await toggle(name, true);
+      assert.equal(offered.find(({ functionName }) => functionName === "ai/tasks:" + name)?.enabled, true);
     }
     assert.ok(!offered.some(({ functionName }) =>
       ["chat/threads:start", "code/worktrees:start", "code/worktree-data:begin"].includes(functionName)));
@@ -75,7 +74,8 @@ async function directDelegation() {
     assert.match((await tool(ask.session, "delegate", { agent: "codex", prompt: "Edit", workspace: "shared" })).error, /Full access/);
 
     const denied = async (session) => {
-      assert.deepEqual((await rpc(endpoint, "tools/list", {}, session)).result?.tools, []);
+      const listed = (await rpc(endpoint, "tools/list", {}, session)).result?.tools;
+      assert.deepEqual(listed?.filter(({ name }) => name.startsWith("ai__tasks__")), []);
       assert.equal((await rpc(endpoint, "tools/call", {
         name: "ai__tasks__delegate", arguments: { agent: "codex", prompt: "No" },
       }, session)).error?.code, -32602);

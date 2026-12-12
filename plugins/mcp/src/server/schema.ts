@@ -28,13 +28,22 @@ export default defineSchema({
     tools: v.array(tool),
     expiresAt: v.number(),
   }).index("by_hash", ["hash"]).index("by_expiry", ["expiresAt"]).index("by_turn", ["turnId"])
-    .index("by_id", ["id"]).index("by_owner_closed", ["member", "device", "closed"]),
+    .index("by_id", ["id"]).index("by_owner_closed", ["member", "device", "closed"])
+    .index("by_member_thread", ["member", "threadId"]),
   rules: defineTable({
     member: v.string(),
     scope: v.union(v.literal("plugin"), v.literal("function")),
     name: v.string(),
     enabled: v.boolean(),
   }).index("by_member", ["member"]).index("by_rule", ["member", "scope", "name"]),
+  threadOverrides: defineTable({
+    member: v.string(),
+    threadId: v.string(),
+    kind: v.union(v.literal("server"), v.literal("plugin")),
+    name: v.string(),
+    enabled: v.boolean(),
+  }).index("by_member_thread", ["member", "threadId"])
+    .index("by_override", ["member", "threadId", "kind", "name"]),
   calls: defineTable({
     member: v.string(),
     sequence: v.optional(v.number()),
