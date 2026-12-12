@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { isFailure } from "@tokamaq/sdk";
-import { useClient, useQuery } from "@tokamaq/sdk/client";
+import { Region, useClient, useQuery } from "@tokamaq/sdk/client";
 import { useRouter } from "@tokamaq/runtime/router";
 import { Button, Icon, ScrollArea, Switch } from "@tokamaq/ui";
 import { api } from "../server/_generated/api";
@@ -130,13 +130,14 @@ export function ThreadMcpFloating(props: { threadId: string }) {
   }
 
   return (
-    <div ref={(el) => (root = el)} class="pointer-events-auto absolute bottom-4 left-4 z-20">
+    <Region.Footer>
+      <div ref={(el) => (root = el)} class="relative">
         <Show when={open()}>
           <div
             role="dialog"
             aria-label="Thread MCP sources"
             data-part="thread-mcp-popover"
-            class="absolute bottom-10 left-0 flex w-[368px] flex-col overflow-hidden rounded-md border border-edge surface-card shadow-float"
+            class="absolute bottom-8 left-0 z-30 flex w-[368px] flex-col overflow-hidden rounded-md border border-edge surface-card shadow-float"
           >
             <header class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-edge-soft px-3">
               <div class="flex min-w-0 items-center gap-2">
@@ -281,21 +282,22 @@ export function ThreadMcpFloating(props: { threadId: string }) {
           onClick={() => setOpen((current) => !current)}
           class={
             open()
-              ? "flex h-8 items-center gap-2 rounded-md border border-edge-strong surface-band px-3 text-ink shadow-float"
-              : "flex h-8 items-center gap-2 rounded-md border border-edge surface-card px-3 text-ink-2 shadow-float transition-colors hover:text-ink"
+              ? "flex h-6 items-center gap-2 rounded-sm bg-selected px-2 text-ink"
+              : "flex h-6 items-center gap-2 rounded-sm px-2 text-ink-3 transition-colors hover:bg-hover hover:text-ink"
           }
         >
           <span class="relative flex items-center">
-            <Icon path={MCP_ICON} size={14} />
+            <Icon path={MCP_ICON} size={12} />
             <Show when={live.data()}>
               <span
                 aria-label="MCP active"
-                class="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-added"
+                class="absolute -top-1 -right-1 h-[6px] w-[6px] rounded-full bg-added"
               />
             </Show>
           </span>
           <span class="text-data">{activeSourceCount()}</span>
         </button>
-    </div>
+      </div>
+    </Region.Footer>
   );
 }
