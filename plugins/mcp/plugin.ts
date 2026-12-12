@@ -6,7 +6,7 @@ export default definePlugin({
   name: "MCP",
   description: "Give agents access to approved Tokamaq tools.",
   depends: ["ai"],
-  optional: ["chat"],
+  optional: ["chat", "code"],
   maintenance: "sessions:sweep",
   permissions: ["functions:list", "functions:call", "caller-grants:manage"],
 });
