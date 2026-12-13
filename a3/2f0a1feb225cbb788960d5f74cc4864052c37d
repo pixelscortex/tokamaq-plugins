@@ -1,0 +1,75 @@
+plugins/ai-profiles/DESIGN.md
+  s_6dd412d914dabe::t_cbc0f8593ad36d 4,17,181,254,262,348
+  s_6dd412d914dabe::t_f3c6bcb366e57a 15-16
+plugins/agent-proxy/src/server/companies.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 8
+plugins/ai-profiles/src/client/lib/api.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 12,22,25
+plugins/agent-proxy/src/server/sets.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 196
+plugins/agent-proxy/src/server/signins.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 365
+plugins/agent-proxy/src/server/subscriptions.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 46,54-58
+plugins/agent-proxy/src/server/proxy.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 13,182-183,197,204,209-210,217,219,222,226-227,233-236,240,254,259,269,274,280,283-284,288
+plugins/agent-proxy/tests/fake-companies/oauth.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 2
+plugins/ai-profiles/README.md
+  s_6dd412d914dabe::t_c821f10449e0e1 15-16
+plugins/agent-proxy/src/server/addresses.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 20,40,44,48,50,55
+plugins/ai-profiles/src/client/_generated/components.d.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 34
+plugins/agent-proxy/src/server/manage.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 64,93
+plugins/agent-proxy/src/server/schema.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 4
+plugins/agent-proxy/src/server/logins.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 53,137,202-203
+plugins/ai-profiles/src/client/lib/companies.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 29,50
+plugins/ai-profiles/src/server/profile-models.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 1-8
+plugins/ai-profiles/tests/profiles-server.test.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 105-106
+plugins/ai-profiles/src/client/pages/profiles.tsx
+  s_6dd412d914dabe::t_cbc0f8593ad36d 280
+plugins/ai-profiles/src/server/thread-profiles.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 48,62
+plugins/ai-profiles/src/server/subscriptions.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 28
+plugins/ai-profiles/src/server/turn-profile.ts
+  s_6dd412d914dabe::t_cbc0f8593ad36d 6,14,37,56
+tests/e2e/browser/antigravity-profile.spec.ts
+  s_6dd412d914dabe::t_73b693a2529d6c 7,9,11,15,22-26
+  s_6dd412d914dabe::t_84e803e296f747 18-19
+plugins/agent-proxy/package.json
+  s_6dd412d914dabe::t_f3c6bcb366e57a 3
+plugins/agent-proxy/plugin.ts
+  s_6dd412d914dabe::t_f3c6bcb366e57a 5
+plugins/ai-profiles/tests/agy-profile.test.ts
+  s_6dd412d914dabe::t_73b693a2529d6c 17,19-28,30-36
+plugins/agent-proxy/DESIGN.md
+  s_6dd412d914dabe::t_cbc0f8593ad36d 21,25,39,57,75,83,114-116,128-131
+plugins/agent-proxy/README.md
+  s_6dd412d914dabe::t_cbc0f8593ad36d 5,19,31,43-44,52,62
+bun.lock
+  s_6dd412d914dabe::t_7076aa6dc33fb1 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a32f0a1feb225cbb788960d5f74cc4864052c37d",
+  "prompts": {},
+  "sessions": {
+    "s_6dd412d914dabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22d80-360e-7433-b6a4-4405c424088d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
