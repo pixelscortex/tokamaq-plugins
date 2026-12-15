@@ -1,0 +1,28 @@
+scripts/suites.ts
+  h_51b7a781d7f2c3 8,141
+tests/server/ai-liveness-driver.mjs
+  h_51b7a781d7f2c3 4,12-15,19
+tests/server/ai-tasks-driver.mjs
+  h_51b7a781d7f2c3 2,8
+tests/server/ai-threads-driver.mjs
+  h_51b7a781d7f2c3 18
+tests/server/ai-turns-driver.mjs
+  h_51b7a781d7f2c3 2,14-17,21,127-133,142,144-145,157,206,211-212,247-248,305-306,331-333,335-338,340-350,354,414,422,527-528,549,568-569,615,637,757
+tests/server/code-snapshots-driver.mjs
+  h_51b7a781d7f2c3 5,19-21,26,452-593
+tests/server/code-worktrees-driver.mjs
+  h_51b7a781d7f2c3 3,7
+tests/support/harness.mjs
+  h_51b7a781d7f2c3 2,32-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0c52224bf4512a52440abe675f30c0fe29c08b2d",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

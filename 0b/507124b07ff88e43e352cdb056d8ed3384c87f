@@ -1,0 +1,52 @@
+plugins/mcp/src/server/oauth-client.ts
+  s_737b2fe78d5a97::t_0cf39dc980e5b0 31,121-122
+  s_737b2fe78d5a97::t_b4ed4318ac2190 94,96
+  s_737b2fe78d5a97::t_26f0cac6504e5f 159,163-165,169-174,177
+  s_737b2fe78d5a97::t_79709c5d528c5b 2,9-30,32-34,53-58,63-74,78-79,85-93,95,97,100-101,105-111,119-120,123-130,132,136-150,154,157-158,160-162,175,187-191,193-197,200,202,204,207,209
+  s_737b2fe78d5a97::t_d6f65e615858ce 59-62,208
+  s_737b2fe78d5a97::t_76688f8ca7691c 3,176,185
+plugins/mcp/src/server/oauth.ts
+  s_737b2fe78d5a97::t_26f0cac6504e5f 7,57,102,128-130
+  s_737b2fe78d5a97::t_b4ed4318ac2190 73
+  s_737b2fe78d5a97::t_d9d89233c3a8fc 131,138
+plugins/mcp/src/server/sources.ts
+  s_737b2fe78d5a97::t_26f0cac6504e5f 6-7
+plugins/mcp/tests/upstream.test.ts
+  s_737b2fe78d5a97::t_db77dea115f40c 2-3,6,54-66,107,127
+  s_737b2fe78d5a97::t_26f0cac6504e5f 4
+  s_737b2fe78d5a97::t_4c079a16ab2b1d 67-106,108-126,128-136
+plugins/mcp/src/server/servers.ts
+  s_737b2fe78d5a97::t_b470926781f27e 42
+  s_737b2fe78d5a97::t_df6a7baec3c9ea 10,43,46
+plugins/mcp/tests/destinations.test.ts
+  s_737b2fe78d5a97::t_db77dea115f40c 1-47
+plugins/mcp/bundle-client.ts
+  s_737b2fe78d5a97::t_79709c5d528c5b 10-18
+plugins/mcp/src/server/upstream.ts
+  s_737b2fe78d5a97::t_d6f65e615858ce 152,154,156-161,166-171
+  s_737b2fe78d5a97::t_26f0cac6504e5f 12,25,135,149-151,174-188,204,216-217,220,222-236,243,246-249,251,257-261,267-272,285-287,293-295,299
+  s_737b2fe78d5a97::t_0cf39dc980e5b0 7,153,155,162-165,172-173
+  s_737b2fe78d5a97::t_b4ed4318ac2190 40,43-47,54,288
+  s_737b2fe78d5a97::t_5a2b9a0cd20557 8,252-256,289-290,301,310,317-318
+plugins/mcp/src/server/tool-definition.ts
+  s_737b2fe78d5a97::t_0cf39dc980e5b0 31
+  s_737b2fe78d5a97::t_26f0cac6504e5f 1-30,32-61
+plugins/mcp/src/destinations.ts
+  s_737b2fe78d5a97::t_e6ed50e69a9ed5 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0b507124b07ff88e43e352cdb056d8ed3384c87f",
+  "prompts": {},
+  "sessions": {
+    "s_737b2fe78d5a97": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25497-bbe4-7541-a187-20f01764925a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

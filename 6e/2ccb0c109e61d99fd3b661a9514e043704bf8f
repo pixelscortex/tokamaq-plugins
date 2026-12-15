@@ -1,0 +1,19 @@
+tests/server/code-changes-driver.mjs
+  s_00547b154cdf0e::t_4e9aaeb694394f 3,5-7,12-13,47,57-58,66-68,70,72-73,165,223,263-273,277-293,296-311,316,323-330
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6e2ccb0c109e61d99fd3b661a9514e043704bf8f",
+  "prompts": {},
+  "sessions": {
+    "s_00547b154cdf0e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258e6-145e-7a10-98bf-5dcb6ea4c0f0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

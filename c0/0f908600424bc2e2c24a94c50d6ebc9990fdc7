@@ -1,0 +1,18 @@
+tests/runner/agent-routing.mjs
+  h_51b7a781d7f2c3 49-50
+tests/runner/solo/managed-claude.mjs
+  h_51b7a781d7f2c3 4,7,14-17,23-24,67-72,74,87,91-102,111-112,127,178-179,184
+tests/support/runner-app.mjs
+  h_51b7a781d7f2c3 440
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c00f908600424bc2e2c24a94c50d6ebc9990fdc7",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

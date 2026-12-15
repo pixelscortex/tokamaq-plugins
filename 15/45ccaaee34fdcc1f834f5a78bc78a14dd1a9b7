@@ -1,0 +1,14 @@
+plugins/mcp/src/client/thread-popover.tsx
+  h_51b7a781d7f2c3 3,133-134,140,285-286,290,294,300-301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1545ccaaee34fdcc1f834f5a78bc78a14dd1a9b7",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

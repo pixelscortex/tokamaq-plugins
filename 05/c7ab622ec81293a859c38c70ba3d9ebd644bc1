@@ -1,0 +1,56 @@
+plugins/chat/src/client/lib/state.ts
+  s_a666116734765b::t_4663443f75f0c3 15,18,21
+plugins/claude/tests/overlap.mjs
+  s_a666116734765b::t_c4de534403ec6c 82-85
+tests/server/code-snapshot-process-cases.mjs
+  s_a666116734765b::t_29930ae99bd8b6 5,117-121
+  s_a666116734765b::t_c4de534403ec6c 7,94-105,107-108,115-116,122-129,137
+plugins/chat/tests/window-state.ts
+  s_a666116734765b::t_4663443f75f0c3 1,3
+plugins/chat/tests/send.test.ts
+  s_a666116734765b::t_c4de534403ec6c 2,81-124
+  s_a666116734765b::t_f568afe4152308 125
+plugins/chat/DESIGN.md
+  s_a666116734765b::t_c4de534403ec6c 16-18
+plugins/ai/src/shared/turn-timing.ts
+  s_a666116734765b::t_4663443f75f0c3 1
+tests/runner/support/agent-channel.mjs
+  s_a666116734765b::t_71e84141bc071d 403-414,423-440
+plugins/ai/src/server/controls.ts
+  s_a666116734765b::t_4663443f75f0c3 147-149,151-155,161-162
+  s_a666116734765b::t_b3d7a1b42f073e 5,38-39,134,150
+plugins/ai/DESIGN.md
+  s_a666116734765b::t_4663443f75f0c3 30-31
+scripts/window-test-config.ts
+  s_a666116734765b::t_817216412f2b09 12,22
+  s_a666116734765b::t_c3413b662c9141 3,11,15-21,23-29
+plugins/ai/tests/vitest.config.ts
+  s_a666116734765b::t_817216412f2b09 7,9-14
+  s_a666116734765b::t_c3413b662c9141 1
+plugins/ai-profiles/tests/vitest.config.ts
+  s_a666116734765b::t_c3413b662c9141 1
+  s_a666116734765b::t_817216412f2b09 7-16
+tests/server/ai-turns-driver.mjs
+  s_a666116734765b::t_c4de534403ec6c 15,662,670-671,673-675
+tests/e2e/browser/ai.spec.ts
+  s_a666116734765b::t_c4de534403ec6c 282
+plugins/ai/tests/agent-turn.test.ts
+  s_a666116734765b::t_340eedbf268151 7,96-108
+  s_a666116734765b::t_d1ef3f6282a06d 109-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "05c7ab622ec81293a859c38c70ba3d9ebd644bc1",
+  "prompts": {},
+  "sessions": {
+    "s_a666116734765b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25271-fc7f-7500-bc1d-bb16fad28165",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

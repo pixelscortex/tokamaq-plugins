@@ -1,0 +1,21 @@
+plugins/mcp/src/server/excluded-functions.ts
+  s_64c5178a54d909::t_c0738380eddfb5 12
+plugins/mcp/tests/catalog.test.ts
+  s_64c5178a54d909::t_caac79f66bb042 59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "887856983f9afc22d4c8cd7db8999d79d10a6d67",
+  "prompts": {},
+  "sessions": {
+    "s_64c5178a54d909": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25359-2b37-78e2-9028-14f292db4603",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

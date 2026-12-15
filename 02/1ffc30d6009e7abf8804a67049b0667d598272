@@ -1,0 +1,19 @@
+tests/server/code-snapshot-review-cases.mjs
+  s_00547b154cdf0e::t_ff16399537a1ce 207-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "021ffc30d6009e7abf8804a67049b0667d598272",
+  "prompts": {},
+  "sessions": {
+    "s_00547b154cdf0e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258e6-145e-7a10-98bf-5dcb6ea4c0f0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

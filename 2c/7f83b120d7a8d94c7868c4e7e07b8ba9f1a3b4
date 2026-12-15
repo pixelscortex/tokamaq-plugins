@@ -1,0 +1,18 @@
+plugins/mcp/src/server/excluded-functions.ts
+  h_51b7a781d7f2c3 64
+plugins/mcp/src/server/hooks.ts
+  h_51b7a781d7f2c3 1-16
+plugins/mcp/src/server/servers.ts
+  h_51b7a781d7f2c3 64-65,74,128,145,175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2c7f83b120d7a8d94c7868c4e7e07b8ba9f1a3b4",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

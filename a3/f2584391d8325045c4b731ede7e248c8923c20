@@ -1,0 +1,24 @@
+tests/runner/solo/scenarios.mjs
+  s_1a7c55e7cf3226::t_5e6e85afd48307 5,16,262
+tests/runner/solo/mcp-gate.mjs
+  s_1a7c55e7cf3226::t_5e6e85afd48307 1-36,38-40,59-70,72-78,81-82
+  s_1a7c55e7cf3226::t_7ea1f01757d218 37,41-58,71,79-80
+tests/runner/solo/main.mjs
+  s_1a7c55e7cf3226::t_5e6e85afd48307 8,19,22,31,37,67,71,99,107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a3f2584391d8325045c4b731ede7e248c8923c20",
+  "prompts": {},
+  "sessions": {
+    "s_1a7c55e7cf3226": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2536b-1cc2-7171-931e-7b76fc307933",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

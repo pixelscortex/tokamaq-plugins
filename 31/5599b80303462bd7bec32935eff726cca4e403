@@ -1,0 +1,26 @@
+tests/runner/solo/main.mjs
+  s_a9f401db699793::t_97b4de5a3a544d 10,17,24-25,32,37,69,81-82,85
+tests/runner/solo/managed-codex.mjs
+  s_a9f401db699793::t_6d8f1cadef086d 4,28,44,124,126
+  s_a9f401db699793::t_97b4de5a3a544d 2,11-12,14-27,29-37,39,43,45-47,62,70,72-87,89-99,101-104,121-123,125,127-131,134,141-143
+  s_a9f401db699793::t_7c8526ce835f58 144-145
+plugins/codex/DESIGN.md
+  s_a9f401db699793::t_b6759820400de4 61-64,72-74,90
+  s_a9f401db699793::t_6d8f1cadef086d 59-60,71,75-78,85-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "315599b80303462bd7bec32935eff726cca4e403",
+  "prompts": {},
+  "sessions": {
+    "s_a9f401db699793": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258af-0b28-7f71-ba87-3074a4b2f30d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+tests/runner/solo/agents.mjs
+  s_01c5e7ddd7a81d::t_7d8611cd95b657 77-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "907ba769101fa9e3e47d7710ec949ffecc9ed685",
+  "prompts": {},
+  "sessions": {
+    "s_01c5e7ddd7a81d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a252e4-7761-78b0-b2a9-98d73156c170",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

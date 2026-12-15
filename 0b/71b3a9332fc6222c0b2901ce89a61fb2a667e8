@@ -1,0 +1,54 @@
+tests/runner/solo/app.mjs
+  s_1a7c55e7cf3226::t_9219c4ca902001 94
+  s_1a7c55e7cf3226::t_5e802e85833b07 292-303
+  s_1a7c55e7cf3226::t_9fa49a2380bb0c 22,24,99,105-109,112,141,145,152,156,162,166-167,200,384-390
+  s_1a7c55e7cf3226::t_7ea1f01757d218 4,11,100-104,110
+  s_1a7c55e7cf3226::t_27666b1ab5d6c7 25,205
+tests/runner/solo/mcp-fixtures.mjs
+  s_1a7c55e7cf3226::t_9fa49a2380bb0c 1-2,4-23,26-31,34-36,38-48,53-58,60-63,69-87
+  s_1a7c55e7cf3226::t_7ea1f01757d218 33,49-52,64-68
+  s_1a7c55e7cf3226::t_5e6e85afd48307 32,37
+  s_1a7c55e7cf3226::t_cdef2f4e6c96bc 3,24-25,59
+tests/runner/solo/wire.mjs
+  s_1a7c55e7cf3226::t_9fa49a2380bb0c 10-15,47-53
+tests/server/fixtures/mcp-probe/plugin.ts
+  s_1a7c55e7cf3226::t_9fa49a2380bb0c 1-2
+tests/server/fixtures/mcp-session-probe.ts
+  s_1a7c55e7cf3226::t_7ea1f01757d218 1-8
+plugins/mcp/tests/launch.test.ts
+  s_1a7c55e7cf3226::t_17e3e719f3be01 1-44
+tests/server/mcp-turns-driver.mjs
+  s_1a7c55e7cf3226::t_cdef2f4e6c96bc 1-7,9-14,19-27,29-42,44-74,76-86,88-89,91-92,96-113,115-124,126-128,130-132,135-140
+  s_1a7c55e7cf3226::t_44f406c5e7de48 8,15-18,28,43,75,87,90,93-95,133-134
+  s_1a7c55e7cf3226::t_7ea1f01757d218 114,125,129
+tests/runner/solo/agents.mjs
+  s_1a7c55e7cf3226::t_9fa49a2380bb0c 7,39-41,50,116,118,120
+tests/runner/solo/mcp-fake.mjs
+  s_1a7c55e7cf3226::t_e30e539d9227fe 56-57
+  s_1a7c55e7cf3226::t_17e3e719f3be01 9
+  s_1a7c55e7cf3226::t_9fa49a2380bb0c 1-8,10-55,58-67
+scripts/suites.ts
+  s_1a7c55e7cf3226::t_cdef2f4e6c96bc 13
+tests/server/fixtures/mcp-probe/package.json
+  s_1a7c55e7cf3226::t_9fa49a2380bb0c 1
+tests/server/fixtures/mcp-probe/src/server/api.ts
+  s_1a7c55e7cf3226::t_b5c9630cd072b4 1
+tests/server/fixtures/mcp-probe/src/server/identity.ts
+  s_1a7c55e7cf3226::t_2365eb06167d18 1-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0b71b3a9332fc6222c0b2901ce89a61fb2a667e8",
+  "prompts": {},
+  "sessions": {
+    "s_1a7c55e7cf3226": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2536b-1cc2-7171-931e-7b76fc307933",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,51 @@
+tests/runner/solo/scenarios.mjs
+  s_01c5e7ddd7a81d::t_0b25e3f7f6a340 52,56,76-79,81-83,85,88,112-117,194,198,213,233
+  s_01c5e7ddd7a81d::t_0aaa79647d2244 70-73,75,80,84,199-200,232
+plugins/code/tests/worktrees.test.ts
+  s_01c5e7ddd7a81d::t_e88d1d9e87ef4f 72,85,110,118,123,126
+plugins/code/src/server/worktree-data.ts
+  s_01c5e7ddd7a81d::t_dab98d109dc10f 131-133,135-143,150-155
+  s_01c5e7ddd7a81d::t_2059fd59527e02 130,134
+plugins/chat/src/server/threads/threads.ts
+  s_01c5e7ddd7a81d::t_eb32faf04e298f 1,86,95
+tests/server/code-worktrees-driver.mjs
+  s_01c5e7ddd7a81d::t_eb32faf04e298f 11
+  s_01c5e7ddd7a81d::t_04d31e2d0bcac9 390-394
+  s_01c5e7ddd7a81d::t_861c9bc48a271d 3,8,12-13,188,266-309,336-337,395,410
+plugins/code/src/local/worktrees.ts
+  s_01c5e7ddd7a81d::t_e88d1d9e87ef4f 105-112
+  s_01c5e7ddd7a81d::t_dab98d109dc10f 3,6,9-10,104,113-133,136,168-176,179-188,225,255-262,272
+plugins/code/src/server/worktrees.ts
+  s_01c5e7ddd7a81d::t_dab98d109dc10f 9,13,22,24-29,130,153-165,177-179,181-182,212
+  s_01c5e7ddd7a81d::t_f1c84856765589 23
+plugins/chat/src/server/_generated/plugin.ts
+  s_01c5e7ddd7a81d::t_185edeb92af102 16-18,29
+plugins/code/src/server/_generated/api.ts
+  s_59101025cf3b39::t_1bc4016ef1f02e 23,49
+plugins/code/src/server/_generated/internal.ts
+  s_59101025cf3b39::t_22817c06a80ad8 2-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "94759b4da183650c7b179c9897ca86d7038f443c",
+  "prompts": {},
+  "sessions": {
+    "s_01c5e7ddd7a81d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a252e4-7761-78b0-b2a9-98d73156c170",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    },
+    "s_59101025cf3b39": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a252aa-2a69-7872-9521-6c4dc009a770",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

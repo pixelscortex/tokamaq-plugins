@@ -1,0 +1,19 @@
+tests/server/mcp-turns-driver.mjs
+  s_00547b154cdf0e::t_5c8b2051773e97 93-94,174,211,221,232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4963c2782251e0b7fabc91e8f2ea1ea5636411ee",
+  "prompts": {},
+  "sessions": {
+    "s_00547b154cdf0e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258e6-145e-7a10-98bf-5dcb6ea4c0f0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

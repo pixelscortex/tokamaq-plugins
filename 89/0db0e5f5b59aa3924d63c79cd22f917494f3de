@@ -1,0 +1,37 @@
+plugins/ai/src/client/ui/agent-row.tsx
+  s_661941ad65af30::t_ae92a387d1825f 172,175
+  s_661941ad65af30::t_3652493ed6f8ff 174,182
+plugins/codex/tests/e2e.mjs
+  s_661941ad65af30::t_82f68fce9a39b8 145-146,153
+  s_661941ad65af30::t_efae1c4427fe9d 1,6,79-80,124-144,147-152,154,156,158,222-225,626
+tests/e2e/browser/ai-thread.spec.ts
+  s_661941ad65af30::t_ae92a387d1825f 61
+plugins/ai/DESIGN.md
+  s_661941ad65af30::t_ae92a387d1825f 188-192
+plugins/ai/src/client/lib/choices.ts
+  s_661941ad65af30::t_ae92a387d1825f 51-52,60
+tests/fake-agent/startup.mjs
+  s_661941ad65af30::t_efae1c4427fe9d 39
+plugins/ai/tests/agent-row.test.tsx
+  s_661941ad65af30::t_d8c462c48cbf1c 1,34-35,65,79-82,155-156,189-201,203-222
+  s_661941ad65af30::t_efae1c4427fe9d 202
+  s_661941ad65af30::t_0ac9ed54ca503d 223-224
+deps/plugin-support/agent-start.ts
+  s_661941ad65af30::t_ae92a387d1825f 322-323
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "890db0e5f5b59aa3924d63c79cd22f917494f3de",
+  "prompts": {},
+  "sessions": {
+    "s_661941ad65af30": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25532-f46b-7820-936a-9a5a24029dc0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

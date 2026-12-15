@@ -1,0 +1,21 @@
+plugins/mcp/src/client/api.tsx
+  s_1a7c55e7cf3226::t_673953a4a21ea3 4,7-8,12-13,19-23,43,73,89,110,116,127,131,170,198
+plugins/mcp/src/client/tsconfig.json
+  s_1a7c55e7cf3226::t_856303e155ff3f 3-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "27aeede3d4429823a610e8f200c2428829b4dd0e",
+  "prompts": {},
+  "sessions": {
+    "s_1a7c55e7cf3226": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2536b-1cc2-7171-931e-7b76fc307933",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

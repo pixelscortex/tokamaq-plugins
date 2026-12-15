@@ -1,0 +1,23 @@
+scripts/suites.ts
+  s_3354bb2c25609a::t_160c1b684cebab 21
+tests/server/code-worktrees-driver.mjs
+  s_3354bb2c25609a::t_a92dc459fcd44e 3,74,82,95-96,171-173,179,238,246
+  s_3354bb2c25609a::t_160c1b684cebab 1-2,4-12,15-73,75-81,83-94,97-170,174-178,180-237,239-245,247-251
+  s_3354bb2c25609a::t_d0561da49dc705 13-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6abdaa33566ba9509c4bd36a464453a02cc21b82",
+  "prompts": {},
+  "sessions": {
+    "s_3354bb2c25609a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25271-c9fc-7771-960e-05d9b4e0600f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

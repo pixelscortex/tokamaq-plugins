@@ -1,0 +1,24 @@
+plugins/mcp/src/server/hub.ts
+  s_737b2fe78d5a97::t_950f6f8ba412cf 4,228-230,232-233
+plugins/mcp/tests/hub.test.ts
+  s_737b2fe78d5a97::t_950f6f8ba412cf 3,60-67
+  s_737b2fe78d5a97::t_acc9debf31a02a 68
+plugins/mcp/src/server/call-queue.ts
+  s_737b2fe78d5a97::t_950f6f8ba412cf 62-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ea45be558538b2caa734ce63ee36558f97cf9d31",
+  "prompts": {},
+  "sessions": {
+    "s_737b2fe78d5a97": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25497-bbe4-7541-a187-20f01764925a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

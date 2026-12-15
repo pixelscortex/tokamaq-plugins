@@ -1,0 +1,16 @@
+plugins/ai/src/client/ui/agent-picker.tsx
+  h_51b7a781d7f2c3 182,184,188,191,196-197,588,685,719
+plugins/ai/src/client/ui/agent-row.tsx
+  h_51b7a781d7f2c3 285,291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1b478829838b5cab724902187f193bdf0517b2ba",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

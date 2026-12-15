@@ -1,0 +1,21 @@
+tests/server/code-sync-driver.mjs
+  s_00547b154cdf0e::t_4e9aaeb694394f 4,10,74
+  s_00547b154cdf0e::t_d65094fb0b1b82 13
+  s_00547b154cdf0e::t_b18dd59a6b8a72 9,11,73,76,258-259,265,350-351,399-405,419,472-476,487,542-544,566-567,570,588-589,591-592,596-598,612-613,625,642-643,646,659-660,671-673,690-691,713,731-733,802,804,864-866,913,979-980,1091-1093,1096-1098,1144,1148-1149,1202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f621f6d0fec761fca5084ad645f4d1f4bee226b9",
+  "prompts": {},
+  "sessions": {
+    "s_00547b154cdf0e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258e6-145e-7a10-98bf-5dcb6ea4c0f0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

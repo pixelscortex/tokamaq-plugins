@@ -1,0 +1,21 @@
+plugins/chat/src/server/folders/folder.ts
+  s_5ae574a305341e::t_c4f3fc2105021e 12-15,21
+plugins/code/src/local/git.ts
+  s_5ae574a305341e::t_a33e64602140c4 151-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "38220f412851dc70678eb366ac182d8e2dc005ad",
+  "prompts": {},
+  "sessions": {
+    "s_5ae574a305341e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "636e0820-6154-41ec-98eb-13f717a1d3fb",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

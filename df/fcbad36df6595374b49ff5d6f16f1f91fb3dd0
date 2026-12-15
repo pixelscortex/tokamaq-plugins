@@ -1,0 +1,24 @@
+plugins/mcp/tests/upstream.test.ts
+  s_737b2fe78d5a97::t_f8409cffebcba0 138-146
+  s_737b2fe78d5a97::t_14b284e4613a82 137,147
+plugins/mcp/src/server/upstream.ts
+  s_737b2fe78d5a97::t_f8409cffebcba0 243-244,267,278,295-296,298
+plugins/mcp/src/destinations.ts
+  s_737b2fe78d5a97::t_b4a98820605b02 3-4,15,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dffcbad36df6595374b49ff5d6f16f1f91fb3dd0",
+  "prompts": {},
+  "sessions": {
+    "s_737b2fe78d5a97": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25497-bbe4-7541-a187-20f01764925a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

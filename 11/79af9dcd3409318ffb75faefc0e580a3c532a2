@@ -1,0 +1,21 @@
+tests/server/ai-turns-driver.mjs
+  s_00547b154cdf0e::t_b0a583988558f2 32,1019-1038
+tests/server/code-sync-driver.mjs
+  s_00547b154cdf0e::t_b2ed1c146692d6 1098-1099,1146-1148,1151,1204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1179af9dcd3409318ffb75faefc0e580a3c532a2",
+  "prompts": {},
+  "sessions": {
+    "s_00547b154cdf0e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258e6-145e-7a10-98bf-5dcb6ea4c0f0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

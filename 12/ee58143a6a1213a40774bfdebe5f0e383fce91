@@ -1,0 +1,21 @@
+plugins/codex/src/server/rpc.ts
+  s_689b4e0b14d9dc::t_481e71b28d24fe 176
+plugins/codex/tests/parser.test.ts
+  s_689b4e0b14d9dc::t_481e71b28d24fe 178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "12ee58143a6a1213a40774bfdebe5f0e383fce91",
+  "prompts": {},
+  "sessions": {
+    "s_689b4e0b14d9dc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25825-0831-7400-b921-8a4bdd080fc1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

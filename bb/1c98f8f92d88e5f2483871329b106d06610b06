@@ -1,0 +1,18 @@
+tests/e2e/browser/code-sync.spec.ts
+  h_51b7a781d7f2c3 177,194-195
+tests/runner/agent-routing.mjs
+  h_51b7a781d7f2c3 49-50
+tests/runner/solo/managed-codex.mjs
+  h_51b7a781d7f2c3 4,8,16-19,44-45,81-86,88,105-116,123,125-126,137,201-202,207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bb1c98f8f92d88e5f2483871329b106d06610b06",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

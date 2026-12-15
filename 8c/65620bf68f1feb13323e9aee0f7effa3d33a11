@@ -1,0 +1,21 @@
+tests/runner/solo/main.mjs
+  s_66efccdbd7f53c::t_2b7bf9ce986395 20,23,33-34,45,112
+tests/runner/solo/scenarios.mjs
+  s_66efccdbd7f53c::t_488fdf480e06ed 7,267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8c65620bf68f1feb13323e9aee0f7effa3d33a11",
+  "prompts": {},
+  "sessions": {
+    "s_66efccdbd7f53c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2560e-6144-7653-9018-4f000ea7b9bd",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

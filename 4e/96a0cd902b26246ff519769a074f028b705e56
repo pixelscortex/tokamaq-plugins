@@ -1,0 +1,52 @@
+plugins/mcp/src/server/registration-store.ts
+  s_28a67acf338dc0::t_e688ae49f444fc 5,11,13
+plugins/mcp/src/server/oauth-pending.ts
+  s_28a67acf338dc0::t_e688ae49f444fc 1-49
+plugins/mcp/src/server/schema.ts
+  s_28a67acf338dc0::t_e688ae49f444fc 10-17
+plugins/mcp/src/server/oauth-return.ts
+  s_28a67acf338dc0::t_e688ae49f444fc 1-28,30-36
+  s_28a67acf338dc0::t_92146bcbafe488 29
+plugins/mcp/src/server/sessions.ts
+  s_28a67acf338dc0::t_e688ae49f444fc 82-84
+plugins/mcp/src/server/oauth-callback.ts
+  s_28a67acf338dc0::t_e688ae49f444fc 1-27
+plugins/mcp/src/server/oauth-client.ts
+  s_28a67acf338dc0::t_e688ae49f444fc 1-101
+plugins/mcp/src/server/hub.ts
+  s_28a67acf338dc0::t_eaf4287bd195c5 4,78-79
+plugins/mcp/src/server/oauth.ts
+  s_28a67acf338dc0::t_6db3d2a5cec43f 1-140
+plugins/mcp/src/server/registered-tools.ts
+  s_28a67acf338dc0::t_f6fad078a25233 3,60-61
+plugins/mcp/src/server/servers.ts
+  s_28a67acf338dc0::t_25243bcb7a016b 26-29,31-32
+plugins/mcp/src/server/_generated/api.ts
+  s_03acacce148c99::t_3d3cafd82b6970 7-14,30-33
+plugins/mcp/src/server/_generated/internal.ts
+  s_03acacce148c99::t_14badcb5add886 15-19,41-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4e96a0cd902b26246ff519769a074f028b705e56",
+  "prompts": {},
+  "sessions": {
+    "s_03acacce148c99": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2545c-746a-78c0-9145-d0a34ab13079",
+        "model": "unknown"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    },
+    "s_28a67acf338dc0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2545c-3367-7100-9078-83fb09202835",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

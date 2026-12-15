@@ -1,0 +1,32 @@
+plugins/mcp/src/server/upstream.ts
+  s_28a67acf338dc0::t_2097f08c4c461c 1-35,39-159,161-223,225-253
+  s_28a67acf338dc0::t_86cb08ece4cb9b 36-38,160,224
+plugins/ai/src/server/run.ts
+  s_28a67acf338dc0::t_e1da8999d507ed 52,259-261,264,266-268
+plugins/mcp/src/server/hub.ts
+  s_28a67acf338dc0::t_b5500434b2e7dd 1,5-7,13-15,37,41,68-71,74-105,109-122,128-147
+plugins/mcp/src/server/protocol.ts
+  s_28a67acf338dc0::t_9ce04f0f74123d 19-20,140-141
+plugins/mcp/src/server/registered-tools.ts
+  s_28a67acf338dc0::t_ee2a5cb0b41eed 1-75
+plugins/mcp/src/server/registration-store.ts
+  s_28a67acf338dc0::t_c500eb9911ad8f 22-24
+plugins/mcp/src/server/servers.ts
+  s_28a67acf338dc0::t_7ff20962d77a10 8-9,25,27-28,50,72-73,123-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0d2834b4ffb5546de6179d4bf270752dcedc0468",
+  "prompts": {},
+  "sessions": {
+    "s_28a67acf338dc0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2545c-3367-7100-9078-83fb09202835",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

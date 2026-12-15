@@ -1,0 +1,20 @@
+tests/runner/solo/mcp-gate.mjs
+  s_98943b01aa9467::t_32d0b05d938430 54-56,82-90
+  s_98943b01aa9467::t_7fe861e73668ab 58,62,126-128,133-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c8f2d45d044636b45575d0d01ad421a74834282f",
+  "prompts": {},
+  "sessions": {
+    "s_98943b01aa9467": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253d5-c3b9-7302-b8b6-86ef21662aa4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

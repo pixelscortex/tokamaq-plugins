@@ -1,0 +1,23 @@
+plugins/ai/tests/choices.test.ts
+  s_c5aa1d7e0087c9::t_674a7ba43586af 1-36
+plugins/ai/src/client/lib/choices.ts
+  s_c5aa1d7e0087c9::t_ecd89ec9fe436d 41-50,153
+plugins/ai/src/server/choices.ts
+  s_c5aa1d7e0087c9::t_ecd89ec9fe436d 71-72,76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d32195c731f1f1f850cc163322f8a1a8c6066cb0",
+  "prompts": {},
+  "sessions": {
+    "s_c5aa1d7e0087c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256f9-57db-7b80-b1a8-7044f56436d5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

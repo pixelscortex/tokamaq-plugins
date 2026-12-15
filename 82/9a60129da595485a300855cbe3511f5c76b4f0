@@ -1,0 +1,19 @@
+tests/fake-agent/start-runner.ts
+  s_587a0a9b95c8df::t_9ce2ef656cd49a 52-62,66,68-73,76-82,97,103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "829a60129da595485a300855cbe3511f5c76b4f0",
+  "prompts": {},
+  "sessions": {
+    "s_587a0a9b95c8df": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25287-9efc-7d20-9f15-a505f552137e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

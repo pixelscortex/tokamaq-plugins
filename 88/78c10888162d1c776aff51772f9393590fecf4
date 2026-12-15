@@ -1,0 +1,54 @@
+tests/server/fixtures/mcp-sdk-host-probe/src/server/held.ts
+  s_76e5d5ddcfa713::t_b7c94d28645580 1-3,5-12,23-73,75-80,82-96,98-108
+  s_76e5d5ddcfa713::t_88ba3d63835bef 4,13-22,74,81,97
+tests/server/fixtures/mcp-sdk-host-probe/package.json
+  s_76e5d5ddcfa713::t_b0bedd6d774f65 1-5
+tests/server/fixtures/mcp-sdk-host-probe/src/server/probe.ts
+  s_76e5d5ddcfa713::t_b0bedd6d774f65 1-11,13-92,96-98,100,103-104
+  s_76e5d5ddcfa713::t_d6eddb115b7b1d 12,93-95,99,101-102
+tests/server/fixtures/mcp-sdk-host-probe/oauth-server.ts
+  s_76e5d5ddcfa713::t_33af7952058a43 1-91
+tests/server/mcp-sdk-host-probe.ts
+  s_76e5d5ddcfa713::t_19ff0e4f3da018 6
+  s_76e5d5ddcfa713::t_a539c16332db16 1-5,7-88,90-131,133-154,156-223,225-242,244-275
+  s_76e5d5ddcfa713::t_43e855c646ae09 89,132,155,224,243
+tests/server/fixtures/mcp-sdk-host-probe/stdio.ts
+  s_76e5d5ddcfa713::t_b0bedd6d774f65 1-8
+tests/server/fixtures/mcp-sdk-host-probe/protocol.ts
+  s_76e5d5ddcfa713::t_b0bedd6d774f65 1-21
+deps/package.json
+  s_76e5d5ddcfa713::t_620307824be0eb 7-8
+tests/server/fixtures/mcp-sdk-host-probe/src/server/http.ts
+  s_76e5d5ddcfa713::t_b0bedd6d774f65 2-17
+  s_76e5d5ddcfa713::t_8ad695f2b8ea0f 1
+tests/server/fixtures/mcp-sdk-host-probe/src/server/sdk-http.ts
+  s_76e5d5ddcfa713::t_b0bedd6d774f65 2-27,29
+  s_76e5d5ddcfa713::t_c5d44a88e0d799 1,28
+setup.sh
+  s_76e5d5ddcfa713::t_b7c94d28645580 84-85
+tests/server/fixtures/mcp-sdk-host-probe/plugin.ts
+  s_76e5d5ddcfa713::t_b0bedd6d774f65 1-7
+tests/server/fixtures/mcp-sdk-host-probe/src/server/relay.ts
+  s_76e5d5ddcfa713::t_33af7952058a43 2-13
+  s_76e5d5ddcfa713::t_668446e6b86def 1
+deps/bun.lock
+  s_76e5d5ddcfa713::t_d1ecd2481ca552 8-9,20-25,28-37,39-50
+tests/server/fixtures/mcp-sdk-host-probe/README.md
+  s_76e5d5ddcfa713::t_59e80a3ed94d70 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8878c10888162d1c776aff51772f9393590fecf4",
+  "prompts": {},
+  "sessions": {
+    "s_76e5d5ddcfa713": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253d8-26a1-7160-9c42-bf1ffee3a335",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

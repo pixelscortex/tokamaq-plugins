@@ -1,0 +1,19 @@
+plugins/mcp/src/server/servers.ts
+  s_28a67acf338dc0::t_771dae41e37ce9 24-25,28,33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a0d0c829178824d4ec2597fd44d17bbf00186830",
+  "prompts": {},
+  "sessions": {
+    "s_28a67acf338dc0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2545c-3367-7100-9078-83fb09202835",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

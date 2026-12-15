@@ -1,0 +1,19 @@
+plugins/ai/src/client/lib/choices.ts
+  s_3f615f3f44b476::t_9872388373f1c3 41-57,158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d6d684d53ccf13dfe0a7248a9a69f14e502c02d4",
+  "prompts": {},
+  "sessions": {
+    "s_3f615f3f44b476": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256b4-6696-74b3-a0e1-35b04d29ef78",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,113 @@
+tests/e2e/browser.ts
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 7-8
+tests/server/ai-liveness-driver.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 17-19
+tests/support/privacy.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 1-165
+tests/fake-agent/local.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 1-2,4
+tests/e2e/browser/ai-quit.spec.ts
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 7
+tests/runner/support/agents.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 3-4
+tests/server/code-changes-driver.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 6-7
+plugins/codex/tests/e2e.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 10-12,19-20
+tests/runner/solo/delegate-cases.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 6
+tests/runner/support/agent-channel.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 6
+tests/server/ai-turns-driver.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 14-15
+tests/e2e/browser/ai.spec.ts
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 6
+tests/server/chat-threads-driver.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 10-11
+tests/server/chat-schema-driver.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 7
+tests/server/code-snapshots-driver.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 33-34
+package.json
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 15
+tests/server/member-folder-probe.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 5
+plugins/claude/tests/turns.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 13-15,22-23
+tests/fake-agent/README.md
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 54
+tests/server/code-snapshot-process-cases.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 5
+tests/runner/solo/agents.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 3
+tests/server/code-sync-support.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 8-9
+tests/server/code-worktrees-driver.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 5-6
+tests/runner/solo/main.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 5
+tests/e2e/browser/code.spec.ts
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 9
+plugins/claude/tests/turn-wire.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 2
+tests/fake-agent/agent-turn.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 2
+tests/fake-agent/profile-turns.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 10-11
+tests/server/ai-tasks-driver.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 7,12
+tests/fake-agent/no-bun.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 11
+scripts/suites.ts
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 205
+tests/support/harness.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 1-234
+tests/support/routing.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 5
+tests/server/code-sync-driver.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 9-10
+tests/support/local.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 1-96
+tests/runner/agent-routing.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 5,7
+tests/fake-agent/harness.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 3-9,11,284,307
+tests/runner/solo/app.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 7-8,10
+tests/runner/measure-linux-memory.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 8-9
+tests/runner/solo/scenarios.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 4
+tests/e2e/browser/code-sync.spec.ts
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 13
+tests/starter.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 7,10
+tests/support/replay-privacy.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 3
+tests/e2e/browser/desktop.ts
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 4-5
+tests/runner/measure-first-text.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 8-9
+plugins/claude/tests/overlap.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 4
+plugins/claude/tests/snapshots.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 7
+tests/fake-agent/launch-settings.mjs
+  s_a85da59a8d1b67::t_b8c9f183ee2f05 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "866913e1d1e5b9f9ba56d471bf2d4f38abd590fb",
+  "prompts": {},
+  "sessions": {
+    "s_a85da59a8d1b67": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a257a5-b7bf-7b23-8083-a1a10df473a7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

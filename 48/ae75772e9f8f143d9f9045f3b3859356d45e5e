@@ -1,0 +1,16 @@
+deps/plugin-support/managed-client.ts
+  h_51b7a781d7f2c3 40-57,63-68,71,75,77-79,82,85-89,148-276,284-287
+plugins/codex/tests/managed-client.test.ts
+  h_51b7a781d7f2c3 7-8,10-11,148-326
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "48ae75772e9f8f143d9f9045f3b3859356d45e5e",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

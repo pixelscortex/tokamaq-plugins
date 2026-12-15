@@ -1,0 +1,79 @@
+plugins/chat/src/client/ui/empty.tsx
+  s_b5031f1591777f::t_fba462937ab415 57-58,65
+  s_b5031f1591777f::t_c389293b2b027c 1
+plugins/code/src/client/ui/review-panel.tsx
+  s_b5031f1591777f::t_fba462937ab415 51
+  s_b5031f1591777f::t_d9f0bb17c699e3 1
+tests/e2e/browser/code-sync.spec.ts
+  s_b5031f1591777f::t_1ef4ab17e8100d 11-13,209-250
+  s_b5031f1591777f::t_682735976e2260 292
+plugins/chat/src/client/lib/send.ts
+  s_b5031f1591777f::t_fba462937ab415 57-58
+  s_b5031f1591777f::t_1d75c3913d3971 1
+plugins/ai/src/client/ui/permission-card.tsx
+  s_b5031f1591777f::t_340482d751154e 46
+plugins/code-sync/src/client/ui/notices.tsx
+  s_b5031f1591777f::t_fba462937ab415 115-117
+  s_b5031f1591777f::t_59fd62828971da 1
+plugins/code/DESIGN.md
+  s_b5031f1591777f::t_b498f17859fc26 19
+  s_b5031f1591777f::t_340482d751154e 25-27
+  s_b5031f1591777f::t_c3b068f26a3617 28
+plugins/ai/src/client/lib/turn.ts
+  s_b5031f1591777f::t_fba462937ab415 5,37
+plugins/code-sync/src/client/ui/get-the-code.tsx
+  s_b5031f1591777f::t_fba462937ab415 38-40,95,116-119,138-142
+  s_b5031f1591777f::t_36f5a95947e487 1,143
+plugins/ai/src/client/ui/agent-row.tsx
+  s_b5031f1591777f::t_fba462937ab415 142,179-181
+  s_b5031f1591777f::t_92611cedbbce15 167-171
+  s_b5031f1591777f::t_c87860df042cd2 195-196,199,201
+plugins/ai/src/client/lib/questions.ts
+  s_b5031f1591777f::t_340482d751154e 57-59
+  s_b5031f1591777f::t_9d62dd42a36aad 1,72-74
+plugins/chat/src/client/pages/chat.tsx
+  s_b5031f1591777f::t_fba462937ab415 85-86
+  s_b5031f1591777f::t_fa5c8ee8f97de6 1
+plugins/ai/DESIGN.md
+  s_b5031f1591777f::t_340482d751154e 42-46,52
+plugins/ai/src/client/lib/agents.ts
+  s_b5031f1591777f::t_fba462937ab415 140
+  s_b5031f1591777f::t_14ba7c407827db 1
+plugins/chat/DESIGN.md
+  s_b5031f1591777f::t_b498f17859fc26 8
+  s_b5031f1591777f::t_340482d751154e 21,26,30-34
+  s_b5031f1591777f::t_bde6a1cf8a16fe 35
+tests/e2e/browser/chat.spec.ts
+  s_b5031f1591777f::t_340482d751154e 120-121,124-135
+  s_b5031f1591777f::t_682735976e2260 2,122-123
+  s_b5031f1591777f::t_be3d7fd3db9c40 136
+plugins/code-sync/DESIGN.md
+  s_b5031f1591777f::t_340482d751154e 4,21
+plugins/code-sync/src/client/lib/sync.ts
+  s_b5031f1591777f::t_fba462937ab415 18,42-45,64-68
+  s_b5031f1591777f::t_54b7c609c30325 1
+plugins/ai/src/client/lib/turn-controls.ts
+  s_b5031f1591777f::t_591e7f6926c92a 68,71
+plugins/ai/tests/agent-row.test.tsx
+  s_b5031f1591777f::t_097baac3557574 32,73-76,147,164,180-196,201
+plugins/chat/src/client/api.ts
+  s_b5031f1591777f::t_0a36c2fcfd26b7 16-17
+plugins/chat/src/client/lib/runner-failure.ts
+  s_b5031f1591777f::t_765442bb787226 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d55a84600454f8d9ea8c679ba047c31c1c6d3b6c",
+  "prompts": {},
+  "sessions": {
+    "s_b5031f1591777f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2342f-0b30-7021-8a5e-edf11b6ac64a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

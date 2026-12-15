@@ -1,0 +1,14 @@
+plugins/mcp/src/server/sources.ts
+  h_51b7a781d7f2c3 2,15-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "404881434d99d9f01bfec012ca5cd3461ed4bff5",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

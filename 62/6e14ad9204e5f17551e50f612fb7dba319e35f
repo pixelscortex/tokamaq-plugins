@@ -1,0 +1,29 @@
+plugins/ai/src/server/liveness.ts
+  s_66efccdbd7f53c::t_8570020fdd3d48 4,106,132-135,191-192,224
+plugins/ai/src/server/stop-turn.ts
+  s_66efccdbd7f53c::t_ff0113806e6c01 1-17
+plugins/ai/src/server/task-data.ts
+  s_66efccdbd7f53c::t_961f76e0106430 9,134-145
+plugins/ai/src/server/task-lifecycle.ts
+  s_66efccdbd7f53c::t_8eb288d2f6542e 1-4,32,41,43,45,48-86
+plugins/ai/src/server/tasks.ts
+  s_66efccdbd7f53c::t_a7b6ba79228f0c 115-116
+plugins/ai/src/server/turns.ts
+  s_66efccdbd7f53c::t_4cfd7c88a56bc7 21-22,502,742-745,828
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "626e14ad9204e5f17551e50f612fb7dba319e35f",
+  "prompts": {},
+  "sessions": {
+    "s_66efccdbd7f53c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2560e-6144-7653-9018-4f000ea7b9bd",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

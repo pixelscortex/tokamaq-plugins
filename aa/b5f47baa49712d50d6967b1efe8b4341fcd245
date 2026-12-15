@@ -1,0 +1,33 @@
+plugins/ai/src/client/ui/picker-icons.tsx
+  s_ff43b11ab407ae::t_873c0f73495b70 1-85
+plugins/ai/DESIGN.md
+  s_ff43b11ab407ae::t_165c9fa40954ec 101-116,119-134,146-149,303,322
+plugins/ai/src/client/_generated/components.d.ts
+  s_ff43b11ab407ae::t_25e50822fb0444 24-29,37-38,46,49-52,54-55,60,65-67,70,75-76,81-82,87,93-124,133-134,138-139,143-153,155,157-210,214-215,219-242,244-262
+plugins/ai/src/client/ui/agent-picker.tsx
+  s_ff43b11ab407ae::t_8c6753a7dc390e 5,9,12,15-19,44-59,61,69-75,79-84,86-87,112-159,184-202,216-219,222-223,232-243,257,264,270-275,287-292,302,308,316-318,320-323,328,331-333,339-340,342,356-366,648-649,655,671,680,686-688,694,698,717-725
+plugins/ai/src/client/ui/agent-row.tsx
+  s_ff43b11ab407ae::t_2b2ea08e2e4dea 19,23,33,258-260,275-297
+plugins/ai/tests/agent-row.test.tsx
+  s_ff43b11ab407ae::t_0134422d101a40 472-474,482-522,604-607,618-619,643,673
+plugins/chat/DESIGN.md
+  s_ff43b11ab407ae::t_0de4af6800219c 104-107
+plugins/chat/src/client/ui/composer.tsx
+  s_ff43b11ab407ae::t_31d492fcbec521 29,31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aab5f47baa49712d50d6967b1efe8b4341fcd245",
+  "prompts": {},
+  "sessions": {
+    "s_ff43b11ab407ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "73d9d17a-9b01-4b01-8842-b83cf6500315",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

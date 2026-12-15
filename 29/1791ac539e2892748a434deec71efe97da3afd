@@ -1,0 +1,30 @@
+plugins/chat/src/client/lib/state.ts
+  s_6190fe2731848e::t_59284b20639dff 61-63,66-67
+  s_6190fe2731848e::t_df92032737b838 30-32,36-46,49-52,54,56-60,69-72,102,105,113
+plugins/ai/tests/agent-turn.test.ts
+  s_6190fe2731848e::t_03a775f4bc53a1 329-354
+plugins/chat/tests/send.test.ts
+  s_6190fe2731848e::t_03a775f4bc53a1 193,199
+  s_6190fe2731848e::t_0204e32785b225 156-162,167-168,170-192,194-198,200-218
+  s_6190fe2731848e::t_e7fdb1c230208b 163-166,169
+plugins/ai/src/server/controls.ts
+  s_6190fe2731848e::t_879a7d095f7f40 154-160,162,164
+tests/runner/support/agent-channel.mjs
+  s_6190fe2731848e::t_0b455c963634b7 431-432,436-438
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "291791ac539e2892748a434deec71efe97da3afd",
+  "prompts": {},
+  "sessions": {
+    "s_6190fe2731848e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a252a9-7cd1-7dc2-9a6e-2fa83620abf7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,53 @@
+plugins/mcp/src/server/api.ts
+  s_28a67acf338dc0::t_a82da60e4fbd01 5
+tests/server/fixtures/mcp-source/src/server/tools.ts
+  s_28a67acf338dc0::t_a82da60e4fbd01 1-18,20-29
+  s_28a67acf338dc0::t_c7d7bd0056ed83 19
+plugins/mcp/src/server/client.ts
+  s_28a67acf338dc0::t_a82da60e4fbd01 1-18
+plugins/mcp/src/server/sources.ts
+  s_28a67acf338dc0::t_a82da60e4fbd01 1-12,32-106
+  s_28a67acf338dc0::t_d9169d511afcf9 13-31
+plugins/mcp/src/server/hub.ts
+  s_28a67acf338dc0::t_a82da60e4fbd01 5,9,17-18,41,45,74,111-117,124,133-136,149-158
+  s_28a67acf338dc0::t_4f4bd267b93c4e 159
+plugins/mcp/src/server/settings.ts
+  s_28a67acf338dc0::t_a82da60e4fbd01 4,57-60
+  s_28a67acf338dc0::t_e73536b86b58a2 61
+tests/server/fixtures/mcp-source/package.json
+  s_28a67acf338dc0::t_a82da60e4fbd01 1-5
+tests/server/fixtures/mcp-source/plugin.ts
+  s_28a67acf338dc0::t_a82da60e4fbd01 1-2
+plugins/mcp/src/contracts.ts
+  s_28a67acf338dc0::t_a82da60e4fbd01 1-16
+plugins/mcp/src/server/_generated/api.ts
+  s_03acacce148c99::t_9a329d915e7446 27-30,46-47
+plugins/mcp/src/server/_generated/internal.ts
+  s_03acacce148c99::t_26a4b5d83d53b6 33,55
+plugins/mcp/src/server/_generated/plugin.ts
+  s_03acacce148c99::t_0638073bebd1ed 4-7,18-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8ac15de0664e4e42df54b49a5e1f2ca2662d1caf",
+  "prompts": {},
+  "sessions": {
+    "s_03acacce148c99": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2545c-746a-78c0-9145-d0a34ab13079",
+        "model": "unknown"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    },
+    "s_28a67acf338dc0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2545c-3367-7100-9078-83fb09202835",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

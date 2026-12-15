@@ -1,0 +1,43 @@
+plugins/mcp/src/client/_generated/components.d.ts
+  s_28a67acf338dc0::t_37c38dac6ae65b 5
+plugins/ai/src/server/run.ts
+  s_28a67acf338dc0::t_f675988d75452f 49-54,189-192,221,225,252-267,362-365
+plugins/mcp/src/server/_generated/internal.ts
+  s_002888232e2b44::t_99254c8ebbb10f 7-10,21,32-33,41
+plugins/mcp/src/server/_generated/plugin.ts
+  s_28a67acf338dc0::t_061fc620c29ddc 4-7,14-15
+plugins/mcp/src/server/endpoint.ts
+  s_28a67acf338dc0::t_ba083065192ffa 34-37,39,46-50
+plugins/mcp/src/server/hub.ts
+  s_28a67acf338dc0::t_e9360cfc14f354 1-74
+plugins/mcp/src/server/lifecycle.ts
+  s_28a67acf338dc0::t_18e7be3d3a2516 8,65
+plugins/mcp/src/server/sessions.ts
+  s_28a67acf338dc0::t_62a930fa2475d1 51-59,92
+tests/support/build-plugins.ts
+  s_28a67acf338dc0::t_257efcd3d1b7f1 2,8,23-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "08afee9ceced51eb9cbac50166631373c3639515",
+  "prompts": {},
+  "sessions": {
+    "s_002888232e2b44": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253c6-e644-7683-b9a4-1744ffa23246",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    },
+    "s_28a67acf338dc0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2545c-3367-7100-9078-83fb09202835",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

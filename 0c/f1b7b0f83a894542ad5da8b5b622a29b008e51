@@ -1,0 +1,20 @@
+plugins/mcp/src/server/oauth.ts
+  h_51b7a781d7f2c3 9-10,50,55,91,96,108
+plugins/mcp/src/server/registered-tools.ts
+  h_51b7a781d7f2c3 17,19-20,22-30
+plugins/mcp/src/server/servers.ts
+  h_51b7a781d7f2c3 66,194
+plugins/mcp/src/server/token.ts
+  h_51b7a781d7f2c3 2,5,7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0cf1b7b0f83a894542ad5da8b5b622a29b008e51",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

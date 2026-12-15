@@ -1,0 +1,35 @@
+.gitignore
+  s_28a67acf338dc0::t_3653d4c8c5adad 13-14
+setup.sh
+  s_28a67acf338dc0::t_3273d596b83e60 84
+plugins/mcp/portable-client.d.ts
+  s_28a67acf338dc0::t_3653d4c8c5adad 1
+plugins/mcp/tests/client-bundle.test.ts
+  s_28a67acf338dc0::t_3653d4c8c5adad 1-7
+scripts/plugin-build.ts
+  s_28a67acf338dc0::t_3653d4c8c5adad 88-92
+deps/package.json
+  s_28a67acf338dc0::t_3273d596b83e60 7
+plugins/mcp/client-entry.ts
+  s_28a67acf338dc0::t_3653d4c8c5adad 1
+plugins/mcp/bundle-client.ts
+  s_28a67acf338dc0::t_3653d4c8c5adad 1-17
+deps/bun.lock
+  s_28a67acf338dc0::t_f902664f650944 8,20-23,28-37,39-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "24ba5c73c6aaa379aa9bbbdd0f4b5becbb01c899",
+  "prompts": {},
+  "sessions": {
+    "s_28a67acf338dc0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2545c-3367-7100-9078-83fb09202835",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

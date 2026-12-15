@@ -1,0 +1,38 @@
+tests/server/mcp-turns-driver.mjs
+  s_1a7c55e7cf3226::t_90adb8979a0dc8 132-138
+plugins/mcp/README.md
+  s_1a7c55e7cf3226::t_90adb8979a0dc8 1-21
+plugins/ai/src/server/run.ts
+  s_1a7c55e7cf3226::t_c996f31dfb5967 41,204,207-209,244-251
+plugins/mcp/src/client/api.tsx
+  s_1a7c55e7cf3226::t_043d53b956928b 3,35,105-112,117,120,125,129-130,133,135,137,142-144,146
+  s_1a7c55e7cf3226::t_c996f31dfb5967 82-83,87
+plugins/ai/src/server/mcp-activity.ts
+  s_1a7c55e7cf3226::t_c996f31dfb5967 1-22
+plugins/mcp/src/server/lifecycle.ts
+  s_1a7c55e7cf3226::t_c996f31dfb5967 6,47-57
+plugins/mcp/src/server/activity.ts
+  s_1a7c55e7cf3226::t_90adb8979a0dc8 29-35
+  s_1a7c55e7cf3226::t_c996f31dfb5967 1,3,17-22,24-28,36
+plugins/mcp/DESIGN.md
+  s_1a7c55e7cf3226::t_c996f31dfb5967 36-38
+  s_1a7c55e7cf3226::t_043d53b956928b 32
+plugins/mcp/src/server/servers.ts
+  s_1a7c55e7cf3226::t_c996f31dfb5967 9-10,29,36,39,55,73-80,83-85,87,89,118,149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "76f65c354afaed5342c5e0cf2284b73e33ff460b",
+  "prompts": {},
+  "sessions": {
+    "s_1a7c55e7cf3226": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2536b-1cc2-7171-931e-7b76fc307933",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

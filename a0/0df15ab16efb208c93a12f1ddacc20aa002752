@@ -1,0 +1,122 @@
+plugins/code-sync/src/local/copies.ts
+  s_b5031f1591777f::t_54683c7978e0bc 10,30,33,40,50-51,68-69,72-73
+  s_b5031f1591777f::t_4cadab352833bf 5,7
+plugins/chat/src/server/schema.ts
+  s_b5031f1591777f::t_462c1c117aafb5 25-26
+plugins/code-sync/src/local/catch-up.ts
+  s_b5031f1591777f::t_462c1c117aafb5 45-46
+  s_b5031f1591777f::t_54683c7978e0bc 9,47,54,68,70,74
+  s_b5031f1591777f::t_84d6e31518c22d 4
+plugins/chat/src/server/folders/folder.ts
+  s_b5031f1591777f::t_462c1c117aafb5 1,9-19
+plugins/code-sync/src/local/set-aside.ts
+  s_b5031f1591777f::t_89318913e6e423 2
+plugins/code-sync/src/local/test-pause.ts
+  s_b5031f1591777f::t_89318913e6e423 2
+plugins/code-sync/src/local/transport.ts
+  s_b5031f1591777f::t_89318913e6e423 2
+plugins/chat/README.md
+  s_b5031f1591777f::t_47dcd005e3546c 51-54
+plugins/code-sync/src/local/publish.ts
+  s_b5031f1591777f::t_89318913e6e423 2
+  s_b5031f1591777f::t_46bcc7bedee816 6
+plugins/code-sync/src/local/apply-update.ts
+  s_b5031f1591777f::t_54683c7978e0bc 85-93,95-97,103,276,386,390-392,466,480,482
+  s_b5031f1591777f::t_86f4b4fa7b247f 4-5
+README.md
+  s_b5031f1591777f::t_340482d751154e 25
+  s_b5031f1591777f::t_47dcd005e3546c 27-28
+plugins/code-sync/src/local/version-tree.ts
+  s_b5031f1591777f::t_89318913e6e423 2
+deps/plugin-support/paths.ts
+  s_b5031f1591777f::t_fba462937ab415 113,115-118,120-125
+  s_b5031f1591777f::t_54683c7978e0bc 51
+  s_b5031f1591777f::t_462c1c117aafb5 10,17,40,48,65,69,73,78,89,102,110-112,114,126
+  s_b5031f1591777f::t_b498f17859fc26 21,58-64,66,79-80
+  s_b5031f1591777f::t_0dc0fa5c81eb30 8-9,11-16,18-20,22-32,38,41-47,49-50,52-57,67-68,70-72,74-77,81-88,90-101,103-109,127
+  s_b5031f1591777f::t_346875af69ecee 1-7,33-37,39,119
+plugins/code-sync/src/server/set-asides.ts
+  s_b5031f1591777f::t_54683c7978e0bc 131,134-140
+  s_b5031f1591777f::t_462c1c117aafb5 1,102
+plugins/code-sync/src/server/thread-deleted.ts
+  s_b5031f1591777f::t_462c1c117aafb5 1
+  s_b5031f1591777f::t_54683c7978e0bc 36,39-44
+plugins/code-sync/src/local/paths.ts
+  s_b5031f1591777f::t_462c1c117aafb5 1-4
+  s_b5031f1591777f::t_fba462937ab415 6
+  s_b5031f1591777f::t_cbc69a9c76914e 5
+plugins/chat/src/server/folders/folders.ts
+  s_b5031f1591777f::t_eb53c935375431 2,12-21,30-31,42
+  s_b5031f1591777f::t_340482d751154e 3,96
+  s_b5031f1591777f::t_462c1c117aafb5 5,9-10,29,35-41,61-63,68-71,93,100,102
+  s_b5031f1591777f::t_f9b7545cc78c00 6,32-34,101
+plugins/code/src/local/snapshots.ts
+  s_b5031f1591777f::t_54683c7978e0bc 57,88-89,101-104,121-123,150
+  s_b5031f1591777f::t_8aa4c64ee7fba1 4-5
+plugins/code-sync/src/local/base.ts
+  s_b5031f1591777f::t_54683c7978e0bc 16-17,22,41
+  s_b5031f1591777f::t_462c1c117aafb5 3
+plugins/code/src/server/notices.ts
+  s_b5031f1591777f::t_462c1c117aafb5 10-12
+plugins/code-sync/tests/paths.test.ts
+  s_b5031f1591777f::t_b498f17859fc26 37-39
+  s_b5031f1591777f::t_b8236f5f2c00cd 2-3,5-35,40-51
+  s_b5031f1591777f::t_1a09bdbc36c18f 1,4,36
+plugins/code/src/server/changes.ts
+  s_b5031f1591777f::t_462c1c117aafb5 17,27,31,36
+  s_b5031f1591777f::t_990caa0e4778ca 13,24-26,29
+plugins/code-sync/src/server/base.ts
+  s_b5031f1591777f::t_462c1c117aafb5 3-4,24-26
+plugins/code-sync/src/local/git.ts
+  s_b5031f1591777f::t_54683c7978e0bc 7-9
+  s_b5031f1591777f::t_10e87eaac6d151 4
+plugins/code/src/local/paths.ts
+  s_b5031f1591777f::t_462c1c117aafb5 1-4
+  s_b5031f1591777f::t_fba462937ab415 6
+  s_b5031f1591777f::t_9ec939d8a62bba 5
+deps/plugin-support/package.json
+  s_b5031f1591777f::t_0dc0fa5c81eb30 1-6,8-9
+  s_b5031f1591777f::t_cd4dda292de895 7
+plugins/chat/src/server/api.ts
+  s_b5031f1591777f::t_462c1c117aafb5 20
+plugins/code-sync/src/server/versions.ts
+  s_b5031f1591777f::t_462c1c117aafb5 104
+plugins/chat/src/client/lib/folders.ts
+  s_b5031f1591777f::t_462c1c117aafb5 12
+plugins/code-sync/src/local/journal.ts
+  s_b5031f1591777f::t_54683c7978e0bc 140
+  s_b5031f1591777f::t_9b070c46c77ee0 5-6
+setup.sh
+  s_b5031f1591777f::t_0dc0fa5c81eb30 85
+plugins/code-sync/src/server/copies.ts
+  s_b5031f1591777f::t_462c1c117aafb5 2,27,59-61,71
+plugins/code/src/local/git.ts
+  s_b5031f1591777f::t_54683c7978e0bc 146,148-150,166-168,172,261
+  s_b5031f1591777f::t_51b7cd149b1c89 4-5
+plugins/chat/src/server/threads/threads.ts
+  s_b5031f1591777f::t_462c1c117aafb5 4,51,80,89,109,156
+deps/bun.lock
+  s_b5031f1591777f::t_def11414965df7 8,12-15,18-19
+deps/package.json
+  s_b5031f1591777f::t_b610332dba28d4 5,7
+plugins/chat/src/server/_generated/api.ts
+  s_b5031f1591777f::t_92152ffe99177b 7,29
+tests/server/code-sync-driver.mjs
+  s_b5031f1591777f::t_21bcd3cf375d07 41,200-219
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a00df15ab16efb208c93a12f1ddacc20aa002752",
+  "prompts": {},
+  "sessions": {
+    "s_b5031f1591777f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2342f-0b30-7021-8a5e-edf11b6ac64a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

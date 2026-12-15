@@ -1,0 +1,29 @@
+plugins/mcp/DESIGN.md
+  s_add587b6555444::t_71f5c046a53480 45-56
+plugins/mcp/src/client/_generated/components.d.ts
+  s_add587b6555444::t_93104fac3eae1d 53-55,58-59,61,63-64,66,71-72,75,78,98,117-119,135-136
+plugins/mcp/src/client/api.tsx
+  s_add587b6555444::t_d8ae85fb0fa46f 2-3,11,90-93
+plugins/mcp/src/server/_generated/api.ts
+  s_add587b6555444::t_40c41592bc2741 24,28,31-32,52,56,59-60
+plugins/mcp/src/server/_generated/internal.ts
+  s_add587b6555444::t_f567b7a887e531 35,60
+plugins/mcp/src/server/lifecycle.ts
+  s_add587b6555444::t_d81258554237d6 10,37-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ffda273817956dfbab447f834acb815c76712ce8",
+  "prompts": {},
+  "sessions": {
+    "s_add587b6555444": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eadd8247-20aa-4c21-a951-1b7c609868f3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

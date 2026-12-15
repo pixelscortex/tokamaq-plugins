@@ -1,0 +1,16 @@
+plugins/mcp/src/server/hooks.ts
+  h_51b7a781d7f2c3 4-5,9
+plugins/mcp/src/server/protocol.ts
+  h_51b7a781d7f2c3 124-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "38648153e8a6dfd73c3b5b886b57be80e71e4021",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

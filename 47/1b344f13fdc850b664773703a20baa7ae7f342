@@ -1,0 +1,24 @@
+plugins/code/tests/worktrees.test.ts
+  s_3354bb2c25609a::t_c3a747d9657259 1-85
+plugins/code/src/local/worktrees.ts
+  s_3354bb2c25609a::t_a2a2b459c88fc9 1-137
+plugins/code/src/local/git.ts
+  s_3354bb2c25609a::t_a2a2b459c88fc9 75,99-110
+  s_3354bb2c25609a::t_7ed275f19b394c 111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "471b344f13fdc850b664773703a20baa7ae7f342",
+  "prompts": {},
+  "sessions": {
+    "s_3354bb2c25609a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25271-c9fc-7771-960e-05d9b4e0600f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+deps/plugin-support/mcp.ts
+  s_1a7c55e7cf3226::t_17e3e719f3be01 55-58
+plugins/mcp/src/client/api.tsx
+  s_1a7c55e7cf3226::t_4b3776b4bbf1e9 55,61,99,144
+plugins/mcp/src/server/core.ts
+  s_1a7c55e7cf3226::t_709456af40b7f9 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "58694ffae6cf94f96e99dc9af24b95963e955685",
+  "prompts": {},
+  "sessions": {
+    "s_1a7c55e7cf3226": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2536b-1cc2-7171-931e-7b76fc307933",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

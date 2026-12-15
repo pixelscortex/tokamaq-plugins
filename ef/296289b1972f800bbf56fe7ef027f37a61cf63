@@ -1,0 +1,14 @@
+plugins/chat/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ef296289b1972f800bbf56fe7ef027f37a61cf63",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

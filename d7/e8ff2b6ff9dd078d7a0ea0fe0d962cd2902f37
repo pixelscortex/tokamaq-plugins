@@ -1,0 +1,22 @@
+deps/plugin-support/agent-start.ts
+  h_51b7a781d7f2c3 185-191,371-439,461-466
+plugins/claude/src/server/agent.ts
+  h_51b7a781d7f2c3 5,14-31,38-39,43,45-50,126-136
+plugins/claude/src/server/wire.ts
+  h_51b7a781d7f2c3 3,143
+plugins/codex/src/server/agent.ts
+  h_51b7a781d7f2c3 7-8,15,17-22,26-29,31-51
+plugins/codex/src/server/info.ts
+  h_51b7a781d7f2c3 4-5,12-31,59-60,118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d7e8ff2b6ff9dd078d7a0ea0fe0d962cd2902f37",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+plugins/code-sync/DESIGN.md
+  s_6dd412d914dabe::t_f605959d3d33a8 28-30
+plugins/code-sync/package.json
+  s_6dd412d914dabe::t_a2cc0c6f9ed8b4 5
+plugins/code-sync/plugin.ts
+  s_6dd412d914dabe::t_6733cff26db9a3 5
+plugins/code-sync/src/client/api.tsx
+  s_6dd412d914dabe::t_fa4152b088ab5a 7,19,37,43
+tests/e2e/browser/code-sync.spec.ts
+  s_6dd412d914dabe::t_a79c36c116688a 343-356
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "13bf2b7f6c6af574cbb70998447afd9d9a66d271",
+  "prompts": {},
+  "sessions": {
+    "s_6dd412d914dabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22d80-360e-7433-b6a4-4405c424088d",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

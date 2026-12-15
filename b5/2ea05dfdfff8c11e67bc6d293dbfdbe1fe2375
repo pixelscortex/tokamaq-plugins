@@ -1,0 +1,14 @@
+plugins/claude/DESIGN.md
+  h_51b7a781d7f2c3 51-52,54-73,78-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b52ea05dfdfff8c11e67bc6d293dbfdbe1fe2375",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

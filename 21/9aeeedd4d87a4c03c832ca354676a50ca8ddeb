@@ -1,0 +1,31 @@
+plugins/mcp/src/client/api.tsx
+  s_7dda3d7c281bab::t_5cf41f346ce6f9 27,149-164,280
+plugins/mcp/src/server/api.ts
+  s_7dda3d7c281bab::t_895f461120fad5 2
+plugins/mcp/src/server/catalog.ts
+  s_7dda3d7c281bab::t_003daf75d0c419 96
+plugins/mcp/src/server/lifecycle.ts
+  s_7dda3d7c281bab::t_2aa7764c17559d 32
+plugins/mcp/src/server/sessions.ts
+  s_7dda3d7c281bab::t_496634416f1dc8 96-98,108-110,113
+plugins/mcp/src/server/settings.ts
+  s_7dda3d7c281bab::t_d2770d9b3c7386 9-38,61-62,64
+plugins/mcp/tests/catalog.test.ts
+  s_7dda3d7c281bab::t_baa1658517837a 86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "219aeeedd4d87a4c03c832ca354676a50ca8ddeb",
+  "prompts": {},
+  "sessions": {
+    "s_7dda3d7c281bab": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25e6b-10dc-7531-a7f4-579da5ed6aed",
+        "model": "unknown"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+plugins/ai/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 121,127,137
+plugins/ai/src/client/lib/managed.ts
+  h_51b7a781d7f2c3 48-66
+plugins/ai/src/client/ui/agent-picker.tsx
+  h_51b7a781d7f2c3 10,271-284,287-303
+plugins/ai/src/contracts.ts
+  h_51b7a781d7f2c3 114-115
+plugins/ai/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 10,90
+plugins/ai/src/server/agents.ts
+  h_51b7a781d7f2c3 118-128
+plugins/antigravity/src/server/agent.ts
+  h_51b7a781d7f2c3 2,19-38,189-192,302-317,410
+plugins/claude/src/server/agent.ts
+  h_51b7a781d7f2c3 12,216-219,221
+plugins/claude/src/server/managed.ts
+  h_51b7a781d7f2c3 137-152
+plugins/codex/src/server/agent.ts
+  h_51b7a781d7f2c3 9,127-130,132
+plugins/codex/src/server/managed.ts
+  h_51b7a781d7f2c3 159-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e98a6d602bd7ed6dedf373dfd3d8c6031cc979e9",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

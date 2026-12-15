@@ -1,0 +1,16 @@
+plugins/codex/DESIGN.md
+  h_51b7a781d7f2c3 53-71
+plugins/codex/src/server/managed.ts
+  h_51b7a781d7f2c3 4,8,12-38,41,49-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2421efc641bead82c70fbbe37860e746d0d703ac",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

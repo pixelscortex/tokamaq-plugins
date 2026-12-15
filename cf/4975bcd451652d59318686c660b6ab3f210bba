@@ -1,0 +1,57 @@
+plugins/claude/src/server/turn.ts
+  s_290db38d925548::t_36e880e09dd0b4 2,11-13,15,26,47,49,81,133,143,161-162,173-180,183-185,187
+plugins/claude/src/server/wire.ts
+  s_290db38d925548::t_9e808af13a026b 3,46,60,112,119,148-149,151-153,170-171
+plugins/codex/tests/managed-live-options.test.ts
+  s_290db38d925548::t_c623b880a25b2f 5
+deps/plugin-support/managed-client.ts
+  s_290db38d925548::t_cbf12d59ced6e2 2-3,39-61,135-137,156
+plugins/claude/src/server/agent.ts
+  s_290db38d925548::t_36e880e09dd0b4 5,8,10,32-48,60-66,92-108,130,140-150
+tests/runner/solo/managed-codex.mjs
+  s_290db38d925548::t_c623b880a25b2f 2-3,7
+tests/runner/solo/managed-claude.mjs
+  s_290db38d925548::t_c623b880a25b2f 1-163
+plugins/codex/src/server/managed.ts
+  s_290db38d925548::t_cbf12d59ced6e2 5,7,37,120,192,212
+plugins/claude/package.json
+  s_290db38d925548::t_c623b880a25b2f 6
+plugins/codex/tests/managed-policy.test.ts
+  s_290db38d925548::t_cbf12d59ced6e2 1,5
+tests/runner/solo/managed-app.mjs
+  s_290db38d925548::t_c623b880a25b2f 1-43
+tests/runner/solo/main.mjs
+  s_290db38d925548::t_c623b880a25b2f 10-12,15-16,26-27,47,73,80,82-83,85-96,115-123,125-126
+plugins/claude/src/server/managed.ts
+  s_290db38d925548::t_c623b880a25b2f 48
+  s_290db38d925548::t_9e808af13a026b 1-47,49-110,117-162,164-250
+  s_290db38d925548::t_36e880e09dd0b4 111-116,163
+tests/support/runner-app.mjs
+  s_290db38d925548::t_c623b880a25b2f 264
+plugins/claude/src/server/_generated/api.ts
+  s_5ae574a305341e::t_9b91f20f7470cd 2-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cf4975bcd451652d59318686c660b6ab3f210bba",
+  "prompts": {},
+  "sessions": {
+    "s_290db38d925548": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2595d-5d2d-74b3-943c-0bbadcbeba0f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    },
+    "s_5ae574a305341e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "636e0820-6154-41ec-98eb-13f717a1d3fb",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

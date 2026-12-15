@@ -1,0 +1,24 @@
+plugins/ai/tests/agent-row.test.tsx
+  h_51b7a781d7f2c3 12-26
+scripts/suites.ts
+  h_51b7a781d7f2c3 132
+tests/e2e/browser.ts
+  h_51b7a781d7f2c3 77
+tests/starter.mjs
+  h_51b7a781d7f2c3 55
+tests/support/server-vitest.config.ts
+  h_51b7a781d7f2c3 5
+tests/support/starter-plugins.ts
+  h_51b7a781d7f2c3 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0c38e7a5e6833a043eee026dfd960afe122636ba",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

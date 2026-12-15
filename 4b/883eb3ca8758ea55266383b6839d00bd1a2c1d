@@ -1,0 +1,22 @@
+plugins/claude/src/server/agent.ts
+  h_51b7a781d7f2c3 5-8,11,35,37-38,42-45,51,54-60,86-91,98,105,142-157
+plugins/claude/src/server/api.ts
+  h_51b7a781d7f2c3 1
+plugins/claude/src/server/managed.ts
+  h_51b7a781d7f2c3 1-130
+plugins/claude/src/server/turn.ts
+  h_51b7a781d7f2c3 2-4,12-17,19-23,27,30,57,59,78,91-95,101,157-164
+plugins/claude/src/server/wire.ts
+  h_51b7a781d7f2c3 4,112,119,148-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4b883eb3ca8758ea55266383b6839d00bd1a2c1d",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

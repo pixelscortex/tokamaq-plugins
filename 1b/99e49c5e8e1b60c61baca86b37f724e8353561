@@ -1,0 +1,14 @@
+plugins/ai-profiles/src/server/turn-profile.ts
+  h_51b7a781d7f2c3 33-34,54-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1b99e49c5e8e1b60c61baca86b37f724e8353561",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

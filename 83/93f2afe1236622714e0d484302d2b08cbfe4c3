@@ -1,0 +1,14 @@
+plugins/codex/src/server/agent.ts
+  h_51b7a781d7f2c3 10,82-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8393f2afe1236622714e0d484302d2b08cbfe4c3",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

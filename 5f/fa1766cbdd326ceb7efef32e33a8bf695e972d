@@ -1,0 +1,38 @@
+deps/plugin-support/managed-client.ts
+  h_51b7a781d7f2c3 75-77,82-83,85,96-97,100-101
+plugins/ai/src/contracts.ts
+  h_51b7a781d7f2c3 27-35,44-45,104-109
+plugins/ai/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 6-8,77-79
+plugins/ai/src/server/_generated/internal.ts
+  h_51b7a781d7f2c3 6,27
+plugins/ai/src/server/agents.ts
+  h_51b7a781d7f2c3 2,7-27,52-61,77-106
+plugins/ai/src/server/choices.ts
+  h_51b7a781d7f2c3 70-83
+plugins/ai/src/server/run.ts
+  h_51b7a781d7f2c3 24,223,225
+plugins/ai/src/server/tasks.ts
+  h_51b7a781d7f2c3 7,50
+plugins/claude/src/server/agent.ts
+  h_51b7a781d7f2c3 11,58,60-62,164-174
+plugins/claude/src/server/managed.ts
+  h_51b7a781d7f2c3 89-94,97-98,101-133,138
+plugins/codex/src/server/agent.ts
+  h_51b7a781d7f2c3 8,23,25-27,65-79
+plugins/codex/src/server/managed.ts
+  h_51b7a781d7f2c3 167-172,175-176,179-184,188,191-202,204-221,223-228,230,232-242
+plugins/codex/tests/managed-client.test.ts
+  h_51b7a781d7f2c3 57-62,67-70,90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5ffa1766cbdd326ceb7efef32e33a8bf695e972d",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

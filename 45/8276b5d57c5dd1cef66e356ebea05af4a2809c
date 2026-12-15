@@ -1,0 +1,16 @@
+plugins/ai/src/client/api.tsx
+  h_51b7a781d7f2c3 23,76
+plugins/ai/src/client/lib/thread-status.ts
+  h_51b7a781d7f2c3 50,57-61,79-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "458276b5d57c5dd1cef66e356ebea05af4a2809c",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

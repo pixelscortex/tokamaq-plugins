@@ -1,0 +1,102 @@
+plugins/chat/DESIGN.md
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 16-20
+tests/runner/support/agent-channel.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 4,404-415,424-441
+package.json
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 15
+plugins/chat/src/client/lib/state.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1,15-17,26-41,43-122,125
+  s_79b2c012e1b524::t_c05edca3335515 126
+plugins/chat/tests/extensions.test.tsx
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 148-150
+tests/support/build-plugins.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 21,24,31,33
+plugins/chat/tests/send.test.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 2,6-10,37-38,45,58,61,65,70,74,79,88-253
+plugins/ai/src/server/controls.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 5,38-39,58-64,150-168,174-176,182-187
+plugins/ai/tests/vitest.config.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1,7,9-14
+tests/support/routing.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 19-34
+plugins/chat/tests/window-state.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1,3
+README.md
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 122-156
+tests/e2e/browser.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 9,68
+tests/runner/solo/main.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1-104
+tests/server/ai-liveness-driver.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 14,22,33,45-47,54,60,71,75-83,92-101,145-159,164,176-184
+plugins/chat/src/client/pages/chat.tsx
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 4,12,21,94-104,115,118,130,134,138,144-145,147,158,165,216,218
+  s_79b2c012e1b524::t_0f04a7863f5cb9 121
+tests/fake-agent/processes.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1-18
+plugins/ai-profiles/tests/vitest.config.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1,7-16
+tests/e2e/browser/ai.spec.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 8,283,287-292,294,296
+tests/runner/solo/wire.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1-31
+plugins/claude/tests/overlap.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 82-85
+tests/server/ai-turns-driver.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 13,15,642,645-646,648,663,671-672,674-684,688
+plugins/ai/src/shared/turn-timing.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1-2
+plugins/chat/src/client/lib/send.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 6,16,25-26,33
+  s_79b2c012e1b524::t_0f04a7863f5cb9 37
+plugins/ai/src/client/lib/local-turn.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 24-26
+tests/runner/solo/agents.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1-101
+tests/runner/solo/app.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1-256
+plugins/chat/src/client/_generated/components.d.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 5,8
+plugins/ai/src/server/liveness.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 19-20,62,98,151,155,161-163,170,181-185
+plugins/ai/DESIGN.md
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 30-32,156
+tests/fake-agent/replays/codex/solo-stop.jsonl
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1-9
+plugins/ai/src/client/ui/turn-controls.tsx
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 27
+plugins/ai/src/server/agent-turn.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 21,110-114,120-123,127-130
+tests/fake-agent/replays/codex/solo-smoke.jsonl
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1-10
+tests/fake-agent/start-runner.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 7,16-18,24-26,32-34,36,44-83,86-118,138
+tests/runner/solo/runner.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1-29
+tests/runner/solo/scenarios.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 1-126
+scripts/window-test-config.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 3-4,12-13,16-31
+plugins/ai/tests/agent-turn.test.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 7,96-111,248-354
+tests/server/code-snapshot-process-cases.mjs
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 5,7,94-105,107-108,115-129,137
+plugins/ai/src/server/turns.ts
+  s_79b2c012e1b524::t_a8c3e2a04f29a5 750
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2488648e047a84c3f8206a86e2f8cce9c732198b",
+  "prompts": {},
+  "sessions": {
+    "s_79b2c012e1b524": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a252be-5e5a-7d23-868c-d1ab9b6a9e53",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

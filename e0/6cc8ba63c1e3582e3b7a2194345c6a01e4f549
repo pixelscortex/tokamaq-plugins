@@ -1,0 +1,18 @@
+plugins/ai/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 115,131,154,220
+plugins/chat/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 70,100,114,142
+plugins/mcp/src/client/api.tsx
+  h_51b7a781d7f2c3 22-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e06cc8ba63c1e3582e3b7a2194345c6a01e4f549",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

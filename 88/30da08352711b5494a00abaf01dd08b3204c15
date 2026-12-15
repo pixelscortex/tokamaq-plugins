@@ -1,0 +1,18 @@
+plugins/chat/src/client/pages/chat.tsx
+  h_51b7a781d7f2c3 191
+plugins/code/src/client/pages/code.tsx
+  h_51b7a781d7f2c3 287
+plugins/mcp/src/client/thread-popover.tsx
+  h_51b7a781d7f2c3 133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8830da08352711b5494a00abaf01dd08b3204c15",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

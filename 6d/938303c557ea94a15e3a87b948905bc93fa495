@@ -1,0 +1,59 @@
+plugins/agent-proxy/src/server/antigravity-wire.ts
+  s_0621537cb8b2d8::t_49a801e32b8074 1-37,39-204
+  s_0621537cb8b2d8::t_14bb01373c65e3 38
+plugins/agent-proxy/tests/antigravity-wire.test.ts
+  s_0621537cb8b2d8::t_eac999d1974c86 1-126
+plugins/agent-proxy/src/server/google.ts
+  s_0621537cb8b2d8::t_10698f4503b309 1-204,207-368
+  s_0621537cb8b2d8::t_7a2620b9044032 205-206
+plugins/agent-proxy/plugin.ts
+  s_0621537cb8b2d8::t_2b5bc7bd4a0844 14-17
+plugins/agent-proxy/src/server/addresses.ts
+  s_0621537cb8b2d8::t_6d03c86ad2d3b2 17-23,47-52,55-56,58,62-65,67,72
+plugins/agent-proxy/src/server/companies.ts
+  s_0621537cb8b2d8::t_e3b89fc1fd00f1 5,9
+plugins/agent-proxy/src/server/logins.ts
+  s_0621537cb8b2d8::t_be96002432c74b 51-55,200-205
+plugins/agent-proxy/src/server/proxy.ts
+  s_0621537cb8b2d8::t_88e334de0d0fec 5,14-15,70-74,165-167,183-189,233,247-257,260-269,274,276,290-298,345-351
+plugins/agent-proxy/src/server/schema.ts
+  s_0621537cb8b2d8::t_fc87fac8f5daab 4
+plugins/agent-proxy/src/server/sets.ts
+  s_0621537cb8b2d8::t_de0f262e454bae 87,237
+plugins/agent-proxy/tests/fake-companies/index.ts
+  s_0621537cb8b2d8::t_0269f5442bb00f 485-491
+plugins/agent-proxy/tests/fake-companies/oauth.ts
+  s_0621537cb8b2d8::t_b7a6803dfa371f 2-5
+plugins/ai-profiles/src/client/_generated/components.d.ts
+  s_0621537cb8b2d8::t_05a03346d0dc66 34
+plugins/ai-profiles/src/client/lib/api.ts
+  s_0621537cb8b2d8::t_a25c53de7e7277 12,22,25
+plugins/ai-profiles/src/client/lib/companies.ts
+  s_0621537cb8b2d8::t_a3c508b8b21364 28,47-54,57
+plugins/ai-profiles/src/client/pages/profiles.tsx
+  s_0621537cb8b2d8::t_5cf91618b6872b 280
+plugins/ai-profiles/src/server/subscriptions.ts
+  s_0621537cb8b2d8::t_9ae683378a4182 28
+plugins/ai-profiles/src/server/thread-profiles.ts
+  s_0621537cb8b2d8::t_b126020c176d26 60
+plugins/ai-profiles/src/server/turn-profile.ts
+  s_0621537cb8b2d8::t_c9d926ee36b621 11,13-21,44-46,93-101
+plugins/antigravity/src/server/agent.ts
+  s_0621537cb8b2d8::t_11ee4815016d71 28-42,79,117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6d938303c557ea94a15e3a87b948905bc93fa495",
+  "prompts": {},
+  "sessions": {
+    "s_0621537cb8b2d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "72dc5388-1bbd-43a7-b0ff-029b3e4dccad",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

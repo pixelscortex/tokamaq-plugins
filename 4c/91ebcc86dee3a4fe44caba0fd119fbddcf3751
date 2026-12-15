@@ -1,0 +1,19 @@
+tests/runner/solo/app.mjs
+  s_587a0a9b95c8df::t_eead47a174d956 18,135-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4c91ebcc86dee3a4fe44caba0fd119fbddcf3751",
+  "prompts": {},
+  "sessions": {
+    "s_587a0a9b95c8df": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25287-9efc-7d20-9f15-a505f552137e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

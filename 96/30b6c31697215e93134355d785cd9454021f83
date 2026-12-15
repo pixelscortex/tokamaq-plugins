@@ -1,0 +1,35 @@
+plugins/agent-proxy/src/server/company.ts
+  s_ad628ac7a9772c::t_bdf967d02e8817 125-148
+plugins/agent-proxy/src/server/sets.ts
+  s_ad628ac7a9772c::t_bdf967d02e8817 192,194,204,209-213,226,244
+plugins/agent-proxy/tests/google-account.test.ts
+  s_ad628ac7a9772c::t_9ba43d84157f0e 1-56
+plugins/agent-proxy/src/server/antigravity-wire.ts
+  s_ad628ac7a9772c::t_bdf967d02e8817 2,176-182,184-192,194-198,200-201
+plugins/agent-proxy/src/server/schema.ts
+  s_ad628ac7a9772c::t_bdf967d02e8817 79
+plugins/agent-proxy/src/server/logins.ts
+  s_ad628ac7a9772c::t_bdf967d02e8817 59,61,68-72
+plugins/agent-proxy/src/server/proxy.ts
+  s_ad628ac7a9772c::t_bdf967d02e8817 5,7,24-31,52,199-201,264
+plugins/agent-proxy/README.md
+  s_ad628ac7a9772c::t_11770ee6f8d407 61-65
+plugins/agent-proxy/tests/antigravity-wire.test.ts
+  s_ad628ac7a9772c::t_a0476027532df5 5,98-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9630b6c31697215e93134355d785cd9454021f83",
+  "prompts": {},
+  "sessions": {
+    "s_ad628ac7a9772c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25e64-e3ad-7842-be70-b4e0bf570bfd",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

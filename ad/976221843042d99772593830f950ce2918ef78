@@ -1,0 +1,43 @@
+plugins/code-sync/DESIGN.md
+  s_6dd412d914dabe::t_df2fd7958d4e2a 15,18,32-40,42
+plugins/code-sync/src/client/_generated/components.d.ts
+  s_6fe09747ee0a90::t_e8d7a045a79550 5-12,14-32,34-40
+plugins/code-sync/src/client/ui/folder-choice.tsx
+  s_6dd412d914dabe::t_d3f3bda6ba29ac 1-56
+plugins/code-sync/src/client/ui/get-the-code.tsx
+  s_6dd412d914dabe::t_6a39b07b488ce7 1,6,56-58,60-63,65-70,73-74,76-81,87-88,90,93-94,97,100-102,104,112,116,120-124,128-129,135-136,151
+plugins/code-sync/src/local/copies.ts
+  s_6dd412d914dabe::t_97204ccd9b2bd9 4,11,49-58,105,107-109,116,120,159-160,163
+plugins/code-sync/src/local/journal.ts
+  s_6dd412d914dabe::t_b17f916d689bd0 60,77-97
+plugins/code-sync/src/server/copies.ts
+  s_6dd412d914dabe::t_475dd85b1ddaf5 1,4,54-65
+plugins/code-sync/src/server/thread-deleted.ts
+  s_6dd412d914dabe::t_cb4a5a59be702a 4,42
+tests/e2e/browser/code-sync.spec.ts
+  s_6dd412d914dabe::t_194f8f69878139 254,339,343-376,385-389
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad976221843042d99772593830f950ce2918ef78",
+  "prompts": {},
+  "sessions": {
+    "s_6dd412d914dabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22d80-360e-7433-b6a4-4405c424088d",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    },
+    "s_6fe09747ee0a90": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2330e-2e0f-7d21-8fe2-da18aa96ed72",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

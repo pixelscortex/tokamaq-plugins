@@ -1,0 +1,16 @@
+tests/runner/solo/managed-claude.mjs
+  h_51b7a781d7f2c3 118-122
+tests/runner/solo/managed-codex.mjs
+  h_51b7a781d7f2c3 127-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "78441306276d6801f1a37976036369ed9a1905bf",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

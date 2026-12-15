@@ -1,0 +1,46 @@
+tests/e2e/playwright.config.ts
+  s_d014ec9d8e54ad::t_7e356c6d9d2bf8 25-30
+tests/e2e/browser/code-sync.spec.ts
+  s_d014ec9d8e54ad::t_efeca3085fe8d7 112,118,373
+  s_d014ec9d8e54ad::t_1d8063093995ea 13,180,263,287-288,291
+  s_d014ec9d8e54ad::t_881a2e8fba5156 119-123
+tests/fake-agent/harness.mjs
+  s_d014ec9d8e54ad::t_1d8063093995ea 291-298,311
+tests/e2e/browser/code.spec.ts
+  s_d014ec9d8e54ad::t_881a2e8fba5156 74-79,234
+  s_d014ec9d8e54ad::t_efeca3085fe8d7 371
+tests/fake-agent/start-runner.ts
+  s_d014ec9d8e54ad::t_5e4dbf63043741 10-11,47-71,165-168
+tests/server/member-folder-probe.mjs
+  s_d014ec9d8e54ad::t_f40dd0c3b0e160 1-19
+tests/server/ai-threads-driver.mjs
+  s_d014ec9d8e54ad::t_f40dd0c3b0e160 11,13,19,255,259-264,291,295,302-310,315,331,335,365,370
+tests/e2e/browser.ts
+  s_d014ec9d8e54ad::t_7e356c6d9d2bf8 85-91,93-94
+tests/e2e/browser/desktop.ts
+  s_d014ec9d8e54ad::t_5e4dbf63043741 69-74,78-81,83-84
+  s_d014ec9d8e54ad::t_d09d7a55f9205f 22-27,82,128,133-134,159
+tests/server/ai-turns-driver.mjs
+  s_d014ec9d8e54ad::t_f40dd0c3b0e160 18,922
+tests/e2e/browser/folder-picker.spec.ts
+  s_d014ec9d8e54ad::t_efeca3085fe8d7 5,14-19,32,58-60,66
+  s_d014ec9d8e54ad::t_918ee624fdc3fa 1-4,6-13,20-31,33-57,61-65,67-69
+tests/e2e/vite.config.ts
+  s_d014ec9d8e54ad::t_7e356c6d9d2bf8 1-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7ad32c87dbca484d8d286cea26e0ce4b2a70c9d0",
+  "prompts": {},
+  "sessions": {
+    "s_d014ec9d8e54ad": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253ac-dcbb-7fa1-a8dc-707379ca5eb1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

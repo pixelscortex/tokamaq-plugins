@@ -1,0 +1,67 @@
+plugins/mcp/src/server/lifecycle.ts
+  s_66efccdbd7f53c::t_dd63cfa9f2b2de 1,10-12,35-38
+plugins/ai/src/server/turns.ts
+  s_66efccdbd7f53c::t_d750a8567ec589 21,435,506,545,784,787,831
+  s_66efccdbd7f53c::t_7b0a45e5082785 55,127,131-145
+  s_66efccdbd7f53c::t_37e57b859e7579 146
+plugins/code/src/server/api.ts
+  s_66efccdbd7f53c::t_7b0a45e5082785 2-3
+plugins/code/src/server/changes.ts
+  s_66efccdbd7f53c::t_7b0a45e5082785 1,3,68-76
+plugins/ai/plugin.ts
+  s_66efccdbd7f53c::t_7b0a45e5082785 8
+plugins/chat/src/server/threads/threads.ts
+  s_66efccdbd7f53c::t_7b0a45e5082785 1,43-44,46-47,50-88
+  s_66efccdbd7f53c::t_3c374f22d5cd4c 89,216
+plugins/chat/src/server/api.ts
+  s_66efccdbd7f53c::t_7b0a45e5082785 4
+plugins/code/src/server/worktrees.ts
+  s_66efccdbd7f53c::t_7b0a45e5082785 3,53-79,82-95
+plugins/chat/src/server/messages/messages.ts
+  s_66efccdbd7f53c::t_7b0a45e5082785 142
+plugins/ai/src/server/run.ts
+  s_66efccdbd7f53c::t_d750a8567ec589 45,368-373,377
+plugins/chat/src/server/schema.ts
+  s_66efccdbd7f53c::t_7b0a45e5082785 21
+plugins/ai/src/server/tasks.ts
+  s_66efccdbd7f53c::t_dd63cfa9f2b2de 1-2,11-13,56-100
+plugins/ai/src/server/task-code.ts
+  s_66efccdbd7f53c::t_7b0a45e5082785 1-13
+plugins/code/src/server/worktree-data.ts
+  s_66efccdbd7f53c::t_7b0a45e5082785 1,52-55,58-64,66-87
+  s_66efccdbd7f53c::t_40d78daa0a73d9 48,51,65,88
+plugins/ai/src/server/task-data.ts
+  s_66efccdbd7f53c::t_d750a8567ec589 1,4,6-10,18-24,29,39-42,62,74,80-133
+plugins/code/src/local/changes.ts
+  s_66efccdbd7f53c::t_7b0a45e5082785 251-258
+plugins/ai/src/server/task-lifecycle.ts
+  s_66efccdbd7f53c::t_d750a8567ec589 1-45
+plugins/ai/src/server/api.ts
+  s_66efccdbd7f53c::t_dd63cfa9f2b2de 6
+plugins/ai/src/server/_generated/internal.ts
+  s_66efccdbd7f53c::t_c8c73eb9a786bc 12-14,24-26
+plugins/ai/src/server/_generated/plugin.ts
+  s_66efccdbd7f53c::t_45d0617a1f1ac0 7-9,13
+plugins/chat/src/server/_generated/plugin.ts
+  s_66efccdbd7f53c::t_2500cf9d24f9a2 18,31
+plugins/code/src/server/_generated/internal.ts
+  s_66efccdbd7f53c::t_b7f3f9abaca7cf 5,10
+plugins/code/src/server/_generated/plugin.ts
+  s_66efccdbd7f53c::t_948debe59afe58 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4a9bd000a6dd1690d4b4e3b9db367c8965e007c1",
+  "prompts": {},
+  "sessions": {
+    "s_66efccdbd7f53c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2560e-6144-7653-9018-4f000ea7b9bd",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

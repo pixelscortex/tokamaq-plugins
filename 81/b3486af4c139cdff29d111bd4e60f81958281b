@@ -1,0 +1,33 @@
+plugins/ai/package.json
+  s_6dd412d914dabe::t_8aeb47e1b928c1 3
+plugins/ai/plugin.ts
+  s_6dd412d914dabe::t_480b85f8b71728 4
+plugins/ai/src/server/turns.ts
+  s_6dd412d914dabe::t_8de045d2a585d6 314-315,318,321-326
+plugins/chat/package.json
+  s_6dd412d914dabe::t_8f609b6c7b45a5 3
+plugins/chat/plugin.ts
+  s_6dd412d914dabe::t_727f332964d8fd 4
+plugins/chat/src/server/api.ts
+  s_6dd412d914dabe::t_3ab262bc6f2a22 12
+plugins/chat/src/server/messages/messages.ts
+  s_6dd412d914dabe::t_0368b6b0a804ea 40,69-82
+tests/server/ai-threads-driver.mjs
+  s_6dd412d914dabe::t_55d6de3a85833d 352-361
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "81b3486af4c139cdff29d111bd4e60f81958281b",
+  "prompts": {},
+  "sessions": {
+    "s_6dd412d914dabe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22d80-360e-7433-b6a4-4405c424088d",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

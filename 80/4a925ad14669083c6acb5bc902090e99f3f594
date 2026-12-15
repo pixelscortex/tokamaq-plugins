@@ -1,0 +1,20 @@
+plugins/mcp/client-entry.ts
+  h_51b7a781d7f2c3 1
+plugins/mcp/portable-client.d.ts
+  h_51b7a781d7f2c3 1
+plugins/mcp/src/server/hub.ts
+  h_51b7a781d7f2c3 11,223-224
+plugins/mcp/src/server/upstream.ts
+  h_51b7a781d7f2c3 4,59-60,69,72-73,93,245,284-285
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "804a925ad14669083c6acb5bc902090e99f3f594",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

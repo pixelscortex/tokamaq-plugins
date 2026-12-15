@@ -1,0 +1,40 @@
+README.md
+  s_9bbf5789f03d6f::t_ce56796941b1fe 162-166
+tests/runner/solo/wire.mjs
+  s_9bbf5789f03d6f::t_356446718d4ca5 4,28-30
+  s_9bbf5789f03d6f::t_6f52a683a3f8f4 27
+  s_9bbf5789f03d6f::t_3136d418faa458 9-21,39-40
+tests/runner/solo/app.mjs
+  s_9bbf5789f03d6f::t_356446718d4ca5 322,324-336,350-351,356
+  s_9bbf5789f03d6f::t_a5cde604ed52a8 337-348,352,357
+tests/runner/solo/plugin-reload.mjs
+  s_9bbf5789f03d6f::t_356446718d4ca5 3,34-57,59-70,72,75-79,162-169,188-194
+  s_9bbf5789f03d6f::t_73be71f7b7f1c8 6-8,71,186-187,195-202
+  s_9bbf5789f03d6f::t_ce56796941b1fe 16,58
+  s_9bbf5789f03d6f::t_60e4a9b2266f32 203
+tests/runner/solo/agents.mjs
+  s_9bbf5789f03d6f::t_a5cde604ed52a8 22,29
+  s_9bbf5789f03d6f::t_3136d418faa458 120
+tests/runner/solo/main.mjs
+  s_9bbf5789f03d6f::t_a5cde604ed52a8 4,8
+tests/runner/solo/tool-activity.mjs
+  s_9bbf5789f03d6f::t_3136d418faa458 1-17,20-21,24,26-38,41,52-55,57-58,60,65-70
+  s_9bbf5789f03d6f::t_ce56796941b1fe 18-19,22-23,25,42-51,61-64
+  s_9bbf5789f03d6f::t_356446718d4ca5 39-40,56,59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0cd0f4e61e7d43dc174e66ac3748578245da6c27",
+  "prompts": {},
+  "sessions": {
+    "s_9bbf5789f03d6f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25326-96cc-7190-a4e1-f77677317583",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

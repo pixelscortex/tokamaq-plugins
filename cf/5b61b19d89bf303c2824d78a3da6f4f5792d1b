@@ -1,0 +1,20 @@
+plugins/ai-profiles/tests/profiles-server.test.ts
+  s_d014ec9d8e54ad::t_f9f1c33b40564b 333
+  s_d014ec9d8e54ad::t_53a3b30ea13303 326
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cf5b61b19d89bf303c2824d78a3da6f4f5792d1b",
+  "prompts": {},
+  "sessions": {
+    "s_d014ec9d8e54ad": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253ac-dcbb-7fa1-a8dc-707379ca5eb1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

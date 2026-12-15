@@ -1,0 +1,21 @@
+plugins/mcp/src/server/registration-store.ts
+  s_28a67acf338dc0::t_4c6e40f8fcbc86 1-100
+plugins/mcp/src/server/servers.ts
+  s_28a67acf338dc0::t_c7dde8ffaa1615 2,6-7,16-18,24,56,69,73,77-88,102,115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1e4c9439c50a7b73bc07b933c9bb668dd41d280f",
+  "prompts": {},
+  "sessions": {
+    "s_28a67acf338dc0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2545c-3367-7100-9078-83fb09202835",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

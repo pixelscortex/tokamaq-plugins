@@ -1,0 +1,22 @@
+plugins/mcp/DESIGN.md
+  s_98943b01aa9467::t_9d448da2c5ee18 6-8,14-15
+plugins/mcp/src/client/api.tsx
+  s_98943b01aa9467::t_468ef39124380f 214,223
+  s_98943b01aa9467::t_a69f35af137a56 195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8edad081c41fa3d4d587532bc209460e0e9e51a8",
+  "prompts": {},
+  "sessions": {
+    "s_98943b01aa9467": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253d5-c3b9-7302-b8b6-86ef21662aa4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

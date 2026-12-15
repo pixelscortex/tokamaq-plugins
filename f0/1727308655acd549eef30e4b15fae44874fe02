@@ -1,0 +1,18 @@
+plugins/claude/DESIGN.md
+  h_51b7a781d7f2c3 56-59
+plugins/claude/src/server/managed.ts
+  h_51b7a781d7f2c3 28-32,59
+plugins/claude/tests/managed.test.ts
+  h_51b7a781d7f2c3 48,93,100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f01727308655acd549eef30e4b15fae44874fe02",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
