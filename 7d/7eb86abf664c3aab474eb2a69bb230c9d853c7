@@ -1,0 +1,28 @@
+tests/e2e/browser.ts
+  s_2de0eaf69ce681::t_f9243f3110363d 98-106
+tests/server/code-sync-driver.mjs
+  s_2de0eaf69ce681::t_40e805f6530e3f 11,34-35,151,772,1038
+tests/e2e/browser/code-sync.spec.ts
+  s_2de0eaf69ce681::t_e0a9c8aa87ffca 134
+  s_2de0eaf69ce681::t_084a5c17b26cda 104
+tests/server/code-sync-support.mjs
+  s_2de0eaf69ce681::t_40e805f6530e3f 54,61,70-78,94
+tests/e2e/browser/mcp-settings.spec.ts
+  s_2de0eaf69ce681::t_b61f0b817317fa 85-87,90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7d7eb86abf664c3aab474eb2a69bb230c9d853c7",
+  "prompts": {},
+  "sessions": {
+    "s_2de0eaf69ce681": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2693b-c760-77c0-9d41-4458db54e4da",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
