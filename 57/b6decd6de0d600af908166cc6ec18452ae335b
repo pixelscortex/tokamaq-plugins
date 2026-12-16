@@ -1,0 +1,24 @@
+plugins/code-sync/DESIGN.md
+  h_51b7a781d7f2c3 30-32
+plugins/code-sync/src/local/catch-up.ts
+  h_51b7a781d7f2c3 45-49
+plugins/code-sync/src/server/base.ts
+  h_51b7a781d7f2c3 2,8,18-19
+plugins/code-sync/src/server/versions.ts
+  h_51b7a781d7f2c3 104
+tests/server/code-sync-driver.mjs
+  h_51b7a781d7f2c3 37,197
+tests/server/code-sync-story-driver.mjs
+  h_51b7a781d7f2c3 178-179,192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "57b6decd6de0d600af908166cc6ec18452ae335b",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
