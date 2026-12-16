@@ -1,0 +1,66 @@
+plugins/code/src/client/ui/files/tree-model.ts
+  s_7f2a2b9b46582e::t_4952fccacbbc39 1-66
+plugins/code/src/client/ui/files/search.ts
+  s_7f2a2b9b46582e::t_89b95cdb6e6955 1-114
+plugins/code/src/client/ui/files/file-tree.tsx
+  s_7f2a2b9b46582e::t_5ccdd42b6de407 1-175,180,182,186-187,224,235-236
+  s_7f2a2b9b46582e::t_a5dfa9e1dfd722 176-179
+  s_7f2a2b9b46582e::t_d17ef1fc1387a8 181
+  s_7f2a2b9b46582e::t_ee2350850f1db6 183-185
+  s_7f2a2b9b46582e::t_e759992dccd9f6 188-190,221-223
+  s_7f2a2b9b46582e::t_7ebb8b651d13cd 225-227,232-234
+  s_7f2a2b9b46582e::t_a03e1201da40b2 237-239
+plugins/code/tests/file-search.test.ts
+  s_7f2a2b9b46582e::t_b420fc0180df08 1-92
+  s_7f2a2b9b46582e::t_1aafa16640e9fa 93-96
+plugins/code/src/client/ui/files/change-mark.tsx
+  s_7f2a2b9b46582e::t_50379192b98d1d 1-29
+plugins/code/src/client/ui/files/code-view.tsx
+  s_7f2a2b9b46582e::t_e0d0c74a67b571 1-125
+  s_7f2a2b9b46582e::t_74c31edc9352b7 126-128
+plugins/code/src/client/styles.css
+  s_7f2a2b9b46582e::t_32889e2a5aa7a0 5-73
+  s_7f2a2b9b46582e::t_1ab90bb726c443 74-82
+plugins/code/src/client/ui/code-sidebar.tsx
+  s_7f2a2b9b46582e::t_b39c39eb077838 1,4-6,8,11,20-25,27-30,32-34,56-60,63-66,69-71,73-85,89-96,99-124,133-151,155-158,166-171,175-178,180-191,193-208,215-216,219,221-223,226-289,292-294,296-372,374-392,395,397-415,418,420-437,439-458
+plugins/code/tests/code-sidebar.test.tsx
+  s_7f2a2b9b46582e::t_289fc09a2a5e01 1-162
+  s_7f2a2b9b46582e::t_71b19d04f1b071 163
+plugins/code/tests/files-viewer.test.tsx
+  s_7f2a2b9b46582e::t_1ab26f2969513d 1-129
+  s_7f2a2b9b46582e::t_4b6409d9fecce0 130-164
+plugins/code/src/client/ui/files/go-to-file.tsx
+  s_7f2a2b9b46582e::t_ff7ee96b32c9d3 1-3,5-86,88-143
+  s_7f2a2b9b46582e::t_47ce040e2fe1a9 4
+  s_7f2a2b9b46582e::t_37662ede509bb1 87
+plugins/chat/src/client/api.ts
+  s_7f2a2b9b46582e::t_4a8369bff793fd 11,28,36
+plugins/chat/src/client/lib/thread-folders.ts
+  s_7f2a2b9b46582e::t_7e7040d358544b 1,59-60,64-82
+plugins/code/src/client/api.tsx
+  s_7f2a2b9b46582e::t_de7d8bf6d8f1a4 5,194-207
+plugins/ai/src/server/_generated/api.ts
+  s_7f2a2b9b46582e::t_bef53668636816 56,130,159
+plugins/mcp/src/client/_generated/components.d.ts
+  s_7f2a2b9b46582e::t_d5a7e40edaa30f 71
+plugins/sandbox/src/client/_generated/components.d.ts
+  s_7f2a2b9b46582e::t_89d48402c07d2d 12
+tests/runner/ai-publication-edits.mjs
+  s_7f2a2b9b46582e::t_cecfb85c91bba9 6,65-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c48350db144e3e51beb0bc677e3376a775b5b5b6",
+  "prompts": {},
+  "sessions": {
+    "s_7f2a2b9b46582e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e4781dca-6348-48a6-8ea8-7d75772323c3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
