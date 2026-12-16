@@ -1,0 +1,14 @@
+tests/server/chat-threads-driver.mjs
+  h_51b7a781d7f2c3 9,72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5f54e9fd49946fd2966814ad761c83dc76a1236e",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

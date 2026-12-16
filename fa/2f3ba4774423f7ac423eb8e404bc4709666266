@@ -1,0 +1,134 @@
+README.md
+  h_51b7a781d7f2c3 6
+bun.lock
+  h_51b7a781d7f2c3 63-66,115-116
+plugins/ai-profiles/src/server/_generated/plugin.ts
+  h_51b7a781d7f2c3 1-15
+plugins/ai-profiles/src/server/api.ts
+  h_51b7a781d7f2c3 1
+plugins/ai-profiles/src/server/execution.ts
+  h_51b7a781d7f2c3 1-64
+plugins/mcp/DESIGN.md
+  h_51b7a781d7f2c3 81-83,133-141
+plugins/mcp/plugin.ts
+  h_51b7a781d7f2c3 11
+plugins/mcp/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 8-12,48-50,73
+plugins/mcp/src/server/_generated/internal.ts
+  h_51b7a781d7f2c3 8-16,54-58,83
+plugins/mcp/src/server/_generated/plugin.ts
+  h_51b7a781d7f2c3 9-12,29-30,37
+plugins/mcp/src/server/api.ts
+  h_51b7a781d7f2c3 8
+plugins/mcp/src/server/cloud.ts
+  h_51b7a781d7f2c3 1-87
+plugins/mcp/src/server/endpoint.ts
+  h_51b7a781d7f2c3 8,11-15,27-40,44-46,55-62,64-67,76-85
+plugins/mcp/src/server/excluded-functions.ts
+  h_51b7a781d7f2c3 7
+plugins/mcp/src/server/functions.ts
+  h_51b7a781d7f2c3 4
+plugins/mcp/src/server/hosted-login.ts
+  h_51b7a781d7f2c3 1-219
+plugins/mcp/src/server/hosted-tools.ts
+  h_51b7a781d7f2c3 1-120
+plugins/mcp/src/server/schema.ts
+  h_51b7a781d7f2c3 10-18
+plugins/mcp/src/server/sessions.ts
+  h_51b7a781d7f2c3 119
+plugins/mcp/src/server/upstream.ts
+  h_51b7a781d7f2c3 162,194
+plugins/mcp/tests/hosted-tools.test.ts
+  h_51b7a781d7f2c3 1-59
+plugins/sandbox/DESIGN.md
+  h_51b7a781d7f2c3 1-74
+plugins/sandbox/package.json
+  h_51b7a781d7f2c3 1-9
+plugins/sandbox/plugin.ts
+  h_51b7a781d7f2c3 1-12
+plugins/sandbox/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 1-23
+plugins/sandbox/src/client/api.tsx
+  h_51b7a781d7f2c3 1-13
+plugins/sandbox/src/client/lib/model.ts
+  h_51b7a781d7f2c3 1-85
+plugins/sandbox/src/client/styles.css
+  h_51b7a781d7f2c3 1-10
+plugins/sandbox/src/client/thread-sandbox.tsx
+  h_51b7a781d7f2c3 1-379
+plugins/sandbox/src/client/tsconfig.json
+  h_51b7a781d7f2c3 1-12
+plugins/sandbox/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 1-20
+plugins/sandbox/src/server/_generated/internal.ts
+  h_51b7a781d7f2c3 1-26
+plugins/sandbox/src/server/functions.ts
+  h_51b7a781d7f2c3 1-4
+plugins/sandbox/src/server/sandbox.ts
+  h_51b7a781d7f2c3 1-181
+plugins/sandbox/src/server/schema.ts
+  h_51b7a781d7f2c3 1-28
+plugins/sandbox/src/server/tsconfig.json
+  h_51b7a781d7f2c3 1-13
+plugins/sandbox/src/server/worker.ts
+  h_51b7a781d7f2c3 1-214
+plugins/sandbox/tests/client-model.test.ts
+  h_51b7a781d7f2c3 1-75
+plugins/sandbox/tests/thread-sandbox.test.tsx
+  h_51b7a781d7f2c3 1-176
+plugins/sandbox/tests/tsconfig.json
+  h_51b7a781d7f2c3 1-8
+plugins/sandbox/tests/vitest.config.ts
+  h_51b7a781d7f2c3 1-17
+plugins/sandbox/tests/window-state.ts
+  h_51b7a781d7f2c3 1-19
+plugins/sandbox/tsconfig.json
+  h_51b7a781d7f2c3 1-5
+scripts/connect-cloud-mcp.ts
+  h_51b7a781d7f2c3 1-44
+scripts/submit-sandbox.ts
+  h_51b7a781d7f2c3 1-53
+scripts/suites.ts
+  h_51b7a781d7f2c3 15,110,112
+tests/e2e/browser.ts
+  h_51b7a781d7f2c3 78
+tests/e2e/browser/sandbox.spec.ts
+  h_51b7a781d7f2c3 1-59
+tests/server/sandbox-driver.mjs
+  h_51b7a781d7f2c3 1-215
+workers/sandbox/Dockerfile
+  h_51b7a781d7f2c3 1-7
+workers/sandbox/README.md
+  h_51b7a781d7f2c3 1-133
+workers/sandbox/Snapshot.Dockerfile
+  h_51b7a781d7f2c3 1-7
+workers/sandbox/agy.test.mjs
+  h_51b7a781d7f2c3 1-62
+workers/sandbox/daytona.mjs
+  h_51b7a781d7f2c3 1-37
+workers/sandbox/job.mjs
+  h_51b7a781d7f2c3 1-48
+workers/sandbox/job.test.mjs
+  h_51b7a781d7f2c3 1-39
+workers/sandbox/launch.mjs
+  h_51b7a781d7f2c3 1-105
+workers/sandbox/main.mjs
+  h_51b7a781d7f2c3 1-53
+workers/sandbox/package-lock.json
+  h_51b7a781d7f2c3 1-2289
+workers/sandbox/package.json
+  h_51b7a781d7f2c3 1
+workers/sandbox/smoke.mjs
+  h_51b7a781d7f2c3 1-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fa2f3ba4774423f7ac423eb8e404bc4709666266",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
