@@ -1,0 +1,28 @@
+plugins/chat/DESIGN.md
+  h_51b7a781d7f2c3 114-118
+plugins/chat/src/client/lib/images.ts
+  h_51b7a781d7f2c3 1-62
+plugins/chat/src/client/ui/composer.tsx
+  h_51b7a781d7f2c3 6,29-70,73-74
+plugins/chat/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 13-15,44,59
+plugins/chat/src/server/images.ts
+  h_51b7a781d7f2c3 1-21
+plugins/chat/tests/extensions.test.tsx
+  h_51b7a781d7f2c3 370-413
+plugins/mcp/src/server/excluded-functions.ts
+  h_51b7a781d7f2c3 27
+plugins/mcp/tests/catalog.test.ts
+  h_51b7a781d7f2c3 55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "35780811cfb47730f0d53d7cb867e37d6ebd4c35",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

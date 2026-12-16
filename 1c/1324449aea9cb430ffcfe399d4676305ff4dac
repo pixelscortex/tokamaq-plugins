@@ -1,0 +1,14 @@
+plugins/ai/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 238,240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1c1324449aea9cb430ffcfe399d4676305ff4dac",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

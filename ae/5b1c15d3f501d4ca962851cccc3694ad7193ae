@@ -1,0 +1,24 @@
+plugins/mcp/src/client/controller.ts
+  h_51b7a781d7f2c3 43,45-47
+plugins/mcp/src/server/server-info.ts
+  h_51b7a781d7f2c3 1-27
+plugins/mcp/src/server/servers.ts
+  h_51b7a781d7f2c3 3
+plugins/mcp/src/server/upstream.ts
+  h_51b7a781d7f2c3 108-110
+plugins/mcp/tests/server-info.test.ts
+  h_51b7a781d7f2c3 1-19
+plugins/mcp/tests/upstream.test.ts
+  h_51b7a781d7f2c3 200-211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ae5b1c15d3f501d4ca962851cccc3694ad7193ae",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}

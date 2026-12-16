@@ -1,0 +1,20 @@
+plugins/ai/DESIGN.md
+  h_51b7a781d7f2c3 304-306
+plugins/ai/src/client/ui/reply-work.tsx
+  h_51b7a781d7f2c3 21,44-48,62,78
+plugins/ai/src/client/ui/turn-steers.tsx
+  h_51b7a781d7f2c3 1,6,21-22,31-55
+plugins/ai/tests/steers.test.tsx
+  h_51b7a781d7f2c3 141-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d762b0c2a684324e00019e0758e88c45a7fdd8c7",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
