@@ -1,0 +1,51 @@
+plugins/ai-profiles/DESIGN.md
+  s_e75c5e7e799e39::t_55b65c8769013f 219
+plugins/ai-profiles/src/client/styles.css
+  s_e75c5e7e799e39::t_66f75d73823ef2 17-18
+plugins/ai-profiles/src/client/ui/thread-profile.tsx
+  s_e75c5e7e799e39::t_4e5077a983f011 114
+plugins/ai-profiles/tests/thread-profile.test.tsx
+  s_e75c5e7e799e39::t_82802aa3eefec6 151-152
+plugins/ai/DESIGN.md
+  s_e75c5e7e799e39::t_6f3aa399df750f 170-174,180-182,184-185,187-189,192-256,268-269,315,374-387,416,421-431,434-439
+plugins/ai/src/client/styles.css
+  s_e75c5e7e799e39::t_7c0d3410d6060e 6-10,12,14-17
+plugins/ai/src/client/ui/agent-picker.tsx
+  s_e75c5e7e799e39::t_27f77ccf80ed29 1,6,9-17,21,24-31,36,70,87,89-90,96,100,108-114,125-134,200,221,236-245,249-251,253-257,262,270,272-275,278-281,296,301,303-329,334,336,348-357,360-361,369-370,375,381-397,399-403,406,409-413,415-429,436-457,460-464,466-489,496-505,507-535,540-584,588-590,592-595,597-598,603,609-636,639-647,649-674,682-683,725,889-892,897-925,930-935,937-939,944-945,947-959,961-970,973-974,979-980
+plugins/ai/src/client/ui/agent-row.tsx
+  s_e75c5e7e799e39::t_82f3bb6b4e1dbc 32,296-297,301-303
+plugins/ai/src/client/ui/picker-icons.tsx
+  s_e75c5e7e799e39::t_2c20cc94a18fa1 5,42-43,45-55
+plugins/ai/tests/agent-row.test.tsx
+  s_e75c5e7e799e39::t_851d35ed80848f 1,61-62,67-69,86-91,96-98,108-109,111,206-208,228,232-233,320,536-539,541-581,584,596,599-603,605-611,617-714,727,731,741,745,777,802,804,806,833,835,838,840-843,845-846,848,851,853-855,879-882,884,895-896,914,942,954-955,975
+plugins/antigravity/src/server/stream.ts
+  s_e75c5e7e799e39::t_531f826af025b5 5-10,67-68,90-97,99,105-115,117-119
+plugins/antigravity/tests/stream.test.ts
+  s_e75c5e7e799e39::t_cd6006029a4604 2,53-87,91-98,100-122
+plugins/codex/DESIGN.md
+  s_e75c5e7e799e39::t_add0c6b2f5ac3b 23
+plugins/codex/src/server/info.ts
+  s_e75c5e7e799e39::t_cc1ba1acd6d242 9
+plugins/codex/src/server/models.ts
+  s_e75c5e7e799e39::t_688227815edb83 1-49
+plugins/codex/tests/models.test.ts
+  s_e75c5e7e799e39::t_6ee0678c545dc6 1-41
+tests/e2e/browser/agent-picker.ts
+  s_e75c5e7e799e39::t_698ba5c5fbd786 23-46,48-50,55,57,61-64,76,78,80-83,85-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "177956dc4374cbf020e3666c01ff662b0e544117",
+  "prompts": {},
+  "sessions": {
+    "s_e75c5e7e799e39": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "880e46fa-1aab-44bd-8567-75024dc6ad42",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
