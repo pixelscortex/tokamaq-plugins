@@ -1,0 +1,31 @@
+scripts/install.ts
+  s_2de0eaf69ce681::t_225facb7d52c77 10,29,228
+install.sh
+  s_2de0eaf69ce681::t_225facb7d52c77 4
+README.md
+  s_2de0eaf69ce681::t_225facb7d52c77 5-6,39-42
+scripts/launch.ts
+  s_2de0eaf69ce681::t_225facb7d52c77 1-2,11-13
+plugins/ai/src/client/ui/agents-page.tsx
+  s_2de0eaf69ce681::t_225facb7d52c77 6,14
+plugins/ai/src/client/lib/icons.ts
+  s_2de0eaf69ce681::t_225facb7d52c77 1-4
+plugins/ai/DESIGN.md
+  s_2de0eaf69ce681::t_225facb7d52c77 87-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a2f2efaf6b153de3455d0502dfc673c9b1b9ba7a",
+  "prompts": {},
+  "sessions": {
+    "s_2de0eaf69ce681": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2693b-c760-77c0-9d41-4458db54e4da",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
