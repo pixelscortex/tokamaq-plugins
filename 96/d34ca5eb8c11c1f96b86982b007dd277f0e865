@@ -1,0 +1,42 @@
+plugins/ai/DESIGN.md
+  h_51b7a781d7f2c3 99-102
+plugins/ai/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 171,181,204
+plugins/ai/src/client/lib/choices.ts
+  h_51b7a781d7f2c3 85
+plugins/ai/src/client/lib/turn.ts
+  h_51b7a781d7f2c3 23-28
+plugins/ai/src/client/ui/agent-row.tsx
+  h_51b7a781d7f2c3 5,108-110,124,157,170,180-181,200,219-221,239-250
+plugins/ai/tests/agent-row.test.tsx
+  h_51b7a781d7f2c3 221-273
+plugins/chat/DESIGN.md
+  h_51b7a781d7f2c3 84
+plugins/chat/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 45-47,53-60,76,84,97,114,128-136,156-159
+plugins/chat/src/client/api.ts
+  h_51b7a781d7f2c3 17
+plugins/chat/src/client/ui/thread-list.tsx
+  h_51b7a781d7f2c3 17-21,38
+plugins/code/DESIGN.md
+  h_51b7a781d7f2c3 73-76
+plugins/code/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 82,106
+plugins/code/src/client/ui/code-sidebar.tsx
+  h_51b7a781d7f2c3 4-5,353
+tests/e2e/browser/code-agent.spec.ts
+  h_51b7a781d7f2c3 1-63
+tests/runner/fixtures/claude-launch.mjs
+  h_51b7a781d7f2c3 41-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "96d34ca5eb8c11c1f96b86982b007dd277f0e865",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
