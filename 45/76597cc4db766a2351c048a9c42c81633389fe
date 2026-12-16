@@ -1,0 +1,42 @@
+plugins/mcp/src/client/thread-popover.tsx
+  s_a7aa956a9e0c17::t_fac289a0a0fcdf 39
+  s_a7aa956a9e0c17::t_0297d129e4ad63 1-2,5,7,14-38,40-68,70-71,73,116,119,152-164,201,203-210,214-283,286-295,298,302
+plugins/mcp/src/client/styles.css
+  s_a7aa956a9e0c17::t_8629e49bea0e68 4-5,8,10
+  s_a7aa956a9e0c17::t_9cc09f341b07df 6-7,9
+plugins/mcp/tests/window/vitest.config.ts
+  s_a7aa956a9e0c17::t_7c28a153aaf57c 1-11
+plugins/mcp/tests/window/thread-popover.test.tsx
+  s_a7aa956a9e0c17::t_29d1b1a199d44b 1-266,268-271
+  s_a7aa956a9e0c17::t_a107db853866d8 267,272-278
+plugins/mcp/DESIGN.md
+  s_a7aa956a9e0c17::t_e676c775d7b6dc 48-51,53-81,111-113
+plugins/mcp/README.md
+  s_a7aa956a9e0c17::t_ce826f6075a608 15-20
+plugins/mcp/package.json
+  s_a7aa956a9e0c17::t_ca21e49e6beb0c 12
+plugins/mcp/src/client/_generated/components.d.ts
+  s_a7aa956a9e0c17::t_8daf982f633457 5-12,19-26,32-33,43-44,50-69,72-73,75-78,80,85-138,141-157
+plugins/mcp/src/client/api.tsx
+  s_a7aa956a9e0c17::t_f8ea455a6743ea 2,92-97,99
+plugins/mcp/tests/tsconfig.json
+  s_a7aa956a9e0c17::t_f0dc54f072e84e 1-8
+plugins/mcp/tests/window-state.ts
+  s_a7aa956a9e0c17::t_7c0700bb96f532 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4576597cc4db766a2351c048a9c42c81633389fe",
+  "prompts": {},
+  "sessions": {
+    "s_a7aa956a9e0c17": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7c19acc-61f1-4c7d-84bc-d8f293a03e2e",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
