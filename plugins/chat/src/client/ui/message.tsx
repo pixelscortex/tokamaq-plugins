@@ -1,3 +1,5 @@
+import { ImageStrip } from "./image-strip";
+import { splitImages } from "../../shared/media";
 import { Show, createMemo, createSignal } from "solid-js";
 import type { Id } from "@tokamaq/sdk";
 import { Avatar } from "@tokamaq/ui";
@@ -63,8 +65,9 @@ export const Message = (props: MessageProps) => {
     (draft) => setCommentDraft(draft),
   );
 
+  const content = createMemo(() => splitImages(textOf(props.message)));
   const quoteComment = createMemo(() =>
-    props.message.role === "user" ? parseQuoteComment(textOf(props.message)) : null,
+    props.message.role === "user" ? parseQuoteComment(content().text) : null,
   );
 
   async function submitInlineComment(comment: string) {
@@ -117,9 +120,12 @@ export const Message = (props: MessageProps) => {
         <Show
           when={props.message.role !== "user"}
           fallback={
-            <Show when={quoteComment()} fallback={textOf(props.message)}>
-              {(entry) => <QuoteCommentCard entry={entry()} authorName={props.message.author?.name} />}
-            </Show>
+            <>
+              <ImageStrip ids={content().ids} />
+              <Show when={quoteComment()} fallback={content().text}>
+                {(entry) => <QuoteCommentCard entry={entry()} authorName={props.message.author?.name} />}
+              </Show>
+            </>
           }
         >
           <Markdown text={textOf(props.message)} streaming={props.message.status === "streaming"} />

@@ -201,9 +201,32 @@ turn in a thread. Changing device, agent or profile starts a fresh session.
 - `turns:questions()` lists the questions waiting for the caller on this
   device. Local `agents:list` returns every agent with its `info`.
 
+### Delegating from a parent turn
+
+Use `ai__tasks__capabilities` to find model IDs and supported effort levels.
+For example, when Claude offers Fable with medium effort, call
+`ai__tasks__delegate` with these arguments.
+
+```json
+{"agent":"claude","model":"fable","effort":"medium","prompt":"Review the chat layout","wait":false}
+```
+
+Omitting effort keeps the first offered level. An unsupported explicit choice
+is refused before reserving a task or creating a workspace.
+
+The child receives its task ID, parent agent and thread, and workspace kind.
+It can recover those details with `ai__child__context` and send progress or
+blockers with `ai__child__report` using a `message` argument. Reports belong
+to the active task and share an 8 KiB JSON budget. They persist separately
+from the final summary. The parent reads them in `reports` on task results.
+An update can end a wait while the child is still running. Call
+`ai__tasks__status` with the task ID, `waitMs`, and `seenReports` set to the
+last reports array length to wait for more. Ending the parent turn stops
+unfinished children. Reporting does not post a message as the user.
+
 ### The `turnHooks` contract
 
-Plugins use `provide(ai.turnHooks, { before, note, after })` with any of
+Plugins use `provide(ai.turnHooks, { before, context, note, after })` with any of
 these members. On the QuickJS Runner, each receives plain data in the provider's
 process: `threadId`, `turnId`, and `folder`. Use
 `runner.action({ handler: (ctx, turn: ai.TurnInfo) => … })`. The
@@ -212,6 +235,14 @@ signal. Use `turnId` to find anything saved for the turn.
 
 - A `before` failure or timeout ends the turn with a reason and skips the agent
   and all `after` hooks.
+- `context(turn: ai.SessionContext)` returns the current snapshot on each turn.
+  The Runner stores its hash with the local session and sends the full snapshot
+  on first use, change or removal. Codex and Claude restore unchanged context
+  when resume falls back to a new session. A reported compaction refreshes it
+  on the next turn. Other providers can return `compacted: true` too.
+  A delegated launch includes `turn.delegation` with the task ID, parent
+  thread ID, parent agent and workspace kind. Context precedes per-turn notes
+  in the prompt and shares their timeout.
 - Once all before hooks succeed, `note` hooks can return text. AI appends it
   to the prompt before budgeting agent history. Notes do not change the chat
   message. Failed notes and notes past their shared 60-second deadline are

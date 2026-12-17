@@ -40,7 +40,9 @@ export const openTurn = pluginOnly(runner.action({
       const enabled = filterPluginTools(enabledTools(catalog, new Map(rules)), overrides);
       const canDelegate = !child && hasTaskTools(enabled);
       const tools = enabled
-        .filter(({ functionName }) => canDelegate || !isTaskTool(functionName))
+        .filter(({ functionName }) => functionName.startsWith("ai/child:")
+          ? child
+          : canDelegate || !isTaskTool(functionName))
         .map(({ name, functionName, kind }) => ({ name, functionName, kind }));
       reserved = await ctx.runMutation(internal.sessions.reserve, {
         id, hash, tools, threadId, turnId, expiresAt, ticketHash: tokenHash(ticket),

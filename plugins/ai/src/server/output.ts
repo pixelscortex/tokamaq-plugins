@@ -12,12 +12,13 @@ export const session = runner.internalQuery({
   args: sessionKey,
   async handler({ db }, { threadId, turnId, sessionHome }) {
     const row = await db.query("sessions").withIndex("uniq_threadId", (q) => q.eq("threadId", threadId)).unique();
-    return row && row.turnId === turnId && row.sessionHome === sessionHome ? row.sessionId : null;
+    return row && row.turnId === turnId && row.sessionHome === sessionHome
+      ? { sessionId: row.sessionId, contextHash: row.contextHash ?? null } : null;
   },
 });
 
 export const rememberSession = runner.internalMutation({
-  args: { ...sessionKey, sessionId: v.string() },
+  args: { ...sessionKey, sessionId: v.string(), contextHash: v.optional(v.string()) },
   async handler({ db }, session) {
     const row = await db.query("sessions").withIndex("uniq_threadId", (q) => q.eq("threadId", session.threadId)).unique();
     if (row) await db.replace(row._id, session);

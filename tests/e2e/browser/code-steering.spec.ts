@@ -77,8 +77,26 @@ test("Code steers one live multi-repo turn, preserves the transcript after reloa
     await expect(page.locator("[data-line]").first()).toContainText("greeting");
     await expect(page.locator('[data-part="repo"]')).toHaveCount(2);
     if (out) await shot(page, "code-final");
+    async function followUp(text: string, count: number) {
+      await composer.fill(text);
+      await composer.press("Enter");
+      await expect(page.getByText("Confirmed " + text, { exact: true })).toBeVisible();
+      await expect.poll(async () => (await client.query(ai.turns.list, { threadId: thread._id }))
+        .filter(turn => turn.state === "done").length).toBe(count);
+    }
+    await composer.evaluate(async input => {
+      const canvas = document.createElement("canvas");
+      const data = new DataTransfer();
+      const blob = await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b!)));
+      data.items.add(new File([blob], "shot.png", { type: "image/png" }));
+      input.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+    });
+    await expect(page.getByRole("button", { name: "Remove image" })).toBeVisible();
+    await followUp("Check picture", 2);
+    await followUp("After compaction", 3);
     await page.getByRole("button", { name: "Detach plugins" }).click();
     await expect(page.locator('[data-part="repo"]')).toHaveCount(1);
+    await followUp("After detach", 4);
     if (out) {
       await page.getByRole("button", { name: "Thread only" }).click();
       await shot(page, "code-thread");

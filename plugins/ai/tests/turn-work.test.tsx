@@ -170,7 +170,7 @@ test("a task's title is the prompt's first line; its prompt is signed by the par
     { name: "Sam" },
   );
   expect(prompt).toMatch(
-    /^\[Delegated task\. Gemini 4 Neon, the agent in the parent thread, wrote this brief on behalf of Sam; Sam did not type it\./,
+    /^\[Delegated task\. Gemini 4 Neon, the agent in the parent thread, wrote this brief on behalf of Sam\. You are the child agent\./,
   );
   expect(prompt.endsWith("\n\nBuild it.")).toBe(true);
 });

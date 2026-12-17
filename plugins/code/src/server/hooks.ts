@@ -39,11 +39,11 @@ export const snapshotHooks = provide(
   ai.turnHooks,
   {
     afterTimeoutNotice: AFTER_SNAPSHOT_WARNING,
-    note: action({
+    context: action({
       on: "caller",
       handler: async (ctx, turn: ai.TurnInfo) => {
-        const repos = await resolveThreadRepos(ctx, turn.threadId).catch(() => []);
-        if (repos.length < 2) return undefined;
+        const repos = await resolveThreadRepos(ctx, turn.threadId);
+        if (!repos.length) return undefined;
         const lines = repos.map((repo) =>
           `- ${repo.name} (${repo.path})${repo.primary ? " [primary]" : ""}${repo.branch ? ` · ${repo.branch}` : ""}`,
         );

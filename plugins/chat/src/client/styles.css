@@ -125,3 +125,31 @@
   background: var(--color-hover);
   font-weight: 600;
 }
+
+.chat-image-viewer[open] {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 0 auto;
+  width: min(48rem, 55vw);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  white-space: normal;
+}
+.chat-image-viewer::backdrop { background: rgb(0 0 0 / 25%); }
+@media (max-width: 48rem) {
+  .chat-image-viewer[open] { width: 100vw; }
+}
+.chat-thumb {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+}
+.chat-inline {
+  min-width: 32px;
+  min-height: 32px;
+  max-width: 100%;
+  max-height: 18rem;
+  object-fit: contain;
+}
+.chat-image-viewer img:not(.chat-thumb) { max-width: none; }

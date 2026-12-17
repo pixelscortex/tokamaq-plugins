@@ -22,5 +22,5 @@ export const remember = runner.action({
 
 export const session = runner.action({
   args: sessionKey,
-  handler: (ctx, args) => ctx.runQuery(internal.output.session, args),
+  handler: async (ctx, args) => (await ctx.runQuery(internal.output.session, args))?.sessionId ?? null,
 });

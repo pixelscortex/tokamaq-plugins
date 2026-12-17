@@ -128,6 +128,7 @@ export default schema({
     threadId: v.id("threads"),
     turnId: v.id("turns"),
     sessionId: t.string(),
+    contextHash: t.string().optional(),
     sessionHome: t.string().optional(),
   }).unique((f) => [f.threadId]).runner(),
 
@@ -157,6 +158,7 @@ export default schema({
     branch: v.optional(v.string()),
     depth: v.number(),
     state: taskState,
+    reports: v.optional(v.array(v.string())),
     summary: v.optional(v.string()),
     error: v.optional(v.string()),
     usage: v.optional(usage),

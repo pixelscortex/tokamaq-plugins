@@ -5,7 +5,7 @@ import type { Task } from "./task-data";
 import { markTurnStop } from "./stop-turn";
 import { boundedError, taskIsOpen } from "./task-limits";
 
-async function childTask(db: DatabaseReader<Model>, turn: Pick<Turn, "_id" | "threadId">) {
+export async function childTask(db: DatabaseReader<Model>, turn: Pick<Turn, "_id" | "threadId">) {
   const task = await db.query("tasks").withIndex("by_child", (q) => q.eq("childThreadId", turn.threadId)).first();
   return task?.childTurnId === turn._id ? task : null;
 }
@@ -21,11 +21,21 @@ export async function isWorktreeTask(db: DatabaseReader<Model>, turnId: Id<"turn
 }
 
 const summaryBytes = 8192;
+const reservedReplyBytes = 1024;
 const encoder = new TextEncoder();
 
 function boundedText(value: string, limit: number) {
   const bytes = encoder.encode(value);
   return bytes.length <= limit ? value : new TextDecoder().decode(bytes.subarray(0, limit), { stream: true });
+}
+
+function finalText(value: string, limit: number) {
+  const bytes = encoder.encode(value);
+  if (bytes.length <= limit) return value;
+  const marker = "…\n";
+  let start = bytes.length - limit + encoder.encode(marker).length;
+  while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) start++;
+  return start < bytes.length ? marker + new TextDecoder().decode(bytes.subarray(start)) : "";
 }
 
 function taskSummary(text?: string, branch?: string, paths?: string[]) {
@@ -34,9 +44,9 @@ function taskSummary(text?: string, branch?: string, paths?: string[]) {
     paths && (paths.length
       ? `Changed files:\n${paths.slice(0, 50).map((path) => JSON.stringify(path.slice(0, 512))).join("\n")}`
       : "Changed files: none."),
-  ].filter(Boolean).join("\n\n"), summaryBytes);
+  ].filter(Boolean).join("\n\n"), text ? summaryBytes - reservedReplyBytes - 2 : summaryBytes);
   const remaining = summaryBytes - (details ? encoder.encode(details).length + 2 : 0);
-  const reply = remaining > 0 && text ? boundedText(text, remaining) : "";
+  const reply = remaining > 0 && text ? finalText(text, remaining) : "";
   return [reply, details].filter(Boolean).join("\n\n");
 }
 

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, rmdir, unlink } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { asDesktop } from "./desktop";
 import { out, screen, shot } from "./screen-capture";
 
@@ -92,6 +92,95 @@ test("a thread is renamed by double-clicking its title and deleted from its menu
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(threads(page).filter({ hasText: renamed })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Start a conversation" })).toBeVisible();
+});
+
+test("pasting a screenshot saves a local PNG under the app content policy", async ({ context }) => {
+  await asDesktop(context);
+  const page = await context.newPage();
+  if (out) { await page.setViewportSize(screen.viewport); await page.emulateMedia({ colorScheme: "dark" }); }
+  await openChat(page);
+  await composer(page).fill("Inspect");
+  const paste = () => composer(page).evaluate(async (input) => {
+    const canvas = document.createElement("canvas");
+    const paint = canvas.getContext("2d")!;
+    paint.fillStyle = "#242330";
+    paint.fillRect(0, 0, 300, 150);
+    paint.fillStyle = "#beaaff";
+    paint.font = "18px monospace";
+    paint.fillText("const ready = true", 40, 80);
+    const png = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!)));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([png], "screenshot.png", { type: "image/png" }));
+    input.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  });
+  await paste();
+  const thumbnail = page.getByRole("button", { name: "Open image" });
+  await expect(thumbnail).toBeVisible();
+  await expect(composer(page)).toHaveValue("Inspect");
+  await page.getByRole("button", { name: "Remove image" }).click();
+  await expect(thumbnail).toHaveCount(0);
+  await paste();
+  await expect(thumbnail).toBeVisible();
+  if (out) await shot(page, "chat-images-draft");
+  await composer(page).press("Enter");
+  await expect(conversation(page)).toContainText("Inspect");
+  await expect(conversation(page).getByRole("img", { name: "Attachment" })).toBeVisible();
+  await page.reload();
+  await threads(page).filter({ hasText: "Inspect" }).click();
+  await thumbnail.click();
+  const dialog = page.getByRole("dialog", { name: "Image viewer" });
+  await expect(dialog).toContainText("300 × 150");
+  await dialog.getByRole("button", { name: "Zoom in" }).click();
+  await expect(dialog).toContainText("125%");
+  if (out) await shot(page, "chat-images-viewer");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await paste();
+  await expect(page.getByRole("button", { name: "Remove image" })).toBeVisible();
+  await composer(page).press("Enter");
+  await expect(conversation(page).getByRole("img", { name: "Attachment" })).toHaveCount(2);
+  await expect(conversation(page)).not.toContainText("[Image:");
+  await expect(page.getByRole("button", { name: "Remove image" })).toHaveCount(0);
+  await composer(page).fill("Gallery");
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await paste();
+  await expect(page.getByRole("button", { name: "Remove image" })).toHaveCount(1);
+  await paste();
+  await expect(page.getByRole("button", { name: "Remove image" })).toHaveCount(2);
+  await thumbnail.last().click();
+  await expect(dialog).toHaveCSS("width", "390px");
+  await expect(dialog.getByRole("button", { name: "Open image" })).toHaveCount(2);
+  await dialog.getByRole("button", { name: "Close viewer" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("dropping a video preserves the bytes over multiple Runner calls", async ({ context }) => {
+  await asDesktop(context);
+  const page = await context.newPage();
+  await openChat(page);
+  await composer(page).evaluate((input) => {
+    const data = new Uint8Array(1_300_000);
+    data.set([0, 0, 0, 20, 102, 116, 121, 112, 105, 115, 111, 109]);
+    data[800_000] = 42;
+    data[data.length - 1] = 77;
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([data], "recording.mp4", { type: "video/mp4" }));
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: transfer });
+    input.dispatchEvent(event);
+  });
+  await expect(composer(page)).toHaveValue(/^Local video: .+tokamaq-clip-[\da-f-]+[\\/]clip\.mp4\n$/);
+  const path = (await composer(page).inputValue()).slice("Local video: ".length).trim();
+  try {
+    const bytes = await readFile(path);
+    expect(bytes.length).toBe(1_300_000);
+    expect(bytes[800_000]).toBe(42);
+    expect(bytes[bytes.length - 1]).toBe(77);
+  } finally {
+    await unlink(path);
+    await rmdir(dirname(path));
+  }
 });
 
 test("the Runner remembers a chosen folder and offers it again", async ({ context }) => {

@@ -21,8 +21,8 @@ export interface McpSession {
   readonly tools: readonly string[];
 }
 
-export type Run = CoreRun & { readonly mcp?: McpSession; readonly startupDeadline?: number };
-export type TurnResult = CoreTurnResult | { readonly stopped: true; readonly sessionId?: string };
+export type Run = CoreRun & { readonly restoreContext?: string; readonly imagePaths?: string[]; readonly mcp?: McpSession; readonly startupDeadline?: number };
+export type TurnResult = (CoreTurnResult | { readonly stopped: true; readonly sessionId?: string }) & { readonly compacted?: boolean };
 
 export type ClientChoice = "managed" | "own";
 
@@ -156,7 +156,18 @@ export interface TurnInfo {
   readonly signal: CallerActionContext["signal"];
 }
 
+export interface SessionContext extends TurnInfo {
+  readonly delegation?: {
+    readonly taskId: string;
+    readonly parentThreadId: string;
+    readonly parent: { readonly id: string; readonly name: string };
+    readonly workspace: "shared" | "worktree";
+  };
+}
+
 export interface TurnHooks {
+  /** Return the current snapshot. The Runner sends it on change or when context needs restoring. */
+  context?(turn: SessionContext): Promise<string | void>;
   /** Optional notice when this provider runs past the shared after deadline. */
   readonly afterTimeoutNotice?: string;
   /** Runs before the agent starts. A failure, exception or timeout prevents the agent from starting. */

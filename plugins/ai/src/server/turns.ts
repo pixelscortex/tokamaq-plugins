@@ -22,7 +22,7 @@ import { folderAccess, requireFolder } from "./folder-access";
 import { append, jsonBytes, line, PLAN_BYTES, TASKS_MAX, TEXT_BYTES } from "./limits";
 import { cancelQueuedTurn, markTurnStop } from "./stop-turn";
 import { boundedError, delegatedPrompt } from "./task-limits";
-import { stopParentTasks, taskEnded, taskStarted } from "./task-lifecycle";
+import { childTask, stopParentTasks, taskEnded, taskStarted } from "./task-lifecycle";
 import { access, progressFields, question, who } from "./schema";
 
 /**
@@ -398,9 +398,13 @@ async function handOver(
       previousPrompt: earlier.messageId as ArgsOf<typeof chat.readPrompt>["messageId"],
       ...cutoff,
     }) ? earlier : undefined;
+  const task = message.delegatedBy ? await childTask(ctx.db, turn) : null;
+  const delegation = task && message.delegatedBy ? {
+    taskId: task._id, parentThreadId: task.parentThreadId, parent: message.delegatedBy, workspace: task.workspace,
+  } : undefined;
   const input = {
     turnId: turn._id,
-    prompt: message.delegatedBy ? delegatedPrompt(message.text, message.delegatedBy, sender) : message.text,
+    prompt: message.delegatedBy ? delegatedPrompt(message.text, message.delegatedBy, sender, delegation) : message.text,
     history,
     ...(resume?.outputVersion !== undefined && { resumeFrom: resume._id }),
     ...(resume?.sessionId && { sessionId: resume.sessionId, ...(resume.sessionHome && { sessionHome: resume.sessionHome }) }),
@@ -434,7 +438,7 @@ async function handOver(
     ...(mode === undefined ? {} : { mode }),
     access,
   });
-  return { ...input, history: fitting };
+  return { ...input, history: fitting, ...(delegation && { delegation }) };
 }
 
 /** The last turn that opened a reply; cancelled queued messages never ran the agent. */

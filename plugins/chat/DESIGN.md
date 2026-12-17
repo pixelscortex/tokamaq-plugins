@@ -120,10 +120,19 @@ Chat fills the shell's `Region.Sidebar` (thread list) and `Region.Header`
 | Shell `header` region  | The open thread's header; the page title "New thread" or the thread title | `pages/chat.tsx`            | `Chat · open thread`, `Chat · thread menu`; the title on `Chat · new thread` |
 | Shell rail             | Its view mark                                                             | `lib/icons.ts` (`chatIcon`) | every `Chat ·` and `Shell ·` artboard                                        |
 
-In local chats, pasting or dropping a PNG, JPEG or WebP adds an editable
-temporary file path to the draft. Send waits for the image to save. The
-agent can open the file on this Mac. Only the path enters the transcript.
-Large images are resized to fit the Runner message limit.
+In local Chat and Code threads, paste or drop PNG, JPEG or WebP files. Each
+saved image has a removable 56 px thumbnail above the text. Send waits for
+saving and accepts images alone. During a running turn images queue for the
+next turn. Sent images keep their proportions above the message. Open one
+to view its dimensions, zoom or switch images in the right-side dialog.
+At 768 px or narrower the viewer fills the window. Escape closes it.
+See App 1:1 · Chat plugin, Chat · image draft and Chat · image viewer.
+
+The Runner resizes large images to fit a message and keeps them in the local
+user's private chat-images folder. Drafts and messages store image IDs.
+Removing an attachment from a draft leaves the local file in place. Other
+devices show an unavailable state. Videos up to 100 MiB (MP4, MOV or WebM)
+still use temporary paths and transfer in chunks without transcoding.
 
 ## If you change X, check Y
 

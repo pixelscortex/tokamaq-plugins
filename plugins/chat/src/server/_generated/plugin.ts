@@ -5,6 +5,9 @@ type References = {
   readonly "folders": {
     readonly "startLocalTask": ReferenceFromDefinition<typeof import("../folders/folders")["startLocalTask"]>;
   };
+  readonly "images": {
+    readonly "resolveImages": ReferenceFromDefinition<typeof import("../images")["resolveImages"]>;
+  };
   readonly "messages": {
     readonly "canResumeAfter": ReferenceFromDefinition<typeof import("../messages/messages")["canResumeAfter"]>;
     readonly "deliver": ReferenceFromDefinition<typeof import("../messages/messages")["deliver"]>;
@@ -24,6 +27,7 @@ type References = {
 };
 export const plugin: References = createApi("chat", [
   "folders:startLocalTask",
+  "images:resolveImages",
   "messages:canResumeAfter",
   "messages:deliver",
   "messages:historyBefore",
@@ -34,4 +38,4 @@ export const plugin: References = createApi("chat", [
   "replies:start",
   "replies:write",
   "threads:startTask",
-], {"folders:startLocalTask":"action","messages:canResumeAfter":"query","messages:deliver":"mutation","messages:historyBefore":"query","messages:prompt":"query","messages:restage":"mutation","messages:stage":"mutation","messages:stopTaskPrompt":"mutation","replies:start":"mutation","replies:write":"mutation","threads:startTask":"mutation"}, {}, {"folders:startLocalTask":"runner","messages:canResumeAfter":"server","messages:deliver":"server","messages:historyBefore":"server","messages:prompt":"server","messages:restage":"server","messages:stage":"server","messages:stopTaskPrompt":"server","replies:start":"server","replies:write":"server","threads:startTask":"server"});
+], {"folders:startLocalTask":"action","images:resolveImages":"action","messages:canResumeAfter":"query","messages:deliver":"mutation","messages:historyBefore":"query","messages:prompt":"query","messages:restage":"mutation","messages:stage":"mutation","messages:stopTaskPrompt":"mutation","replies:start":"mutation","replies:write":"mutation","threads:startTask":"mutation"}, {}, {"folders:startLocalTask":"runner","images:resolveImages":"runner","messages:canResumeAfter":"server","messages:deliver":"server","messages:historyBefore":"server","messages:prompt":"server","messages:restage":"server","messages:stage":"server","messages:stopTaskPrompt":"server","replies:start":"server","replies:write":"server","threads:startTask":"server"});

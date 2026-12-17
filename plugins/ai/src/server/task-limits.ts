@@ -73,10 +73,13 @@ export function delegatedPrompt(
   text: string,
   by: { id: string; name: string },
   sender: { name: string },
+  task?: import("../contracts").SessionContext["delegation"],
 ): string {
   return (
     `[Delegated task. ${by.name}, the agent in the parent thread, wrote this brief ` +
-    `on behalf of ${sender.name}; ${sender.name} did not type it. Do the task and ` +
-    `end with a short summary of what you did.]\n\n${text}`
+    `on behalf of ${sender.name}. You are the child agent. ` +
+    (task ? `Your task is ${task.taskId} in a ${task.workspace} workspace. Parent thread ${task.parentThreadId}. ` : "") +
+    `When available, use ai__child__context to recover this context and ai__child__report to send progress or blockers. ` +
+    `The parent reads updates through task status. Finish with a concise summary of results and remaining issues.]\n\n${text}`
   );
 }

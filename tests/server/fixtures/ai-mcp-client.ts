@@ -1,3 +1,4 @@
+import { hooksFor } from "./turn-hooks";
 import { createHash, randomBytes } from "node:crypto";
 import { runner, createApi, isFailure, v, type FunctionReference } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
@@ -5,7 +6,7 @@ import { api } from "./_generated/api";
 import { privateReports } from "./agent-turn";
 import { code } from "./task-code";
 import { api as chat } from "plugin:chat/server";
-import { taskWorkspace } from "./schema";
+import { taskWorkspace, who } from "./schema";
 import type { McpSession } from "../contracts";
 
 const mcp = createApi<{
@@ -90,5 +91,21 @@ export const attachTask = runner.action({
       ...("warning" in child && child.warning && { error: "Could not create the child's worktree." }),
     });
     return { task, messageId };
+  },
+});
+
+export const contextNotes = runner.action({
+  args: { threadId: v.id("threads"), turnId: v.string(), folder: v.string(), delegation: v.object({ taskId: v.string(), parentThreadId: v.string(), parent: who, workspace: taskWorkspace }) },
+  async handler(ctx, { delegation, ...turn }) {
+    const hooks = hooksFor(ctx, turn);
+    return {
+      fresh: await hooks.notes(true, delegation),
+      resumed: await hooks.notes(false, delegation),
+      removed: await hooks.notes(false),
+      empty: await hooks.notes(false),
+      restored: await hooks.notes(false, delegation),
+      freshAgain: await hooks.notes(true, delegation),
+      notice: hooks.notice() ?? null,
+    };
   },
 });

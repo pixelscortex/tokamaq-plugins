@@ -1,15 +1,35 @@
 import type { Run, Task, Tool, Usage } from "plugin:ai/contracts";
 import { isRecord, lookup, type Params } from "./rpc";
 
+function messageSeparator(previous: string): string {
+  let open: string | undefined;
+  for (const line of previous.split("\n")) {
+    const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!match) continue;
+    const [, fence, rest] = match;
+    if (!open) {
+      if (fence![0] !== "`" || !rest!.includes("`")) open = fence;
+    } else if (fence![0] === open[0] && fence!.length >= open.length && !rest!.trim()) {
+      open = undefined;
+    }
+  }
+  return open ? "\n" + open + "\n\n" : "\n\n";
+}
+
 export function turnReports(run: Run, resumed: boolean) {
   const streamed = new Set<string>();
   const summaries = new Set<string>();
   const plans = new Map<string, string>();
   let thinkingBlock: { itemId: string; part: number } | undefined;
   let messageItem: string | undefined;
+  let messageText = "";
   /** A steer or a tool call ends one message and starts another. Keep them apart in the reply. */
   function message(itemId: string, text: string) {
-    if (messageItem !== undefined && messageItem !== itemId) run.text("\n\n");
+    if (messageItem !== undefined && messageItem !== itemId) {
+      run.text(messageSeparator(messageText));
+      messageText = "";
+    }
+    messageText += text;
     messageItem = itemId;
     run.text(text);
   }

@@ -20,3 +20,4 @@ export {
 } from "./messages/messages";
 export { start as startReply, write as writeReply } from "./replies/replies";
 export { callerFolder, deviceFolder, resolve as resolveFolder, startLocalTask } from "./folders/folders";
+export { resolveImages } from "./images";

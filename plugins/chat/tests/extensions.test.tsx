@@ -372,7 +372,7 @@ test.each(["paste", "drop"])("%s adds a local image to the draft without sending
   const root = document.createElement("div");
   const draft = vi.fn();
   const send = vi.fn();
-  const action = vi.fn(async () => "/tmp/tokamaq-fixture.png");
+  const action = vi.fn(async () => "11111111-1111-1111-1111-111111111111.png");
   const client = new TokamaqClient({} as ClientTransport, {
     action: async () => { throw new Error("unexpected legacy dispatch"); },
     runner: {
@@ -381,9 +381,9 @@ test.each(["paste", "drop"])("%s adds a local image to the draft without sending
     },
   });
   const loader = await probeLoader();
-  vi.stubGlobal("Image", class { naturalWidth = 1; naturalHeight = 1; async decode() {} });
-  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:fixture");
-  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const close = vi.fn();
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 1, height: 1, close }));
+  vi.spyOn(URL, "createObjectURL").mockImplementation(() => { throw new Error("Blocked by img-src"); });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     drawImage() {}, fillRect() {},
   } as unknown as CanvasRenderingContext2D);
@@ -403,7 +403,8 @@ test.each(["paste", "drop"])("%s adds a local image to the draft without sending
     });
     root.querySelector("textarea")!.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
-    await waitFor(() => expect(draft).toHaveBeenCalledWith("Please inspect\nLocal image: /tmp/tokamaq-fixture.png\n"));
+    await waitFor(() => expect(draft).toHaveBeenCalledWith("Please inspect\n[Image: 11111111-1111-1111-1111-111111111111.png]"));
+    expect(close).toHaveBeenCalledOnce();
     expect(send).not.toHaveBeenCalled();
   } finally {
     dispose();

@@ -1,3 +1,4 @@
+import { compactedSession, input, turnSettings, type Thread } from "./turn-input";
 import { failure, remaining, HANDSHAKE_MS } from "./agent-start";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import { codexMcp } from "./mcp";
@@ -5,16 +6,6 @@ import type { Run, TurnResult } from "plugin:ai/contracts";
 import { checkManagedConfig } from "./managed";
 import { decodeTurn, type Turn } from "./reply";
 import { AppServer, isMissingRollout, isRecord, type Event } from "./rpc";
-
-type Thread = {
-  thread: { id: string };
-  model: string;
-  reasoningEffort: string | null;
-  collaborationMode?: { mode: "default" | "plan" };
-};
-function input(text: string) {
-  return [{ type: "text", text, text_elements: [] }];
-}
 
 export async function codexTurn(
   ctx: CallerActionContext,
@@ -58,7 +49,7 @@ export async function codexTurn(
     // Once the turn is submitted Codex may record it before any event
     // arrives, so a failure from here on waits for the app-server to exit.
     mustFlushSession = true;
-    const { turn } = await app.startupCall<{ turn: Turn }>("turn/start", turnSettings(run, thread));
+    const { turn } = await app.startupCall<{ turn: Turn }>("turn/start", turnSettings(run, thread, resumed));
     controls.bind({ sessionId, turnId: turn.id });
     return await waitForTurn(app, run, sessionId, turn, resumed, early, controls);
   } catch (cause) {
@@ -72,30 +63,6 @@ export async function codexTurn(
       else app.stop();
     }
   }
-}
-
-function turnSettings(run: Run, thread: Thread) {
-  // Explicit Default clears a previous Plan mode on resume.
-  const mode = run.mode === "plan" ? "plan" : "default";
-  return {
-    threadId: thread.thread.id,
-    input: input(run.prompt),
-    ...(run.effort ? { effort: run.effort } : {}),
-    ...(run.speed ? { serviceTierForTurn: run.speed } : {}),
-    ...(mode !== "default" || thread.collaborationMode?.mode === "plan"
-      ? {
-          collaborationMode: {
-            mode,
-            settings: {
-              model: thread.model,
-              reasoning_effort: run.effort ?? thread.reasoningEffort,
-              developer_instructions: null,
-            },
-          },
-        }
-      : {}),
-    summary: "auto",
-  };
 }
 
 function registerTurnControls(app: AppServer, run: Run) {
@@ -159,15 +126,20 @@ async function waitForTurn(
     throw cause;
   };
   let result: Turn | undefined;
+  let compacted = false;
+  function dispatch(event: Event) {
+    if (compactedSession(event, sessionId)) compacted = true;
+    decoder.dispatch(event);
+  }
   try {
-    app.listen(decoder.dispatch);
-    for (const event of early) decoder.dispatch(event);
+    app.listen(dispatch);
+    for (const event of early) dispatch(event);
     early.length = 0;
     result = await Promise.race([decoder.completed, decoder.permissionFailed.then(raise), app.closed.then(raise)]);
   } finally {
     await decoder.close(result);
   }
-  return decoder.result(result, controls.stopped());
+  return { ...decoder.result(result, controls.stopped()), ...(compacted ? { compacted: true } : {}) };
 }
 
 async function openThread(app: AppServer, run: Run) {

@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { isFailure, type CallerActionContext } from "@tokamaq/sdk";
-import { turnHooks, type TurnHooks, type TurnInfo } from "../contracts";
+import { turnHooks, type TurnHooks, type TurnInfo, type SessionContext } from "../contracts";
 import { errorText } from "../shared/turn-shared";
 
 const HOOK_DEADLINE_MS = 60_000;
@@ -15,6 +16,9 @@ export function hooksFor(ctx: CallerActionContext, turn: Omit<TurnInfo, "signal"
   let beforeCalls: AbortController | undefined;
   let interrupt: ((reason: string) => void) | undefined;
   let stopped = false;
+  let contextFailed = false;
+  let snapshot = "";
+  let digest: string | undefined;
 
   function afterNotice(fallback: string) {
     return (
@@ -54,7 +58,10 @@ export function hooksFor(ctx: CallerActionContext, turn: Omit<TurnInfo, "signal"
     turnHooks.list(ctx, {
       signal,
       inputSignal: input.signal,
-      onUnavailable: ({ message, notice }) => notices.add(notice ?? message),
+      onUnavailable: ({ message, notice }) => {
+        contextFailed = true;
+        notices.add(notice ?? message);
+      },
     });
 
   return {
@@ -81,8 +88,11 @@ export function hooksFor(ctx: CallerActionContext, turn: Omit<TurnInfo, "signal"
         beforeCalls = undefined;
       }
     },
-    async notes(): Promise<string[]> {
+    snapshot: () => snapshot,
+    digest: () => digest,
+    async notes(fresh = false, delegation?: SessionContext["delegation"], previous = digest): Promise<string[]> {
       const notes: string[] = [];
+      const context: string[] = [];
       const calls = (beforeCalls = new AbortController());
       const timeout = () => "A turn note hook timed out.";
       try {
@@ -90,15 +100,20 @@ export function hooksFor(ctx: CallerActionContext, turn: Omit<TurnInfo, "signal"
         await withinDeadline(async () => {
           const hooks = await lookup(calls.signal);
           if (calls.signal.aborted) return;
-          await Promise.all(hooks.map(async (hook, index) => {
-            if (!hook.note) return;
+          const session = { ...input, ...(delegation && { delegation }) };
+          const collect = async (target: string[], index: number, get: () => Promise<string | void> | undefined) => {
             try {
-              const note = await hook.note(input);
-              if (!calls.signal.aborted && typeof note === "string" && note.trim()) notes[index] = note;
+              const note = await get();
+              if (!calls.signal.aborted && typeof note === "string" && note.trim()) target[index] = note;
             } catch (cause) {
+              if (target === context) contextFailed = true;
               if (!calls.signal.aborted) notices.add(errorText(cause));
             }
-          }));
+          };
+          await Promise.all(hooks.flatMap((hook, index) => [
+            ...(hook.context ? [collect(context, index, () => hook.context?.(session))] : []),
+            collect(notes, index, () => hook.note?.(input)),
+          ]));
         }, timeout, (reason) => {
           interrupt?.(reason);
           calls.abort();
@@ -108,7 +123,19 @@ export function hooksFor(ctx: CallerActionContext, turn: Omit<TurnInfo, "signal"
       } finally {
         beforeCalls = undefined;
       }
-      return notes.filter((note) => note !== undefined);
+      if (calls.signal.aborted || contextFailed) {
+        digest = previous;
+        snapshot = "";
+        return notes.filter(Boolean);
+      }
+      const parts = context.filter(Boolean);
+      snapshot = parts.join("\n\n");
+      digest = snapshot ? createHash("sha256").update(JSON.stringify(parts)).digest("hex") : undefined;
+      const changed = !fresh && previous !== undefined && previous !== digest;
+      const update = changed
+        ? ["Replace earlier plugin context with this complete snapshot:", snapshot || "(No plugin context remains.)"]
+        : fresh || previous === undefined ? parts : [];
+      return [...update, ...notes.filter(Boolean)];
     },
     async after(): Promise<string | undefined> {
       if (input.signal.aborted) return notice();

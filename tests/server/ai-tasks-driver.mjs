@@ -28,7 +28,7 @@ async function directDelegation() {
       for (const [file, module, target] of [
         ["ai-mcp-client.ts", "ai", "test-mcp-client.ts"],
         ["ai-task-state.ts", "ai", "task-state-probe.ts"],
-        ["ai-task-probe.ts", "mcp", "task-probe.ts"],
+        ["ai-task-probe.ts", "mcp", "hooks.ts"],
         ["chat-task-state.ts", "chat", "task-state-probe.ts"],
       ]) await cp(new URL("./fixtures/" + file, import.meta.url), join(sources, module, "src/server", target));
     },
@@ -61,8 +61,8 @@ async function directDelegation() {
     const open = ({ threadId, turnId }) => client.action(bridge.open, { threadId, turnId });
     const close = ({ threadId }, { id }) => client.action(bridge.close, { threadId, id });
     const endpoint = app.http + "/plugins/mcp/turn";
-    const tool = async (session, name, args) => {
-      const response = await rpc(endpoint, "tools/call", { name: "ai__tasks__" + name, arguments: args }, session);
+    const tool = async (session, name, args, module = "tasks") => {
+      const response = await rpc(endpoint, "tools/call", { name: "ai__" + module + "__" + name, arguments: args }, session);
       assert.equal(response.status, 200);
       assert.ok(response.result && !response.result.isError, JSON.stringify(response));
       return JSON.parse(response.result.content[0].text);
@@ -75,6 +75,25 @@ async function directDelegation() {
       { state: "refused", error: "Give the child a prompt." });
     assert.match((await tool(session, "delegate", { agent: "codex", prompt: "😀".repeat(4097) })).error, /16 KiB/);
     assert.match((await tool(ask.session, "delegate", { agent: "codex", prompt: "Edit", workspace: "shared" })).error, /Full access/);
+
+    const effortParent = await start("Effort selection");
+    const effortSession = await open(effortParent);
+    const delegate = (settings) => tool(effortSession.session, "delegate", {
+      agent: "mcp", model: "adjustable", prompt: "Review", workspace: "shared", wait: false, ...settings,
+    });
+    for (const settings of [{ effort: "high" }, { model: "fixed", effort: "medium" }]) {
+      const denied = await delegate(settings);
+      assert.equal(denied.state, "refused");
+      assert.match(denied.error, /effort/);
+    }
+    for (const [settings, expected] of [[{ effort: "medium" }, "medium"], [{}, "low"]]) {
+      const child = await delegate(settings);
+      assert.equal(child.state, "starting", JSON.stringify(child));
+      const [queued] = await client.query(ai.turns.list, { threadId: child.childThreadId });
+      assert.equal(queued.effort, expected);
+    }
+    await finish(client, effortParent.turnId);
+    await close(effortParent, effortSession);
 
     const denied = async (session) => {
       const listed = (await rpc(endpoint, "tools/list", {}, session)).result?.tools;
@@ -130,6 +149,38 @@ async function directDelegation() {
     assert.equal(turn.turnId, a.task.childTurnId);
     assert.equal((await tool(session, "status", { taskId: a.task._id })).state, "running");
     const childSession = await open({ threadId: a.task.childThreadId, turnId: turn.turnId });
+    assert.match(turn.prompt, /ai__child__report/);
+    assert.ok(turn.prompt.includes(parent.threadId));
+    const notes = await client.action(bridge.contextNotes, {
+      threadId: a.task.childThreadId, turnId: turn.turnId, folder: a.folder, delegation: turn.delegation,
+    });
+    assert.ok(notes.fresh.includes("Parent Fixture Neon"), JSON.stringify(notes));
+    assert.ok(!notes.resumed.includes("Parent Fixture Neon"));
+    assert.ok(notes.removed.includes("Replace earlier plugin context with this complete snapshot:"), JSON.stringify(notes));
+    assert.ok(!notes.removed.join("\n").includes("Parent Fixture Neon"));
+    assert.deepEqual(notes.empty, ["Every turn"]);
+    assert.ok(notes.restored.join("\n").includes("Parent Fixture Neon"));
+    assert.deepEqual(notes.freshAgain, notes.fresh);
+    assert.ok(notes.fresh.includes("Every turn") && notes.resumed.includes("Every turn"));
+    const childTools = async (session) => (await rpc(endpoint, "tools/list", {}, session)).result.tools
+      .map(({ name }) => name).filter((name) => name.startsWith("ai__child__")).sort();
+    assert.deepEqual(await childTools(session), []);
+    assert.deepEqual(await childTools(childSession.session), ["ai__child__context", "ai__child__report"]);
+    const context = await tool(childSession.session, "context", {}, "child");
+    assert.equal(context.taskId, a.task._id);
+    assert.equal(context.parentThreadId, parent.threadId);
+    assert.equal(context.workspace, "worktree");
+    const report = (message) => tool(childSession.session, "report", { message }, "child");
+    assert.match((await report(" ")).error, /message/);
+    assert.match((await report("😀".repeat(2049))).error, /8 KiB/);
+    assert.equal((await report("Ready for review")).state, "recorded");
+    const update = await tool(session, "status", { taskId: a.task._id, waitMs: 2000 });
+    assert.equal(update.state, "running");
+    assert.deepEqual(update.reports, ["Ready for review"]);
+    const reportWait = tool(session, "status", { taskId: a.task._id, waitMs: 3000, seenReports: 1 });
+    await report("Tests passed");
+    assert.deepEqual((await reportWait).reports, ["Ready for review", "Tests passed"]);
+    assert.equal((await tool(session, "status", { taskId: b.task._id })).reports, undefined);
     await denied(childSession.session);
     assert.match(await refusal(childSession.session), /child thread cannot/i);
     await writeFile(join(a.folder, "notes.txt"), "Child edit\n");
@@ -389,7 +440,7 @@ async function queuedChildStop(h) {
   const summaryParent = await start("Summary parent");
   const { turnId: summaryParentId } = await begin(summaryParent);
   const taskPaths = Array.from({ length: 53 }, (_, i) => `changed-${String(i).padStart(2, "0")}.txt`);
-  for (const text of ["Files changed.", "😀".repeat(2200)]) {
+  for (const text of ["Files changed.", "😀".repeat(2200) + "Files changed."]) {
     const child = await start("Summary child");
     await owner.mutation(chatProbe.seedChild, {
       parentThreadId: summaryParent.threadId, childThreadId: child.threadId, messageId: child.messageId,
@@ -410,6 +461,7 @@ async function queuedChildStop(h) {
     assert.ok(Buffer.byteLength(task.summary) <= 8192);
     assert.ok(!task.summary.includes("\ufffd"));
     assert.ok(task.summary.includes("summary-branch"));
+    assert.ok(task.summary.includes("Files changed."));
     assert.deepEqual(task.summary.split("Changed files:\n")[1]?.split("\n"), taskPaths.slice(0, 50).map((path) => JSON.stringify(path)));
   }
   console.log("PASS Task summary fits 8 KiB and retains 50 changed paths");

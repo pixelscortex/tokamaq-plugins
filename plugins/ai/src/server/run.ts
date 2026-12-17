@@ -156,13 +156,15 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
   }
   const { turnId, prompt, history } = begun;
   const sessionHome = launchSettings?.identity;
-  const sessionId = begun.resumeFrom
+  const previous = begun.resumeFrom
     ? (await ctx.runQuery(internal.output.session, {
         threadId,
         turnId: begun.resumeFrom,
         ...(sessionHome && { sessionHome }),
       }).catch(() => null)) ?? undefined
-    : begun.sessionHome === sessionHome ? begun.sessionId : undefined;
+    : undefined;
+  const sessionId = begun.resumeFrom ? previous?.sessionId : begun.sessionHome === sessionHome ? begun.sessionId : undefined;
+  let compacted = false;
   const hooks = hooksFor(ctx, { threadId, turnId, folder });
   const writer = turnWriter(ctx, turnId);
   // The session this turn carries on (`turns:begin`: the thread's last turn was this agent's, on this
@@ -274,7 +276,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
     let ending: Pick<ArgsOf<typeof api.turns.finish>, "state" | "error" | "sessionId">;
     const beforeError = lost ?? launchError ?? setupError ?? (control.stopping ? undefined : await hooks.before());
     const notes = lost === undefined && beforeError === undefined && !control.stopping && !hooks.stoppedBefore && control.active
-      ? await hooks.notes()
+      ? await hooks.notes(sessionId === undefined, begun.delegation, previous?.contextHash ?? undefined)
       : [];
     const lostBefore = lost;
     if (lostBefore !== undefined) {
@@ -322,10 +324,21 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
             mcp = { ...mcp, tools: [...new Set([...mcp.tools, ...names])] };
           else mcpNotice = "Registered MCP servers are unavailable for this turn. Tokamaq tools are still available.";
         }
+        const attachments = /^\[Image: [a-f0-9-]{36}\.(?:png|jpg)\]$/m.test(prompt) && !begun.delegation
+          ? await ctx.runAction(chat.resolveImages, { text: prompt }) : undefined;
+        if (attachments && isFailure(attachments)) throw new Error("Image unavailable on this device.");
+        const images = attachments?.paths ?? [];
+        const native = provider.id === "claude" || provider.id === "codex";
+        const userPrompt = images.length
+          ? [attachments?.text || "See attached image.", ...(native ? [] : images.map(path => "Local image: " + path))].join("\n")
+          : prompt;
         const input = {
+          ...(native && images.length ? { imagePaths: images } : {}),
           folder,
           ...(mcp && { mcp }),
-          prompt: [prompt, ...notes].join("\n\n"),
+          ...(previous?.contextHash && previous.contextHash === hooks.digest() && hooks.snapshot()
+            ? { restoreContext: hooks.snapshot() } : {}),
+          prompt: [userPrompt, ...notes].join("\n\n"),
           ...settings,
           history,
           ...(launchSettings && { launchSettings }),
@@ -340,6 +353,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
           control,
           true,
         ) : undefined;
+        compacted = !!result?.compacted;
         ending = result
           ? {
               state: result.stopped ? "stopped" : "done",
@@ -404,6 +418,7 @@ async function runTurn(ctx: CallerActionContext, args: Infer<typeof turnInput>, 
           threadId,
           turnId,
           sessionId: completedSession,
+          ...(!compacted && ending.state === "done" && hooks.digest() ? { contextHash: hooks.digest() } : {}),
           ...(sessionHome && { sessionHome }),
         }).catch(() => {});
       }

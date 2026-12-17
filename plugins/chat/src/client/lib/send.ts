@@ -1,3 +1,4 @@
+import { splitImages } from "../../shared/media";
 import { isDesktopWindow, runnerFailureMessage } from "./runner-failure";
 import { createSignal } from "solid-js";
 import { isFailure, type Id, type TokamaqClient } from "@tokamaq/sdk";
@@ -29,7 +30,7 @@ export function createSend(
     error.set(undefined);
     try {
       const threadId = options.threadId?.();
-      if (threadId && (await submitDraft({ threadId, text, intent }))) {
+      if (threadId && (await submitDraft({ threadId, text, intent: splitImages(text).ids.length ? "queue" : intent }))) {
         options.drafts.clearSent(key, draft);
         return;
       }
@@ -63,7 +64,7 @@ export function createSend(
     error.set(undefined);
     try {
       const threadId = options.threadId?.();
-      if (threadId && (await submitDraft({ threadId, text, intent }))) return;
+      if (threadId && (await submitDraft({ threadId, text, intent: splitImages(text).ids.length ? "queue" : intent }))) return;
       const stored = await options.store(text);
       if (stored.warning) {
         // Refresh a recoverable worktree binding, preserving the original failure.

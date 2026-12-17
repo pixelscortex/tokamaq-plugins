@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import type { Answer, Run } from "@tokamaq/sdk/agent-turn";
 import { recordedLines } from "../../../tests/support/recorded-lines";
 import { approvals } from "../src/server/approvals";
+import { compactedSession, turnSettings } from "../src/server/turn-input";
+import { turnReports } from "../src/server/reports";
 import { decodeTurn } from "../src/server/reply";
 import { decodeFrame, isMissingRollout, type Params, type RpcId } from "../src/server/rpc";
 
@@ -203,4 +205,32 @@ test("Codex drops an answer when the server has already resolved its request", a
   expect(sent).toEqual([]);
   expect(state.cancelled()).toBe(false);
   state.close();
+});
+
+test("an interrupted Codex message cannot swallow the next item in its code fence", () => {
+  for (const fence of ["```", "~~~~", "````"]) {
+    const text: string[] = [];
+    const reports = turnReports({ text: (value: string) => text.push(value) } as Run, false);
+    const delta = (itemId: string, delta: string) => reports.report("item/agentMessage/delta", { itemId, delta });
+    delta("draft", "First\n\n" + fence.slice(0, 2));
+    delta("draft", fence.slice(2) + "ts\nai");
+    delta("restart", "## New answer\n\n" + fence + "ts\nok\n" + fence);
+    delta("last", "Done");
+    expect(text.join("")).toBe("First\n\n" + fence + "ts\nai\n" + fence +
+      "\n\n## New answer\n\n" + fence + "ts\nok\n" + fence + "\n\nDone");
+  }
+});
+
+test("Codex sends native images and restores context only when resume falls back to a fresh thread", () => {
+  const run = { prompt: "Inspect", restoreContext: "Repositories", imagePaths: ["/local/shot.png"] };
+  const thread = { thread: { id: sessionId }, model: "fixture", reasoningEffort: null };
+  expect(turnSettings(run, thread, true).input).toEqual([
+    { type: "text", text: "Inspect", text_elements: [] },
+    { type: "localImage", path: "/local/shot.png" },
+  ]);
+  expect(turnSettings(run, thread, false).input[0]).toMatchObject({ text: "Inspect\n\nRepositories" });
+  const event = { method: "item/completed", params: { threadId: sessionId, item: { type: "contextCompaction" } } };
+  expect(compactedSession(event, sessionId)).toBe(true);
+  expect(compactedSession(event, "another")).toBe(false);
+  expect(compactedSession({ method: "thread/compacted", params: { threadId: sessionId } }, sessionId)).toBe(true);
 });

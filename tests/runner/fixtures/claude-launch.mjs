@@ -70,6 +70,25 @@ else {
         send({ type: "result", subtype: "success", session_id: "steered-fixture" });
         break;
       }
+      if (args.includes("steered-fixture")) {
+        const content = request.message.content;
+        const prompt = typeof content === "string" ? content : content.at(-1).text;
+        if (prompt.startsWith("Check picture")) {
+          assert.equal(content[0].type, "image");
+          assert.equal(content[0].source.media_type, "image/png");
+          assert.ok(content[0].source.data.startsWith("iVBOR"));
+          assert.equal(prompt, "Check picture");
+          send({ type: "system", subtype: "compact_boundary" });
+        } else {
+          assert.match(prompt, /- example .*\[primary\]/);
+          if (prompt.startsWith("After compaction")) assert.match(prompt, /- plugins /);
+          else assert.doesNotMatch(prompt, /- plugins /);
+        }
+        const text = "Confirmed " + prompt.split("\n")[0];
+        send({ type: "assistant", message: { id: "reply", content: [{ type: "text", text }] } });
+        send({ type: "result", subtype: "success", session_id: "steered-fixture", result: text });
+        break;
+      }
       appendFileSync("turns.txt", "started\n");
       const index = args.indexOf("--mcp-config");
       const privateConfig = index !== -1 && (statSync(args[index + 1]).mode & 0o077) === 0;

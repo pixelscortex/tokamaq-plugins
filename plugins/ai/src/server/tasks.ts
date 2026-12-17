@@ -23,7 +23,7 @@ async function localFolder(ctx: CallerActionContext, task: Task) {
 async function result(ctx: CallerActionContext, task: Task) {
   const { _id: taskId, childThreadId, state, summary, error, branch } = task;
   const folder = await localFolder(ctx, task);
-  return { taskId, state, folder, ...(childThreadId && { childThreadId }), ...(summary && { summary }),
+  return { taskId, state, folder, ...(task.reports && { reports: task.reports }), ...(childThreadId && { childThreadId }), ...(summary && { summary }),
     ...(error && { error }), ...(branch && { branch }) };
 }
 
@@ -31,18 +31,19 @@ function refused(error: string) {
   return { state: "refused" as const, error };
 }
 
-async function waitForTask(ctx: CallerActionContext, taskId: Id<"tasks">, waitMs: number) {
+async function waitForTask(ctx: CallerActionContext, taskId: Id<"tasks">, waitMs: number, seenReports: number) {
   const deadline = Date.now() + waitMs;
   for (;;) {
     const current = await ctx.runQuery(internal["task-data"].readOwned, { taskId });
     if ("error" in current) return refused(current.error);
-    if (!taskIsOpen(current.task) || ctx.signal.aborted || Date.now() >= deadline) return result(ctx, current.task);
+    if (!taskIsOpen(current.task) || (current.task.reports?.length ?? 0) > seenReports ||
+        ctx.signal.aborted || Date.now() >= deadline) return result(ctx, current.task);
     await new Promise<void>((resolve) => setTimeout(resolve, Math.min(250, deadline - Date.now())));
   }
 }
 
 export const capabilities = runner.action({
-  description: "List the agents and models available to delegate to in this thread right now, plus any currently running delegated tasks.",
+  description: "List the agents, models and effort levels available to delegate to in this thread right now, plus any currently running delegated tasks.",
   args: {},
   async handler(ctx) {
     const parent = await ctx.runQuery(internal["task-data"].readParent, {});
@@ -80,9 +81,9 @@ export const capabilities = runner.action({
 });
 
 export const delegate = runner.action({
-  description: "Start a child agent on a task. Wait for any results you need: when your turn ends, unfinished children stop.",
+  description: "Start a child agent on a task. Optional effort must match one of the selected model's efforts from ai/tasks:capabilities. Wait for needed results before ending your turn. Unfinished children stop when your turn ends.",
   args: {
-    agent: v.string(), model: v.optional(v.string()), prompt: v.string(),
+    agent: v.string(), model: v.optional(v.string()), effort: v.optional(v.string()), prompt: v.string(),
     workspace: v.optional(taskWorkspace), wait: v.optional(v.boolean()),
   },
   async handler(ctx, input) {
@@ -104,9 +105,18 @@ export const delegate = runner.action({
     const info = provider.info;
     if (setupReason(provider.name, info, false)) return refused(`${provider.name} is not ready to run.`);
     const preferred = input.model ?? await ctx.runQuery(internal.choices.rememberedModel, { agentId: provider.id });
-    const selected = offered(info, preferred === null ? {} : { model: preferred });
+    const selected = offered(info, {
+      ...(preferred !== null && { model: preferred }),
+      ...(input.effort !== undefined && { effort: input.effort }),
+    });
     if (input.model !== undefined && selected.model?.id !== input.model)
       return refused("That model is not offered by this agent.");
+    if (input.effort !== undefined && selected.effort !== input.effort) {
+      const levels = selected.model?.efforts ?? [];
+      return refused(levels.length
+        ? `Unsupported effort for this model. Choose one of ${levels.join(", ")}.`
+        : "This model does not support effort selection. Omit effort.");
+    }
     let repo: object | null = null;
     if (input.workspace !== "shared") {
       try {
@@ -153,14 +163,14 @@ export const delegate = runner.action({
         taskId, error: "Couldn't create the child thread and its first turn.",
       });
     }
-    return input.wait === false || !taskIsOpen(task) ? result(ctx, task) : waitForTask(ctx, taskId, TASK_WAIT_MS);
+    return input.wait === false || !taskIsOpen(task) ? result(ctx, task) : waitForTask(ctx, taskId, TASK_WAIT_MS, 0);
   },
 });
 
 export const status = runner.action({
-  description: "Read a task from your turn. Optionally wait up to four minutes for its result.",
-  args: { taskId: v.id("tasks"), waitMs: v.optional(v.number()) },
-  handler: (ctx, { taskId, waitMs = 0 }) => waitForTask(ctx, taskId, taskWait(waitMs)),
+  description: "Read child reports and results. Pass the number of reports already seen as seenReports to wait for a new report or completion, up to four minutes.",
+  args: { taskId: v.id("tasks"), waitMs: v.optional(v.number()), seenReports: v.optional(v.number()) },
+  handler: (ctx, { taskId, waitMs = 0, seenReports = 0 }) => waitForTask(ctx, taskId, taskWait(waitMs), seenReports),
 });
 
 export const cancel = runner.action({

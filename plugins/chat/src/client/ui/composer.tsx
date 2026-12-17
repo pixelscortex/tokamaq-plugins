@@ -1,3 +1,6 @@
+import { ImageStrip } from "./image-strip";
+import { splitImages, withImages } from "../../shared/media";
+import { createMemo } from "solid-js";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import type { JSX } from "@solidjs/web";
 import type { Id } from "@tokamaq/sdk";
@@ -28,6 +31,7 @@ export interface ComposerProps {
  */
 export const Composer = (props: ComposerProps) => {
   const attach = useImages(props);
+  const content = createMemo(() => splitImages(props.draft));
   return (
     <div class="nest-lg/1 flex flex-col gap-1 surface-tray inset-ring inset-ring-edge-soft">
       <div data-part="top" class="flex flex-col gap-1 empty:hidden" />
@@ -40,14 +44,15 @@ export const Composer = (props: ComposerProps) => {
       >
         {/* @tokamaq/ui's Textarea draws a well with an edge; the composer's anatomy
             has none, so this is the same ui-sdk textarea with the composer's own look. */}
+        <ImageStrip ids={content().ids} remove={id => props.onDraft(withImages(content().text, content().ids.filter(item => item !== id)))} />
         <Textarea
           autoResize
           rows={1}
           submitShortcut="enter"
           aria-label="Message"
           placeholder="Write a message"
-          value={props.draft}
-          onValueChange={(text: string) => props.onDraft(text)}
+          value={content().text}
+          onValueChange={(text: string) => props.onDraft(withImages(text, content().ids))}
           onSubmit={() => !isHeld(props) && props.onSend()}
           onKeyDown={(event) => {
             if (

@@ -1,3 +1,4 @@
+import { splitImages } from "../../shared/media";
 import { isServerCall, pluginOnly, v, type AuthContext, type DatabaseWriter, type Id } from "@tokamaq/sdk";
 import { omittedHistoryNote } from "@tokamaq/sdk/agent-turn";
 import { DEFAULT_TITLE, mutation, nonempty, query, thread, type Model } from "../_functions";
@@ -190,7 +191,7 @@ async function postRow(
   });
   await db.patch(threadId, {
     updatedAt: Date.now(),
-    ...(!last && current.title === DEFAULT_TITLE ? { title: Array.from(content).slice(0, 80).join("") } : {}),
+    ...(!last && current.title === DEFAULT_TITLE ? { title: Array.from(splitImages(content).text || "Image").slice(0, 80).join("") } : {}),
   });
   return { messageId, createdAt };
 }
