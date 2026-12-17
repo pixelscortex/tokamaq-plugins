@@ -13,6 +13,10 @@ const STEER_COMMIT_ATTEMPTS = 3;
 
 const running = new Map<string, ReturnType<typeof turnControl>>();
 
+export function relayTargets() {
+  return new Map(running);
+}
+
 export function controlFor(turnId: string, owner: string) {
   const control = running.get(turnId);
   return control?.owner === owner ? control : undefined;

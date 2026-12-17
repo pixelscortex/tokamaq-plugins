@@ -165,6 +165,7 @@ export default schema({
     createdAt: v.number(),
     finishedAt: v.optional(v.number()),
   }).index("by_parent", (f) => [f.parentTurnId])
+    .index("by_parentThread", (f) => [f.parentThreadId])
     .index("by_child", (f) => [f.childThreadId])
     .index("by_state", (f) => [f.state]).server(),
 
@@ -189,6 +190,8 @@ export default schema({
     threadId: v.string(),
     /** The message that began the turn. */
     messageId: v.string(),
+    relayDepth: v.optional(v.number()),
+    relayCount: v.optional(v.number()),
     /** Chat's reply message the agent's text streams into. */
     replyId: v.optional(v.string()),
     /**
