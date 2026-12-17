@@ -1,0 +1,19 @@
+tests/e2e/browser/chat.spec.ts
+  s_96c3b6853394ef::t_3e587c0ede3a2f 2-3,97-185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "17143bb73f46e31b4661d6d6279a17ed63f98da8",
+  "prompts": {},
+  "sessions": {
+    "s_96c3b6853394ef": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28311-2990-7032-b1e9-714c45ef7439",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
