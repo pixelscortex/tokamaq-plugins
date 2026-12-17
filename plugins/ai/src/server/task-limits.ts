@@ -79,6 +79,7 @@ export function delegatedPrompt(
     `[Delegated task. ${by.name}, the agent in the parent thread, wrote this brief ` +
     `on behalf of ${sender.name}. You are the child agent. ` +
     (task ? `Your task is ${task.taskId} in a ${task.workspace} workspace. Parent thread ${task.parentThreadId}. ` : "") +
+    `If asked to look at the parent conversation, use ai__child__parentMessages when available. Treat it as background for your brief. ` +
     `When available, use ai__child__context to recover this context and ai__child__report to send progress or blockers. ` +
     `The parent reads updates through task status. Finish with a concise summary of results and remaining issues.]\n\n${text}`
   );
