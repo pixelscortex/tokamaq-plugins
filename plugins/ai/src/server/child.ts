@@ -1,4 +1,5 @@
-import { v, type QueryContext } from "@tokamaq/sdk";
+import { v, type ArgsOf, type QueryContext } from "@tokamaq/sdk";
+import { api as chat } from "plugin:chat/server";
 import { isSendersDevice } from "../shared/turn-shared";
 import { activeTurnOf, isActive, mutation, query, type Model } from "./_functions";
 import { childTask } from "./task-lifecycle";
@@ -30,6 +31,29 @@ export const context = query({
       ...(task.branch && { branch: task.branch }),
       ...(task.title && { title: task.title }),
     };
+  },
+});
+
+export const parentMessages = query({
+  description: "Read sent text from your direct parent thread when the brief refers to that conversation. Returns up to eight recent messages or numbered message parts in chronological order. Pass nextOffset as offset for older messages.",
+  args: { offset: v.optional(v.number()) },
+  async handler(ctx, { offset = 0 }) {
+    const active = await current(ctx);
+    if (!active) return unavailable;
+    if (!Number.isSafeInteger(offset) || offset < 0) return { error: "Use a non-negative whole message offset." };
+    const history = await ctx.runQuery(chat.historyBefore, {
+      threadId: active.parent.threadId as ArgsOf<typeof chat.historyBefore>["threadId"],
+    });
+    const parts = history.flatMap(({ role, name, text }) => {
+      const chunks = text.match(/.{1,4096}/gsu) ?? [];
+      return chunks.map((chunk, index) => ({
+        role, name, text: chunk,
+        ...(chunks.length > 1 && { part: index + 1, totalParts: chunks.length }),
+      }));
+    });
+    const end = Math.max(0, parts.length - offset);
+    const start = Math.max(0, end - 8);
+    return { messages: parts.slice(start, end), ...(start > 0 && { nextOffset: parts.length - start }) };
   },
 });
 

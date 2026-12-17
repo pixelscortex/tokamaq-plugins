@@ -165,11 +165,32 @@ async function directDelegation() {
     const childTools = async (session) => (await rpc(endpoint, "tools/list", {}, session)).result.tools
       .map(({ name }) => name).filter((name) => name.startsWith("ai__child__")).sort();
     assert.deepEqual(await childTools(session), []);
-    assert.deepEqual(await childTools(childSession.session), ["ai__child__context", "ai__child__report"]);
+    assert.deepEqual(await childTools(childSession.session), ["ai__child__context", "ai__child__parentMessages", "ai__child__report"]);
     const context = await tool(childSession.session, "context", {}, "child");
     assert.equal(context.taskId, a.task._id);
     assert.equal(context.parentThreadId, parent.threadId);
     assert.equal(context.workspace, "worktree");
+    assert.match(turn.prompt, /ai__child__parentMessages/);
+    const parentMessages = (args = {}) => tool(childSession.session, "parentMessages", args, "child");
+    const history = await parentMessages();
+    assert.deepEqual(history.messages.map(({ role, text }) => [role, text]), [["user", "Parent task"]]);
+    assert.deepEqual((await parentMessages({ offset: 1 })).messages, []);
+    assert.match((await parentMessages({ offset: -1 })).error, /offset/);
+    const longMessage = "a".repeat(4095) + "😀 end";
+    for (const text of [longMessage, "1", "2", "3", "4", "5", "6", "7"])
+      await client.mutation(chat.messages.post, { threadId: parent.threadId, text });
+    const recent = await parentMessages();
+    assert.equal(recent.nextOffset, 8);
+    assert.equal(recent.messages[0].part, 2);
+    assert.equal(recent.messages.at(-1).text, "7");
+    const older = await parentMessages({ offset: recent.nextOffset });
+    assert.equal(older.messages[0].text, "Parent task");
+    assert.equal(older.messages[1].text + recent.messages[0].text, longMessage);
+    assert.equal(older.nextOffset, undefined);
+    const crossThread = await rpc(endpoint, "tools/call", {
+      name: "ai__child__parentMessages", arguments: { threadId: askParent.threadId },
+    }, childSession.session);
+    assert.ok(crossThread.error || crossThread.result?.isError, JSON.stringify(crossThread));
     const report = (message) => tool(childSession.session, "report", { message }, "child");
     assert.match((await report(" ")).error, /message/);
     assert.match((await report("😀".repeat(2049))).error, /8 KiB/);
@@ -193,6 +214,7 @@ async function directDelegation() {
     assert.match((await reserve()).error, /already delegated four/);
     await client.mutation(ai.turns.stop, { turnId: parent.turnId });
     assert.equal(await client.query(ai.turns.stopRequested, { turnId: turn.turnId }), true);
+    assert.match((await parentMessages()).error, /no active parent/);
     assert.equal(await finish(client, turn.turnId), "stopped");
     await close({ threadId: a.task.childThreadId }, childSession);
     assert.equal(await finish(client, parent.turnId), "stopped");

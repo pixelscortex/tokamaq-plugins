@@ -214,6 +214,19 @@ For example, when Claude offers Fable with medium effort, call
 Omitting effort keeps the first offered level. An unsupported explicit choice
 is refused before reserving a task or creating a workspace.
 
+A running child can call `ai__child__parentMessages` on demand to read its
+direct parent's sent conversation text. The server resolves the parent from
+the active task. The tool takes no thread ID and stops working when either
+turn stops. It uses Chat's normal history budget and skips queued drafts.
+It does not include attachment bytes, tool logs or private reasoning.
+
+The first call returns the latest eight messages or message parts in
+chronological order. Long messages split into numbered parts of up to
+4,096 Unicode characters. Pass `nextOffset` as `offset` to read older
+parts. Offsets count back from the current end of the conversation.
+The brief explains when to use the tool. Parent history is never added
+automatically.
+
 The child receives its task ID, parent agent and thread, and workspace kind.
 It can recover those details with `ai__child__context` and send progress or
 blockers with `ai__child__report` using a `message` argument. Reports belong
