@@ -1,0 +1,30 @@
+plugins/ai/README.md
+  h_51b7a781d7f2c3 242-262
+plugins/ai/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 35-38,123-124,173
+plugins/ai/src/server/_generated/internal.ts
+  h_51b7a781d7f2c3 19-21,47,61
+plugins/ai/src/server/controls.ts
+  h_51b7a781d7f2c3 16-19
+plugins/ai/src/server/relay.ts
+  h_51b7a781d7f2c3 1-108
+plugins/ai/src/server/schema.ts
+  h_51b7a781d7f2c3 168,193-194
+plugins/ai/src/server/task-limits.ts
+  h_51b7a781d7f2c3 84
+tests/server/ai-tasks-driver.mjs
+  h_51b7a781d7f2c3 312-321,327-349,358
+tests/server/fixtures/ai-mcp-client.ts
+  h_51b7a781d7f2c3 1,113-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "533fdc778042ea92dc8a457cbce2c9b45a3b22bb",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
