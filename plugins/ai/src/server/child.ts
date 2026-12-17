@@ -35,14 +35,20 @@ export const context = query({
 });
 
 export const parentMessages = query({
-  description: "Read sent text from your direct parent thread when the brief refers to that conversation. Returns up to eight recent messages or numbered message parts in chronological order. Pass nextOffset as offset for older messages.",
+  description: "Read your direct parent thread’s sent text, including during follow-ups after the delegated task ends. Returns up to eight recent messages or numbered message parts in chronological order. Pass nextOffset as offset for older messages.",
   args: { offset: v.optional(v.number()) },
   async handler(ctx, { offset = 0 }) {
-    const active = await current(ctx);
-    if (!active) return unavailable;
+    const denied = { error: "This thread has no accessible parent." };
+    if (!ctx.call.threadId) return denied;
+    const child = await ctx.runQuery(chat.getThread, {
+      threadId: ctx.call.threadId as ArgsOf<typeof chat.getThread>["threadId"],
+    });
+    if (!child?.parentThreadId || child.createdBy !== ctx.auth.user.id) return denied;
+    const parent = await ctx.runQuery(chat.getThread, { threadId: child.parentThreadId });
+    if (!parent || parent.createdBy !== ctx.auth.user.id) return denied;
     if (!Number.isSafeInteger(offset) || offset < 0) return { error: "Use a non-negative whole message offset." };
     const history = await ctx.runQuery(chat.historyBefore, {
-      threadId: active.parent.threadId as ArgsOf<typeof chat.historyBefore>["threadId"],
+      threadId: child.parentThreadId,
     });
     const parts = history.flatMap(({ role, name, text }) => {
       const chunks = text.match(/.{1,4096}/gsu) ?? [];

@@ -19,3 +19,8 @@ export const forgetParent = mutation({
   args: { threadId: v.id("threads") },
   handler: ({ db }, { threadId }) => db.delete(threadId),
 });
+
+export const changeCreator = mutation({
+  args: { threadId: v.id("threads"), createdBy: v.string() },
+  handler: ({ db }, { threadId, createdBy }) => db.patch(threadId, { createdBy }),
+});
