@@ -185,6 +185,12 @@ async function swapAll(all: Staged[], app?: App): Promise<void> {
 type App = { url: string; credential: string };
 type Catalog = { pluginsFolder?: string; plugins: { plugin: Descriptor; folder?: string; hashes?: unknown }[] };
 
+function canonicalFolder(path: string): string {
+  const folder = realpathSync(path);
+  if (process.platform !== "win32") return folder;
+  return folder.replace(/^\\\\\?\\UNC\\/i, "\\\\").replace(/^\\\\\?\\(?=[a-z]:\\)/i, "");
+}
+
 async function request(app: App, path: string, method = "GET", timeout = 10_000): Promise<Response> {
   return fetch(`${app.url}${path}`, {
     method,
@@ -251,7 +257,7 @@ async function reload(app: App, id: string, target: string): Promise<string | nu
     const catalog = (await (await request(app, "/plugins")).json()) as Catalog;
     const entry = catalog.plugins.find((plugin) => plugin.plugin.id === id);
     if (!entry) return "the app does not list it after the reload";
-    if (!entry.folder || realpathSync(entry.folder) !== realpathSync(target)) {
+    if (!entry.folder || canonicalFolder(entry.folder) !== canonicalFolder(target)) {
       return `the app loaded it from ${entry.folder}, not ${target}`;
     }
     const installed = JSON.parse(readFileSync(join(target, "manifest.json"), "utf8"));
@@ -298,7 +304,7 @@ try {
 
 const found = await runningApp();
 if ("problem" in found) fail(`Could not reach the Runner: ${found.problem}. Nothing was installed.`);
-if ("app" in found && found.catalog.pluginsFolder && realpathSync(found.catalog.pluginsFolder) !== realFolder)
+if ("app" in found && found.catalog.pluginsFolder && canonicalFolder(found.catalog.pluginsFolder) !== canonicalFolder(pluginsFolder))
   fail(`The running Tokamaq loads plugins from ${found.catalog.pluginsFolder}, not ${pluginsFolder}. Nothing was installed.`);
 
 const staged: Staged[] = [];

@@ -35,7 +35,7 @@ const readClaudeInfo = createAgentInfo<ai.Info>({
     updateRequired: `Claude needs Claude Code ${minimumVersion} or later. Update Claude, then try again.`,
   },
   async discover(ctx, path, end, available, report, managed) {
-    await mcpFiles.sweep().catch(() => {});
+    await mcpFiles.sweep(ctx.proc).catch(() => {});
     if (managed) available = { ...available, signIn: managedSignInCommand(managed) };
     const ready = await signedIn(ctx, path, end, managed);
     const answer = { ...available, signedIn: Boolean(ready) };
