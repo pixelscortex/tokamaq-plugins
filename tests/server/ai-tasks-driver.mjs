@@ -214,7 +214,7 @@ async function directDelegation() {
     assert.match((await reserve()).error, /already delegated four/);
     await client.mutation(ai.turns.stop, { turnId: parent.turnId });
     assert.equal(await client.query(ai.turns.stopRequested, { turnId: turn.turnId }), true);
-    assert.match((await parentMessages()).error, /no active parent/);
+    assert.match((await report("Stopping")).error, /no active parent/);
     assert.equal(await finish(client, turn.turnId), "stopped");
     await close({ threadId: a.task.childThreadId }, childSession);
     assert.equal(await finish(client, parent.turnId), "stopped");
@@ -311,7 +311,23 @@ async function directDelegation() {
     assert.equal((await tool(nestedSession.session, "status", { taskId: nestedChild.task._id })).state, "done");
     await finish(client, nestedTurn.turnId);
     await close(nestedParent, nestedSession);
+    const followUpId = await client.mutation(chat.messages.post, { ...nestedScope, text: "Look at the parent" });
+    const followUp = await beginPublished(client, { ...nestedScope, messageId: followUpId });
+    const followSession = await open({ ...nestedScope, turnId: followUp.turnId });
+    const readParent = () => tool(followSession.session, "parentMessages", {}, "child");
+    const transcript = await readParent();
+    assert.equal(transcript.messages?.[0].text, "Clean worktree parent", JSON.stringify(transcript));
+    assert.match((await tool(followSession.session, "report", { message: "Late" }, "child")).error, /no active parent/);
+    for (const threadId of [nested.threadId, nestedScope.threadId]) {
+      const { createdBy } = await client.query(chat.threads.get, { threadId });
+      await client.mutation(chatProbe.changeCreator, { threadId, createdBy: "another-owner" });
+      assert.match((await readParent()).error, /no accessible parent/);
+      await client.mutation(chatProbe.changeCreator, { threadId, createdBy });
+    }
     assert.equal(await client.action(chat.threads.removeLocal, { threadId: nested.threadId }), null);
+    assert.match((await readParent()).error, /no accessible parent/);
+    await finish(client, followUp.turnId);
+    await close(nestedScope, followSession);
     await assert.rejects(stat(nested.folder), { code: "ENOENT" });
     const worktreeStatus = () => client.action(code.worktrees.status, nestedScope);
     assert.equal((await worktreeStatus()).state, "ready");
