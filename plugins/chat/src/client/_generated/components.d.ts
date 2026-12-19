@@ -21,7 +21,7 @@ type P11 = Extract<NonNullable<{
   opensDialog?: boolean;
   onPick: () => void;
 }>, object>;
-type P12 = Extract<NonNullable<{ id: string; open: (url: string) => void; small: boolean }>, object>;
+type P12 = Extract<NonNullable<{ id: string; open: (url: string) => void; small: boolean; draftIndex?: number; multiple?: boolean }>, object>;
 type P13 = Extract<NonNullable<{ ids: string[]; remove?: (id: string) => void }>, object>;
 type P14 = Extract<NonNullable<P13 & { readonly $row: { readonly item: string; readonly index: () => number } }>, object>;
 type P15 = Extract<NonNullable<Parameters<typeof import("../api")["InlineCommentBox"]>[0]>, object>;
@@ -79,7 +79,7 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "ScrollArea": P2;
   "Message": P3;
   "StatusIcon": P4;
-  "span": [["ErrorLine" | "div", P4], ["Composer" | "div" | "box", P6], ["Preview", P12], ["ImageStrip" | "dialog" | "div", P13], ["InlineCommentBox" | "inline-comment-box" | "div", P15], ["InlineCommentBox" | "inline-comment-box" | "div", P15], ["InlineCommentBox" | "inline-comment-box" | "div", P15], ["InlineCommentBox" | "inline-comment-box" | "div" | "span", P15], ["InlineCommentBox" | "inline-comment-box" | "div" | "span", P15], ["QuoteCommentCard" | "quote-comment-card" | "button", P16], ["QuoteCommentCard" | "quote-comment-card" | "div", P16], ["QuoteCommentCard" | "quote-comment-card" | "div", P16], ["Message" | "article" | "header", P18], ["Message" | "article" | "header", P18], ["Message" | "article", P18], ["ThreadRow" | "thread-row", P25], ["ThreadRow" | "thread-row" | "span", P25]];
+  "span": [["ErrorLine" | "div", P4], ["Composer" | "div" | "box", P6], ["Preview", P12], ["Preview", P12, {"role":"img"}], ["ImageStrip" | "dialog" | "div", P13], ["InlineCommentBox" | "inline-comment-box" | "div", P15], ["InlineCommentBox" | "inline-comment-box" | "div", P15], ["InlineCommentBox" | "inline-comment-box" | "div", P15], ["InlineCommentBox" | "inline-comment-box" | "div" | "span", P15], ["InlineCommentBox" | "inline-comment-box" | "div" | "span", P15], ["QuoteCommentCard" | "quote-comment-card" | "button", P16], ["QuoteCommentCard" | "quote-comment-card" | "div", P16], ["QuoteCommentCard" | "quote-comment-card" | "div", P16], ["Message" | "article" | "header", P18], ["Message" | "article" | "header", P18], ["Message" | "article", P18], ["ThreadRow" | "thread-row", P25], ["ThreadRow" | "thread-row" | "span", P25]];
   "Button": [["ErrorLine" | "div", P4], ["SendButton", P7], ["FolderPicker" | "div" | "Dialog.Root" | "Dialog.Content" | "form", P9, {"type":"submit"}], ["ImageStrip" | "div", P14], ["ImageStrip" | "dialog" | "div", P13], ["ImageStrip" | "dialog" | "div", P13], ["ImageStrip" | "dialog" | "div", P13], ["ImageStrip" | "dialog" | "div", P13], ["InlineCommentBox" | "inline-comment-box" | "div", P15], ["InlineCommentBox" | "inline-comment-box" | "div", P15], ["DeleteDialog" | "Dialog.Root" | "Dialog.Content" | "div", P22]];
   "Header": P5;
   "top": P6;
@@ -103,7 +103,7 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "form": P9;
   "Dialog.Close": [["FolderPicker" | "div" | "Dialog.Root" | "Dialog.Content" | "form", P9], ["DeleteDialog" | "Dialog.Root" | "Dialog.Content" | "div", P22]];
   "Row": [["Choice" | "div", P11], ["ThreadList" | "nav", P26]];
-  "button": [["Preview", P12, {"type":"button","aria":{"label":"Open image"}}], ["QuoteCommentCard" | "quote-comment-card", P16, {"type":"button"}]];
+  "button": [["Preview", P12, {"type":"button"}], ["QuoteCommentCard" | "quote-comment-card", P16, {"type":"button"}]];
   "img": [["Preview" | "button", P12], ["ImageStrip" | "dialog" | "div", P13]];
   "Preview": [["ImageStrip" | "div", P14], ["ImageStrip" | "dialog" | "div", P14]];
   "dialog": [["ImageStrip", P13, {"aria":{"label":"Image viewer"}}]];

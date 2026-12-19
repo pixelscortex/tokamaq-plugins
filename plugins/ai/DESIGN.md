@@ -359,9 +359,9 @@ the program path with the home prefix and email components obscured.
 
 ## If you change X, check Y
 
-- The agent row's height (`h-8`) or its missing start padding: chat's
-  composer tray (gap 4, 4 px edge) must still frame it; the chip's edge sits
-  on the box edge above it.
+- The agent row's height (`h-8`) or its 4 px start padding: chat's
+  composer tray (gap 4, 4 px edge) must still frame it; the first icon aligns
+  with the message text and draft images 16 px inside the box.
 - `PickerChip` (the ghost `Menu.Trigger`): Button's `md` size owns its height,
   padding and text; changing Button's ghost look changes the chip.
 - The popover's anchor is the agent row's parent, chat's composer tray: if chat

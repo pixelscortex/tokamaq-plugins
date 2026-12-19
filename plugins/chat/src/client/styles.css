@@ -140,9 +140,12 @@
 @media (max-width: 48rem) {
   .chat-image-viewer[open] { width: 100vw; }
 }
+.chat-draft-thumb,
 .chat-thumb {
   width: 56px;
   height: 56px;
+}
+.chat-thumb {
   object-fit: cover;
 }
 .chat-inline {
@@ -153,3 +156,39 @@
   object-fit: contain;
 }
 .chat-image-viewer img:not(.chat-thumb) { max-width: none; }
+
+.chat-draft-thumb::before,
+.chat-draft-remove::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.chat-draft-thumb::before {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 20%, transparent);
+}
+.chat-draft-remove {
+  clip-path: circle(50%);
+  inset-block-start: -2px;
+  inset-inline-end: -2px;
+}
+.chat-draft-remove::before {
+  inset: 6px;
+  box-shadow: inset 0 0 0 1px var(--color-edge);
+  border-radius: 50%;
+  background: var(--color-band);
+}
+.chat-draft-remove:hover::before {
+  background: var(--color-ink);
+}
+.chat-draft-remove [data-slot="button"] {
+  color: var(--color-ink);
+}
+.chat-draft-remove:hover [data-slot="button"] {
+  color: var(--color-band);
+}
+.chat-draft-remove [data-slot="button"]:focus-visible {
+  outline-offset: -4px;
+  border-radius: 50%;
+}

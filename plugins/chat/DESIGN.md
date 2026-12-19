@@ -121,7 +121,13 @@ Chat fills the shell's `Region.Sidebar` (thread list) and `Region.Header`
 | Shell rail             | Its view mark                                                             | `lib/icons.ts` (`chatIcon`) | every `Chat ·` and `Shell ·` artboard                                        |
 
 In local Chat and Code threads, paste or drop PNG, JPEG or WebP files. Each
-saved image has a removable 56 px thumbnail above the text. Send waits for
+saved image has a removable 56 px thumbnail above the text. Draft thumbnails start
+16 px from the top and start edges of the card, with 8 px between images.
+The 56 px square crop has an 8 px radius, a 1 px inset hairline at 20% ink
+and a 12 px gap to the text line. A 20 px `surface-band` remove disc with
+an `edge` hairline sits 4 px inside the top end corner. Its circular 32 px target
+extends 2 px beyond that corner. The disc inverts on hover. Loading and
+missing images reserve the same space. Send waits for
 saving and accepts images alone. During a running turn images queue for the
 next turn. Sent images keep their proportions above the message. Open one
 to view its dimensions, zoom or switch images in the right-side dialog.
@@ -141,8 +147,8 @@ still use temporary paths and transfer in chunks without transcoding.
   edge from the shell's tone ladder (Tokamaq `design/shell.md`, Tones and hairlines). It
   needs a Tokamaq build with `edge-soft`; without it the ring draws nothing.
 - The composer tray (`nest-lg/1 surface-tray`, gap 4) or the box padding
-  (`py-3 ps-2 pe-3`, plus the input's own `ps-2`): `ai` agent row (no start padding, so its first button
-  sits on the box edge), `ai` permission card (`ps-3 pe-1` on the tray), `ai`
+  (`py-3 ps-2 pe-3`, plus the input's own `ps-2`): `ai` agent row (4 px start padding aligns the first
+  icon with the message text), `ai` permission card (`ps-3 pe-1` on the tray), `ai`
   Stop button (same size as Send) and its draft action, Stop and send. `ai`'s agent picker opens its popover 8 px above
   the tray, aligned to its start: it finds the tray as the agent row's parent, so the
   row must stay a direct child of the tray.
