@@ -66,7 +66,7 @@ export const Composer = (props: ComposerProps) => {
             }
           }}
           data-composer-input=""
-          class="block min-h-8 w-full resize-none bg-transparent py-1 ps-2 text-read text-ink outline-none placeholder:text-ink-3 field-sizing-content"
+          class="block min-h-8 max-h-[min(25dvh,216px)] w-full resize-none overflow-y-auto bg-transparent py-1 ps-2 text-read text-ink outline-none placeholder:text-ink-3 field-sizing-content"
         />
         <div class="flex h-8 items-center gap-1">
           <span data-part="tools" class="flex items-center gap-1 empty:hidden" />

@@ -120,6 +120,10 @@ Chat fills the shell's `Region.Sidebar` (thread list) and `Region.Header`
 | Shell `header` region  | The open thread's header; the page title "New thread" or the thread title | `pages/chat.tsx`            | `Chat · open thread`, `Chat · thread menu`; the title on `Chat · new thread` |
 | Shell rail             | Its view mark                                                             | `lib/icons.ts` (`chatIcon`) | every `Chat ·` and `Shell ·` artboard                                        |
 
+The composer text area grows to 25% of the window height or 216 px,
+whichever is smaller. Longer drafts scroll inside the field. Attachments,
+Send and the agent row stay outside the scroll area. See Chat · long draft.
+
 In local Chat and Code threads, paste or drop PNG, JPEG or WebP files. Each
 saved image has a removable 56 px thumbnail above the text. Send waits for
 saving and accepts images alone. During a running turn images queue for the
