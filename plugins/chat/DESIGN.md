@@ -132,7 +132,9 @@ The Runner resizes large images to fit a message and keeps them in the local
 user's private chat-images folder. Drafts and messages store image IDs.
 Removing an attachment from a draft leaves the local file in place. Other
 devices show an unavailable state. Videos up to 100 MiB (MP4, MOV or WebM)
-still use temporary paths and transfer in chunks without transcoding.
+still use temporary paths and transfer in chunks without transcoding. Dropping
+other non-empty files up to 100 MiB each anywhere on the composer adds
+editable local paths to temporary copies, one per line.
 
 ## If you change X, check Y
 

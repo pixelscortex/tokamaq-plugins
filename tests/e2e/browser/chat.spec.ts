@@ -231,3 +231,29 @@ test("a desktop without the Chat build cannot accept a folder unchecked", async 
   );
   if (out) await shot(page, "chat-choose-folder-build-missing");
 });
+
+test("dropping multiple files keeps the draft and copies each file locally", async ({ context }) => {
+  await asDesktop(context);
+  const page = await context.newPage();
+  await openChat(page);
+  const input = composer(page);
+  await input.fill("Review these");
+  const prevented = await input.evaluate((target) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["hello"], "my notes.md", { type: "text/plain" }));
+    transfer.items.add(new File([new Uint8Array(700000).fill(42)], "sample.bin"));
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: transfer });
+    return !target.dispatchEvent(event);
+  });
+  expect(prevented).toBe(true);
+  await expect(input).toHaveValue(/^Review these\nLocal file: .+my notes\.md\nLocal file: .+sample\.bin\n$/);
+  const paths = (await input.inputValue()).trim().split("\n").slice(1).map(line => line.slice("Local file: ".length));
+  for (const [index, path] of paths.entries()) {
+    expect(path).toMatch(/tokamaq-file-[\da-f-]{36}[\\/]/);
+    const bytes = await readFile(path);
+    await unlink(path);
+    await rmdir(dirname(path));
+    expect(bytes.equals(index === 0 ? Buffer.from("hello") : Buffer.alloc(700000, 42))).toBe(true);
+  }
+});
