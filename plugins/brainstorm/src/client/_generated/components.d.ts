@@ -5,7 +5,7 @@ import type { ComponentAttributes as A } from "@tokamaq/sdk/client";
 type Local2 = {
   fit: () => void;
   zoom: (factor: number) => void;
-  center: () => import("../../shared/types").Point;
+  center: (size?: import("../../shared/placement").Size) => import("../../shared/types").Point;
 };
 type Local1 = {
   cards: import("../../shared/types").Card[];

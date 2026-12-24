@@ -13,6 +13,7 @@ import {
 } from "plugin:chat/client";
 import { api } from "../server/_generated/api";
 import { pieceProblem } from "../shared/pieces";
+import type { Size } from "../shared/placement";
 import type { Card, Point } from "../shared/types";
 import { CardView, type CardWidth, type Look, type Session } from "./card";
 import { setControl, toggleCheck, type Content } from "./doc";
@@ -68,7 +69,7 @@ function Board(props: { member: string }) {
   const drawing = () => session()?.id === "draft" && Boolean(session()?.content.pieces?.length);
   const batch = () => board()?.batch;
   const key = () => board()?.threadId ?? "brainstorm:first";
-  let camera!: { fit: () => void; zoom: (factor: number) => void; center: () => Point };
+  let camera!: { fit: () => void; zoom: (factor: number) => void; center: (size?: Size) => Point };
   let file!: HTMLInputElement;
   async function run(job: () => Promise<unknown>) {
     setError("");
@@ -98,10 +99,12 @@ function Board(props: { member: string }) {
     queue = saved;
     return saved;
   }
-  function add(point: Point, sketch = false) {
+  /** Starts a note at a pressed point, or in free space near the middle of the screen. */
+  function add(point?: Point, sketch = false) {
     if (!finish()) return;
     const style: Look = sketch ? { tone: "dark", width: 320 } : fresh;
-    const { x, y } = scatter({ x: point.x - style.width / 2, y: point.y - (sketch ? 150 : 54) });
+    const spot = point ? { x: point.x - style.width / 2, y: point.y - 54 } : camera.center({ w: style.width, h: sketch ? 290 : 120 });
+    const { x, y } = scatter(spot);
     const id = "draft" as Card["_id"];
     setLook(style);
     setDraft({ card: { _id: id, x, y, text: "", version: 0, ...style } });
@@ -224,7 +227,7 @@ function Board(props: { member: string }) {
     select(card?._id);
   }
   async function attach(f: File) {
-    const p = camera.center();
+    const p = camera.center({ w: 320, h: 380 });
     const { url } = await client.mutation(api.board.upload, {
       name: f.name,
       nonce: crypto.randomUUID(),
@@ -233,8 +236,8 @@ function Board(props: { member: string }) {
     try {
       select(
         await client.mutation(api.board.add, {
-          x: p.x - 160,
-          y: p.y - 90,
+          x: p.x,
+          y: p.y,
           file: id,
           text: f.name,
           tone: "dark",
@@ -347,7 +350,7 @@ function Board(props: { member: string }) {
           <div class="bs-empty">
             <strong>Where should we start?</strong>
             <p>Double-click anywhere to add a note.</p>
-            <Button variant="quiet" icon={icons.add} onClick={() => add(camera.center())}>
+            <Button variant="quiet" icon={icons.add} onClick={() => add()}>
               Start a note
             </Button>
           </div>
@@ -389,7 +392,7 @@ function Board(props: { member: string }) {
             aria-label="New note"
             title="New note"
             data-active={session()?.id === "draft" && !drawing() ? "true" : undefined}
-            onClick={() => add(camera.center())}
+            onClick={() => add()}
           >
             <Glyph name="note" />
           </ToolbarButton>
@@ -400,7 +403,7 @@ function Board(props: { member: string }) {
           >
             <Glyph name="image" />
           </ToolbarButton>
-          <ToolbarButton aria-label="New sketch" title="New sketch" data-active={drawing() ? "true" : undefined} onClick={() => add(camera.center(), true)}>
+          <ToolbarButton aria-label="New sketch" title="New sketch" data-active={drawing() ? "true" : undefined} onClick={() => add(undefined, true)}>
             <Glyph name="edit" />
           </ToolbarButton>
           <ToolbarButton

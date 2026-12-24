@@ -19,7 +19,7 @@ import {
 } from "@ui-sdk/core";
 import { usePrimitive } from "@ui-sdk/solid/primitive";
 import { arrow } from "../shared/arrows";
-import type { Rect } from "../shared/placement";
+import { placeNear, type Rect, type Size } from "../shared/placement";
 import type { Card, Edge, Point } from "../shared/types";
 
 const CARD_WIDTH = 320;
@@ -30,7 +30,7 @@ const PAN_STEP_LARGE = 160;
 type CanvasApi = {
   fit: () => void;
   zoom: (factor: number) => void;
-  center: () => Point;
+  center: (size?: Size) => Point;
 };
 
 type CanvasProps = {
@@ -339,7 +339,7 @@ export function Canvas(props: CanvasProps): JSX.Element {
         if (!card || !at) return;
         const middle = at.x + at.w / 2;
         handle.api.viewport.reveal(
-          { left: middle - EDIT_ROOM, right: middle + EDIT_ROOM, top: at.y - 60, bottom: at.y + at.h + 24 },
+          { left: middle - EDIT_ROOM, right: middle + EDIT_ROOM, top: at.y - 60, bottom: at.y + card.offsetHeight + 80 },
           { padding: 8 },
         );
       });
@@ -347,22 +347,11 @@ export function Canvas(props: CanvasProps): JSX.Element {
     },
   );
 
-  const center = (): Point => {
+  /** The middle of the screen, or the nearest free place to it. */
+  const center = (size: Size = { w: CARD_WIDTH, h: 180 }): Point => {
     const v = handle.api.viewport.visible();
-    const origin = { x: (v.left + v.right) / 2, y: (v.top + v.bottom) / 2 };
-    const offsets = [0, -1, 1, -2, 2];
-    for (const dy of offsets) {
-      for (const dx of offsets) {
-        const x = origin.x + dx * 352;
-        const y = origin.y + dy * 210;
-        if (x - EDIT_ROOM < v.left || x + EDIT_ROOM > v.right || y - 122 < v.top || y + 96 > v.bottom) continue;
-        if (props.cards.every(card => Math.abs(card.x + 160 - x) >= 344 ||
-          card.y >= y + 100 || card.y + (cardEls.get(card._id)?.offsetHeight ?? CARD_DEFAULT_HEIGHT) <= y - 130)) {
-          return { x, y };
-        }
-      }
-    }
-    return origin;
+    const middle = { x: (v.left + v.right - size.w) / 2, y: (v.top + v.bottom - size.h) / 2, ...size };
+    return placeNear([...rects().values()], size, middle);
   };
 
   const handle = usePrimitive(

@@ -237,7 +237,16 @@ test("Brainstorm cards hold working controls, previews and sketches", async ({ b
     // The pencil starts a card with a drawing pad.
     await page.getByRole("button", { name: "New sketch" }).click();
     const pad = page.locator("[data-editing] .bs-sketch");
-    // The whole edit bar is in view.
+    // It lands in free space, and slides fully into view with its edit bar.
+    const place = () => page.evaluate(() => {
+      const box = (el: Element) => el.getBoundingClientRect();
+      const open = document.querySelector("[data-editing]")!;
+      const [o, stage] = [box(open), box(document.querySelector(".bs-stage")!)];
+      const clear = [...document.querySelectorAll('[data-part="board-card"]')].filter((el) => el !== open).map(box)
+        .every((c) => c.right <= o.left || c.left >= o.right || c.bottom <= o.top || c.top >= o.bottom);
+      return clear && o.bottom < stage.bottom && o.top > stage.top;
+    });
+    await expect.poll(place).toBe(true);
     await expect.poll(async () => (await page.locator(".bs-format").boundingBox())!.x).toBeGreaterThan(48);
     const box = (await pad.boundingBox())!;
     const line = async (points: [number, number][]) => {
