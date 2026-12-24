@@ -1,0 +1,183 @@
+@layer ui-sdk;
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@tokamaq/ui/theme.css" reference;
+@source "./";
+
+
+header[aria-label="Page header"]:has(+ main .bs-board) {display:none}
+.bs-board {
+  display:flex;
+  height:100%;
+  min-width:0;
+  flex:1;
+  font-size:14px;
+  color:var(--color-ink);
+}
+/* The shell's stage draws the surface, corners and ring. The board and Chat run
+   to its bottom edge, and the footer floats over the board's bottom left. */
+div:has(> main .bs-board) {position:relative}
+div:has(> main .bs-board) > footer {position:absolute;inset:auto auto 20px 0;z-index:10;justify-content:flex-start;pointer-events:none}
+div:has(> main .bs-board) > footer > * {pointer-events:auto}
+.bs-stage,.bs-chat {
+  min-height:0;
+  overflow:hidden;
+  flex:1;
+  min-width:0;
+  display:flex;
+}
+.bs-stage {position:relative}
+.bs-chat {flex-direction:column;container-type:inline-size}
+.bs-chat .px-8:has(> [role=log]) {padding-inline:20px}
+.bs-chat .px-8.pb-4 {padding:0 12px 12px}
+.bs-chat [data-part=statusExtras] {white-space:nowrap}
+.bs-chat .h-8:has(> [data-part=statusExtras]) {white-space:nowrap}
+.bs-chat .h-8 > [role=status] {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bs-chat header {
+  font-weight: 500;
+}
+.bs-chat-toggle {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.bs-empty,
+.bs-editor {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+.bs-empty strong {
+  font-size: 20px;
+  font-weight: 600;
+}
+.bs-empty p {
+  margin: 6px 0 16px;
+  color: var(--color-ink-2);
+}
+
+.bs-note,.bs-tone,.bs-editor textarea {background:#222;color:#ededed}
+.bs-board [data-tone="paper"] {background:#f4f5f6;color:#17181a}
+.bs-board [data-tone="yellow"] {background:#ffe27a;color:#3b2f05}
+.bs-board [data-tone="pink"] {background:#f6dde6;color:#3a2730}
+.bs-board [data-tone="green"] {background:#def39b;color:#253209}
+
+/* Cards. Pieces add no outside space: the card sets every gap. Words sit
+   --bs-pad from the edge, pictures and code 8px. */
+.bs-note {
+  --bs-pad:20px;
+  --bs-quiet:color-mix(in srgb,currentColor 70%,transparent);
+  --bs-fill:color-mix(in srgb,currentColor 10%,transparent);
+  position:relative;
+  border-radius:16px;
+  box-shadow:0 2px 8px #0003,inset 0 0 0 1px #ededed12;
+}
+.bs-note[data-tone=paper] {--bs-pad:28px}
+.bs-note[data-tone=pink] {--bs-pad:24px}
+.bs-note:is([data-tone=dark],[data-tone=idea]) {--bs-quiet:#969696;--bs-fill:#353535}
+.bs-note:not([data-pending]):is([data-tone=paper],[data-tone=green],[data-tone=pink],[data-tone=yellow]) {rotate:var(--bs-tilt);box-shadow:0 2px 8px #0003}
+.bs-note:is([data-tone=yellow],[data-tone=green]) {border-radius:12px}
+.bs-note[data-selected] {outline:2px solid #ab6cf6}
+.bs-note[data-pending] {outline:1.5px dashed #7a7a7a;outline-offset:-1.5px;box-shadow:none}
+.bs-note[data-pending]:is([data-tone=dark],[data-tone=idea]) {background:#1a1a1a}
+.bs-content {display:flex;flex-direction:column;gap:16px;padding:var(--bs-pad);border-radius:inherit;cursor:grab;touch-action:none;user-select:none;overflow-wrap:anywhere;font-size:14px;line-height:22px}
+.bs-content:active {cursor:grabbing}
+.bs-content:focus-visible {outline:2px solid #ab6cf6;outline-offset:2px}
+.bs-note[data-pending] .bs-content {padding-bottom:16px}
+.bs-content img,.bs-content pre {margin-inline:calc(8px - var(--bs-pad));width:calc(100% + 2*var(--bs-pad) - 16px);max-width:none;border-radius:10px}
+.bs-content img {max-height:320px;object-fit:contain}
+.bs-content > :is(img,pre):first-child {margin-top:calc(8px - var(--bs-pad))}
+.bs-content pre {padding:14px 16px;max-height:180px;overflow:auto;white-space:pre-wrap;user-select:text;font-size:13px;line-height:20px;background:var(--bs-fill)}
+.bs-note:is([data-tone=dark],[data-tone=idea]) pre {background:#0d0d0d;box-shadow:inset 0 0 0 1px #ededed12}
+.bs-content small {font-size:13px;line-height:18px;color:var(--bs-quiet)}
+.bs-content strong {font-weight:600;font-size:16px;line-height:22px;letter-spacing:-.01em}
+.bs-content p,.bs-text {white-space:pre-wrap}
+.bs-note:is([data-tone=dark],[data-tone=idea]) .bs-content {color:#b8b8b8}
+.bs-note:is([data-tone=dark],[data-tone=idea]) :is(strong,dd,blockquote,.bs-tags,.bs-list) {color:#ededed}
+.bs-note:is([data-tone=dark],[data-tone=idea]) strong+p {margin-top:-12px}
+.bs-note[data-tone=paper] .bs-content {color:#3f4347}
+.bs-note:is([data-tone=paper],[data-tone=pink]) strong {font-size:20px;line-height:26px;letter-spacing:-.015em}
+.bs-note[data-tone=paper] strong {color:#17181a}
+.bs-note:is([data-tone=yellow],[data-tone=green]) strong {font-weight:500}
+
+/* Pieces */
+.bs-tags {display:flex;flex-wrap:wrap;gap:6px}
+.bs-tags span {padding:5px 10px;border-radius:8px;background:var(--bs-fill);font-size:13px;line-height:18px;font-weight:500}
+.bs-swatches {display:flex;gap:4px}
+.bs-swatches div {height:28px;flex:1;border-radius:6px}
+.bs-facts {display:grid;grid-template-columns:minmax(72px,max-content) 1fr;gap:10px 16px;line-height:20px}
+.bs-facts dt {color:var(--bs-quiet)}
+.bs-list {display:flex;flex-direction:column;gap:12px;line-height:20px}
+.bs-list li {display:flex;align-items:flex-start;gap:12px;font-weight:500}
+.bs-list li[data-done] > span:last-child {color:var(--bs-quiet)}
+.bs-check {display:grid;place-items:center;flex-shrink:0;width:18px;height:18px;margin-top:1px;border-radius:5px;border:1.5px solid var(--bs-quiet)}
+.bs-list li[data-done] .bs-check {border:0;background:#b8b8b8;color:#131313}
+.bs-note[data-tone=paper] li[data-done] .bs-check {background:#17181a;color:#f4f5f6}
+.bs-note[data-tone=yellow] li[data-done] .bs-check {background:#3b2f05;color:#ffe27a}
+.bs-note[data-tone=pink] li[data-done] .bs-check {background:#3a2730;color:#f6dde6}
+.bs-note[data-tone=green] li[data-done] .bs-check {background:#253209;color:#def39b}
+.bs-source {display:flex;align-items:center;gap:10px;width:fit-content;line-height:20px;cursor:pointer}
+.bs-source:hover {text-decoration:underline}
+.bs-source span {display:grid;place-items:center;flex-shrink:0;width:28px;height:28px;border-radius:8px;background:var(--bs-fill);font-size:13px;font-weight:600}
+.bs-content blockquote {font-size:16px;line-height:24px;font-weight:500}
+
+.bs-decide {display:flex;gap:4px;padding:0 12px 20px}
+.bs-decide button {height:32px;padding-inline:14px;border-radius:8px;font-size:14px;font-weight:500}
+.bs-note:is([data-tone=dark],[data-tone=idea]) .bs-decide button:first-child {background:#353535;color:#ededed}
+.bs-note:is([data-tone=dark],[data-tone=idea]) .bs-decide button:last-child {color:#b8b8b8}
+.bs-note:not([data-tone=dark],[data-tone=idea]) .bs-decide button {color:inherit}
+.bs-note:not([data-tone=dark],[data-tone=idea]) .bs-decide button:first-child {background:var(--bs-fill)}
+.bs-decide button:hover {filter:brightness(1.15)}
+
+/* Floating tools */
+.bs-tools,.bs-actions,.bs-link,.bs-error,.bs-editor {
+  background:var(--color-card);
+  color:var(--color-ink);
+  box-shadow:0 2px 8px #0003,inset 0 0 0 1px var(--color-edge);
+}
+.bs-tools,.bs-actions,.bs-link,.bs-error {
+  position:absolute;
+  left:50%;
+  translate:-50% 0;
+  display:flex;
+  align-items:center;
+  width:max-content;
+  font-size:13px;
+  z-index:5;
+}
+/* The tray, the view controls and the footer share one line, 36px up. */
+.bs-tools {bottom:12px;gap:4px;padding:4px;border-radius:14px}
+.bs-view {position:absolute;right:16px;bottom:20px;display:flex;gap:2px;z-index:4}
+.bs-tools button,.bs-view button {display:grid;place-items:center;padding:0;cursor:pointer;color:var(--color-ink-2)}
+.bs-tools button {width:40px;height:40px;border-radius:10px}
+.bs-view button {width:32px;height:32px;border-radius:8px}
+.bs-tools button:hover,.bs-view button:hover {background:#8883;color:var(--color-ink)}
+.bs-tools button[data-active] {background:var(--color-band);color:var(--color-ink)}
+.bs-tools button:is(:disabled,[aria-disabled=true]) {opacity:.4;cursor:default;background:none}
+:is(.bs-tools,.bs-view) button:focus-visible {outline:2px solid #ab6cf6;outline-offset:-2px}
+/* Counter the note's tilt so anything clickable stays straight. */
+.bs-actions {bottom:calc(100% + 12px);rotate:calc(-1*var(--bs-tilt,0deg));gap:2px;padding:4px;border-radius:12px}
+.bs-note[data-pending] .bs-actions {rotate:none}
+.bs-actions button {height:32px;gap:8px;border-radius:8px;font-size:13px;font-weight:500}
+.bs-actions button:not([aria-label]) {padding-inline:10px;color:var(--color-ink)}
+.bs-link,.bs-error {top:16px;gap:8px;padding:4px 4px 4px 12px;border-radius:12px;max-width:94%}
+.bs-link {font-weight:500}
+.bs-link input {width:110px;height:32px;padding-inline:10px;background:#8882;border-radius:8px;font-weight:400}
+.bs-link button {height:32px}
+.bs-error {z-index:9;white-space:normal;overflow-wrap:anywhere}
+
+.bs-editor {width:min(380px,96%);padding:8px;border-radius:16px;text-align:left;z-index:8}
+.bs-editor textarea {display:block;width:100%;min-height:160px;padding:20px;border-radius:10px;font-size:14px;line-height:22px;resize:vertical;outline:none}
+.bs-editor textarea::placeholder {color:currentColor;opacity:.55}
+.bs-widths {display:flex;gap:2px;margin-top:8px}
+.bs-widths button {flex:1}
+.bs-editor > div:last-child {margin-top:8px;padding-left:8px}
+.bs-tone {width:20px;height:20px;cursor:pointer;border-radius:50%;box-shadow:inset 0 0 0 1px #8886}
+.bs-tone[aria-pressed="true"] {outline:2px solid #ab6cf6;outline-offset:2px}
+.bs-stage [data-slot="brainstorm-canvas-card"]:has(> [data-selected="true"]) {z-index:2}
+
+.bs-stage {container-type:inline-size}
+@container (max-width:400px) {
+  .bs-view {bottom:72px;right:50%;translate:50% 0}
+}
