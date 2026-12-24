@@ -30,7 +30,10 @@ export function estimateHeight(card: {
   for (const { kind, text } of card.pieces ?? []) {
     const rows = text.split("\n");
     height += 16;
-    if (kind === "tags") height += Math.ceil((text.length * 7 + text.split(",").length * 26) / width) * 34;
+    if (kind === "sketch") height += ((width + pad * 2 - 16) * 200) / 304;
+    else if (kind === "frame") height += (card.width ?? DEFAULT_WIDTH) > 320 ? 208 : 144;
+    else if (kind === "controls") height += rows.length * 44;
+    else if (kind === "tags") height += Math.ceil((text.length * 7 + text.split(",").length * 26) / width) * 34;
     else if (kind === "colours" || kind === "link") height += 28;
     else if (kind === "facts") height += rows.length * 30 + (wrapped(text, width) - rows.length) * 20;
     else if (kind === "checklist") height += rows.reduce((n, row) => n + wrapped(row, width - 30) * 20 + 12, 0);

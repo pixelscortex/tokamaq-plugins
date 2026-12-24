@@ -14,6 +14,7 @@ import {
   type Mark,
   type Run,
 } from "../shared/markdown";
+import { strokes } from "../shared/controls";
 import type { Piece } from "../shared/types";
 
 const line = (spec: NodeSpec): NodeSpec => ({ content: "text*", group: "block", ...spec });
@@ -21,7 +22,7 @@ const fromTag = (tag: string, dataset?: string) => ({ tag: dataset ? `${tag}[dat
 
 export const schema = new Schema({
   nodes: {
-    doc: { content: "source? title block*" },
+    doc: { content: "(source | frame | sketch)? title block*" },
     title: {
       content: "text*",
       defining: true,
@@ -83,6 +84,16 @@ export const schema = new Schema({
       ],
       parseDOM: [{ tag: "div[data-line=colours]", getAttrs: (el) => ({ list: colours((el as HTMLElement).dataset.list ?? "") }) }],
     },
+    // Written as text, drawn as controls. See shared/controls.ts.
+    control: line({ marks: "", toDOM: () => ["div", { class: "bs-raw", "data-line": "control" }, 0], parseDOM: [fromTag("div", "control")] }),
+    frame: line({ marks: "", toDOM: () => ["div", { class: "bs-raw", "data-line": "frame" }, 0], parseDOM: [fromTag("div", "frame")] }),
+    sketch: {
+      group: "block",
+      atom: true,
+      attrs: { paths: { default: "" } },
+      toDOM: (node) => ["div", { class: "bs-sketch", "data-line": "sketch", "data-paths": node.attrs.paths as string }],
+      parseDOM: [{ tag: "div[data-line=sketch]", getAttrs: (el) => ({ paths: strokes((el as HTMLElement).dataset.paths ?? "").join("\n") }) }],
+    },
     source: line({ marks: "", toDOM: () => ["div", { class: "bs-source", "data-line": "source" }, 0], parseDOM: [fromTag("div", "source")] }),
   },
   marks: {
@@ -140,6 +151,12 @@ function pieceNodes({ kind, text }: Piece): Node[] {
       const list = colours(text);
       return list.length ? [nodes.colours!.create({ list })] : text.split("\n").map(lineNode);
     }
+    case "controls":
+      return text.split("\n").map((row) => nodes.control!.create(null, raw(row.trim())));
+    case "frame":
+      return [nodes.frame!.create(null, raw(text.replace(/\s*\n\s*/g, " | ").trim()))];
+    case "sketch":
+      return [nodes.sketch!.create({ paths: strokes(text).join("\n") })];
     case "link":
       return [nodes.source!.create(null, raw(text.trim()))];
     case "facts":
@@ -164,8 +181,8 @@ export type Content = { text: string; pieces?: Piece[] };
 
 export function toDoc({ text, pieces = [] }: Content): Node {
   const [title = "", ...body] = text.split("\n");
-  // A card that opens with a link shows its source above the title.
-  const lead = pieces[0]?.kind === "link" ? pieces[0] : undefined;
+  // A card that opens with a link or a picture shows it above the title.
+  const lead = ["link", "frame", "sketch"].includes(pieces[0]?.kind ?? "") ? pieces[0] : undefined;
   return nodes.doc!.create(null, [
     ...(lead ? pieceNodes(lead) : []),
     nodes.title!.create(null, inline(parseInline(title))),
@@ -217,7 +234,8 @@ export function fromDoc(doc: Node): Required<Content> {
       else body.push(text);
       return;
     }
-    if (type !== nodes.source || title || body.length || started) started = true;
+    const lead = type === nodes.source || type === nodes.frame || type === nodes.sketch;
+    if (!lead || title || body.length || started) started = true;
     if (type === nodes.check) add("checklist", writeLine(asLine(node)), follows);
     else if (type === nodes.fact) {
       const key = node.child(0).textContent.replaceAll(":", " ").trim();
@@ -233,6 +251,10 @@ export function fromDoc(doc: Node): Required<Content> {
       add("quote", rows.map(writeInline).join("\n"), false);
     } else if (type === nodes.tags) add("tags", tagList(node.textContent).join(", "), false);
     else if (type === nodes.colours) add("colours", (node.attrs.list as string[]).join(" "), false);
+    else if (type === nodes.control) {
+      if (node.textContent.trim()) add("controls", node.textContent.trim(), follows);
+    } else if (type === nodes.frame) add("frame", node.textContent.trim(), false);
+    else if (type === nodes.sketch) add("sketch", node.attrs.paths as string, false);
     else if (type === nodes.source) add("link", node.textContent.trim(), false);
     else add("code", node.textContent, false);
   });
@@ -255,5 +277,14 @@ export function toggleCheck(content: Content, index: number): Required<Content> 
     const hit = node.type === nodes.check && ++seen === index;
     children.push(hit ? node.type.create({ done: !node.attrs.done }, node.content) : node);
   });
+  return fromDoc(doc.copy(Fragment.from(children)));
+}
+
+/** Rewrites the nth control in a card, counted from the top. */
+export function setControl(content: Content, index: number, text: string): Required<Content> {
+  let seen = -1;
+  const doc = toDoc(content);
+  const children: Node[] = [];
+  doc.forEach((node) => children.push(node.type === nodes.control && ++seen === index ? node.type.create(null, raw(text)) : node));
   return fromDoc(doc.copy(Fragment.from(children)));
 }

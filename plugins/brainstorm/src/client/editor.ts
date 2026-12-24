@@ -6,11 +6,13 @@ import { keymap } from "prosemirror-keymap";
 import { Fragment, Slice, type MarkType, type Node, type NodeType, type ResolvedPos } from "prosemirror-model";
 import { EditorState, Plugin, Selection, TextSelection, type Command, type Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet, EditorView, type NodeView } from "prosemirror-view";
+import { SKETCH, stroke } from "../shared/controls";
 import { safeHref } from "../shared/markdown";
 import { fromDoc, schema, toDoc, type Content } from "./doc";
+import { drawSketch } from "./view";
 
 const { nodes, marks } = schema;
-const listTypes = [nodes.bullet!, nodes.number!, nodes.check!];
+const listTypes = [nodes.bullet!, nodes.number!, nodes.check!, nodes.control!];
 
 export const addable = {
   paragraph: "Text",
@@ -22,11 +24,28 @@ export const addable = {
   colours: "Colours",
   code: "Code",
   source: "Link",
+  sketch: "Sketch",
+  frame: "Preview",
+  picker: "Picker",
+  slider: "Slider",
+  field: "Field",
+  switch: "Switch",
 } as const;
 export type Addable = keyof typeof addable;
 
 const makeFact = () => nodes.fact!.create(null, [nodes.key!.create(), nodes.value!.create()]);
-const makeNode = (type: NodeType) => (type === nodes.fact ? makeFact() : type.create());
+const starters: Partial<Record<Addable, string>> = {
+  frame: "Hold | Swipe",
+  picker: "State: One | [Two] | Three",
+  slider: "Amount: 60 / 100 %",
+  field: "Label: Your words",
+  switch: "Setting: on",
+};
+const makeNode = (type: Addable): Node => {
+  if (type === "fact") return makeFact();
+  const text = starters[type];
+  return text ? (nodes[type] ?? nodes.control!).create(null, schema.text(text)) : nodes[type]!.create();
+};
 
 /** The position just before the top-level block holding `$pos`. */
 const blockStart = ($pos: ResolvedPos) => $pos.before(1);
@@ -35,7 +54,7 @@ function insertAfter(tr: Transaction, $pos: ResolvedPos, node: Node): Transactio
   // Nothing may come between a lead link and the title.
   let at = $pos.depth ? $pos.after(1) : $pos.pos;
   const above = $pos.depth ? $pos.node(1) : undefined;
-  if (above?.type === nodes.source && tr.doc.nodeAt(at)?.type === nodes.title) at += tr.doc.nodeAt(at)!.nodeSize;
+  if (above && !$pos.index(0) && above.type !== nodes.title && tr.doc.nodeAt(at)?.type === nodes.title) at += tr.doc.nodeAt(at)!.nodeSize;
   tr.insert(at, node);
   return tr.setSelection(Selection.near(tr.doc.resolve(at + 1))).scrollIntoView();
 }
@@ -67,7 +86,7 @@ const enter: Command = (state, dispatch) => {
     } else dispatch?.(insertAfter(tr, $from, makeFact()));
     return true;
   }
-  if (type === nodes.tags || type === nodes.source) {
+  if (type === nodes.tags || type === nodes.source || type === nodes.frame) {
     dispatch?.(insertAfter(tr, $from, nodes.paragraph!.create()));
     return true;
   }
@@ -104,7 +123,7 @@ const backspace: Command = (state, dispatch) => {
   }
   if (type !== nodes.paragraph) {
     // A lead link cannot become text above the title.
-    if (type === nodes.source && $from.index(0) === 0) {
+    if ((type === nodes.source || type === nodes.frame) && $from.index(0) === 0) {
       if (!$from.parent.content.size) dispatch?.(tr.delete($from.before(), $from.after()));
       return true;
     }
@@ -121,7 +140,7 @@ const backspace: Command = (state, dispatch) => {
   const index = $from.index(0);
   const above = index ? state.doc.child(index - 1) : undefined;
   if (!above) return true;
-  if (above.isTextblock && above.type !== nodes.tags && above.type !== nodes.source) {
+  if (above.isTextblock && above.type !== nodes.tags && above.type !== nodes.source && above.type !== nodes.frame) {
     const at = blockStart($from);
     const content = above.type === nodes.code
       ? Fragment.from($from.parent.textContent ? schema.text($from.parent.textContent) : null)
@@ -134,7 +153,7 @@ const backspace: Command = (state, dispatch) => {
   // Step onto the piece above, and leave no empty line behind.
   const at = blockStart($from);
   if (!$from.parent.content.size) tr.delete(at, at + $from.parent.nodeSize);
-  if (above.type === nodes.colours) {
+  if (above.isAtom) {
     if ($from.parent.content.size) return true;
     tr.delete(at - above.nodeSize, at).insert(at - above.nodeSize, nodes.paragraph!.create());
     dispatch?.(tr.setSelection(TextSelection.create(tr.doc, at - above.nodeSize + 1)));
@@ -154,9 +173,9 @@ const tab = (direction: 1 | -1): Command => (state, dispatch) => {
 
 /** Turns the current line into `type`, or back into text. */
 export const setLine = (type: Addable): Command => (state, dispatch) => {
-  const wanted = nodes[type]!;
+  const wanted = nodes[type];
   const { $from, $to } = state.selection;
-  if ($from.parent.type === nodes.title || !wanted.isTextblock) return false;
+  if ($from.parent.type === nodes.title || !wanted?.isTextblock) return false;
   const next = $from.parent.type === wanted ? nodes.paragraph! : wanted;
   dispatch?.(state.tr.setBlockType($from.pos, $to.pos, next));
   return true;
@@ -165,8 +184,15 @@ export const setLine = (type: Addable): Command => (state, dispatch) => {
 /** Adds a new piece under the current line, replacing the line when it is empty. */
 /** Adds a piece at the bottom of the card, where its button is, and puts the caret in it. */
 export const addPiece = (type: Addable): Command => (state, dispatch) => {
-  const node = makeNode(nodes[type]!);
+  const node = makeNode(type);
   const tr = state.tr;
+  // A picture goes above the title when that place is free.
+  if ((type === "sketch" || type === "frame") && tr.doc.firstChild?.type === nodes.title) {
+    tr.insert(0, node);
+    if (type === "frame") tr.setSelection(TextSelection.create(tr.doc, 1, node.nodeSize - 1));
+    dispatch?.(tr);
+    return true;
+  }
   const end = tr.doc.content.size;
   const last = tr.doc.lastChild;
   // An empty last line is taken over instead of left as a gap.
@@ -175,6 +201,8 @@ export const addPiece = (type: Addable): Command => (state, dispatch) => {
   tr.replaceWith(at, end, node.isAtom ? [node, nodes.paragraph!.create()] : node);
   const caret = node.isAtom ? at + node.nodeSize + 1 : at + 1;
   tr.setSelection(Selection.near(tr.doc.resolve(caret)));
+  // The example text is ready to type over.
+  if (starters[type]) tr.setSelection(TextSelection.create(tr.doc, at + 1, at + node.nodeSize - 1));
   dispatch?.(tr.scrollIntoView());
   return true;
 };
@@ -237,6 +265,8 @@ const hints: Partial<Record<string, string>> = {
   tags: "Tags, with commas",
   code: "Code",
   source: "https://",
+  control: "Name: One | [Two]",
+  frame: "One | Two",
 };
 const placeholders = new Plugin({
   props: {
@@ -307,6 +337,92 @@ class Swatches implements NodeView {
     if (node.type !== this.node.type) return false;
     this.node = node;
     this.draw();
+    return true;
+  }
+  stopEvent() {
+    return true;
+  }
+  ignoreMutation() {
+    return true;
+  }
+}
+
+/** A drawing pad. Each line drawn is one undo step. */
+class Sketch implements NodeView {
+  dom = document.createElement("div");
+  private live: SVGPathElement | undefined;
+  constructor(private node: Node, private view: EditorView, private at: () => number | undefined) {
+    this.dom.className = "bs-sketch";
+    this.dom.contentEditable = "false";
+    this.dom.addEventListener("pointerdown", this.begin);
+    this.draw();
+  }
+  private get paths() {
+    return this.node.attrs.paths as string;
+  }
+  private save(paths: string) {
+    const at = this.at();
+    if (at !== undefined) this.view.dispatch(this.view.state.tr.setNodeMarkup(at, null, { paths }));
+  }
+  private begin = (event: PointerEvent) => {
+    if (event.button || (event.target as Element).closest("button")) return;
+    event.preventDefault();
+    this.dom.setPointerCapture(event.pointerId);
+    const svg = this.dom.querySelector("svg")!;
+    const point = (e: PointerEvent) => {
+      const box = svg.getBoundingClientRect();
+      const inside = (value: number, max: number) => Math.max(2, Math.min(max - 2, value * max));
+      return {
+        x: inside((e.clientX - box.left) / box.width, SKETCH.width),
+        y: inside((e.clientY - box.top) / box.height, SKETCH.height),
+      };
+    };
+    const points = [point(event)];
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    svg.append(line);
+    this.live = line;
+    const move = (e: PointerEvent) => {
+      for (const each of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) points.push(point(each));
+      line.setAttribute("d", stroke(points));
+    };
+    const end = () => {
+      this.dom.removeEventListener("pointermove", move);
+      this.dom.removeEventListener("pointerup", end);
+      this.dom.removeEventListener("pointercancel", end);
+      this.live = undefined;
+      this.save([this.paths, stroke(points)].filter(Boolean).join("\n"));
+    };
+    this.dom.addEventListener("pointermove", move);
+    this.dom.addEventListener("pointerup", end);
+    this.dom.addEventListener("pointercancel", end);
+  };
+  private draw() {
+    const tools = document.createElement("div");
+    tools.className = "bs-sketch-tools";
+    if (this.paths) tools.append(this.button("Undo line", () => this.save(this.paths.split("\n").slice(0, -1).join("\n"))));
+    else {
+      const hint = document.createElement("span");
+      hint.textContent = "Draw here";
+      tools.append(hint);
+    }
+    tools.append(this.button("Remove", () => {
+      const at = this.at();
+      if (at !== undefined) this.view.dispatch(this.view.state.tr.delete(at, at + this.node.nodeSize));
+      this.view.focus();
+    }));
+    this.dom.replaceChildren(drawSketch(this.paths), tools);
+  }
+  private button(text: string, press: () => void) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.addEventListener("click", press);
+    return button;
+  }
+  update(node: Node) {
+    if (node.type !== this.node.type) return false;
+    this.node = node;
+    if (!this.live) this.draw();
     return true;
   }
   stopEvent() {
@@ -440,7 +556,7 @@ export function createEditor(
         ],
       }),
       attributes: { "aria-label": "Card", role: "textbox", "aria-multiline": "true" },
-      nodeViews: { colours: (node, view, at) => new Swatches(node, view, at) },
+      nodeViews: { colours: (node, view, at) => new Swatches(node, view, at), sketch: (node, view, at) => new Sketch(node, view, at) },
       handleDOMEvents: {
         mousedown: (view, event) => {
           if (event.target instanceof Element && event.target.closest(".bs-check")) {

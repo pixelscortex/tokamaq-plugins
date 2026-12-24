@@ -15,7 +15,7 @@ import { api } from "../server/_generated/api";
 import { pieceProblem } from "../shared/pieces";
 import type { Card, Point } from "../shared/types";
 import { CardView, type CardWidth, type Look, type Session } from "./card";
-import { toggleCheck } from "./doc";
+import { setControl, toggleCheck, type Content } from "./doc";
 import { Glyph } from "./glyph";
 import { scatter } from "../shared/notes";
 import { Canvas } from "./canvas";
@@ -50,7 +50,7 @@ function Board(props: { member: string }) {
   const [ahead, setAhead] = createSignal<Record<string, Partial<Card> & { version: number }>>({});
   const [link, setLink] = createSignal<Card>();
   const [connecting, setConnecting] = createSignal(false);
-  const [label, setLabel] = createSignal("leads to");
+  const [label, setLabel] = createSignal("");
   const [open, setOpen] = createSignal(false);
   const [sending, setSending] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -65,6 +65,7 @@ function Board(props: { member: string }) {
     return note && !saved.some((card) => card._id === note.saved) ? [...shown, note.card] : shown;
   });
   const current = createMemo(() => cards().find((c) => c._id === selected()));
+  const drawing = () => session()?.id === "draft" && Boolean(session()?.content.pieces?.length);
   const batch = () => board()?.batch;
   const key = () => board()?.threadId ?? "brainstorm:first";
   let camera!: { fit: () => void; zoom: (factor: number) => void; center: () => Point };
@@ -97,13 +98,14 @@ function Board(props: { member: string }) {
     queue = saved;
     return saved;
   }
-  function add(point: Point) {
+  function add(point: Point, sketch = false) {
     if (!finish()) return;
-    const { x, y } = scatter({ x: point.x - fresh.width / 2, y: point.y - 54 });
+    const style: Look = sketch ? { tone: "dark", width: 320 } : fresh;
+    const { x, y } = scatter({ x: point.x - style.width / 2, y: point.y - (sketch ? 150 : 54) });
     const id = "draft" as Card["_id"];
-    setLook(fresh);
-    setDraft({ card: { _id: id, x, y, text: "", version: 0, ...fresh } });
-    setSession({ id, content: { text: "" } });
+    setLook(style);
+    setDraft({ card: { _id: id, x, y, text: "", version: 0, ...style } });
+    setSession({ id, content: { text: "", pieces: sketch ? [{ kind: "sketch", text: "" }] : [] } });
     select(undefined);
   }
   function edit(card: Card, at?: Point) {
@@ -137,7 +139,7 @@ function Board(props: { member: string }) {
     const card = untrack(cards).find((c) => c._id === open.id);
     if (!card) return true;
     if (card.version === 0) {
-      fresh = style;
+      if (!content.pieces.some((piece) => piece.kind === "sketch")) fresh = style;
       if (!content.text && !content.pieces.length) {
         setDraft(undefined);
         return true;
@@ -178,8 +180,7 @@ function Board(props: { member: string }) {
       setSession({ id: card._id, content });
     });    return true;
   }
-  function toggle(card: Card, index: number) {
-    const content = toggleCheck(card, index);
+  function update(card: Card, content: Required<Content>) {
     void change(card._id, content, (version) =>
       client.mutation(api.board.edit, { id: card._id, version, ...content }),
     );
@@ -311,7 +312,8 @@ function Board(props: { member: string }) {
           if (window.confirm("Delete this card and its connections?"))
             void run(() => client.mutation(api.board.remove, { id: card()._id }));
         }}
-        toggle={(index) => toggle(card(), index)}
+        toggle={(index) => update(card(), toggleCheck(card(), index))}
+        control={(index, text) => update(card(), setControl(card(), index, text))}
       />
     );
   }
@@ -325,6 +327,7 @@ function Board(props: { member: string }) {
           edges={board()?.edges ?? []}
           select={pick}
           open={edit}
+          editing={session()?.id}
           move={(card, p) =>
             card.version === 0
               ? Promise.resolve(false)
@@ -361,6 +364,7 @@ function Board(props: { member: string }) {
             {link() ? "Now pick the card it points to" : "Pick the card to start from"}
             <input
               aria-label="Relationship"
+              placeholder="Why? (optional)"
               value={label()}
               onInput={(e) => setLabel(e.currentTarget.value)}
             />
@@ -384,7 +388,7 @@ function Board(props: { member: string }) {
           <ToolbarButton
             aria-label="New note"
             title="New note"
-            data-active={session()?.id === "draft" ? "true" : undefined}
+            data-active={session()?.id === "draft" && !drawing() ? "true" : undefined}
             onClick={() => add(camera.center())}
           >
             <Glyph name="note" />
@@ -395,6 +399,9 @@ function Board(props: { member: string }) {
             onClick={() => file.click()}
           >
             <Glyph name="image" />
+          </ToolbarButton>
+          <ToolbarButton aria-label="New sketch" title="New sketch" data-active={drawing() ? "true" : undefined} onClick={() => add(camera.center(), true)}>
+            <Glyph name="edit" />
           </ToolbarButton>
           <ToolbarButton
             aria-label="Connect cards"

@@ -13,6 +13,8 @@ type Local1 = {
 
   select: (card?: import("../../shared/types").Card) => void;
   open: (card: import("../../shared/types").Card, at: import("../../shared/types").Point) => void;
+  /** The card being written. The board slides just enough to show it and its tools. */
+  editing: string | undefined;
   move: (card: import("../../shared/types").Card, p: import("../../shared/types").Point) => Promise<boolean>;
   add: (p: import("../../shared/types").Point) => void;
   render: (card: import("solid-js").Accessor<import("../../shared/types").Card>) => import("@solidjs/web").JSX.Element;
@@ -26,7 +28,7 @@ type P4 = Extract<NonNullable<Local1>, object>;
 type P5 = Extract<NonNullable<P4 & { readonly $row: { readonly item: () => { d: string; label: Label; edge: import("../../shared/types").Edge; }; readonly index: () => number } }>, object>;
 type P6 = Extract<NonNullable<P4 & { readonly $row: { readonly item: () => import("../../shared/types").Card; readonly index: () => number } }>, object>;
 type P7 = Extract<NonNullable<{ name: keyof typeof import("../glyph").glyphs; label: string; on?: boolean; press: () => void; disabled?: boolean }>, object>;
-type P8 = Extract<NonNullable<{ content: import("../doc").Content; toggle: (index: number) => void }>, object>;
+type P8 = Extract<NonNullable<{ content: import("../doc").Content; toggle: (index: number) => void; control: (index: number, text: string) => void }>, object>;
 type P9 = Extract<NonNullable<{
   session: import("../card").Session;
   look: import("../card").Look;
@@ -35,7 +37,7 @@ type P9 = Extract<NonNullable<{
 }>, object>;
 type P10 = Extract<NonNullable<P9 & { readonly $row: { readonly item: "paper" | "yellow" | "pink" | "green" | "dark"; readonly index: () => number } }>, object>;
 type P11 = Extract<NonNullable<P9 & { readonly $row: { readonly item: 240 | 320 | 480; readonly index: () => number } }>, object>;
-type P12 = Extract<NonNullable<P9 & { readonly $row: { readonly item: "code" | "quote" | "tags" | "colours" | "check" | "paragraph" | "bullet" | "fact" | "source"; readonly index: () => number } }>, object>;
+type P12 = Extract<NonNullable<P9 & { readonly $row: { readonly item: "code" | "picker" | "slider" | "switch" | "field" | "quote" | "tags" | "colours" | "frame" | "sketch" | "check" | "paragraph" | "bullet" | "fact" | "source"; readonly index: () => number } }>, object>;
 type P13 = Extract<NonNullable<{
   card: import("solid-js").Accessor<import("../../shared/types").Card>;
   selected: boolean;
@@ -50,6 +52,7 @@ type P13 = Extract<NonNullable<{
   connect: () => void;
   remove: () => void;
   toggle: (index: number) => void;
+  control: (index: number, text: string) => void;
 }>, object>;
 type P14 = Extract<NonNullable<{ name: keyof typeof import("../glyph").glyphs; size?: 16 | 20 }>, object>;
 export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
@@ -65,8 +68,8 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "Button": [["Board" | "section" | "Resizable.Root" | "canvas" | "div", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div", P2], ["Board" | "section" | "Resizable.Root" | "conversation" | "aside" | "header", P2], ["CardView" | "board-card" | "card-actions", P13], ["CardView" | "board-card" | "card-actions", P13], ["CardView" | "board-card" | "card-actions", P13], ["CardView" | "board-card" | "card-actions", P13]];
   "input": [["Board" | "section" | "Resizable.Root" | "canvas" | "div", P2, {"aria":{"label":"Relationship"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div", P2, {"type":"file"}], ["Editing" | "div" | "form", P9, {"aria":{"label":"Link address"}}]];
   "Toolbar": [["Board" | "section" | "Resizable.Root" | "canvas" | "div", P2, {"aria":{"label":"Board tools"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div", P2, {"aria":{"label":"Board view"}}]];
-  "ToolbarButton": [["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"New note"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"Add file"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"Connect cards"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"Zoom out"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"Fit board"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"Zoom in"}}]];
-  "Glyph": [["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Tool" | "button", P7], ["Editing" | "div" | "form" | "button", P9], ["Editing" | "div" | "button", P9], ["Editing" | "div" | "button", P12], ["CardView" | "board-card" | "card-actions" | "Button", P13], ["CardView" | "board-card" | "card-actions" | "Button", P13], ["CardView" | "board-card" | "card-actions" | "Button", P13]];
+  "ToolbarButton": [["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"New note"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"Add file"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"New sketch"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"Connect cards"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"Zoom out"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"Fit board"}}], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar", P2, {"aria":{"label":"Zoom in"}}]];
+  "Glyph": [["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Board" | "section" | "Resizable.Root" | "canvas" | "div" | "Toolbar" | "ToolbarButton", P2], ["Tool" | "button", P7], ["Editing" | "div" | "form" | "button", P9], ["Editing" | "div" | "button", P9], ["Editing" | "div" | "button", P12], ["CardView" | "board-card" | "card-actions" | "Button", P13], ["CardView" | "board-card" | "card-actions" | "Button", P13], ["CardView" | "board-card" | "card-actions" | "Button", P13]];
   "span": [["Board" | "section" | "Resizable.Root" | "canvas" | "div", P2], ["Editing" | "div", P9], ["Editing" | "div", P9], ["Editing" | "div", P9]];
   "Resizable.Handle": [["Board" | "section" | "Resizable.Root", P2, {"aria":{"label":"Resize board chat"}}]];
   "conversation": P2;

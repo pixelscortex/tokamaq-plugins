@@ -39,6 +39,8 @@ type CanvasProps = {
 
   select: (card?: Card) => void;
   open: (card: Card, at: Point) => void;
+  /** The card being written. The board slides just enough to show it and its tools. */
+  editing: string | undefined;
   move: (card: Card, p: Point) => Promise<boolean>;
   add: (p: Point) => void;
   render: (card: Accessor<Card>) => JSX.Element;
@@ -248,6 +250,9 @@ const boardPrimitive = definePrimitive({
   }),
 });
 
+/** Half the width of the edit bar, with some air. */
+const EDIT_ROOM = 284;
+
 export function Canvas(props: CanvasProps): JSX.Element {
   let surfaceEl: HTMLDivElement | undefined;
   const cardEls = new Map<string, HTMLElement>();
@@ -312,7 +317,8 @@ export function Canvas(props: CanvasProps): JSX.Element {
       if (card.y + h > bottom) bottom = card.y + h;
     }
     handle.api.viewport.fit(
-      { left, top, right, bottom },
+      // Room for the tray and the Undo bar.
+      { left, top, right, bottom: bottom + 72 },
       { padding: 64, maxZoom: 1 },
       { reason: "imperative" },
     );
@@ -322,6 +328,25 @@ export function Canvas(props: CanvasProps): JSX.Element {
     handle.api.viewport.zoomBy(factor, undefined, { reason: "imperative" });
   };
 
+  createEffect(
+    () => props.editing,
+    (id) => {
+      if (!id) return;
+      // After the caret is placed, which reads the press's place on screen.
+      const frame = requestAnimationFrame(() => {
+        const card = cardEls.get(id);
+        const at = rects().get(id);
+        if (!card || !at) return;
+        const middle = at.x + at.w / 2;
+        handle.api.viewport.reveal(
+          { left: middle - EDIT_ROOM, right: middle + EDIT_ROOM, top: at.y - 60, bottom: at.y + at.h + 24 },
+          { padding: 8 },
+        );
+      });
+      return () => cancelAnimationFrame(frame);
+    },
+  );
+
   const center = (): Point => {
     const v = handle.api.viewport.visible();
     const origin = { x: (v.left + v.right) / 2, y: (v.top + v.bottom) / 2 };
@@ -330,7 +355,7 @@ export function Canvas(props: CanvasProps): JSX.Element {
       for (const dx of offsets) {
         const x = origin.x + dx * 352;
         const y = origin.y + dy * 210;
-        if (x - 160 < v.left || x + 160 > v.right || y - 122 < v.top || y + 96 > v.bottom) continue;
+        if (x - EDIT_ROOM < v.left || x + EDIT_ROOM > v.right || y - 122 < v.top || y + 96 > v.bottom) continue;
         if (props.cards.every(card => Math.abs(card.x + 160 - x) >= 344 ||
           card.y >= y + 100 || card.y + (cardEls.get(card._id)?.offsetHeight ?? CARD_DEFAULT_HEIGHT) <= y - 130)) {
           return { x, y };

@@ -2,7 +2,7 @@
 
 One persistent canvas per member in the connected workspace. Depends on Chat. Install AI, a configured provider and MCP for agent turns. The first Send creates the thread, so a board with no messages needs no thread or repository. Closing the pane leaves the conversation intact.
 
-Double-click the board to write a note, or a card to edit it. Typing `- `, `[] `, `> ` or `**bold**` formats as you go. Checks tick on the board.
+Double-click the board to write a note, or a card to edit it. Typing `- `, `[] `, `> ` or `**bold**` formats as you go. Checks tick on the board, and pickers, sliders, fields and switches work there too. The pencil starts a sketch.
 
 Use Connect on one card, type the relationship and select the other card. Click an arrow to remove it. Ask adds a snapshot to the visible draft. Cards an agent adds appear at once with one Undo, which leaves cards you have since touched. Agents cannot edit or delete cards. Disabling MCP tools leaves manual reference sharing available.
 

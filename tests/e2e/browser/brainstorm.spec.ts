@@ -185,3 +185,90 @@ test("Brainstorm cards are written, edited, ticked, moved and undone on the boar
     await context.close();
   }
 });
+
+test("Brainstorm cards hold working controls, previews and sketches", async ({ browser }) => {
+  const base = process.env.TOKAMAQ_PLUGIN_DIR!;
+  const plugins = await mkdtemp(join(dirname(base), "brainstorm-kit-"));
+  await cp(base, plugins, { recursive: true });
+  await cp(join(process.env.TOKAMAQ_E2E_EXTRA_PLUGINS!, "brainstorm"), join(plugins, "brainstorm"), { recursive: true });
+  const context = await browser.newContext({ ...screen, viewport: { width: 1600, height: 1000 } });
+  try {
+    const desktop = await asDesktop(context, { plugins });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    await page.goto("/p/brainstorm");
+    await expect(page.getByText("Where should we start?")).toBeVisible();
+    const client = await desktop.connect();
+    const { threadId } = await client.mutation(api.board.start, { text: "Show me the kit" });
+    const added = await client.mutation(api.tools.apply, {
+      threadId,
+      cards: [
+        { ref: "page", x: 0, y: 0, tone: "paper", text: "A messy board that you and the agent can both read.\nDrop anything in and link it. The agent gets the same picture you have in your head.\n\nArrows say why two things belong together." },
+        { ref: "sticky", x: 200, y: 250, tone: "yellow", width: 240, text: "My thinking is random. Don't make me tidy it first." },
+        { ref: "tldraw", x: 900, y: 0, tone: "dark", text: "Could we just use tldraw?\nGood canvas, wrong fit for us.", pieces: [{ kind: "link", text: "https://tldraw.dev" }, { kind: "facts", text: "Made for: React\nWe use: Solid\nLicence: Key needed in production" }, { kind: "tags", text: "Canvas, Ruled out" }] },
+        { ref: "button", x: 420, y: 400, tone: "dark", width: 480, text: "Keep button", pieces: [{ kind: "frame", text: "Hold to keep" }, { kind: "controls", text: "State: Rest | [Holding] | Kept\nHold time: 600 / 1200 ms\nLabel: Hold to keep\nSound: on" }] },
+        { ref: "compare", x: 1010, y: 420, tone: "dark", text: "Hold or swipe?\nHold is calmer. Swipe is safer when your thumb slips.", pieces: [{ kind: "frame", text: "Hold | Swipe" }, { kind: "controls", text: "Hold | [Swipe]" }] },
+        { ref: "today", x: 60, y: 600, tone: "pink", width: 240, text: "Try today", pieces: [{ kind: "checklist", text: "[x] Sketch the phone view\n[ ] Test both buttons" }, { kind: "controls", text: "Energy: 3 / 5\nQuiet: off" }] },
+      ],
+      links: [{ from: "page", to: "tldraw", label: "why not" }, { from: "button", to: "compare", label: "" }],
+    });
+    expect(added.error).toBeUndefined();
+    const pieces = async (start: string) =>
+      JSON.stringify((await client.query(api.board.get, {})).cards.find((c: { text: string }) => c.text.startsWith(start))?.pieces);
+    await page.getByRole("button", { name: "Fit board" }).click();
+    if (out) await shot(page, "brainstorm-kit");
+    // Control rows stay one line, even on a narrow card.
+    expect(await page.locator(".bs-control").evaluateAll((rows) => rows.every((row) => (row as HTMLElement).offsetHeight <= 36))).toBe(true);
+
+    const button = card(page, "Keep button");
+    await button.getByRole("button", { name: "Kept" }).click();
+    await expect(button.getByRole("button", { name: "Kept" })).toHaveAttribute("aria-pressed", "true");
+    await button.getByRole("switch", { name: "Sound" }).click();
+    await button.getByRole("slider", { name: "Hold time" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(button.getByRole("slider", { name: "Hold time" })).toBeFocused();
+    await button.getByRole("textbox", { name: "Label" }).fill("Press and hold");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => pieces("Keep button")).toContain("State: Rest | Holding | [Kept]\\nHold time: 620 / 1200 ms\\nLabel: Press and hold\\nSound: off");
+    await expect(editing(page)).toHaveCount(0);
+
+    // The pencil starts a card with a drawing pad.
+    await page.getByRole("button", { name: "New sketch" }).click();
+    const pad = page.locator("[data-editing] .bs-sketch");
+    // The whole edit bar is in view.
+    await expect.poll(async () => (await page.locator(".bs-format").boundingBox())!.x).toBeGreaterThan(48);
+    const box = (await pad.boundingBox())!;
+    const line = async (points: [number, number][]) => {
+      const at = ([x, y]: [number, number]) => [box.x + box.width * x, box.y + box.height * y] as const;
+      await page.mouse.move(...at(points[0]!));
+      await page.mouse.down();
+      for (const point of points.slice(1)) await page.mouse.move(...at(point), { steps: 5 });
+      await page.mouse.up();
+    };
+    await line([[0.1, 0.1], [0.35, 0.1], [0.35, 0.8], [0.1, 0.8], [0.1, 0.1]]);
+    await line([[0.45, 0.45], [0.6, 0.45]]);
+    await line([[0.2, 0.2], [0.8, 0.8]]);
+    await expect(pad.locator("path")).toHaveCount(3);
+    await pad.getByRole("button", { name: "Undo line" }).click();
+    await expect(pad.locator("path")).toHaveCount(2);
+    await page.locator("[data-editing] .bs-title").click();
+    await page.keyboard.type("On my phone");
+    if (out) await shot(page, "brainstorm-sketch");
+    await page.keyboard.press("Escape");
+    await expect(card(page, "On my phone").locator(".bs-sketch path")).toHaveCount(2);
+    await expect.poll(() => pieces("On my phone")).toContain('"kind":"sketch"');
+
+    // Added pieces start with an example to type over.
+    await card(page, "My thinking").locator(".bs-title").dblclick();
+    await page.getByRole("button", { name: "Add a piece" }).click();
+    await page.getByRole("menuitem", { name: "Picker" }).click();
+    await page.keyboard.type("Mood: Calm | [Loud]");
+    await page.keyboard.press("Escape");
+    await expect(card(page, "My thinking").getByRole("button", { name: "Loud" })).toHaveAttribute("aria-pressed", "true");
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

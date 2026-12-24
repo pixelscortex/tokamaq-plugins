@@ -8,7 +8,7 @@ import { Attachment } from "./attachment";
 import type { Content } from "./doc";
 import { addable, addPiece, createEditor, setLine, type Active, type Addable, type CardEditor } from "./editor";
 import { Glyph, type glyphs } from "./glyph";
-import { checkIndex, draw } from "./view";
+import { checkIndex, controlIndex, draw, pressable } from "./view";
 
 export type CardWidth = (typeof WIDTHS)[number];
 export type Look = { tone: string; width: CardWidth };
@@ -34,6 +34,12 @@ const pieceGlyphs: Record<Addable, keyof typeof glyphs> = {
   colours: "colours",
   code: "code",
   source: "link",
+  sketch: "edit",
+  frame: "frame",
+  picker: "picker",
+  slider: "slider",
+  field: "field",
+  switch: "switch",
 };
 const widthNames: Record<CardWidth, string> = { 240: "S", 320: "M", 480: "L" };
 
@@ -57,18 +63,22 @@ function Tool(props: { name: keyof typeof glyphs; label: string; on?: boolean; p
   );
 }
 
-function Drawn(props: { content: Content; toggle: (index: number) => void }): JSX.Element {
+function Drawn(props: { content: Content; toggle: (index: number) => void; control: (index: number, text: string) => void }): JSX.Element {
   const setup = (element: HTMLDivElement) => {
-    // A check or link is pressed, not dragged.
+    // Checks, links and controls are used, not dragged.
     element.addEventListener("pointerdown", (event) => {
-      if (event.target instanceof Element && event.target.closest(".bs-check, a")) event.stopPropagation();
+      if (event.target instanceof Element && event.target.closest(pressable)) event.stopPropagation();
     });
     element.addEventListener("click", (event) => {
       const index = checkIndex(element, event.target);
       if (index >= 0) props.toggle(index);
     });
+    element.addEventListener("bs-control", (event) => {
+      const index = controlIndex(element, event.target);
+      if (index >= 0) props.control(index, (event as CustomEvent<string>).detail);
+    });
     element.addEventListener("dblclick", (event) => {
-      if (event.target instanceof Element && event.target.closest(".bs-check, a")) event.stopPropagation();
+      if (event.target instanceof Element && event.target.closest(pressable)) event.stopPropagation();
     });
     element.addEventListener("keydown", (event) => {
       const index = checkIndex(element, event.target);
@@ -257,6 +267,7 @@ export function CardView(props: {
   connect: () => void;
   remove: () => void;
   toggle: (index: number) => void;
+  control: (index: number, text: string) => void;
 }): JSX.Element {
   const card = () => props.card();
   const tone = () => (props.session ? props.look.tone : card().tone);
@@ -298,7 +309,7 @@ export function CardView(props: {
         <Show when={card().url}>
           <Attachment card={card()} />
         </Show>
-        <Show when={props.session} keyed fallback={<Drawn content={card()} toggle={(index) => props.toggle(index)} />}>
+        <Show when={props.session} keyed fallback={<Drawn content={card()} toggle={(index) => props.toggle(index)} control={(index, text) => props.control(index, text)} />}>
           {(session) => (
             <Editing session={session} look={props.look} setLook={(look) => props.setLook(look)} done={() => props.done()} />
           )}
