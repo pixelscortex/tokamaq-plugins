@@ -1,6 +1,5 @@
 import {
   For,
-  Show,
   createEffect,
   createMemo,
   createSignal,
@@ -19,6 +18,8 @@ import {
   type Viewport,
 } from "@ui-sdk/core";
 import { usePrimitive } from "@ui-sdk/solid/primitive";
+import { arrow } from "../shared/arrows";
+import type { Rect } from "../shared/placement";
 import type { Card, Edge, Point } from "../shared/types";
 
 const CARD_WIDTH = 320;
@@ -37,6 +38,7 @@ type CanvasProps = {
   edges: Edge[];
 
   select: (card?: Card) => void;
+  open: (card: Card, at: Point) => void;
   move: (card: Card, p: Point) => Promise<boolean>;
   add: (p: Point) => void;
   render: (card: Accessor<Card>) => JSX.Element;
@@ -50,6 +52,7 @@ type BoardOptions = {
   onFit: () => void;
   onAdd: (point: Point) => void;
   onClearSelection: () => void;
+  onDrag: (draft: MoveDraft | null) => void;
 };
 
 type BoardState = {
@@ -73,6 +76,13 @@ const boardPrimitive = definePrimitive({
   live: ["viewport", "moving"],
   api(context) {
     const opts = () => context.options() as unknown as BoardOptions;
+    let dragged: MoveDraft | null = null;
+    context.store.subscribe(() => {
+      const { moving } = context.store.get();
+      if (moving === dragged) return;
+      dragged = moving;
+      opts().onDrag(moving);
+    });
     const viewport = createViewport(context, {
       key: "viewport",
       surface: () => opts().getSurface(),
@@ -228,53 +238,6 @@ const boardPrimitive = definePrimitive({
   }),
 });
 
-function edgeGeometry(
-  label: string,
-  from: { x: number; y: number; w: number; h: number },
-  to: { x: number; y: number; w: number; h: number },
-) {
-  const sx = from.x + from.w / 2;
-  const sy = from.y + from.h / 2;
-  const tx = to.x + to.w / 2;
-  const ty = to.y + to.h / 2;
-  const dx = tx - sx;
-  const dy = ty - sy;
-  const len = Math.hypot(dx, dy) || 1;
-
-  // Clip target point to target card border
-  const hw = to.w / 2 + 12;
-  const hh = to.h / 2 + 12;
-  const scaleX = dx !== 0 ? hw / Math.abs(dx) : Infinity;
-  const scaleY = dy !== 0 ? hh / Math.abs(dy) : Infinity;
-  const t = Math.min(scaleX, scaleY, 1);
-  const ex = tx - dx * t;
-  const ey = ty - dy * t;
-
-  // Clip source point to source card border
-  const shw = from.w / 2 + 12;
-  const shh = from.h / 2 + 12;
-  const sScaleX = dx !== 0 ? shw / Math.abs(dx) : Infinity;
-  const sScaleY = dy !== 0 ? shh / Math.abs(dy) : Infinity;
-  const st = Math.min(sScaleX, sScaleY, 1);
-  const bx = sx + dx * st;
-  const by = sy + dy * st;
-
-  const mx = (bx + ex) / 2;
-  const my = (by + ey) / 2;
-  const nx = -dy / len;
-  const ny = dx / len;
-  const bend = Math.min(32, len * 0.12);
-  const cx = mx + nx * bend;
-  const cy = my + ny * bend;
-
-  const offset=16+Math.abs(nx)*Math.min(120,label.length*3.5);
-  return {
-    d: `M ${bx} ${by} Q ${cx} ${cy} ${ex} ${ey}`,
-    labelX: (bx + 2 * cx + ex) / 4 + nx*offset,
-    labelY: (by + 2 * cy + ey) / 4 + ny*offset,
-  };
-}
-
 export function Canvas(props: CanvasProps): JSX.Element {
   let surfaceEl: HTMLDivElement | undefined;
   const cardEls = new Map<string, HTMLElement>();
@@ -288,6 +251,35 @@ export function Canvas(props: CanvasProps): JSX.Element {
       map.set(String(card._id), card);
     }
     return map;
+  });
+
+  // Arrows follow a card while it is dragged.
+  const [drag, setDrag] = createSignal<MoveDraft | null>(null);
+  const rects = createMemo(() => {
+    measurement();
+    const moving = drag();
+    const map = new Map<string, Rect>();
+    for (const card of props.cards) {
+      const id = String(card._id);
+      const el = cardEls.get(id);
+      const by = moving?.keys.includes(id) ? moving : undefined;
+      map.set(id, {
+        x: card.x + (by?.dx ?? 0),
+        y: card.y + (by?.dy ?? 0),
+        w: el?.offsetWidth || card.width || CARD_WIDTH,
+        h: el?.offsetHeight || CARD_DEFAULT_HEIGHT,
+      });
+    }
+    return map;
+  });
+  const arrows = createMemo(() => {
+    const all = rects();
+    const cards = [...all.values()];
+    return props.edges.flatMap((edge) => {
+      const from = all.get(String(edge.from));
+      const to = all.get(String(edge.to));
+      return from && to ? [{ edge, ...arrow(edge.label, from, to, cards) }] : [];
+    });
   });
 
   const fit = () => {
@@ -356,6 +348,7 @@ export function Canvas(props: CanvasProps): JSX.Element {
         onFit: fit,
         onAdd: (point: Point) => props.add(point),
         onClearSelection: () => props.select(undefined),
+        onDrag: setDrag,
       }) as unknown as Parameters<typeof boardPrimitive>[0],
   );
 
@@ -417,73 +410,30 @@ export function Canvas(props: CanvasProps): JSX.Element {
               />
             </marker>
           </defs>
-          <For each={props.edges}>
-            {(edge) => {
-              const geom = createMemo(() => {
-                measurement();
-                const from = cardMap().get(String(edge.from));
-                const to = cardMap().get(String(edge.to));
-                if (!from || !to) return null;
-                const fromEl = cardEls.get(String(from._id));
-                const toEl = cardEls.get(String(to._id));
-                return edgeGeometry(
-                  edge.label,
-                  {
-                    x: from.x,
-                    y: from.y,
-                    w: fromEl?.offsetWidth || CARD_WIDTH,
-                    h: fromEl?.offsetHeight || CARD_DEFAULT_HEIGHT,
-                  },
-                  {
-                    x: to.x,
-                    y: to.y,
-                    w: toEl?.offsetWidth || CARD_WIDTH,
-                    h: toEl?.offsetHeight || CARD_DEFAULT_HEIGHT,
-                  },
-                );
-              });
-              return (
-                <Show when={geom()}>
-                  {(g) => (
-                    <g>
-                      <path
-                        d={g().d}
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="1.5"
-                        stroke-linecap="round"
-                        stroke-dasharray={cardMap().get(edge.from)?.pending||cardMap().get(edge.to)?.pending?"5 5":undefined}
-                        marker-end="url(#brainstorm-arrow)"
-                      />
-                      <path
-                        d={g().d}
-                        fill="none"
-                        stroke="transparent"
-                        stroke-width="14"
-                        style={{ "pointer-events": "stroke", cursor: "pointer" }}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          props.unlink(edge);
-                        }}
-                      />
-                      <Show when={edge.label}>
-                        <text
-                          x={g().labelX}
-                          y={g().labelY + 4}
-                          text-anchor="middle"
-                          fill="currentColor"
-                          font-size="13"
-                          font-weight="500"
-                          style={{ "pointer-events": "none", "user-select": "none" }}
-                        >
-                          {edge.label}
-                        </text>
-                      </Show>
-                    </g>
-                  )}
-                </Show>
-              );
-            }}
+          <For each={arrows()} keyed={(item) => item.edge._id}>
+            {(item) => (
+              <g>
+                <path
+                  d={item().d}
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  marker-end="url(#brainstorm-arrow)"
+                />
+                <path
+                  d={item().d}
+                  fill="none"
+                  stroke="transparent"
+                  stroke-width="14"
+                  style={{ "pointer-events": "stroke", cursor: "pointer" }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    props.unlink(item().edge);
+                  }}
+                />
+              </g>
+            )}
           </For>
         </svg>
 
@@ -503,9 +453,23 @@ export function Canvas(props: CanvasProps): JSX.Element {
               onPointerDown: () => {
                 props.select(card());
               },
+              onDblClick: (event: MouseEvent) => {
+                props.open(card(), { x: event.clientX, y: event.clientY });
+              },
             });
             return <div {...cardSlot}>{props.render(card)}</div>;
           }}
+        </For>
+        <For each={arrows().filter((item) => item.edge.label)} keyed={(item) => item.edge._id}>
+          {(item) => (
+            <div
+              class="bs-label"
+              data-over={item().label.over ? "" : undefined}
+              style={{ left: `${item().label.x}px`, top: `${item().label.y}px` }}
+            >
+              {item().edge.label}
+            </div>
+          )}
         </For>
       </div>
     </div>

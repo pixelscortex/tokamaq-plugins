@@ -17,7 +17,9 @@ export const open = runner.action({
     "Copy a board image to this thread's folder for inspection with your image viewer, or read a short inert HTML source excerpt. Requires a card ID from outline.",
   args: { threadId: v.id("threads"), id: v.id("cards") },
   async handler(ctx, { threadId, id }) {
-    const { file } = await ctx.runQuery(internal.tools.asset, { threadId, id });
+    const found = await ctx.runQuery(internal.tools.asset, { threadId, id });
+    if ("error" in found) return found;
+    const { file } = found;
     if (!file) return { error: "This card has no file" };
     const meta = await ctx.storage.get(file);
     if (!meta) throw Error("Missing file");
@@ -44,7 +46,7 @@ export const open = runner.action({
 
 export const proposeImage = runner.action({
   description:
-    "Suggest an image card. Save a PNG, JPEG or WebP in the current board thread folder first. Provide its plain filename only, with no directories. The user chooses Keep or Dismiss.",
+    "Add an image card. Save a PNG, JPEG or WebP in the current board thread folder first. Provide its plain filename only, with no directories. It appears at once; the member can undo it.",
   args: {
     threadId: v.id("threads"),
     filename: v.string(),
@@ -57,16 +59,19 @@ export const proposeImage = runner.action({
       !text.trim() ||
       text.length > 2000
     )
-      throw Error("Invalid image name or title");
-    const { boardId } = await ctx.runQuery(internal.tools.asset, {
+      return { error: "Give a plain .png, .jpg or .webp filename and a title of up to 2000 characters" };
+    const target = await ctx.runQuery(internal.tools.asset, {
       threadId,
       upload: true,
       ...(near ? { id: near } : {}),
     });
+    if ("error" in target) return target;
+    const { boardId } = target;
     const source = join(await workspace(ctx, threadId), filename);
-    const stat = await lstat(source);
+    const stat = await lstat(source).catch(() => undefined);
+    if (!stat) return { error: `No file named "${filename}" in this thread's folder` };
     if (!stat.isFile() || stat.size > 20_000_000 || !stat.size)
-      throw Error("Use a regular image file up to 20 MB");
+      return { error: "Use a regular image file up to 20 MB" };
     const file = await ctx.storage.uploadFile(source, "cards.file", {
       name: filename,
       path: boardId.split(":").pop() + "/" + randomUUID(),

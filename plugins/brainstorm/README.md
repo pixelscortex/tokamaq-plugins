@@ -2,14 +2,16 @@
 
 One persistent canvas per member in the connected workspace. Depends on Chat. Install AI, a configured provider and MCP for agent turns. The first Send creates the thread, so a board with no messages needs no thread or repository. Closing the pane leaves the conversation intact.
 
-Use Connect on one card, type the relationship and select the other card. Click an arrow to remove it. Ask adds a snapshot to the visible draft. Keep and Dismiss belong to the member. Disabling MCP tools leaves manual reference sharing available.
+Double-click the board to write a note, or a card to edit it. Typing `- `, `[] `, `> ` or `**bold**` formats as you go. Checks tick on the board.
+
+Use Connect on one card, type the relationship and select the other card. Click an arrow to remove it. Ask adds a snapshot to the visible draft. Cards an agent adds appear at once with one Undo, which leaves cards you have since touched. Agents cannot edit or delete cards. Disabling MCP tools leaves manual reference sharing available.
 
 ## Board thread tools
 
 - `brainstorm/tools:outline` pages through card summaries. Use `brainstorm/tools:read` for one card, its pieces and neighbours.
-- `brainstorm/tools:propose` suggests a note. `brainstorm/tools:apply` proposes a batch of linked cards atomically. Each new link must touch a new card. Widths are 240, 320 and 480 pixels.
+- `brainstorm/tools:propose` adds a note. `brainstorm/tools:apply` adds cards, links or both in one step. A link may join two existing cards. A refused request returns `error` and changes nothing. Widths are 240, 320 and 480 pixels.
 - `brainstorm/assets:open` copies an image into the local thread folder for an agent with an image viewer or returns an HTML source excerpt. The image path is local to that runner. MCP returns text.
-- `brainstorm/assets:proposeImage` takes a plain PNG, JPEG or WebP filename in that folder and suggests an image card. The board stores its own copy.
+- `brainstorm/assets:proposeImage` takes a plain PNG, JPEG or WebP filename in that folder and adds an image card. The board stores its own copy.
 
 ## Persistence
 
@@ -19,4 +21,4 @@ Storage links grant read access. Never publish them through outline or put them 
 
 ## Testing
 
-Run the repository's brainstorm suite with Bun. It uses a disposable Runner and the AI test bridge, opens a real turn, checks the MCP catalog and thread scope and exercises storage, stale edits and proposal acceptance. It does not call a paid model. Use the updated Chat and MCP builds alongside Brainstorm. The window uses Chat's stageImage helper and MCP excludes the member-only board module.
+Run the repository's brainstorm suite with Bun. It uses a disposable Runner and the AI test bridge, opens a real turn, checks the MCP catalog and thread scope and exercises storage, stale edits and Undo. It does not call a paid model. `brainstorm.spec.ts` in the browser suite covers writing, editing, ticking, dragging, pasting and Undo. Use the updated Chat and MCP builds alongside Brainstorm. The window uses Chat's stageImage helper and MCP excludes the member-only board module.

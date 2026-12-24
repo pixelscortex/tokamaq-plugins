@@ -1,6 +1,6 @@
 import { v, type Id } from "@tokamaq/sdk";
 import { api as chat } from "plugin:chat/server";
-import type { Card, Edge } from "../shared/types";
+import type { Batch, Card, Edge } from "../shared/types";
 import {
   MAX_CARDS,
   MAX_EDGES,
@@ -12,6 +12,7 @@ import {
   requireOwnedCard,
   validateCoord,
   validateLabel,
+  validatePieces,
   validateText,
   validateTone,
   validateUploadName,
@@ -24,11 +25,12 @@ export const get = query({
     cards: Card[];
     edges: Edge[];
     threadId: Id<"threads"> | null;
+    batch: Batch | null;
   }> {
     const ownerId = requireDirectMember(ctx);
     const board = await findBoard(ctx.db, ownerId);
     if (!board) {
-      return { cards: [], edges: [], threadId: null };
+      return { cards: [], edges: [], threadId: null, batch: null };
     }
 
     let threadId: Id<"threads"> | null = null;
@@ -64,7 +66,6 @@ export const get = query({
             ...(card.width ? { width: card.width } : {}),
             ...(card.pieces ? { pieces: card.pieces } : {}),
             version: card.version,
-            pending: card.pending,
           };
         }
         const [url, meta] = await Promise.all([
@@ -80,7 +81,6 @@ export const get = query({
           ...(card.width ? { width: card.width } : {}),
           ...(card.pieces ? { pieces: card.pieces } : {}),
           version: card.version,
-          pending: card.pending,
           url,
           ...(meta?.type ? { mime: meta.type } : {}),
           ...(meta?.name ? { name: meta.name } : {}),
@@ -95,7 +95,20 @@ export const get = query({
       label: edge.label,
     }));
 
-    return { cards, edges, threadId };
+    // The newest agent addition that is still untouched and not dismissed.
+    const open = [...rawCards.filter((card) => card.version === 1), ...rawEdges]
+      .map((row) => row.batch ?? 0)
+      .filter((batch) => batch > (board.batchSeen ?? 0));
+    const id = Math.max(0, ...open);
+    const batch = id
+      ? {
+          id,
+          cards: rawCards.filter((card) => card.batch === id && card.version === 1).length,
+          links: rawEdges.filter((edge) => edge.batch === id).length,
+        }
+      : null;
+
+    return { cards, edges, threadId, batch };
   },
 });
 
@@ -120,13 +133,17 @@ export const add = mutation({
     tone: v.string(),
     width: v.optional(v.union(v.literal(240), v.literal(320), v.literal(480))),
     file: v.optional(v.string()),
+    pieces: v.optional(v.array(v.object({ kind: v.string(), text: v.string() }))),
   },
   async handler(ctx, args): Promise<Id<"cards">> {
     const ownerId = requireDirectMember(ctx);
     const x = validateCoord(args.x, "x");
     const y = validateCoord(args.y, "y");
     const tone = validateTone(args.tone);
-    const text = validateText(args.text, { allowEmpty: args.file !== undefined });
+    const pieces = validatePieces(args.pieces ?? []);
+    const text = validateText(args.text, {
+      allowEmpty: args.file !== undefined || pieces.length > 0,
+    });
 
     const board = await getOrCreateBoard(ctx.db, ownerId);
     const existingCards = await ctx.db
@@ -154,6 +171,7 @@ export const add = mutation({
       text,
       tone,
       ...(args.width ? { width: args.width } : {}),
+      ...(pieces.length ? { pieces } : {}),
       version: 1,
       pending: false,
       ...(args.file !== undefined ? { file: args.file } : {}),
@@ -169,9 +187,12 @@ export const edit = mutation({
   args: {
     id: v.id("cards"),
     version: v.number(),
-    text: v.string(),
+    text: v.optional(v.string()),
+    pieces: v.optional(v.array(v.object({ kind: v.string(), text: v.string() }))),
+    tone: v.optional(v.string()),
+    width: v.optional(v.union(v.literal(240), v.literal(320), v.literal(480))),
   },
-  async handler(ctx, { id, version, text }) {
+  async handler(ctx, { id, version, text, pieces, tone, width }) {
     const ownerId = requireDirectMember(ctx);
     const expectedVersion = validateVersion(version);
     const board = await findBoard(ctx.db, ownerId);
@@ -182,10 +203,16 @@ export const edit = mutation({
       throw new Error("Card has been modified");
     }
 
-    const cleaned = validateText(text, { allowEmpty: card.file !== undefined });
+    const nextPieces = pieces === undefined ? card.pieces : validatePieces(pieces);
+    const cleaned = validateText(text ?? card.text, {
+      allowEmpty: card.file !== undefined || Boolean(nextPieces?.length),
+    });
     const now = Date.now();
     await ctx.db.patch(id, {
       text: cleaned,
+      ...(pieces !== undefined ? { pieces: nextPieces } : {}),
+      ...(tone !== undefined ? { tone: validateTone(tone) } : {}),
+      ...(width !== undefined ? { width } : {}),
       version: card.version + 1,
       updatedAt: now,
     });
@@ -253,23 +280,54 @@ export const remove = mutation({
   },
 });
 
-export const keep = mutation({
-  args: { id: v.id("cards") },
-  async handler(ctx, { id }) {
-    const ownerId = requireDirectMember(ctx);
-    const board = await findBoard(ctx.db, ownerId);
+/** Takes back one agent addition. A card the member has moved or edited stays. */
+export const undoBatch = mutation({
+  args: { batch: v.number() },
+  async handler(ctx, { batch }): Promise<{ cards: number; links: number }> {
+    const board = await findBoard(ctx.db, requireDirectMember(ctx));
     if (!board) throw new Error("Board not found");
+    const [cards, edges] = await Promise.all([
+      ctx.db
+        .query("cards")
+        .withIndex("by_boardId", (q) => q.eq("boardId", board._id))
+        .collect(),
+      ctx.db
+        .query("edges")
+        .withIndex("by_boardId", (q) => q.eq("boardId", board._id))
+        .collect(),
+    ]);
+    const gone = cards.filter((card) => card.batch === batch && card.version === 1);
+    const ids = new Set(gone.map((card) => card._id));
+    // An arrow the member drew to a card that is going away goes with it, as in remove.
+    const links = edges.filter(
+      (edge) => edge.batch === batch || ids.has(edge.from) || ids.has(edge.to),
+    );
+    for (const edge of links) await ctx.db.delete(edge._id);
+    for (const card of gone) {
+      if (card.file) {
+        const record = await ctx.storage.get(card.file);
+        if (record?.path?.startsWith(board._id.split(":").pop() + "/"))
+          await ctx.storage.delete(card.file);
+      }
+      await ctx.db.delete(card._id);
+    }
+    // The next addition starts a fresh batch.
+    await ctx.db.patch(board._id, { batchAt: 0, updatedAt: Date.now() });
+    return { cards: gone.length, links: links.length };
+  },
+});
 
-    const card = await requireOwnedCard(ctx.db, board._id, id);
-    if (!card.pending) return;
-
-    const now = Date.now();
-    await ctx.db.patch(id, {
-      pending: false,
-      version: card.version + 1,
-      updatedAt: now,
+/** Hides Undo for this addition and everything before it. */
+export const dismissBatch = mutation({
+  args: { batch: v.number() },
+  async handler(ctx, { batch }) {
+    const board = await findBoard(ctx.db, requireDirectMember(ctx));
+    if (!board) throw new Error("Board not found");
+    await ctx.db.patch(board._id, {
+      batchSeen: Math.max(batch, board.batchSeen ?? 0),
+      batchAt: 0,
+      updatedAt: Date.now(),
     });
-    await ctx.db.patch(board._id, { updatedAt: now });
   },
 });
 
@@ -299,7 +357,7 @@ export const link = mutation({
     const existing = edges.find((edge) => edge.from === from && edge.to === to);
     if (existing) {
       if (existing.label !== cleanLabel) {
-        await ctx.db.patch(existing._id, { label: cleanLabel });
+        await ctx.db.patch(existing._id, { label: cleanLabel, batch: 0 });
       }
       return existing._id;
     }

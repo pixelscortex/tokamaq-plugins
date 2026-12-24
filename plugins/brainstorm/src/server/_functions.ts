@@ -9,16 +9,20 @@ import {
   type ModelForPlacement,
 } from "@tokamaq/sdk";
 import schema from "./schema";
+import { pieceProblem } from "../shared/pieces";
+import type { Piece } from "../shared/types";
 
 export const { query, mutation, internalQuery, internalMutation } = createServer(schema);
 export type Model = ModelForPlacement<typeof schema, "server">;
 
 export const MAX_CARDS = 500;
-export const MAX_PENDING_CARDS = 50;
 export const MAX_EDGES = 1000;
 export const MAX_TEXT_LENGTH = 4000;
 export const MAX_LABEL_LENGTH = 120;
 export const MAX_COORD = 100_000;
+
+/** A request that cannot be done as asked. Its message is safe to show an agent. */
+export class Refused extends Error {}
 
 /**
  * Member-only APIs must be called directly by an authenticated member, never
@@ -62,14 +66,14 @@ export async function getOrCreateBoard(
 
 export function validateCoord(value: number, name: string): number {
   if (!Number.isFinite(value) || Math.abs(value) > MAX_COORD) {
-    throw new Error(`Invalid ${name} coordinate`);
+    throw new Refused(`Invalid ${name} coordinate`);
   }
   return value;
 }
 
 export function validateVersion(version: number): number {
   if (!Number.isSafeInteger(version) || version < 1) {
-    throw new Error("Invalid version");
+    throw new Refused("Invalid version");
   }
   return version;
 }
@@ -80,18 +84,28 @@ export function validateText(
 ): string {
   const cleaned = text.replace(/\r\n/g, "\n").trim();
   if (!allowEmpty && !cleaned) {
-    throw new Error("Text must not be empty");
+    throw new Refused("Text must not be empty");
   }
   if (cleaned.length > maxLength) {
-    throw new Error(`Text must be at most ${maxLength} characters`);
+    throw new Refused(`Text must be at most ${maxLength} characters`);
   }
   return cleaned;
+}
+
+export function validatePieces(pieces: Piece[]): Piece[] {
+  const clean = pieces.map(({ kind, text }) => ({
+    kind: kind.trim().toLowerCase(),
+    text: text.replace(/\r\n/g, "\n").replace(/^\n+|\s+$/g, ""),
+  }));
+  const problem = pieceProblem(clean);
+  if (problem) throw new Refused(problem);
+  return clean;
 }
 
 export function validateTone(tone: string): string {
   const cleaned = tone.trim();
   if (!/^[a-z0-9_-]{1,32}$/i.test(cleaned)) {
-    throw new Error("Invalid card tone");
+    throw new Refused("Invalid card tone");
   }
   return cleaned;
 }
@@ -99,7 +113,7 @@ export function validateTone(tone: string): string {
 export function validateLabel(label: string): string {
   const cleaned = label.replace(/[\r\n]+/g, " ").trim();
   if (cleaned.length > MAX_LABEL_LENGTH) {
-    throw new Error(`Label must be at most ${MAX_LABEL_LENGTH} characters`);
+    throw new Refused(`Label must be at most ${MAX_LABEL_LENGTH} characters`);
   }
   return cleaned;
 }
@@ -114,7 +128,7 @@ export function validateUploadName(name?: string): string | undefined {
     cleaned === "." ||
     cleaned === ".."
   ) {
-    throw new Error("Invalid file name");
+    throw new Refused("Invalid file name");
   }
   return cleaned;
 }
@@ -126,7 +140,7 @@ export async function requireOwnedCard(
 ): Promise<Doc<Model, "cards">> {
   const card = await db.get(cardId);
   if (!card || card.boardId !== boardId) {
-    throw new Error("Card not found");
+    throw new Refused("Card not found");
   }
   return card;
 }

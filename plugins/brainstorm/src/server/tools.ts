@@ -1,18 +1,22 @@
-import { v, type QueryContext, type Doc, type Id } from "@tokamaq/sdk";
+import { v, type MutationContext, type QueryContext, type Doc, type Id } from "@tokamaq/sdk";
 import { api as chat } from "plugin:chat/server";
+import { DEFAULT_WIDTH, estimateHeight, placeNear, type Rect } from "../shared/placement";
+import { safeHref } from "../shared/markdown";
+import { TONES, WIDTHS } from "../shared/pieces";
+import type { Piece } from "../shared/types";
 import {
   internalQuery,
   internalMutation,
   MAX_CARDS,
   MAX_COORD,
   MAX_EDGES,
-  MAX_PENDING_CARDS,
+  Refused,
   findBoard,
   mutation,
   query,
-  requireOwnedCard,
   validateCoord,
   validateLabel,
+  validatePieces,
   validateText,
   type Model,
 } from "./_functions";
@@ -25,37 +29,41 @@ const PROPOSE_MAX_TEXT = 2000;
 
 const MAX_BATCH_CARDS = 20;
 const MAX_BATCH_LINKS = 40;
-const MAX_PIECES_PER_CARD = 12;
-const MAX_PIECE_TEXT = 1000;
-const MAX_TOTAL_PIECE_TEXT = 4000;
 const MAX_REF_LENGTH = 64;
-
-const ALLOWED_TONES = new Set(["dark", "paper", "yellow", "pink", "green"] as const);
-const ALLOWED_WIDTHS = new Set([240, 320, 480] as const);
-const ALLOWED_PIECE_KINDS = new Set([
-  "text",
-  "quote",
-  "tags",
-  "code",
-  "facts",
-  "checklist",
-  "link",
-  "colours",
-] as const);
+/** Additions this close together are one Undo. */
+const BATCH_PAUSE = 60_000;
 
 const DEFAULT_TONE = "paper";
-const DEFAULT_WIDTH = 320;
-const PLACEMENT_GAP_X = 48;
-const PLACEMENT_GAP_Y = 48;
 
-type CardPiece = { kind: string; text: string };
 type ExtendedCard = Doc<Model, "cards">;
-type Rect = { x: number; y: number; w: number; h: number };
 
 const pieceValidator = v.object({
   kind: v.string(),
   text: v.string(),
 });
+
+const written =
+  "Text takes light Markdown: **bold**, *italic*, `code`, [links](https://…), - lists and [ ] checks. Tone dark/paper/yellow/pink/green. Width 240/320/480. Piece kinds: text, quote, tags (comma separated), code, facts (one Key: value per line), checklist ([ ] or [x] lines), link (https URL), colours (#RRGGBB separated by spaces).";
+
+/** Tells an agent what to fix. Anything unexpected still fails the call. */
+async function answer<T>(job: () => Promise<T>): Promise<T | { error: string }> {
+  try {
+    return await job();
+  } catch (error) {
+    if (error instanceof Refused) return { error: error.message };
+    throw error;
+  }
+}
+
+async function boardCard(
+  ctx: Pick<QueryContext<Model>, "db">,
+  boardId: Id<"boards">,
+  id: Id<"cards">,
+): Promise<ExtendedCard> {
+  const card = await ctx.db.get(id);
+  if (!card || card.boardId !== boardId) throw new Refused(`No card "${id}" on this board`);
+  return card;
+}
 
 async function requireBoundBoard(
   ctx: Pick<QueryContext<Model>, "auth" | "call" | "db" | "runQuery">,
@@ -90,64 +98,29 @@ function truncateText(text: string, max: number): string {
 }
 
 function validateCardText(text: string, maxLength = PROPOSE_MAX_TEXT): string {
-  const cleaned = validateText(text, { maxLength });
-  const [title] = cleaned.split("\n");
-  if (!title || !title.trim()) {
-    throw new Error("Card text must begin with a non-empty title line");
-  }
-  return cleaned;
+  return validateText(text, { maxLength });
 }
 
 function validateCardTone(tone?: string): string {
   if (tone === undefined) return DEFAULT_TONE;
   const cleaned = tone.trim().toLowerCase();
-  if (!ALLOWED_TONES.has(cleaned as "dark" | "paper" | "yellow" | "pink" | "green")) {
-    throw new Error("Card tone must be one of: dark, paper, yellow, pink, green");
-  }
+  if (!TONES.some((known) => known === cleaned))
+    throw new Refused(`Card tone must be one of: ${TONES.join(", ")}`);
   return cleaned;
 }
 
 function validateCardWidth(width?: number): number | undefined {
-  if (width === undefined) return undefined;
-  if (!ALLOWED_WIDTHS.has(width as 240 | 320 | 480)) {
-    throw new Error("Card width must be one of: 240, 320, 480");
-  }
+  if (width !== undefined && !WIDTHS.some((known) => known === width))
+    throw new Refused(`Card width must be one of: ${WIDTHS.join(", ")}`);
   return width;
 }
 
-function validatePieces(pieces?: CardPiece[]): CardPiece[] | undefined {
-  if (pieces === undefined) return undefined;
-  if (pieces.length > MAX_PIECES_PER_CARD) {
-    throw new Error(`Card cannot have more than ${MAX_PIECES_PER_CARD} pieces`);
-  }
-  let totalChars = 0;
-  const validated: CardPiece[] = [];
-  for (const piece of pieces) {
-    const kind = piece.kind.trim().toLowerCase();
-    if (
-      !ALLOWED_PIECE_KINDS.has(
-        kind as "text" | "quote" | "tags" | "code" | "facts" | "checklist" | "link" | "colours",
-      )
-    ) {
-      throw new Error(
-        `Invalid piece kind "${piece.kind}". Allowed: text, quote, tags, code, facts, checklist, link, colours`,
-      );
-    }
-    const text = validateText(piece.text, { maxLength: MAX_PIECE_TEXT });
-    totalChars += text.length;
-    if (totalChars > MAX_TOTAL_PIECE_TEXT) {
-      throw new Error(`Total piece text cannot exceed ${MAX_TOTAL_PIECE_TEXT} characters`);
-    }
-    validated.push({ kind, text });
-  }
-  return validated;
-}
-
-function estimateCardHeight(text: string, pieces?: CardPiece[]): number {
-  const lines = text.split("\n").length;
-  const pieceCount = pieces?.length ?? 0;
-  const estimated = 120 + Math.min(lines, 12) * 20 + pieceCount * 44;
-  return Math.max(140, Math.min(460, estimated));
+function cardPieces(pieces?: Piece[]): Piece[] | undefined {
+  if (!pieces?.length) return undefined;
+  for (const { kind, text } of pieces)
+    if (kind === "link" && !safeHref(text.trim()))
+      throw new Refused(`The link piece needs a full https URL, not "${truncateText(text, 80)}"`);
+  return validatePieces(pieces);
 }
 
 function cardToRect(card: ExtendedCard): Rect {
@@ -155,55 +128,7 @@ function cardToRect(card: ExtendedCard): Rect {
     x: card.x,
     y: card.y,
     w: card.width ?? DEFAULT_WIDTH,
-    h: estimateCardHeight(card.text, card.pieces),
-  };
-}
-
-function rectsOverlap(a: Rect, b: Rect): boolean {
-  return (
-    a.x < b.x + b.w + PLACEMENT_GAP_X &&
-    a.x + a.w + PLACEMENT_GAP_X > b.x &&
-    a.y < b.y + b.h + PLACEMENT_GAP_Y &&
-    a.y + a.h + PLACEMENT_GAP_Y > b.y
-  );
-}
-
-function findNonOverlappingPosition(
-  occupied: Rect[],
-  width: number,
-  height: number,
-  anchor?: Rect,
-): { x: number; y: number } {
-  const stepX = width + PLACEMENT_GAP_X;
-  const stepY = height + PLACEMENT_GAP_Y;
-  const baseX = anchor ? clampCoord(anchor.x + anchor.w + PLACEMENT_GAP_X) : 0;
-  const baseY = anchor ? clampCoord(anchor.y) : 0;
-
-  const fits = (x: number, y: number): boolean => {
-    const candidate: Rect = { x, y, w: width, h: height };
-    return !occupied.some((rect) => rectsOverlap(candidate, rect));
-  };
-
-  if (fits(baseX, baseY)) {
-    return { x: baseX, y: baseY };
-  }
-
-  for (let ring = 1; ring <= 25; ring++) {
-    for (let dy = -ring; dy <= ring; dy++) {
-      for (let dx = -ring; dx <= ring; dx++) {
-        if (Math.abs(dx) !== ring && Math.abs(dy) !== ring) continue;
-        const cx = clampCoord(baseX + dx * stepX);
-        const cy = clampCoord(baseY + dy * stepY);
-        if (fits(cx, cy)) {
-          return { x: cx, y: cy };
-        }
-      }
-    }
-  }
-
-  return {
-    x: clampCoord(baseX + stepX),
-    y: clampCoord(baseY + occupied.length * stepY),
+    h: estimateHeight({ ...card, image: card.file !== undefined }),
   };
 }
 
@@ -255,7 +180,6 @@ export const outline = query({
       ...(card.width !== undefined ? { width: card.width } : {}),
       text: truncateText(card.text, OUTLINE_MAX_TEXT),
       tone: card.tone,
-      pending: card.pending,
       version: card.version,
       hasFile: card.file !== undefined,
       ...(card.pieces !== undefined ? { pieceCount: card.pieces.length } : {}),
@@ -291,14 +215,15 @@ export const outline = query({
 
 export const read = query({
   description:
-    "Read a full card on the current Brainstorm board, including file metadata,  neighbors, and versions. Use assets.open to inspect the actual file.",
+    "Read a full card on the current Brainstorm board, including file metadata, neighbors, and versions. Use assets.open to inspect the actual file.",
   args: {
     threadId: v.id("threads"),
     id: v.id("cards"),
   },
   async handler(ctx, { threadId, id }) {
     const board = await requireBoundBoard(ctx, threadId);
-    const card = (await requireOwnedCard(ctx.db, board._id, id)) as ExtendedCard;
+    const card = await ctx.db.get(id);
+    if (!card || card.boardId !== board._id) return { error: `No card "${id}" on this board` };
 
     const [rawCards, rawEdges] = await Promise.all([
       ctx.db
@@ -328,7 +253,6 @@ export const read = query({
           cardId: neighborId,
           text: neighbor ? truncateText(neighbor.text, OUTLINE_MAX_TEXT) : "",
           tone: neighbor?.tone ?? DEFAULT_TONE,
-          pending: neighbor?.pending ?? false,
           version: neighbor?.version ?? 0,
         };
       });
@@ -358,7 +282,6 @@ export const read = query({
       text: card.text,
       tone: card.tone,
       version: card.version,
-      pending: card.pending,
       ...(card.pieces !== undefined ? { pieces: card.pieces } : {}),
       createdAt: card.createdAt,
       updatedAt: card.updatedAt,
@@ -369,9 +292,177 @@ export const read = query({
   },
 });
 
+type NewCard = {
+  ref?: string;
+  text: string;
+  tone?: string;
+  width?: number;
+  x?: number;
+  y?: number;
+  near?: string;
+  pieces?: Piece[];
+};
+type NewLink = { from: string; to: string; label?: string };
+
+/** Checks the whole request, then writes it, so a refusal never leaves half a batch. */
+async function addToBoard(
+  ctx: MutationContext<Model>,
+  board: Doc<Model, "boards">,
+  inputCards: NewCard[],
+  links: NewLink[],
+) {
+  if (!inputCards.length && !links.length) throw new Refused("Nothing to add");
+  if (inputCards.length > MAX_BATCH_CARDS)
+    throw new Refused(`Add at most ${MAX_BATCH_CARDS} cards at once`);
+  if (links.length > MAX_BATCH_LINKS)
+    throw new Refused(`Add at most ${MAX_BATCH_LINKS} links at once`);
+
+  const [existingCards, existingEdges] = await Promise.all([
+    ctx.db
+      .query("cards")
+      .withIndex("by_boardId", (q) => q.eq("boardId", board._id))
+      .collect(),
+    ctx.db
+      .query("edges")
+      .withIndex("by_boardId", (q) => q.eq("boardId", board._id))
+      .collect(),
+  ]);
+  if (existingCards.length + inputCards.length > MAX_CARDS)
+    throw new Refused(`Board cannot have more than ${MAX_CARDS} cards`);
+  if (existingEdges.length + links.length > MAX_EDGES)
+    throw new Refused(`Board cannot have more than ${MAX_EDGES} links`);
+
+  const existing = new Map<string, ExtendedCard>(existingCards.map((card) => [card._id, card]));
+  const refs = new Set<string>();
+  const cards = inputCards.map((item) => {
+    const ref = item.ref?.trim();
+    if (ref !== undefined) {
+      if (!ref || ref.length > MAX_REF_LENGTH)
+        throw new Refused(`Card ref must be 1-${MAX_REF_LENGTH} characters`);
+      if (refs.has(ref) || existing.has(ref)) throw new Refused(`Card ref "${ref}" is already used`);
+      refs.add(ref);
+    }
+    if ((item.x === undefined) !== (item.y === undefined))
+      throw new Refused("Give both x and y, or neither");
+    return {
+      ref,
+      text: validateCardText(item.text),
+      tone: validateCardTone(item.tone),
+      width: validateCardWidth(item.width),
+      x: item.x === undefined ? undefined : clampCoord(validateCoord(item.x, "x")),
+      y: item.y === undefined ? undefined : clampCoord(validateCoord(item.y, "y")),
+      near: item.near?.trim() || undefined,
+      pieces: cardPieces(item.pieces),
+    };
+  });
+
+  const pairs = new Set<string>();
+  const checkedLinks = links.map((link) => {
+    const from = link.from.trim();
+    const to = link.to.trim();
+    for (const end of [from, to])
+      if (!refs.has(end) && !existing.has(end)) throw new Refused(`Unknown card "${end}" in a link`);
+    if (from === to) throw new Refused("Cannot link a card to itself");
+    if (pairs.has(`${from}\0${to}`)) throw new Refused(`Duplicate link from "${from}" to "${to}"`);
+    pairs.add(`${from}\0${to}`);
+    return { from, to, label: validateLabel(link.label ?? "") };
+  });
+
+  const occupied = existingCards.map(cardToRect);
+  const placed = new Map<string, Rect>();
+  let last = existingCards.length
+    ? cardToRect(sortCardsDeterministically(existingCards).at(-1)!)
+    : undefined;
+  const ready = cards.map((item) => {
+    const size = { w: item.width ?? DEFAULT_WIDTH, h: estimateHeight(item) };
+    let spot = item.x !== undefined && item.y !== undefined ? { x: item.x, y: item.y } : undefined;
+    if (!spot) {
+      let anchor = last;
+      if (item.near) {
+        const card = existing.get(item.near);
+        anchor = placed.get(item.near) ?? (card && cardToRect(card));
+        if (!anchor) throw new Refused(`Unknown near card "${item.near}"`);
+      }
+      const { x, y } = placeNear(occupied, size, anchor);
+      spot = { x: clampCoord(x), y: clampCoord(y) };
+    }
+    last = { ...spot, ...size };
+    occupied.push(last);
+    if (item.ref) placed.set(item.ref, last);
+    return { ...item, ...spot };
+  });
+
+  const now = Date.now();
+  const batch = board.batch && now - (board.batchAt ?? 0) < BATCH_PAUSE ? board.batch : now;
+  const ids = new Map<string, Id<"cards">>();
+  const createdCards: Array<{
+    ref?: string;
+    id: Id<"cards">;
+    x: number;
+    y: number;
+    width?: number;
+    tone: string;
+  }> = [];
+  for (const { ref, text, tone, width, pieces, x, y } of ready) {
+    const id = await ctx.db.insert("cards", {
+      boardId: board._id,
+      x,
+      y,
+      text,
+      tone,
+      ...(width !== undefined ? { width } : {}),
+      ...(pieces ? { pieces } : {}),
+      version: 1,
+      pending: false,
+      batch,
+      createdAt: now,
+      updatedAt: now,
+    });
+    if (ref) ids.set(ref, id);
+    createdCards.push({
+      ...(ref !== undefined ? { ref } : {}),
+      id,
+      x,
+      y,
+      ...(width !== undefined ? { width } : {}),
+      tone,
+    });
+  }
+
+  const createdLinks: Array<{
+    id: Id<"edges">;
+    from: Id<"cards">;
+    to: Id<"cards">;
+    label: string;
+    existing?: true;
+  }> = [];
+  for (const link of checkedLinks) {
+    const from = ids.get(link.from) ?? (link.from as Id<"cards">);
+    const to = ids.get(link.to) ?? (link.to as Id<"cards">);
+    // An arrow that is already there keeps the label the member sees.
+    const old = existingEdges.find((edge) => edge.from === from && edge.to === to);
+    if (old) {
+      createdLinks.push({ id: old._id, from, to, label: old.label, existing: true });
+      continue;
+    }
+    const id = await ctx.db.insert("edges", {
+      boardId: board._id,
+      from,
+      to,
+      label: link.label,
+      batch,
+      createdAt: now,
+    });
+    createdLinks.push({ id, from, to, label: link.label });
+  }
+  await ctx.db.patch(board._id, { batch, batchAt: now, updatedAt: now });
+  return { cards: createdCards, links: createdLinks };
+}
+
 export const propose = mutation({
   description:
-    "Suggest one new note on the current Brainstorm board. Put the title on the first line and details below. Optional near is a card ID. The user chooses Keep or Dismiss.",
+    "Add one card to the current Brainstorm board. It appears at once; the member can undo it. Put the title on the first line and details below. Optional near is a card ID. " +
+    written,
   args: {
     threadId: v.id("threads"),
     text: v.string(),
@@ -382,98 +473,31 @@ export const propose = mutation({
     y: v.optional(v.number()),
     pieces: v.optional(v.array(pieceValidator)),
   },
-  async handler(ctx, { threadId, text, near, tone, width, x, y, pieces }) {
+  async handler(ctx, { threadId, ...card }) {
     const board = await requireBoundBoard(ctx, threadId);
-    const cleanText = validateCardText(text, PROPOSE_MAX_TEXT);
-    const cleanTone = validateCardTone(tone);
-    const cleanWidth = validateCardWidth(width);
-    const cleanPieces = validatePieces(pieces);
-
-    if ((x === undefined) !== (y === undefined)) {
-      throw new Error("Both x and y coordinates must be provided together");
-    }
-
-    const existingCards = (await ctx.db
-      .query("cards")
-      .withIndex("by_boardId", (q) => q.eq("boardId", board._id))
-      .collect()) as ExtendedCard[];
-    if (existingCards.length >= MAX_CARDS) {
-      throw new Error(`Board cannot have more than ${MAX_CARDS} cards`);
-    }
-
-    const pendingCount = existingCards.filter((card) => card.pending).length;
-    if (pendingCount >= MAX_PENDING_CARDS) {
-      throw new Error(`Board cannot have more than ${MAX_PENDING_CARDS} pending suggestions`);
-    }
-
-    const occupied = existingCards.map(cardToRect);
-    const cardWidth = cleanWidth ?? DEFAULT_WIDTH;
-    const cardHeight = estimateCardHeight(cleanText, cleanPieces);
-
-    let posX: number;
-    let posY: number;
-    if (x !== undefined && y !== undefined) {
-      posX = clampCoord(validateCoord(x, "x"));
-      posY = clampCoord(validateCoord(y, "y"));
-    } else {
-      let anchor: Rect | undefined;
-      if (near) {
-        const nearCard = (await requireOwnedCard(ctx.db, board._id, near)) as ExtendedCard;
-        anchor = cardToRect(nearCard);
-      } else if (existingCards.length > 0) {
-        const sorted = sortCardsDeterministically(existingCards);
-        anchor = cardToRect(sorted[sorted.length - 1]!);
-      }
-      const placed = findNonOverlappingPosition(occupied, cardWidth, cardHeight, anchor);
-      posX = placed.x;
-      posY = placed.y;
-    }
-
-    const now = Date.now();
-    const record: Parameters<typeof ctx.db.insert<"cards">>[1] = {
-      boardId: board._id,
-      x: posX,
-      y: posY,
-      text: cleanText,
-      tone: cleanTone,
-      version: 1,
-      pending: true,
-      createdAt: now,
-      updatedAt: now,
-    };
-    if (cleanWidth !== undefined) record.width = cleanWidth;
-    if (cleanPieces !== undefined) record.pieces = cleanPieces;
-
-    const id = await ctx.db.insert("cards", record);
-    await ctx.db.patch(board._id, { updatedAt: now });
-
-    return {
-      id,
-      x: posX,
-      y: posY,
-      ...(cleanWidth !== undefined ? { width: cleanWidth } : {}),
-      tone: cleanTone,
-      pending: true as const,
-    };
+    return answer(async () => (await addToBoard(ctx, board, [card], [])).cards[0]!);
   },
 });
 
 export const apply = mutation({
   description:
-    "Atomically propose a batch of new pending cards with optional labeled links using temporary refs or existing card IDs. Each link must connect at least one new pending card. Tone dark/paper/yellow/pink/green. Width 240/320/480. Use a title on the first line. Piece kinds: text, quote, tags (comma separated), code, facts (one Key: value per line), checklist ([ ] or [x] lines), link (https URL), colours (#RRGGBB separated by spaces).",
+    "Add cards, labelled links or both to the current Brainstorm board in one step. They appear at once; the member can undo the batch. Link new cards by ref and existing cards by ID; a link may join two existing cards. You cannot edit or delete cards. Title on the first line of text. " +
+    written,
   args: {
     threadId: v.id("threads"),
-    cards: v.array(
-      v.object({
-        ref: v.optional(v.string()),
-        text: v.string(),
-        tone: v.optional(v.string()),
-        width: v.optional(v.number()),
-        x: v.optional(v.number()),
-        y: v.optional(v.number()),
-        near: v.optional(v.string()),
-        pieces: v.optional(v.array(pieceValidator)),
-      }),
+    cards: v.optional(
+      v.array(
+        v.object({
+          ref: v.optional(v.string()),
+          text: v.string(),
+          tone: v.optional(v.string()),
+          width: v.optional(v.number()),
+          x: v.optional(v.number()),
+          y: v.optional(v.number()),
+          near: v.optional(v.string()),
+          pieces: v.optional(v.array(pieceValidator)),
+        }),
+      ),
     ),
     links: v.optional(
       v.array(
@@ -485,235 +509,9 @@ export const apply = mutation({
       ),
     ),
   },
-  async handler(ctx, { threadId, cards: inputCards, links: inputLinks }) {
+  async handler(ctx, { threadId, cards, links }) {
     const board = await requireBoundBoard(ctx, threadId);
-
-    if (inputCards.length === 0) {
-      throw new Error("Batch must include at least one card");
-    }
-    if (inputCards.length > MAX_BATCH_CARDS) {
-      throw new Error(`Batch cannot exceed ${MAX_BATCH_CARDS} cards`);
-    }
-
-    const links = inputLinks ?? [];
-    if (links.length > MAX_BATCH_LINKS) {
-      throw new Error(`Batch cannot exceed ${MAX_BATCH_LINKS} links`);
-    }
-
-    const [existingCardsRaw, existingEdges] = await Promise.all([
-      ctx.db
-        .query("cards")
-        .withIndex("by_boardId", (q) => q.eq("boardId", board._id))
-        .collect(),
-      ctx.db
-        .query("edges")
-        .withIndex("by_boardId", (q) => q.eq("boardId", board._id))
-        .collect(),
-    ]);
-    const existingCards = existingCardsRaw as ExtendedCard[];
-
-    if (existingCards.length + inputCards.length > MAX_CARDS) {
-      throw new Error(`Board cannot have more than ${MAX_CARDS} cards`);
-    }
-
-    const pendingCount = existingCards.filter((card) => card.pending).length;
-    if (pendingCount + inputCards.length > MAX_PENDING_CARDS) {
-      throw new Error(`Board cannot have more than ${MAX_PENDING_CARDS} pending suggestions`);
-    }
-
-    if (existingEdges.length + links.length > MAX_EDGES) {
-      throw new Error(`Board cannot have more than ${MAX_EDGES} edges`);
-    }
-
-    const existingCardMap = new Map<string, ExtendedCard>(
-      existingCards.map((card) => [card._id, card]),
-    );
-    const seenRefs = new Set<string>();
-
-    const validatedCards = inputCards.map((item) => {
-      let ref: string | undefined;
-      if (item.ref !== undefined) {
-        ref = item.ref.trim();
-        if (!ref || ref.length > MAX_REF_LENGTH) {
-          throw new Error(`Card ref must be 1-${MAX_REF_LENGTH} characters`);
-        }
-        if (seenRefs.has(ref)) {
-          throw new Error(`Duplicate card ref "${ref}"`);
-        }
-        if (existingCardMap.has(ref)) {
-          throw new Error(`Card ref "${ref}" conflicts with an existing card ID`);
-        }
-        seenRefs.add(ref);
-      }
-
-      if ((item.x === undefined) !== (item.y === undefined)) {
-        throw new Error("Both x and y coordinates must be provided together");
-      }
-
-      return {
-        ref,
-        text: validateCardText(item.text, PROPOSE_MAX_TEXT),
-        tone: validateCardTone(item.tone),
-        width: validateCardWidth(item.width),
-        x: item.x !== undefined ? clampCoord(validateCoord(item.x, "x")) : undefined,
-        y: item.y !== undefined ? clampCoord(validateCoord(item.y, "y")) : undefined,
-        near: item.near?.trim() || undefined,
-        pieces: validatePieces(item.pieces),
-      };
-    });
-
-    // Validate links completely before any writes.
-    const seenLinkPairs = new Set<string>();
-    const validatedLinks = links.map((link) => {
-      const from = link.from.trim();
-      const to = link.to.trim();
-      if (!from || !to) {
-        throw new Error("Link endpoints must not be empty");
-      }
-      if (from === to) {
-        throw new Error("Cannot link a card to itself");
-      }
-
-      const fromIsNew = seenRefs.has(from);
-      const toIsNew = seenRefs.has(to);
-      const fromExists = fromIsNew || existingCardMap.has(from);
-      const toExists = toIsNew || existingCardMap.has(to);
-
-      if (!fromExists) {
-        throw new Error(`Unknown link source "${from}"`);
-      }
-      if (!toExists) {
-        throw new Error(`Unknown link target "${to}"`);
-      }
-      if (!fromIsNew && !toIsNew) {
-        throw new Error("Each link must connect at least one new pending card");
-      }
-
-      const pairKey = `${from}\0${to}`;
-      if (seenLinkPairs.has(pairKey)) {
-        throw new Error(`Duplicate link from "${from}" to "${to}"`);
-      }
-      seenLinkPairs.add(pairKey);
-
-      return {
-        from,
-        to,
-        label: validateLabel(link.label ?? ""),
-      };
-    });
-
-    // Place all cards deterministically without overlap.
-    const occupied: Rect[] = existingCards.map(cardToRect);
-    const sortedExisting = sortCardsDeterministically(existingCards);
-    const refRects = new Map<string, Rect>();
-
-    const placedCards = validatedCards.map((item) => {
-      const cardWidth = item.width ?? DEFAULT_WIDTH;
-      const cardHeight = estimateCardHeight(item.text, item.pieces);
-
-      let posX: number;
-      let posY: number;
-      if (item.x !== undefined && item.y !== undefined) {
-        posX = item.x;
-        posY = item.y;
-      } else {
-        let anchor: Rect | undefined;
-        if (item.near) {
-          const nearRefRect = refRects.get(item.near);
-          const nearExisting = existingCardMap.get(item.near);
-          if (nearRefRect) {
-            anchor = nearRefRect;
-          } else if (nearExisting) {
-            anchor = cardToRect(nearExisting);
-          } else {
-            throw new Error(`Unknown near reference "${item.near}"`);
-          }
-        } else if (occupied.length > 0) {
-          anchor =
-            sortedExisting.length > 0 && refRects.size === 0
-              ? cardToRect(sortedExisting[sortedExisting.length - 1]!)
-              : occupied[occupied.length - 1];
-        }
-        const placed = findNonOverlappingPosition(occupied, cardWidth, cardHeight, anchor);
-        posX = placed.x;
-        posY = placed.y;
-      }
-
-      const rect: Rect = { x: posX, y: posY, w: cardWidth, h: cardHeight };
-      occupied.push(rect);
-      if (item.ref) refRects.set(item.ref, rect);
-
-      return { ...item, x: posX, y: posY };
-    });
-
-    const now = Date.now();
-    const refToId = new Map<string, Id<"cards">>();
-    const createdCards: Array<{
-      ref?: string;
-      id: Id<"cards">;
-      x: number;
-      y: number;
-      width?: number;
-      tone: string;
-      pending: true;
-    }> = [];
-
-    for (const item of placedCards) {
-      const record: Parameters<typeof ctx.db.insert<"cards">>[1] = {
-        boardId: board._id,
-        x: item.x,
-        y: item.y,
-        text: item.text,
-        tone: item.tone,
-        version: 1,
-        pending: true,
-        createdAt: now,
-        updatedAt: now,
-      };
-      if (item.width !== undefined) record.width = item.width;
-      if (item.pieces !== undefined) record.pieces = item.pieces;
-
-      const id = await ctx.db.insert("cards", record);
-      if (item.ref) {
-        refToId.set(item.ref, id);
-      }
-      createdCards.push({
-        ...(item.ref !== undefined ? { ref: item.ref } : {}),
-        id,
-        x: item.x,
-        y: item.y,
-        ...(item.width !== undefined ? { width: item.width } : {}),
-        tone: item.tone,
-        pending: true as const,
-      });
-    }
-
-    const createdLinks: Array<{
-      id: Id<"edges">;
-      from: Id<"cards">;
-      to: Id<"cards">;
-      label: string;
-    }> = [];
-
-    for (const link of validatedLinks) {
-      const fromId = (refToId.get(link.from) ?? link.from) as Id<"cards">;
-      const toId = (refToId.get(link.to) ?? link.to) as Id<"cards">;
-      const id = await ctx.db.insert("edges", {
-        boardId: board._id,
-        from: fromId,
-        to: toId,
-        label: link.label,
-        createdAt: now,
-      });
-      createdLinks.push({ id, from: fromId, to: toId, label: link.label });
-    }
-
-    await ctx.db.patch(board._id, { updatedAt: now });
-
-    return {
-      cards: createdCards,
-      links: createdLinks,
-    };
+    return answer(() => addToBoard(ctx, board, cards ?? [], links ?? []));
   },
 });
 
@@ -725,16 +523,17 @@ export const asset = internalQuery({
   },
   async handler(ctx, { threadId, id, upload }) {
     const board = await requireBoundBoard(ctx, threadId);
-    const card = id ? await requireOwnedCard(ctx.db, board._id, id) : null;
-    if (upload) {
-      const cards = await ctx.db
-        .query("cards")
-        .withIndex("by_boardId", (q) => q.eq("boardId", board._id))
-        .collect();
-      if (cards.length >= MAX_CARDS || cards.filter((c) => c.pending).length >= MAX_PENDING_CARDS)
-        throw Error("Board full");
-    }
-    return { boardId: board._id, file: card?.file ?? null };
+    return answer(async () => {
+      const card = id ? await boardCard(ctx, board._id, id) : null;
+      if (upload) {
+        const cards = await ctx.db
+          .query("cards")
+          .withIndex("by_boardId", (q) => q.eq("boardId", board._id))
+          .collect();
+        if (cards.length >= MAX_CARDS) throw new Refused("The board is full");
+      }
+      return { boardId: board._id, file: card?.file ?? null };
+    });
   },
 });
 
@@ -757,29 +556,32 @@ export const addImage = internalMutation({
       .query("cards")
       .withIndex("by_boardId", (q) => q.eq("boardId", board._id))
       .collect();
-    if (cards.length >= MAX_CARDS || cards.filter((c) => c.pending).length >= MAX_PENDING_CARDS)
-      throw Error("Board full");
-    const anchor = near ? await requireOwnedCard(ctx.db, board._id, near) : cards.at(-1);
-    const position = findNonOverlappingPosition(
+    if (cards.length >= MAX_CARDS) throw new Refused("The board is full");
+    const anchor = near
+      ? await boardCard(ctx, board._id, near)
+      : sortCardsDeterministically(cards).at(-1);
+    const spot = placeNear(
       cards.map(cardToRect),
-      320,
-      440,
-      anchor ? cardToRect(anchor) : undefined,
+      { w: DEFAULT_WIDTH, h: estimateHeight({ text, tone: "dark", image: true }) },
+      anchor && cardToRect(anchor),
     );
+    const position = { x: clampCoord(spot.x), y: clampCoord(spot.y) };
     const now = Date.now();
+    const batch = board.batch && now - (board.batchAt ?? 0) < BATCH_PAUSE ? board.batch : now;
     const id = await ctx.db.insert("cards", {
       boardId: board._id,
       ...position,
       text: validateCardText(text),
       tone: "dark",
-      pending: true,
+      pending: false,
+      batch,
       version: 1,
       file,
       createdAt: now,
       updatedAt: now,
     });
-    await ctx.db.patch(board._id, { updatedAt: now });
-    return { id, ...position, pending: true };
+    await ctx.db.patch(board._id, { batch, batchAt: now, updatedAt: now });
+    return { id, ...position };
   },
 });
 

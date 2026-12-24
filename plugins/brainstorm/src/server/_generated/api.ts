@@ -9,13 +9,14 @@ type References = {
   readonly "board": {
     readonly "add": ReferenceFromDefinition<typeof import("../board")["add"]>;
     readonly "discardUpload": ReferenceFromDefinition<typeof import("../board")["discardUpload"]>;
+    readonly "dismissBatch": ReferenceFromDefinition<typeof import("../board")["dismissBatch"]>;
     readonly "edit": ReferenceFromDefinition<typeof import("../board")["edit"]>;
     readonly "get": ReferenceFromDefinition<typeof import("../board")["get"]>;
-    readonly "keep": ReferenceFromDefinition<typeof import("../board")["keep"]>;
     readonly "link": ReferenceFromDefinition<typeof import("../board")["link"]>;
     readonly "move": ReferenceFromDefinition<typeof import("../board")["move"]>;
     readonly "remove": ReferenceFromDefinition<typeof import("../board")["remove"]>;
     readonly "start": ReferenceFromDefinition<typeof import("../board")["start"]>;
+    readonly "undoBatch": ReferenceFromDefinition<typeof import("../board")["undoBatch"]>;
     readonly "unlink": ReferenceFromDefinition<typeof import("../board")["unlink"]>;
     readonly "upload": ReferenceFromDefinition<typeof import("../board")["upload"]>;
   };
@@ -31,17 +32,18 @@ export const api: References = createApi("brainstorm", [
   "assets:proposeImage",
   "board:add",
   "board:discardUpload",
+  "board:dismissBatch",
   "board:edit",
   "board:get",
-  "board:keep",
   "board:link",
   "board:move",
   "board:remove",
   "board:start",
+  "board:undoBatch",
   "board:unlink",
   "board:upload",
   "tools:apply",
   "tools:outline",
   "tools:propose",
   "tools:read",
-], {"assets:open":"action","assets:proposeImage":"action","board:add":"mutation","board:discardUpload":"mutation","board:edit":"mutation","board:get":"query","board:keep":"mutation","board:link":"mutation","board:move":"mutation","board:remove":"mutation","board:start":"mutation","board:unlink":"mutation","board:upload":"mutation","tools:apply":"mutation","tools:outline":"query","tools:propose":"mutation","tools:read":"query"}, {}, {"assets:open":"runner","assets:proposeImage":"runner","board:add":"server","board:discardUpload":"server","board:edit":"server","board:get":"server","board:keep":"server","board:link":"server","board:move":"server","board:remove":"server","board:start":"server","board:unlink":"server","board:upload":"server","tools:apply":"server","tools:outline":"server","tools:propose":"server","tools:read":"server"});
+], {"assets:open":"action","assets:proposeImage":"action","board:add":"mutation","board:discardUpload":"mutation","board:dismissBatch":"mutation","board:edit":"mutation","board:get":"query","board:link":"mutation","board:move":"mutation","board:remove":"mutation","board:start":"mutation","board:undoBatch":"mutation","board:unlink":"mutation","board:upload":"mutation","tools:apply":"mutation","tools:outline":"query","tools:propose":"mutation","tools:read":"query"}, {}, {"assets:open":"runner","assets:proposeImage":"runner","board:add":"server","board:discardUpload":"server","board:dismissBatch":"server","board:edit":"server","board:get":"server","board:link":"server","board:move":"server","board:remove":"server","board:start":"server","board:undoBatch":"server","board:unlink":"server","board:upload":"server","tools:apply":"server","tools:outline":"server","tools:propose":"server","tools:read":"server"});

@@ -1,4 +1,4 @@
-import { type Accessor, Show, createSignal, createMemo } from "solid-js";
+import { type Accessor, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { authCaller, type Id } from "@tokamaq/sdk";
 import { sendFile, useClient, useQuery, view } from "@tokamaq/sdk/client";
 import { Button, icons, Resizable } from "@tokamaq/ui";
@@ -12,20 +12,18 @@ import {
   resolveFolder,
 } from "plugin:chat/client";
 import { api } from "../server/_generated/api";
+import { pieceProblem } from "../shared/pieces";
 import type { Card, Point } from "../shared/types";
-import { Attachment } from "./attachment";
+import { CardView, type CardWidth, type Look, type Session } from "./card";
+import { toggleCheck } from "./doc";
 import { Glyph } from "./glyph";
-import { Pieces } from "./pieces";
-import { tilt, scatter } from "../shared/notes";
+import { scatter } from "../shared/notes";
 import { Canvas } from "./canvas";
 
 const mark = "M3 3h7v7H8v3h8v-3h-2V3h7v7h-3v5h-5v2h2v5H9v-5h2v-2H6v-5H3zM5 5v3h3V5zm11 0v3h3V5z";
-const trash = "M9 3H15V5H20V7H18V21H6V7H4V5H9ZM8 7V19H16V7ZM10 9H11.5V17H10ZM12.5 9H14V17H12.5Z";
-const widths = [
-  { width: 240, name: "Small" },
-  { width: 320, name: "Medium" },
-  { width: 480, name: "Large" },
-] as const;
+const MAX_TEXT = 4000;
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const widthOf = (card: Card) => (card.width ?? 320) as CardWidth;
 
 export const Brainstorm = view({ route: "/", title: "Brainstorm", icon: mark }, () => {
   const client = useClient();
@@ -42,21 +40,32 @@ function Board(props: { member: string }) {
   const board = useQuery(api.board.get, () => ({}));
   const drafts = createChatState(props.member);
   const [selected, select] = createSignal<Card["_id"]>();
-  const [editing, setEditing] = createSignal<{
-    card?: Card;
-    point: Point;
-    text: string;
-    tone: string;
-    width: 240 | 320 | 480;
-  }>();
+  const [session, setSession] = createSignal<Session>();
+  const [look, setLook] = createSignal<Look>({ tone: "paper", width: 240 });
+  // The look a new note starts with: the last one chosen.
+  let fresh: Look = { tone: "paper", width: 240 };
+  // A note being written before the server knows it.
+  const [draft, setDraft] = createSignal<{ card: Card; saved?: string }>();
+  // Changes on their way to the server, shown at once.
+  const [ahead, setAhead] = createSignal<Record<string, Partial<Card> & { version: number }>>({});
   const [link, setLink] = createSignal<Card>();
   const [connecting, setConnecting] = createSignal(false);
   const [label, setLabel] = createSignal("leads to");
   const [open, setOpen] = createSignal(false);
   const [sending, setSending] = createSignal(false);
   const [error, setError] = createSignal("");
-  const [busy, setBusy] = createSignal(false);
-  const current = createMemo(() => board()?.cards.find((c) => c._id === selected()));
+  const cards = createMemo((): Card[] => {
+    const saved = board()?.cards ?? [];
+    const changes = ahead();
+    const shown = saved.map((card) => {
+      const change = changes[card._id];
+      return change && change.version > card.version ? { ...card, ...change } : card;
+    });
+    const note = draft();
+    return note && !saved.some((card) => card._id === note.saved) ? [...shown, note.card] : shown;
+  });
+  const current = createMemo(() => cards().find((c) => c._id === selected()));
+  const batch = () => board()?.batch;
   const key = () => board()?.threadId ?? "brainstorm:first";
   let camera!: { fit: () => void; zoom: (factor: number) => void; center: () => Point };
   let file!: HTMLInputElement;
@@ -68,35 +77,133 @@ function Board(props: { member: string }) {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
+  let queue: Promise<unknown> = Promise.resolve();
+  /** Shows a change now and saves it after the ones before it. */
+  function change(id: string, patch: Partial<Card>, save: (version: number) => Promise<unknown>) {
+    const card = untrack(cards).find((c) => c._id === id);
+    if (!card) return Promise.resolve(false);
+    const version = card.version;
+    setAhead((all) => ({ ...all, [id]: { ...(all[id] && all[id].version >= version ? all[id] : {}), ...patch, version: version + 1 } }));
+    const saved = queue.then(async () => {
+      try {
+        await save(version);
+        return true;
+      } catch (cause) {
+        setAhead(({ [id]: _, ...rest }) => rest);
+        setError(cause instanceof Error ? cause.message : String(cause));
+        return false;
+      }
+    });
+    queue = saved;
+    return saved;
+  }
   function add(point: Point) {
-    if (editing()) return;
-    setEditing({ point, text: "", tone: "paper", width: 240 });
+    if (!finish()) return;
+    const { x, y } = scatter({ x: point.x - fresh.width / 2, y: point.y - 54 });
+    const id = "draft" as Card["_id"];
+    setLook(fresh);
+    setDraft({ card: { _id: id, x, y, text: "", version: 0, ...fresh } });
+    setSession({ id, content: { text: "" } });
+    select(undefined);
   }
-  function save() {
-    const draft = editing();
-    if (!draft || busy() || !draft.text.trim()) return;
-    setBusy(true);
-    void run(async () => {
-      if (draft.card)
-        await client.mutation(api.board.edit, {
-          id: draft.card._id,
-          version: draft.card.version,
-          text: draft.text,
-        });
-      else
-        select(
-          await client.mutation(api.board.add, {
-            ...scatter({x:draft.point.x-draft.width/2,y:draft.point.y-54}),
-            width:draft.width,
-            text: draft.text,
-            tone: draft.tone,
-          }),
-        );
-      setEditing(undefined);
-    }).finally(() => setBusy(false));
+  function edit(card: Card, at?: Point) {
+    if (connecting() || session()?.id === card._id || card.version === 0) return;
+    if (!finish()) return;
+    setLook({ tone: card.tone, width: widthOf(card) });
+    setSession({
+      id: card._id,
+      content: { text: card.text, pieces: card.pieces ?? [] },
+      base: { text: card.text, pieces: card.pieces, tone: card.tone, width: widthOf(card) },
+      at,
+    });
+    select(card._id);
   }
+  /** Saves the open card. False when its words cannot be saved, so it stays open. */
+  function finish(): boolean {
+    const open = untrack(session);
+    if (!open) return true;
+    const content = open.read?.() ?? { text: open.content.text, pieces: open.content.pieces ?? [] };
+    const style = untrack(look);
+    const problem =
+      content.text.length > MAX_TEXT
+        ? `This card has ${content.text.length} characters. It can hold ${MAX_TEXT}.`
+        : pieceProblem(content.pieces);
+    if (problem) {
+      setError(problem);
+      return false;
+    }
+    setError("");
+    setSession(undefined);
+    const card = untrack(cards).find((c) => c._id === open.id);
+    if (!card) return true;
+    if (card.version === 0) {
+      fresh = style;
+      if (!content.text && !content.pieces.length) {
+        setDraft(undefined);
+        return true;
+      }
+      const note = { ...card, ...content, ...style };
+      setDraft({ card: note });
+      void run(async () => {
+        try {
+          const id = await client.mutation(api.board.add, { x: note.x, y: note.y, ...content, ...style });
+          setDraft((now) => (now?.card === note ? { card: note, saved: id } : now));
+          if (!untrack(selected)) select(id);
+        } catch (cause) {
+          // Give the words back instead of losing them.
+          if (!untrack(session)) setSession({ id: note._id, content });
+          throw cause;
+        }
+      });
+      return true;
+    }
+    // Only what changed here is saved, so a colour or words changed elsewhere meanwhile survive.
+    const base = open.base ?? { ...card, width: widthOf(card) };
+    const patch = {
+      ...(content.text !== base.text ? { text: content.text } : {}),
+      ...(JSON.stringify(content.pieces) !== JSON.stringify(base.pieces ?? []) ? { pieces: content.pieces } : {}),
+      ...(style.tone !== base.tone ? { tone: style.tone } : {}),
+      ...(style.width !== base.width ? { width: style.width } : {}),
+    };
+    if (!Object.keys(patch).length) return true;
+    if (!content.text && !content.pieces.length && !card.url) {
+      setError("A card needs some text. Use Delete to remove it.");
+      return true;
+    }
+    void change(card._id, patch, (version) =>
+      client.mutation(api.board.edit, { id: card._id, version, ...patch }),
+    ).then((saved) => {
+      if (saved || untrack(session)) return;
+      setLook(style);
+      setSession({ id: card._id, content });
+    });    return true;
+  }
+  function toggle(card: Card, index: number) {
+    const content = toggleCheck(card, index);
+    void change(card._id, content, (version) =>
+      client.mutation(api.board.edit, { id: card._id, version, ...content }),
+    );
+  }
+  createEffect(
+    () => session()?.id,
+    (id) => {
+      if (!id) return;
+      // Pressing anywhere outside the card saves it. The chat and board stay one press away.
+      const outside = (event: PointerEvent) => {
+        if (!(event.target instanceof Element) || !event.target.closest("[data-editing], .bs-error")) finish();
+      };
+      const leave = () => finish();
+      document.addEventListener("pointerdown", outside, true);
+      window.addEventListener("pagehide", leave);
+      return () => {
+        document.removeEventListener("pointerdown", outside, true);
+        window.removeEventListener("pagehide", leave);
+      };
+    },
+  );
+  onCleanup(() => void finish());
   function connect(from?: Card) {
-    setLink(from && !from.pending ? from : undefined);
+    setLink(from);
     setConnecting(true);
   }
   function endConnect() {
@@ -105,12 +212,12 @@ function Board(props: { member: string }) {
   }
   function pick(card?: Card) {
     const from = link();
-    if (from && card && from._id !== card._id && !card.pending) {
+    if (from && card && from._id !== card._id) {
       void run(async () => {
         await client.mutation(api.board.link, { from: from._id, to: card._id, label: label() });
         endConnect();
       });
-    } else if (connecting() && !from && card && !card.pending) {
+    } else if (connecting() && !from && card) {
       setLink(card);
     }
     select(card?._id);
@@ -187,91 +294,25 @@ function Board(props: { member: string }) {
     }).finally(() => setSending(false));
   }
   function render(card: Accessor<Card>) {
-    const active = () => card()._id === selected();
-    // A card that opens with a link shows its source above the title.
-    const leadLink = () => {
-      const first = card().pieces?.[0];
-      return first?.kind === "link" ? first : undefined;
-    };
+    const mine = () => (session()?.id === card()._id ? session() : undefined);
     return (
-      <article
-        data-part="board-card"
-        class="bs-note"
-        style={{width:(card().width??320)+"px", "--bs-tilt":tilt(card()._id,card().tone)+"deg"}}
-        data-tone={card().tone}
-        data-selected={active() ? "true" : undefined}
-        data-pending={card().pending ? "true" : undefined}
-      >
-        <Show when={active() && !card().pending && !connecting()}>
-          <div data-part="card-actions" class="bs-actions">
-            <Button variant="ghost" lead={<Glyph name="ask" size={16} />} onClick={() => ask(card())}>
-              Ask
-            </Button>
-            <Button
-              variant="ghost"
-              lead={<Glyph name="edit" size={16} />}
-              onClick={() =>
-                setEditing({ card: card(), point: card(), text: card().text, tone: card().tone, width: 320 })
-              }
-            >
-              Edit
-            </Button>
-            <Button
-              variant="ghost"
-              lead={<Glyph name="arrow" size={16} />}
-              onClick={() => connect(card())}
-            >
-              Connect
-            </Button>
-            <Button
-              variant="ghost"
-              icon={trash}
-              label="Delete card"
-              onClick={() => {
-                if (window.confirm("Delete this card and its connections?"))
-                  void run(() => client.mutation(api.board.remove, { id: card()._id }));
-              }}
-            />
-          </div>
-        </Show>
-        <div
-          data-handle=""
-          tabindex={0}
-          class="bs-content"
-          onKeyDown={(e) => {
-            if (e.key === "Enter") pick(card());
-          }}
-        >
-          <Show when={leadLink()}>{(piece) => <Pieces pieces={[piece()]} />}</Show>
-          <Show when={card().url}>
-            <Attachment card={card()} />
-          </Show>
-          <strong>{card().text.split("\n")[0]}</strong>
-          <Show when={card().text.includes("\n")}>
-            <p>{card().text.slice(card().text.indexOf("\n") + 1)}</p>
-          </Show>
-          <Pieces pieces={(card().pieces ?? []).slice(leadLink() ? 1 : 0)} />
-          <Show when={card().mime === "text/html"}>
-            <small>HTML · stored as source</small>
-          </Show>
-        </div>
-        <Show when={card().pending}>
-          <div class="bs-decide">
-            <Button
-              variant="quiet"
-              onClick={() => void run(() => client.mutation(api.board.keep, { id: card()._id }))}
-            >
-              Keep
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => void run(() => client.mutation(api.board.remove, { id: card()._id }))}
-            >
-              Dismiss
-            </Button>
-          </div>
-        </Show>
-      </article>
+      <CardView
+        card={card}
+        selected={card()._id === selected()}
+        actions={card()._id === selected() && !connecting() && card().version > 0}
+        session={mine()}
+        look={look()}
+        setLook={setLook}
+        done={() => void finish()}
+        edit={() => edit(card())}
+        ask={() => ask(card())}
+        connect={() => connect(card())}
+        remove={() => {
+          if (window.confirm("Delete this card and its connections?"))
+            void run(() => client.mutation(api.board.remove, { id: card()._id }));
+        }}
+        toggle={(index) => toggle(card(), index)}
+      />
     );
   }
   return (
@@ -280,23 +321,17 @@ function Board(props: { member: string }) {
       <Resizable.Panel id="canvas" minSize="220px">
       <div class="bs-stage">
         <Canvas
-          cards={board()?.cards ?? []}
+          cards={cards()}
           edges={board()?.edges ?? []}
           select={pick}
-          move={async (card, p) => {
-            try {
-              await client.mutation(api.board.move, {
-                id: card._id,
-                version: card.version,
-                x: p.x,
-                y: p.y,
-              });
-              return true;
-            } catch (e) {
-              setError(String(e));
-              return false;
-            }
-          }}
+          open={edit}
+          move={(card, p) =>
+            card.version === 0
+              ? Promise.resolve(false)
+              : change(card._id, p, (version) =>
+                  client.mutation(api.board.move, { id: card._id, version, x: p.x, y: p.y }),
+                )
+          }
           add={add}
           render={render}
           ready={(value) => (camera = value)}
@@ -305,7 +340,7 @@ function Board(props: { member: string }) {
               void run(() => client.mutation(api.board.unlink, { id: edge._id }));
           }}
         />
-        <Show when={board()?.cards.length === 0 && !editing()}>
+        <Show when={board() && cards().length === 0}>
           <div class="bs-empty">
             <strong>Where should we start?</strong>
             <p>Double-click anywhere to add a note.</p>
@@ -349,7 +384,7 @@ function Board(props: { member: string }) {
           <ToolbarButton
             aria-label="New note"
             title="New note"
-            data-active={editing() && !editing()?.card ? "true" : undefined}
+            data-active={session()?.id === "draft" ? "true" : undefined}
             onClick={() => add(camera.center())}
           >
             <Glyph name="note" />
@@ -365,7 +400,7 @@ function Board(props: { member: string }) {
             aria-label="Connect cards"
             title="Connect cards"
             data-active={connecting() ? "true" : undefined}
-            disabled={(board()?.cards.length ?? 0) < 2}
+            disabled={cards().length < 2}
             onClick={() => (connecting() ? endConnect() : connect(current()))}
           >
             <Glyph name="arrow" />
@@ -382,66 +417,31 @@ function Board(props: { member: string }) {
             <Glyph name="plus" size={16} />
           </ToolbarButton>
         </Toolbar>
-        <Show when={editing()}>
-          {(draft) => (
-            <form
-              class="bs-editor"
-              onSubmit={(e) => {
-                e.preventDefault();
-                save();
-              }}
-            >
-              <textarea
-                autofocus
-                aria-label="Note"
-                data-tone={draft().tone}
-                placeholder="Title on the first line, then your idea…"
-                maxlength={4000}
-                value={draft().text}
-                onInput={(e) => setEditing({ ...draft(), text: e.currentTarget.value })}
+        <Show when={batch()}>
+          {(added) => (
+            <div class="bs-undo" role="status">
+              <span>
+                Added{" "}
+                {[
+                  added().cards ? plural(added().cards, "card") : "",
+                  added().links ? plural(added().links, "arrow") : "",
+                ]
+                  .filter(Boolean)
+                  .join(" and ")}
+              </span>
+              <Button
+                variant="ghost"
+                onClick={() => void run(() => client.mutation(api.board.undoBatch, { batch: added().id }))}
+              >
+                Undo
+              </Button>
+              <Button
+                variant="ghost"
+                icon={icons.close}
+                label="Keep and hide"
+                onClick={() => void run(() => client.mutation(api.board.dismissBatch, { batch: added().id }))}
               />
-              <Show when={!draft().card}>
-                <div class="bs-widths" role="group" aria-label="Card width">
-                  {widths.map((size) => (
-                    <Button
-                      type="button"
-                      variant={draft().width === size.width ? "quiet" : "ghost"}
-                      aria-pressed={draft().width === size.width ? "true" : "false"}
-                      title={size.width + " px"}
-                      onClick={() => setEditing({ ...draft(), width: size.width })}
-                    >
-                      {size.name}
-                    </Button>
-                  ))}
-                </div>
-              </Show>
-              <div class="flex items-center gap-2">
-                <Show when={!draft().card}>
-                  {["paper", "yellow", "pink", "green", "dark"].map((t) => (
-                    <button
-                      type="button"
-                      class="bs-tone"
-                      aria-label={t}
-                      aria-pressed={draft().tone === t ? "true" : "false"}
-                      data-tone={t}
-                      onClick={() => setEditing({ ...draft(), tone: t })}
-                    />
-                  ))}
-                </Show>
-                <span class="flex-1" />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={busy()}
-                  onClick={() => setEditing(undefined)}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" variant="primary" disabled={busy() || !draft().text.trim()}>
-                  Save
-                </Button>
-              </div>
-            </form>
+            </div>
           )}
         </Show>
         <Show when={error()}>
@@ -476,7 +476,7 @@ function Board(props: { member: string }) {
             fallback={
               <div class="mt-auto p-3">
                 <p class="mb-3 text-ink-2">
-                  Ask about a card or use the board tools to suggest new notes.
+                  Ask about a card or ask for new ones. They land on the board, and you can undo them.
                 </p>
                 <Composer
                   threadId={undefined}
