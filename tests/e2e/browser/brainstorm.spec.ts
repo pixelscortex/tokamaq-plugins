@@ -96,6 +96,17 @@ test("Brainstorm cards are written, edited, ticked, moved and undone on the boar
     await expect.poll(async () => (await saved("Rooftop garden")).x).toBeLessThan(old.x - 60);
     expect((await saved("Rooftop garden")).version).toBe(old.version + 1);
 
+    // Scrolling zooms where the pointer is, and never slides the board.
+    const near = (await title.boundingBox())!;
+    await page.mouse.move(near.x, near.y);
+    await page.mouse.wheel(0, -100);
+    await expect.poll(async () => (await title.boundingBox())!.width).toBeGreaterThan(near.width * 1.1);
+    const zoomed = (await title.boundingBox())!;
+    expect(Math.abs(zoomed.x - near.x)).toBeLessThan(6);
+    expect(Math.abs(zoomed.y - near.y)).toBeLessThan(6);
+    await page.mouse.wheel(0, 100);
+    await expect.poll(async () => Math.abs((await title.boundingBox())!.width - near.width)).toBeLessThan(2);
+
     // An agent's cards arrive as ordinary cards with one Undo.
     const { threadId } = await client.mutation(api.board.start, { text: "Plan it with me" });
     const added = await client.mutation(api.tools.apply, {

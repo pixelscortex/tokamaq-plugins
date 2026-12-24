@@ -140,7 +140,17 @@ const boardPrimitive = definePrimitive({
       }),
       on: {
         wheel: (event, { api }) => {
-          api.viewport.wheel(event);
+          // A pinch arrives as Ctrl. Shift pans. Both are the viewport's own.
+          if (event.ctrlKey || event.metaKey || event.shiftKey) return api.viewport.wheel(event);
+          event.preventDefault();
+          const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1;
+          const delta = Math.max(-100, Math.min(100, event.deltaY * unit));
+          if (delta)
+            api.viewport.zoomBy(
+              Math.exp(-delta * 0.0025),
+              { x: event.clientX, y: event.clientY },
+              { reason: "wheel", event },
+            );
         },
         pointerdown: (event, { el, api }) => {
           const target = event.target;
