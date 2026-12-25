@@ -1,0 +1,16 @@
+plugins/essentials/src/client/api.tsx
+  h_51b7a781d7f2c3 43
+plugins/essentials/src/client/styles.css
+  h_51b7a781d7f2c3 6-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f35efb73353bc333d8cfe2fdb01479d8b249acd6",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
