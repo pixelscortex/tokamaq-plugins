@@ -1,0 +1,6 @@
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@tokamaq/ui/theme.css" reference;
+@source "./";
+
+.essentials-preview { min-height: 12rem; }
+.essentials-preview .tokamaq-md { overflow-wrap: anywhere; }
