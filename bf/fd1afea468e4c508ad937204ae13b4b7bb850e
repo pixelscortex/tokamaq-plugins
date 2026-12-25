@@ -1,0 +1,46 @@
+plugins/ai/DESIGN.md
+  h_51b7a781d7f2c3 175-178
+plugins/ai/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 123,128,228
+plugins/ai/src/client/lib/replies.ts
+  h_51b7a781d7f2c3 119-123,127,131-132
+plugins/ai/src/client/ui/delegated.tsx
+  h_51b7a781d7f2c3 179
+plugins/ai/src/client/ui/reply-work.tsx
+  h_51b7a781d7f2c3 170
+plugins/ai/src/client/ui/steps.tsx
+  h_51b7a781d7f2c3 8,18-19,33-51
+plugins/ai/src/server/_steps.ts
+  h_51b7a781d7f2c3 69
+plugins/ai/src/server/agent-turn.ts
+  h_51b7a781d7f2c3 21-22,198,211-213
+plugins/ai/src/server/command-label.ts
+  h_51b7a781d7f2c3 1-113
+plugins/ai/src/server/schema.ts
+  h_51b7a781d7f2c3 86-87
+plugins/ai/tests/agent-turn.test.ts
+  h_51b7a781d7f2c3 382,391-394,399-400
+plugins/ai/tests/command-label.test.ts
+  h_51b7a781d7f2c3 1-26
+plugins/ai/tests/turn-work.test.tsx
+  h_51b7a781d7f2c3 102-107
+plugins/claude/src/server/events.ts
+  h_51b7a781d7f2c3 174-177
+plugins/claude/tests/parser.test.ts
+  h_51b7a781d7f2c3 235-243
+tests/e2e/browser/code-steering.spec.ts
+  h_51b7a781d7f2c3 57-60
+tests/runner/fixtures/claude-launch.mjs
+  h_51b7a781d7f2c3 69,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bffd1afea468e4c508ad937204ae13b4b7bb850e",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
