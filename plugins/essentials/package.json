@@ -1,0 +1,8 @@
+{
+  "name": "essentials",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": { "unpdf": "2.1.0" },
+  "scripts": { "test": "bun test tests" }
+}
