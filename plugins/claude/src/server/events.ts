@@ -32,6 +32,12 @@ export function describeTool(name: string, input: Json) {
   return { kind, action, title: target ?? name, target };
 }
 
+/** An MCP tool as a step names it, the same way Codex's are: "linear: create_issue". */
+function mcpTitle(name: string) {
+  const [, server, tool] = /^mcp__(.+?)__(.+)$/.exec(name) ?? [];
+  return server && tool ? `${server}: ${tool}` : undefined;
+}
+
 function textResult(content: unknown): string | undefined {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return;
@@ -165,7 +171,7 @@ export class ReplyEvents {
       return;
     }
     const { kind, title } = describeTool(part.name, input);
-    const tool: Tool = { id: part.id, kind, title, state: "running" };
+    const tool: Tool = { id: part.id, kind, title: mcpTitle(part.name) ?? title, state: "running" };
     this.#tools.set(part.id, { tool, name: part.name, input });
     this.#run.tool(tool);
     if (part.name === "ExitPlanMode") this.plan(input.plan);

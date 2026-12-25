@@ -6,14 +6,22 @@ import { Markdown, type MessageProps } from "plugin:chat/client";
 import { api } from "../../server/_generated/api";
 import { ReplyHeader } from "./reply-header";
 import { ReplyText } from "./reply-text";
+import { ClosedWork, live } from "./reply-work";
 import { steerIcon } from "../lib/icons";
 import { useTurn } from "../lib/replies";
 import { steeredBody, timeline, type BodyPiece } from "../lib/steers";
 
 /** One provider turn, independently signed messages. Older replies keep their recorded boundaries. */
 export function SteeredBody(props: MessageProps): JSX.Element {
-  const turn = useTurn(useClient(), props);
-  function messages(pieces: Accessor<BodyPiece[]>) {
+  const client = useClient();
+  const turn = useTurn(client, props);
+  function messages(said: Accessor<BodyPiece[]>) {
+    // The agent signs its work below a steer before it has written anything, so
+    // the live work never reads as part of the person's message.
+    const pieces = createMemo((): BodyPiece[] => {
+      const now = turn();
+      return said().at(-1)?.kind === "steer" && now && live(now) ? [...said(), { kind: "text", text: "" }] : said();
+    });
     return (
       <For each={pieces()} keyed={false}>
         {(piece, index) => (
@@ -22,9 +30,14 @@ export function SteeredBody(props: MessageProps): JSX.Element {
           }>
             <section data-speaker="assistant" class="flex min-w-0 flex-col gap-2">
               <ReplyHeader {...props} />
-              <Markdown text={piece().text} streaming={
-                props.message.status === "streaming" && index === pieces().length - 1
-              } />
+              <Show when={piece().text}>
+                <Markdown text={piece().text} streaming={
+                  props.message.status === "streaming" && index === pieces().length - 1
+                } />
+              </Show>
+              <Show when={turn() && closedWork(piece())}>
+                {(range) => <ClosedWork client={client} turn={() => turn()!} range={range()} />}
+              </Show>
             </section>
           </Show>
         )}
@@ -46,6 +59,10 @@ export function SteeredBody(props: MessageProps): JSX.Element {
       </ReplyText>
     </div>
   );
+}
+
+function closedWork(piece: BodyPiece) {
+  return piece.kind === "text" ? piece.work : undefined;
 }
 
 function isPending(piece: BodyPiece) {

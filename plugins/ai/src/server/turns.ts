@@ -15,7 +15,7 @@ import { agentTurnHistory } from "@tokamaq/sdk/agent-turn";
 import { isSendersDevice } from "../shared/turn-shared";
 import { FORCE_STOP_MS } from "../shared/turn-timing";
 import { ACTIVE, mutation, query, view, type Model, type Output, type Turn, activeTurnOf, isActive } from "./_functions";
-import { putStep, summary, thinkingTime } from "./_steps";
+import { markWork, putStep, summary, thinkingTime } from "./_steps";
 import { delegatedRows, recentSteps, thinkingPreview } from "./reply-rows";
 import { save } from "./choices";
 import { folderAccess, requireFolder } from "./folder-access";
@@ -188,7 +188,9 @@ export const replies = query({
         helpers,
         delegated,
         ...thinkingPreview(turn),
-        ...(live && { recentSteps: await recentSteps(ctx.db, turn._id) }),
+        ...(live && {
+          recentSteps: await recentSteps(ctx.db, turn._id, { from: turn.exchanges?.at(-1)?.mark?.steps }),
+        }),
       };
       remaining -= jsonBytes(row);
       if (remaining < 0) break;
@@ -198,14 +200,17 @@ export const replies = query({
   },
 });
 
-/** A turn's tool steps in order, for its opened actions line; the earliest drop off past the answer's size. */
+/**
+ * A turn's tool steps in order, for its opened actions line; the earliest drop off past the
+ * answer's size. `from` and `to` (exclusive) limit them to one message of a steered reply.
+ */
 export const steps = query({
-  args: { turnId: v.id("turns") },
-  handler: async (ctx, { turnId }) => {
+  args: { turnId: v.id("turns"), from: v.optional(v.number()), to: v.optional(v.number()) },
+  handler: async (ctx, { turnId, from = 0, to = Number.MAX_SAFE_INTEGER }) => {
     if (!(await visibleTurn(ctx, turnId))) return null;
     const rows = await ctx.db
       .query("steps")
-      .withIndex("by_turnId_type_n", (q) => q.eq("turnId", turnId).eq("type", "tool"))
+      .withIndex("by_turnId_type_n", (q) => q.eq("turnId", turnId).eq("type", "tool").gte("n", from).lt("n", to))
       .order("desc")
       .collect();
     const out = [];
@@ -219,10 +224,11 @@ export const steps = query({
   },
 });
 
-/** A turn's thinking, for its opened Thinking line. */
+/** A turn's thinking, or one steered message's part of it, for its opened Thinking line. */
 export const thinking = query({
-  args: { turnId: v.id("turns") },
-  handler: async (ctx, { turnId }) => (await visibleTurn(ctx, turnId))?.thinking ?? null,
+  args: { turnId: v.id("turns"), from: v.optional(v.number()), to: v.optional(v.number()) },
+  handler: async (ctx, { turnId, from, to }) =>
+    (await visibleTurn(ctx, turnId))?.thinking?.slice(from, to).trim() ?? null,
 });
 
 /** Separate from the transcript and from the list of turn headers. The
@@ -640,8 +646,13 @@ export const steer = mutation({
     const previous = turn.exchanges ?? [];
     const closed = previous.map((entry) => entry.assistant).join("");
     const assistant = (turn.text ?? "").slice(closed.length);
-    await ctx.db.patch(turnId, {
-      exchanges: [...previous, { assistant, user: text, createdAt: Date.now() }],
+    await update(ctx.db, turn, {
+      exchanges: [
+        ...previous,
+        { assistant, user: text, createdAt: Date.now(), mark: await markWork(ctx.db, turn) },
+      ],
+      // The live head starts over below the steer, not with what the agent did above it.
+      lastOutput: undefined,
       ...(delivery === "pending" ? { pendingSteer: text } : { steers: [...(turn.steers ?? []), text] }),
     });
     return null;

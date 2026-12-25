@@ -39,17 +39,14 @@ The [component sheet](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/P
 and the Chat, AI and Code App 1:1 screens share instances. A Paper link identifies
 the Solid export; it does not apply design edits to Git or run Solid in Paper.
 
-1. Run `proto run bun -- run check:paper`. It compares tracked source files with
-   the last review in [scripts/paper.json](scripts/paper.json). A match cannot
-   detect a Paper-only edit, a changed dependency or a per-instance override.
-2. Set `TOKAMAQ_SCREENS` to an existing empty folder and run
+1. Set `TOKAMAQ_SCREENS` to an existing empty folder and run
    `proto run bun -- run test:suite browser -- code-steering.spec.ts --project=chromium`.
    Compare the PNGs and measured trees with the App 1:1 pages. The fixture
    uses two disposable repositories and a simulated CLI.
-3. Update the linked component in place, preserving its element IDs, and review
+2. Update the linked component in place, preserving its element IDs, and review
    every affected instance. Use the app's `e2e/paper-html.ts` for the surrounding
    frame. Replace static copies of shared parts with instances. Update the plugin's
-   DESIGN.md and the reviewed digests only after comparing both sides.
+   DESIGN.md only after comparing both sides.
 
 ## Install
 

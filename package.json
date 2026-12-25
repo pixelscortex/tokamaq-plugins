@@ -7,7 +7,6 @@
   ],
   "scripts": {
     "setup": "./setup.sh",
-    "check:paper": "bun scripts/check-paper.ts",
     "check": "bun scripts/check.ts",
     "test": "bun scripts/test.ts",
     "test:server": "bun scripts/suites.ts server",

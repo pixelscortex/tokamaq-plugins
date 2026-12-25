@@ -223,3 +223,12 @@ test("Text after a tool starts a new paragraph", () => {
   say("two", { type: "text", text: "Done" }, { type: "text", text: " now." });
   expect(text.join("")).toBe("I'll check.\n\nDone now.");
 });
+
+test("MCP tools are named by server and tool, as Codex names them", () => {
+  const titles: string[] = [];
+  const run = { tool: ({ title }: { title: string }) => titles.push(title) } as unknown as Run;
+  const events = new ReplyEvents(run, new Set());
+  const content = ["mcp__linear__create_issue", "Skill"].map((name, id) => ({ type: "tool_use", id: `t${id}`, name, input: {} }));
+  reportFrame({ type: "assistant", message: { id: "one", content } } as Parameters<typeof reportFrame>[0], events, new Permissions(run, () => {}), false);
+  expect(titles).toEqual(["linear: create_issue", "Skill"]);
+});

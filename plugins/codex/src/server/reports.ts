@@ -161,6 +161,24 @@ function titleOf(value: unknown, fallback: string): string {
   return typeof value === "string" && value ? value : fallback;
 }
 
+/**
+ * Codex reads and searches files through shell commands and says so in
+ * `commandActions`. A command that only does one of those is that kind of
+ * step, as it is for agents with their own Read and Search tools.
+ */
+function describeCommand(item: Params): Pick<Tool, "kind" | "title"> {
+  const actions = Array.isArray(item.commandActions) ? item.commandActions.filter(isRecord) : [];
+  const only = (type: string) => actions.length > 0 && actions.every((action) => action.type === type);
+  const titles = (...keys: string[]) => [
+    ...new Set(actions.flatMap((action) => keys.map((key) => action[key]).find((value) => typeof value === "string" && value) ?? [])),
+  ].join(", ");
+  const read = only("read") && titles("path", "name");
+  if (read) return { kind: "read", title: read };
+  const search = only("search") && titles("query", "path");
+  if (search) return { kind: "search", title: search };
+  return { kind: "command", title: titleOf(item.command, "Command") };
+}
+
 function describeTools(item: Params, id: string, completed: boolean): Tool[] {
   const terminal = completed ? "done" : "running";
   switch (item.type) {
@@ -168,8 +186,7 @@ function describeTools(item: Params, id: string, completed: boolean): Tool[] {
       return [
         {
           id,
-          kind: "command",
-          title: titleOf(item.command, "Command"),
+          ...describeCommand(item),
           state: lookup(executionStates, item.status) ?? terminal,
         },
       ];

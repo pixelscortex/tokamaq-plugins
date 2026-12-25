@@ -6,6 +6,7 @@ import { Icon, StatusIcon } from "@tokamaq/ui";
 import { api } from "../../server/_generated/api";
 import { kinds } from "../lib/kinds";
 import { clock, duration, type Step, type Turn } from "../lib/replies";
+import type { WorkRange } from "../lib/work-range";
 
 /** A step as a row draws it: what the turn's own rows and a child's peek both carry. */
 export type StepLike = Pick<Step, "_id" | "kind" | "title" | "detail" | "state" | "startedAt" | "finishedAt">;
@@ -73,12 +74,21 @@ export function elapsed(step: { startedAt: number; finishedAt?: number }, now: n
 }
 
 /**
- * Every step of a turn, for an opened summary or live head. Mounted only while
+ * Every step of a turn (or of one message in a steered reply), for an opened summary or live head. Mounted only while
  * open, so the steps are read only then; the earliest drop off past the
  * answer's size and are counted instead.
  */
-export function AllSteps(props: { client: TokamaqClient; turnId: Turn["_id"]; now: number }): JSX.Element {
-  const steps = useQuery(props.client, api.turns.steps, () => ({ turnId: props.turnId }));
+export function AllSteps(props: {
+  client: TokamaqClient;
+  turnId: Turn["_id"];
+  range: WorkRange;
+  now: number;
+}): JSX.Element {
+  const steps = useQuery(props.client, api.turns.steps, () => ({
+    turnId: props.turnId,
+    ...(props.range.from && { from: props.range.from.steps }),
+    ...(props.range.to && { to: props.range.to.steps }),
+  }));
   const rows = (): StepLike[] => steps.data()?.steps ?? [];
   return (
     <ul aria-label="Actions" class="flex flex-col py-1">
