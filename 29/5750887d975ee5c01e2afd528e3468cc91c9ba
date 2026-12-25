@@ -1,0 +1,26 @@
+README.md
+  h_51b7a781d7f2c3 89,96-103
+plugins/chat/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 10-16,25-41,49-52,58,60-66,73-80,89,96-97,99-183,190-211
+plugins/code/src/server/worktrees.ts
+  h_51b7a781d7f2c3 286-288,290,409,479
+scripts/try-plugins.ts
+  h_51b7a781d7f2c3 1-45
+scripts/try.ts
+  h_51b7a781d7f2c3 7,14-15,29,85-146,161-162,178-181,183-189,193,196-197
+tests/server/code-projects-driver.mjs
+  h_51b7a781d7f2c3 5,9,36,53-54,185-209
+try.sh
+  h_51b7a781d7f2c3 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "295750887d975ee5c01e2afd528e3468cc91c9ba",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
