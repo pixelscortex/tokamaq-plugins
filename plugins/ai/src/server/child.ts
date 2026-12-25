@@ -41,7 +41,7 @@ export const parentMessages = query({
     const denied = { error: "This thread has no accessible parent." };
     if (!ctx.call.threadId) return denied;
     const child = await ctx.runQuery(chat.getThread, {
-      threadId: ctx.call.threadId as ArgsOf<typeof chat.getThread>["threadId"],
+      threadId: ctx.call.threadId as string as ArgsOf<typeof chat.getThread>["threadId"],
     });
     if (!child?.parentThreadId || child.createdBy !== ctx.auth.user.id) return denied;
     const parent = await ctx.runQuery(chat.getThread, { threadId: child.parentThreadId });

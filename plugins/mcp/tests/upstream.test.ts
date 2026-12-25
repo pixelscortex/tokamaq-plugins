@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import { Client } from "../portable-client.js";
 import { schemaHash } from "../src/server/tool-definition";
@@ -114,11 +114,32 @@ test("header mismatch cannot resend an approved invocation", async () => {
   }
 });
 
+test("keeps usable tools across pages and reports oversized definitions", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const large = { type: "object", title: "é".repeat(32_768) };
+  const server = fixture((_method, params) => params.cursor ? {
+    tools: [definition("duplicate", large), definition("usable", { type: "object", title: "x".repeat(32_768) })],
+  } : {
+    tools: [definition("duplicate"), definition("oversized", large), definition("small")],
+    nextCursor: "next",
+  });
+  try {
+    const client = await server.open();
+    try {
+      expect(client.tools.map(tool => tool.name)).toEqual(["small", "usable"]);
+      expect(warn).toHaveBeenCalledWith("MCP skipped fixture__oversized. A tool definition exceeded 64 KiB.");
+    } finally { await client.close(); }
+  } finally {
+    warn.mockRestore();
+    server.stop();
+  }
+});
+
 test.each([
   ["count", () => ({ tools: Array.from({ length: 201 }, (_, index) => definition(`tool${index}`)) }), "more than 200"],
   ["loop", () => ({ tools: [definition()], nextCursor: "again" }), "repeated a tool-list cursor"],
   ["description", () => ({ tools: [{ ...definition(), description: "é".repeat(3000) }] }), "description exceeded"],
-  ["definition", () => ({ tools: [definition("large", { type: "object", title: "x".repeat(16_384) })] }), "definition exceeded"],
+  ["definition", () => ({ tools: [definition("large", { type: "object", title: "x".repeat(65_536) })] }), "definition exceeded"],
   ["depth", () => ({ tools: [definition("deep", { type: "object", properties: {
     x: Array.from({ length: 35 }).reduce((item) => [item], "x"),
   } })] }), "schema exceeded"],

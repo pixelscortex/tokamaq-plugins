@@ -1,7 +1,7 @@
 # tokamaq-plugins
 
-The plugins for [Tokamaq](https://github.com/pixelscortex/tokamaq). The app
-ships with no plugins: it loads whatever builds are in its **plugins folder**.
+The official plugins monorepo for [Tokamaq](https://github.com/pixelscortex/tokamaq).
+The app ships with no plugins: it loads whatever builds are in its **plugins folder**.
 The desktop defaults are `chat`, `ai`, `code`, `claude`, `codex`, `antigravity`
 and `mcp`. Password, Agent Proxy, AI Profiles Code Sync, and [Sandbox](workers/sandbox/README.md) are opt-in.
 
