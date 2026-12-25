@@ -1,12 +1,14 @@
 import type { Turn } from "./replies";
+import type { WorkRange } from "./work-range";
 
 /** One piece of a steered reply's body, in reading order. */
 export type BodyPiece =
-  | { readonly kind: "text"; readonly text: string }
+  /** One assistant message, with the work it closed on when a steer followed it. */
+  | { readonly kind: "text"; readonly text: string; readonly work?: WorkRange }
   /** A follow-up the person sent while the agent replied; `pending` until the agent took it. */
   | { readonly kind: "steer"; readonly text: string; readonly pending: boolean };
 
-type Exchange = { assistant: string; user: string; createdAt: number };
+type Exchange = { assistant: string; user: string; createdAt: number; mark?: WorkRange["to"] };
 
 /** Closed messages never move as the open assistant message grows locally. */
 export function timeline(text: string, rows: readonly Exchange[], pending: boolean): BodyPiece[] {
@@ -14,13 +16,25 @@ export function timeline(text: string, rows: readonly Exchange[], pending: boole
   let prefix = "";
   for (const [index, row] of rows.entries()) {
     prefix += row.assistant;
-    if (row.assistant.trim()) pieces.push({ kind: "text", text: row.assistant.trim() });
+    const before = rows[index - 1];
+    const work = row.mark && worked(before?.mark, row.mark) && {
+      ...(before?.mark && { from: before.mark }),
+      ...(before && { startedAt: before.createdAt }),
+      to: row.mark,
+      finishedAt: row.createdAt,
+    };
+    const said = row.assistant.trim();
+    if (said || work) pieces.push({ kind: "text", text: said, ...(work && { work }) });
     pieces.push({ kind: "steer", text: row.user, pending: pending && index === rows.length - 1 });
   }
   // Another device can receive the boundary before the corresponding stream publication.
   const tail = text.startsWith(prefix) ? text.slice(prefix.length).trim() : "";
   if (tail) pieces.push({ kind: "text", text: tail });
   return pieces;
+}
+
+function worked(from: WorkRange["from"], to: NonNullable<WorkRange["to"]>): boolean {
+  return to.steps > (from?.steps ?? 0) || to.thinking > (from?.thinking ?? 0);
 }
 
 type Steers = Pick<Turn, "steers" | "steerOffsets" | "pendingSteer">;

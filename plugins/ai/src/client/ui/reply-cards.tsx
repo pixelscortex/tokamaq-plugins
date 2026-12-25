@@ -6,6 +6,7 @@ import { Markdown, type MessageProps } from "plugin:chat/client";
 import type { Task } from "../../contracts";
 import { fileIcon, pendingIcon, tasksIcon } from "../lib/icons";
 import { delegatedUsage, usageLine, useTurn, type Turn } from "../lib/replies";
+import { live } from "./reply-work";
 import { Spinning } from "./spinning";
 
 /**
@@ -24,7 +25,9 @@ export function ReplyCards(props: MessageProps): JSX.Element {
             <TasksCard tasks={t().tasks!} waiting={t().state === "waiting"} />
           </Show>
           <Show when={t().plan}>{(plan) => <PlanCard text={plan()} />}</Show>
-          <Usage turn={t} />
+          <Show when={!live(t())}>
+            <Usage turn={t} />
+          </Show>
         </div>
       )}
     </Show>
@@ -122,7 +125,9 @@ function PlanCard(props: { text: string }): JSX.Element {
 }
 
 /**
- * "12.4k in · 1.1k out · $0.04", once the agent has reported some tokens.
+ * "12.4k in · 1.1k out · $0.04", once the turn has ended and only if the agent
+ * reported tokens. Codex counts while it works and Claude only at the end, so
+ * a running count would show for one and not the other.
  * When the turn delegated, the children's usage follows, split from the
  * agent's own: "2.8k in · 412 out + 112k in · 5.0k out delegated".
  */

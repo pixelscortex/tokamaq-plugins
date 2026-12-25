@@ -84,7 +84,21 @@ const currentStep = v.object({
   name: v.optional(v.string()),
   title: v.string(),
   startedAt: v.number(),
+  /** Its position in the turn (`steps.n`), so a steered reply knows which side of a steer it began on. */
+  n: v.optional(v.number()),
 });
+
+/** How much work a turn had reported when a steer closed the assistant's message. */
+export const workMark = v.object({
+  /** Step rows so far, tools and helpers: the next step's `n`. */
+  steps: v.number(),
+  /** Tool steps so far. */
+  actions: v.number(),
+  /** Length of the thinking so far, in UTF-16 units. */
+  thinking: v.number(),
+  thinkingMs: v.number(),
+});
+
 /**
  * What a thread's next turn uses, as the agent row shows it: the agent (with
  * its name, so a removed agent can still be named), model, level (`effort`),
@@ -222,6 +236,8 @@ export default schema({
     // The full output remains the provider/session transcript.
     exchanges: v.optional(v.array(v.object({
       assistant: v.string(), user: v.string(), createdAt: v.number(),
+      // Missing on steers that predate it: their work all stays at the end of the reply.
+      mark: v.optional(workMark),
     }))),
     /**
      * Where each steer landed in the reply's text (its length in UTF-16 units

@@ -37,6 +37,9 @@ async function postcard() {
 
 const args = process.argv.slice(2);
 const send = (frame) => console.log(JSON.stringify(frame));
+const began = (id, name, input) =>
+  send({ type: "assistant", message: { id: "step-" + id, content: [{ type: "tool_use", id, name, input }] } });
+const ended = (id) => send({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: "" }] } });
 if (args[0] === "--version") console.log("2.1.400");
 else if (args[0] === "auth" && args[1] === "status") {
   const gate = Bun.file(join(import.meta.dirname, "hold-login"));
@@ -60,12 +63,20 @@ else {
         assert.match(request.message.content, /- plugins /);
         steering = true;
         send({ type: "assistant", message: { id: "first", content: [{ type: "text", text: "The **example** exports a greeting." }] } });
+        // Two finished steps and one that is still running when the steer arrives.
+        began("read", "Read", { file_path: "index.ts" });
+        ended("read");
+        began("test", "Bash", { command: "bun test" });
+        ended("test");
+        began("build", "Bash", { command: "bun run build" });
         continue;
       }
       if (steering) {
         assert.equal(request.message.content, "Check the plugins repository too.");
         send({ ...request, isReplay: true });
         send({ type: "assistant", message: { id: "second", content: [{ type: "text", text: "The **plugins** repository also exports `greeting`." }] } });
+        ended("build");
+        began("search", "Grep", { pattern: "greeting" });
         while (await Bun.file(join(import.meta.dirname, "hold-result")).exists()) await Bun.sleep(20);
         send({ type: "result", subtype: "success", session_id: "steered-fixture" });
         break;

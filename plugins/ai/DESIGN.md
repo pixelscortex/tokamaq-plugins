@@ -116,7 +116,7 @@ permission questions also show the reason when the Runner cannot act.
 | Parent reply delegating: the Delegated group on the spine, one card per run, "Waiting · on Codex 6.3 Astra" in the live head | `ui/delegated.tsx`, `ui/reply-work.tsx` | `AI · delegated tasks` (artboard 2) |
 | Thinking and every step opened from the summary line; Tasks card with its segmented bar; "Needs you" in the live head | `ui/reply-work.tsx`, `ui/reply-cards.tsx` | `AI · reply opened` (artboard 3) |
 | A delegated child's first prompt, signed "Gemini 4 Neon · delegated" with the parent agent's mark | chat's `ui/message.tsx`, `ui/reply-header.tsx` (`DelegatedMark`) | proposal Notes, "04 · Child thread header" |
-| Reply with steers: each follow-up drawn where it arrived in the text, as the person's message  | `ui/turn-steers.tsx`, `lib/steers.ts`                               | `AI · reply steered`        |
+| Reply with steers: each follow-up drawn where it arrived, as the person's message, with the work done before it settled above it | `ui/turn-steers.tsx`, `lib/steers.ts`, `lib/work-range.ts` | `AI · reply steered`        |
 | Permission question on the composer (Ask first): the amber "Needs you" band, lock, "Neon wants to run" and the command, then Cancel 4, Decline 3, Always allow this session 2, Approve 1 | `ui/permission-card.tsx` | `AI · permission question` (artboard 3) |
 | Another member's turn runs: "Messages wait for Sam's turn" in the agent row, Stop in this window | `ui/agent-row.tsx`, `ui/turn-controls.tsx` | `AI · waiting for another member` |
 | Stop and send beside Stop, with a draft in the composer | `ui/turn-controls.tsx` | `AI · stop and send` |
@@ -162,7 +162,18 @@ Drawn from the page "Flow · AI turns & delegation (proposal)" (Paper file
   thinking grows and fades, collapsibles grow to their measured height
   (`MotionPanel`). All of it is `motion-safe`; with reduced motion everything
   simply appears.
-- **Usage**: the agent's own, then "+ 112k in · 5.0k out delegated" when its
+- **Steers**: a steer closes the work above it. The steps, thinking, helpers and
+  delegated tasks from before it settle into a summary line under that
+  message's text, with that stretch's own time; a step still running stays
+  there as one row. Below the steer the agent's header and the live head start
+  over ("Working"), and only new steps join them. The live head keeps the
+  whole turn's clock. Steers recorded before this kept no position for their
+  work, so those replies still show it all at the end.
+- **Step names**: the same for every agent. Codex reads and searches through
+  the shell, so a command that only does that shows as "Read" or "Searched";
+  MCP tools read "server: tool".
+- **Usage** (ended only, since Codex counts while it runs and Claude does not):
+  the agent's own, then "+ 112k in · 5.0k out delegated" when its
   children reported usage.
 
 ### The agent picker
@@ -334,8 +345,8 @@ and Markdown; each follow-up is signed by the sender and marked “Sending…”
 the provider handler accepts it. This is not a read receipt. A refused handoff
 leaves the draft in the composer. Older replies still use their original offsets.
 
-Work appears once, after the latest text and cards, before the change card. It settles
-there when the turn ends. See [App 1:1 · Code & Chat components](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/Pa1K) for the Steer component and multi-repo capture.
+The live work appears once, after the latest text and cards, before the change card, and
+settles there when the turn ends. Work from before a steer stays above that steer. See [App 1:1 · Code & Chat components](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/Pa1K) for the Steer component and multi-repo capture.
 Replies without steers keep chat's own body.
 
 It also turns chat's Send off with `holdSend` while the thread's agent is

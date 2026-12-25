@@ -1,4 +1,4 @@
-import { For, Show, createSignal, type Accessor } from "solid-js";
+import { For, Show, createMemo, createSignal, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { TokamaqClient } from "@tokamaq/sdk";
 import { useClient, useQuery } from "@tokamaq/sdk/client";
@@ -16,8 +16,10 @@ import {
   useClock,
   useTurn,
   type Helper,
+  type Step,
   type Turn,
 } from "../lib/replies";
+import { openRange, workIn, type WorkRange } from "../lib/work-range";
 import { AgentMark } from "./agent-mark";
 import { DelegatedGroup, DelegatedResults } from "./delegated";
 import { MotionPanel } from "./motion-panel";
@@ -35,6 +37,9 @@ import { AllSteps, StepRow, elapsed } from "./steps";
  * line ("Thought 14s · 6 actions · 2 delegated", the total time) that opens
  * to the thinking and every step, with a half row per delegated task.
  *
+ * In a steered reply this is only the work since the last steer; what came
+ * before stays above the steer (`ClosedWork`).
+ *
  * Commands never become messages of their own. What a folded part opens to is
  * read only while it is open. Every motion is `motion-safe`.
  */
@@ -45,7 +50,7 @@ export function ReplyWork(props: MessageProps): JSX.Element {
     <Show when={turn()}>
       {(t) => (
         <div data-part="work" class="flex w-full max-w-thread flex-col">
-          <Show when={live(t())} fallback={<SettledWork client={client} turn={t} />}>
+          <Show when={live(t())} fallback={<OpenSettledWork client={client} turn={t} />}>
             <LiveWork client={client} turn={t} />
           </Show>
         </div>
@@ -71,7 +76,8 @@ function Spine(): JSX.Element {
 }
 
 export function LiveWork(props: { client: TokamaqClient; turn: Accessor<Turn> }): JSX.Element {
-  const turn = () => props.turn();
+  const range = () => openRange(props.turn());
+  const turn = createMemo(() => workIn(props.turn(), range()));
   const now = useClock(() => true);
   /** Every step, opened from the fold or the live head's chevron; the recent rows step aside meanwhile. */
   const [open, setOpen] = createSignal(false);
@@ -79,11 +85,17 @@ export function LiveWork(props: { client: TokamaqClient; turn: Accessor<Turn> })
   const running = () => (turn().current?.type === "tool" ? 1 : 0);
   const earlier = () => Math.max(0, (turn().actions ?? 0) - recent().length - running());
   const delegating = () => turn().delegated.length > 0;
-  const head = () => liveHead(turn());
+  /** Whether any row hangs above the live head; just after a steer none does, and the spine has nothing to join. */
+  const above = () =>
+    open() || delegating() || earlier() > 0 || recent().length > 0 || turn().helpers.length > 0;
+  // Children started before a steer are still what the turn waits on; a step from before it is drawn there.
+  const head = () => liveHead({ ...props.turn(), current: turn().current });
   return (
     <div class="flex flex-col">
       <div class="relative flex flex-col">
-        <Spine />
+        <Show when={above()}>
+          <Spine />
+        </Show>
         <Collapsible.Root open={open()} onOpenChange={setOpen}>
           <Show
             when={delegating()}
@@ -108,7 +120,7 @@ export function LiveWork(props: { client: TokamaqClient; turn: Accessor<Turn> })
             </Show>
           </Show>
           <MotionPanel>
-            <WorkPanel client={props.client} turn={turn()} now={now()} thinking={delegating()} />
+            <WorkPanel client={props.client} turn={turn()} range={range()} now={now()} thinking={delegating()} />
           </MotionPanel>
         </Collapsible.Root>
         <Show when={!open() && !delegating() && recent().length > 0}>
@@ -123,7 +135,7 @@ export function LiveWork(props: { client: TokamaqClient; turn: Accessor<Turn> })
           <DelegatedGroup delegated={turn().delegated} />
         </Show>
         <span aria-hidden="true" class="h-1" />
-        <LiveHead turn={turn()} now={now()} head={head()} open={open()} onToggle={() => setOpen(!open())} />
+        <LiveHead turn={turn()} startedAt={props.turn().startedAt} now={now()} head={head()} open={open()} onToggle={() => setOpen(!open())} />
       </div>
       <ThoughtPreview
         text={turn().thinkingTail}
@@ -140,6 +152,8 @@ export function LiveWork(props: { client: TokamaqClient; turn: Accessor<Turn> })
  */
 function LiveHead(props: {
   turn: Turn;
+  /** When the whole turn began: a steer does not restart its clock. */
+  startedAt: number;
   now: number;
   head: ReturnType<typeof liveHead>;
   open: boolean;
@@ -167,7 +181,7 @@ function LiveHead(props: {
         </Show>
       </span>
       <span class="shrink-0 text-data text-ink-3 tabular-nums">
-        {clock(props.now - props.turn.startedAt)}
+        {clock(props.now - props.startedAt)}
       </span>
       <Show when={(props.turn.actions ?? 0) > 0}>
         <Button
@@ -246,28 +260,69 @@ function SummaryWords(props: { turn: Turn; delegated: boolean }): JSX.Element {
 function WorkPanel(props: {
   client: TokamaqClient;
   turn: Turn;
+  range: WorkRange;
   now: number;
   thinking: boolean;
 }): JSX.Element {
   return (
     <div class="flex flex-col">
       <Show when={props.thinking && props.turn.hasThinking}>
-        <ThinkingText client={props.client} turnId={props.turn._id} />
+        <ThinkingText client={props.client} turnId={props.turn._id} range={props.range} />
       </Show>
       <Show when={(props.turn.actions ?? 0) > 0}>
-        <AllSteps client={props.client} turnId={props.turn._id} now={props.now} />
+        <AllSteps client={props.client} turnId={props.turn._id} range={props.range} now={props.now} />
       </Show>
     </div>
   );
 }
 
 /** The whole thinking, mounted only while opened, so it is read only then. */
-function ThinkingText(props: { client: TokamaqClient; turnId: Turn["_id"] }): JSX.Element {
-  const text = useQuery(props.client, api.turns.thinking, () => ({ turnId: props.turnId }));
+function ThinkingText(props: {
+  client: TokamaqClient;
+  turnId: Turn["_id"];
+  range: WorkRange;
+}): JSX.Element {
+  const text = useQuery(props.client, api.turns.thinking, () => ({
+    turnId: props.turnId,
+    ...(props.range.from && { from: props.range.from.thinking }),
+    ...(props.range.to && { to: props.range.to.thinking }),
+  }));
   return (
     <p class="ps-12 pe-2 pt-1 pb-2 text-row break-words whitespace-pre-wrap text-ink-3">
       {text.data() ?? ""}
     </p>
+  );
+}
+
+function OpenSettledWork(props: { client: TokamaqClient; turn: Accessor<Turn> }): JSX.Element {
+  const range = () => openRange(props.turn());
+  return <SettledWork client={props.client} turn={() => workIn(props.turn(), range())} range={range()} />;
+}
+
+/**
+ * The work an assistant message had done when a steer closed it, kept above
+ * the steer. It is settled like a finished turn's; a step or child it began
+ * that still runs stays here too instead of moving below the person's message.
+ */
+export function ClosedWork(props: {
+  client: TokamaqClient;
+  turn: Accessor<Turn>;
+  range: WorkRange;
+}): JSX.Element {
+  const turn = createMemo(() => workIn(props.turn(), props.range));
+  const step = () => (live(turn()) && turn().current?.type === "tool" ? turn().current : undefined);
+  const now = useClock(() => step() !== undefined);
+  return (
+    <div data-part="closed-work" class="flex w-full flex-col">
+      <SettledWork client={props.client} turn={turn} range={props.range} />
+      <Show when={step()}>
+        {(current) => (
+          <ul aria-label="Still running" class="flex flex-col">
+            <StepRow step={{ ...current(), _id: "current" as Step["_id"], state: "running" }} now={now()} />
+          </ul>
+        )}
+      </Show>
+    </div>
   );
 }
 
@@ -276,7 +331,7 @@ function ThinkingText(props: { client: TokamaqClient; turnId: Turn["_id"] }): JS
  * total time, opening to the thinking and every step, then the delegated
  * tasks as half rows. Nothing shows for a turn that only replied.
  */
-function SettledWork(props: { client: TokamaqClient; turn: Accessor<Turn> }): JSX.Element {
+function SettledWork(props: { client: TokamaqClient; turn: Accessor<Turn>; range: WorkRange }): JSX.Element {
   const turn = () => props.turn();
   const now = useClock(() => false);
   const worked = () => turn().hasThinking || (turn().actions ?? 0) > 0 || turn().delegated.length > 0;
@@ -292,13 +347,15 @@ function SettledWork(props: { client: TokamaqClient; turn: Accessor<Turn> }): JS
             <SummaryWords turn={turn()} delegated />
           </Collapsible.Trigger>
           <MotionPanel>
-            <WorkPanel client={props.client} turn={turn()} now={now()} thinking />
+            <WorkPanel client={props.client} turn={turn()} range={props.range} now={now()} thinking />
           </MotionPanel>
         </Collapsible.Root>
       </Show>
       <Helpers client={props.client} turn={turn()} />
       <Show when={turn().delegated.length > 0}>
-        <DelegatedResults delegated={turn().delegated} />
+        <Show when={live(turn())} fallback={<DelegatedResults delegated={turn().delegated} />}>
+          <DelegatedGroup delegated={turn().delegated} />
+        </Show>
       </Show>
     </div>
   );

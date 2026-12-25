@@ -30,7 +30,7 @@
   "reviewed": {
     "packages/ui/src/avatar.tsx": "8afc71bd99013238",
     "packages/ui/src/chip.tsx": "31dbd07fffd8ba24",
-    "plugins/ai/src/client/ui/turn-steers.tsx": "2b3a09caadc540df",
+    "plugins/ai/src/client/ui/turn-steers.tsx": "b0555188df27eb1c",
     "plugins/code/src/client/ui/thread-header.tsx": "b55b5bfd07761eec",
     "plugins/code/src/client/ui/files/change-mark.tsx": "2a46ab52e876f4f5",
     "packages/ui/src/theme.css": "5ab3d9c96bdf2294",
@@ -38,6 +38,6 @@
     "plugins/code/src/client/ui/code-sidebar.tsx": "988b9a2c1cf418c3",
     "plugins/code/src/client/ui/files-panel.tsx": "c678c1d229bdb78e",
     "plugins/chat/src/client/ui/thread-header.tsx": "ed435b5f6a6ae499",
-    "plugins/ai/src/client/ui/reply-work.tsx": "e7d43c061a4bc645"
+    "plugins/ai/src/client/ui/reply-work.tsx": "17fe53c55124312f"
   }
 }

@@ -89,8 +89,10 @@ test("Codex decodes the thread, streams reasoning and text once, and settles com
   expect(reply.thinking).toBe("**Checking unavailable state**");
   expect(reply.text.match(/Both tasks are complete/g)).toHaveLength(1);
   expect(reply.text.match(/I’ll track the two steps/g)).toHaveLength(1);
-  expect(reply.tools.filter(({ title }) => title.includes("cat marker.txt")).map(({ kind, state }) => [kind, state]))
-    .toEqual([["command", "running"], ["command", "done"]]);
+  expect(reply.tools.filter(({ kind }) => kind === "read").map(({ title, state }) => [title, state]))
+    .toEqual([["/example/project/marker.txt", "running"], ["/example/project/marker.txt", "done"]]);
+  // A command that does more than read stays a command.
+  expect(reply.tools.some(({ kind, title }) => kind === "command" && title.includes("printf"))).toBe(true);
   expect(reply.usage.at(-1)).toEqual({ inputTokens: 74082, outputTokens: 232, cachedInputTokens: 36480 });
 });
 

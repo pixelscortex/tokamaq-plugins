@@ -1,7 +1,7 @@
 import type { DatabaseReader, DatabaseWriter, Id, Infer } from "@tokamaq/sdk";
 import type { Model, Turn } from "./_functions";
 import { append, line, TEXT_BYTES } from "./limits";
-import type { stepReport } from "./schema";
+import type { stepReport, workMark } from "./schema";
 
 /** A turn's step rows, written by `turns:write` as the agent reports them. */
 
@@ -34,6 +34,21 @@ export async function putStep(
   await db.insert("steps", { ...step, turnId, n: last ? last.n + 1 : 0 });
 }
 
+/** Where the turn's work stands now, for a steer that closes the assistant's message here. */
+export async function markWork(db: DatabaseReader<Model>, turn: Turn): Promise<Infer<typeof workMark>> {
+  const last = await db
+    .query("steps")
+    .withIndex("by_turnId_n", (q) => q.eq("turnId", turn._id))
+    .order("desc")
+    .first();
+  return {
+    steps: last ? last.n + 1 : 0,
+    actions: turn.actions ?? 0,
+    thinking: turn.thinking?.length ?? 0,
+    thinkingMs: turn.thinkingMs ?? 0,
+  };
+}
+
 /** The closed actions line's facts, kept on the turn: how many tool steps, and the latest one still running. */
 export async function summary(
   db: DatabaseReader<Model>,
@@ -52,6 +67,7 @@ export async function summary(
       ...(running.name !== undefined && { name: running.name }),
       title: running.title,
       startedAt: running.startedAt,
+      n: running.n,
     },
   };
 }

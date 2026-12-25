@@ -68,16 +68,16 @@ function stepRow({ text: _text, ...step }: Step) {
 /**
  * The last tool steps of a running turn, oldest first. The parent's own rows
  * leave out a running step, since its live head already shows it; a child's
- * peek keeps it, as the step the child is on.
+ * peek keeps it, as the step the child is on. `from` leaves out steps before a steer.
  */
 export async function recentSteps(
   db: DatabaseReader<Model>,
   turnId: Id<"turns">,
-  { count = RECENT_STEPS, running = false }: { count?: number; running?: boolean } = {},
+  { count = RECENT_STEPS, running = false, from = 0 }: { count?: number; running?: boolean; from?: number } = {},
 ) {
   const rows = await db
     .query("steps")
-    .withIndex("by_turnId_type_n", (q) => q.eq("turnId", turnId).eq("type", "tool"))
+    .withIndex("by_turnId_type_n", (q) => q.eq("turnId", turnId).eq("type", "tool").gte("n", from))
     .order("desc")
     .take(count + 2);
   return rows

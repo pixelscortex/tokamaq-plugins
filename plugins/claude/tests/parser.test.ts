@@ -212,3 +212,23 @@ test("Claude can still finish if a Cancel answer is followed by a successful res
   expect(reply.replies[0].response.response).toMatchObject({ behavior: "deny", interrupt: true });
   expect(reply.results).toEqual([{ sessionId: "c2bb2507-223d-45b0-b8ef-1818a1dc9df2" }]);
 });
+
+test("Text after a tool starts a new paragraph", () => {
+  const text: string[] = [];
+  const run = { text: (value: string) => text.push(value), tool: () => {} } as unknown as Run;
+  const events = new ReplyEvents(run, new Set());
+  const say = (id: string, ...content: Json[]) =>
+    reportFrame({ type: "assistant", message: { id, content } } as Parameters<typeof reportFrame>[0], events, new Permissions(run, () => {}), false);
+  say("one", { type: "text", text: "I'll check." }, { type: "tool_use", id: "tool", name: "Read", input: { file_path: "a" } });
+  say("two", { type: "text", text: "Done" }, { type: "text", text: " now." });
+  expect(text.join("")).toBe("I'll check.\n\nDone now.");
+});
+
+test("MCP tools are named by server and tool, as Codex names them", () => {
+  const titles: string[] = [];
+  const run = { tool: ({ title }: { title: string }) => titles.push(title) } as unknown as Run;
+  const events = new ReplyEvents(run, new Set());
+  const content = ["mcp__linear__create_issue", "Skill"].map((name, id) => ({ type: "tool_use", id: `t${id}`, name, input: {} }));
+  reportFrame({ type: "assistant", message: { id: "one", content } } as Parameters<typeof reportFrame>[0], events, new Permissions(run, () => {}), false);
+  expect(titles).toEqual(["linear: create_issue", "Skill"]);
+});
