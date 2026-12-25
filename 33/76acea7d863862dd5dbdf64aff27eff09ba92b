@@ -1,0 +1,14 @@
+plugins/chat/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 10-16,25-41,49-52,58,60-66,73-80,89,96-97,99-183,190-211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3376acea7d863862dd5dbdf64aff27eff09ba92b",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
