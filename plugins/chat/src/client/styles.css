@@ -13,12 +13,17 @@
   word-break: normal;
 }
 
+/* What people send and what agents reply read the same. */
+.tokamaq-prose,
+.tokamaq-md {
+  font: 17px/26px var(--font-read, ui-serif, Georgia, serif);
+  color: var(--color-ink-2);
+}
+
 .tokamaq-md {
   /* Bold and headings, halfway between the body's ink-2 and ink. */
   --md-strong: color-mix(in oklab, var(--color-ink), var(--color-ink-2));
   max-width: var(--container-thread);
-  font: 17px/26px var(--font-read, ui-serif, Georgia, serif);
-  color: var(--color-ink-2);
 }
 
 .tokamaq-md :is(h1, h2, h3, h4, h5, h6, .md-title) {

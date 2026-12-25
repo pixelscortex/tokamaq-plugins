@@ -78,7 +78,7 @@ export function Steer(props: { text: string; sender: string; pending: boolean })
         <Icon path={steerIcon} size={12} />
         <span role="status">{props.pending ? "Sending…" : "Steer"}</span>
       </header>
-      <p class="whitespace-pre-wrap break-words">{props.text}</p>
+      <p class="tokamaq-prose whitespace-pre-wrap break-words">{props.text}</p>
     </section>
   );
 }

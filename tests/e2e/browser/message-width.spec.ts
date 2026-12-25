@@ -7,7 +7,7 @@ import { begin } from "../../server/turn-functions.mjs";
 import { asDesktop } from "./desktop";
 import { screen } from "./screen-capture";
 
-test("reply text runs as wide as the composer", async ({ browser }) => {
+test("messages and replies share a reading style, as wide as the composer", async ({ browser }) => {
   const context = await browser.newContext(screen);
   try {
     const desk = await asDesktop(context);
@@ -31,6 +31,12 @@ test("reply text runs as wide as the composer", async ({ browser }) => {
     expect(text!.width).toBe(tray!.width);
     expect(text!.x).toBe(tray!.x);
     expect(list!.width).toBe(tray!.width);
+    const style = (el: Element) => {
+      const { fontFamily, fontSize, lineHeight, color } = getComputedStyle(el);
+      return { fontFamily, fontSize, lineHeight, color };
+    };
+    const sent = page.getByRole("article").first().locator('[data-part="body"]');
+    expect(await sent.evaluate(style)).toEqual(await paragraph.evaluate(style));
   } finally {
     await context.close();
   }

@@ -137,10 +137,11 @@ still use temporary paths and transfer in chunks without transcoding.
 
 ### Markdown replies
 
-Replies and Markdown previews are set in Source Serif 4 (`--font-read`, in
+Sent messages, replies and Markdown previews are set in Source Serif 4 (`--font-read`, in
 `@tokamaq/ui`) at 17/26 in `ink-2`. Bold and headings sit halfway between `ink-2`
 and `ink`. An app without the font falls back to the system serif. Prose fills
-the 760 px thread, as wide as the composer. What a person writes stays Geist.
+the 760 px thread, as wide as the composer. Sent text, steers and
+comment cards take the same style from `.tokamaq-prose`; the composer stays Geist.
 
 Blocks sit 16 px apart. A heading has 28 px above it and 8 below, at weight 600:
 22/28 for level 1, 20/26 for 2, 18/26 for 3 and body size from 4. A paragraph
