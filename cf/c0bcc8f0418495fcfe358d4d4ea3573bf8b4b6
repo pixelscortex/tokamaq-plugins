@@ -1,0 +1,22 @@
+plugins/ai/DESIGN.md
+  h_51b7a781d7f2c3 373-375
+plugins/ai/src/client/ui/agent-row.tsx
+  h_51b7a781d7f2c3 136,255
+plugins/chat/DESIGN.md
+  h_51b7a781d7f2c3 125-131,171-172
+plugins/chat/src/client/styles.css
+  h_51b7a781d7f2c3 157,161-162,173-208
+plugins/chat/src/client/ui/image-strip.tsx
+  h_51b7a781d7f2c3 7,19-20,22-34,53-56,58-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cfc0bcc8f0418495fcfe358d4d4ea3573bf8b4b6",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
