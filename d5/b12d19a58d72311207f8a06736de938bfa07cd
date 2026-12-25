@@ -1,0 +1,22 @@
+README.md
+  h_51b7a781d7f2c3 3-4
+plugins/ai/src/server/child.ts
+  h_51b7a781d7f2c3 44
+plugins/mcp/src/server/tool-definition.ts
+  h_51b7a781d7f2c3 6,9,35
+plugins/mcp/src/server/upstream.ts
+  h_51b7a781d7f2c3 237-238,253-256,258-263,278
+plugins/mcp/tests/upstream.test.ts
+  h_51b7a781d7f2c3 1,117-137,142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d5b12d19a58d72311207f8a06736de938bfa07cd",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
