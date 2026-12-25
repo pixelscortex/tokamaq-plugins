@@ -172,6 +172,10 @@ Drawn from the page "Flow · AI turns & delegation (proposal)" (Paper file
 - **Step names**: the same for every agent. Codex reads and searches through
   the shell, so a command that only does that shows as "Read" or "Searched";
   MCP tools read "server: tool".
+- **Commands**: a command its agent described (Claude) shows that sentence in
+  place of the verb, in the row and the live head. Otherwise the row names what
+  runs, "Ran · git fetch, bun run test": program names and their own command,
+  never arguments, paths or output, because everyone in the thread sees steps.
 - **Usage** (ended only, since Codex counts while it runs and Claude does not):
   the agent's own, then "+ 112k in · 5.0k out delegated" when its
   children reported usage.

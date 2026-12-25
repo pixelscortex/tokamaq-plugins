@@ -66,9 +66,9 @@ else {
         // Two finished steps and one that is still running when the steer arrives.
         began("read", "Read", { file_path: "index.ts" });
         ended("read");
-        began("test", "Bash", { command: "bun test" });
+        began("test", "Bash", { command: "bun test", description: "Run the unit tests" });
         ended("test");
-        began("build", "Bash", { command: "bun run build" });
+        began("build", "Bash", { command: "cd private && bun run build --token=hidden" });
         continue;
       }
       if (steering) {

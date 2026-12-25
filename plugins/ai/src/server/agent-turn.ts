@@ -18,6 +18,8 @@ import type {
   TurnAddress,
   TurnAnswer,
 } from "@tokamaq/sdk/agent-turn";
+import { firstLine } from "./agent-start";
+import { commandLabel } from "./command-label";
 import { mcpRedactor, mcpStreamRedactor } from "./mcp-redact";
 import type { Agent, LaunchSettings, Run, TurnResult } from "../contracts";
 import { FORCE_DRAIN_MS } from "../shared/turn-timing";
@@ -193,6 +195,7 @@ export function privateReports(reports: Reports, mcp: Run["mcp"], settings?: Pri
   const text = mcpStreamRedactor(mcp, values);
   const thinking = mcpStreamRedactor(mcp, values);
   const key = randomBytes(32);
+  const sentence = (detail?: string) => firstLine(detail?.trim());
   const opaque = (id: string) => createHmac("sha256", key).update(id).digest("hex");
   function emit(write: (value: string) => void, value: string) {
     if (value) write(value);
@@ -205,7 +208,9 @@ export function privateReports(reports: Reports, mcp: Run["mcp"], settings?: Pri
       plan: (value) => reports.plan(redact(value)),
       tasks: (items) => reports.tasks(items.map((task) => ({ ...task, text: redact(task.text) }))),
       tool: (tool) => reports.tool(tool.kind === "command" ? {
-        id: opaque(tool.id), kind: tool.kind, state: tool.state, title: "Command",
+        // A command's detail is the agent's own sentence about it, never its output.
+        id: opaque(tool.id), kind: tool.kind, state: tool.state, title: redact(commandLabel(tool.title)),
+        ...(sentence(tool.detail) && { detail: redact(sentence(tool.detail)!) }),
       } : {
         ...tool, id: opaque(tool.id), title: redact(tool.title),
         ...(tool.detail !== undefined && { detail: redact(tool.detail) }),
