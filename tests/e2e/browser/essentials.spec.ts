@@ -40,7 +40,7 @@ test("Essentials opens local links alongside a conversation", async ({ browser, 
     if (out) await shot(page, "essentials-markdown");
     const reader = panel.locator(".tokamaq-md");
     const column = await reader.evaluate((el) => {
-      const parent = el.parentElement!;
+      const parent = el.closest<HTMLElement>(".overflow-auto")!;
       parent.style.width = "900px";
       const box = el.getBoundingClientRect();
       const container = parent.getBoundingClientRect();
