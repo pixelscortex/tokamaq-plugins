@@ -18,6 +18,19 @@ const NAME_THREAD =
   "This thread has no short name yet. If you have Tokamaq's chat__threads__name tool, call it once now with 2 to 5 words " +
   "that say what the work is. Don't mention the name in your reply.";
 
+/** Asked until the agent has chosen a name, so the branch says what the work is and not when it began. */
+async function branchNote(ctx: CallerActionContext, threadId: Id<"threads">, projectId?: string) {
+  const rows = await ctx.runQuery(api["worktree-data"].all, { threadId });
+  const [primary] = rows;
+  if (!primary?.workspace || primary.pendingCleanup || rows.some((row) => row.branchNamed || row.state !== "ready")) return;
+  const project = projectId && (await ctx.runQuery(api.projects.list, {})).find((row) => row._id === projectId);
+  const rule = project && project.branchNames
+    ? `Follow this project's rule for branch names: ${project.branchNames}`
+    : "Follow the repository's own rule for branch names if it has one, otherwise use a short name like fix/safe-reload.";
+  return `This thread's branch still has a temporary name (${primary.branch}). If you have Tokamaq's code__worktrees__nameBranch ` +
+    `tool, call it once now with a name that says what the work is. ${rule} Don't mention the branch name in your reply.`;
+}
+
 async function prepareFolder(ctx: CallerActionContext, turn: ai.TurnInfo) {
   let unavailable = false;
   const missed = () => { unavailable = true; };
@@ -51,7 +64,15 @@ export const snapshotHooks = provide(
         const lines = repos.map((repo) =>
           `- ${repo.name} (${repo.path})${repo.primary ? " [primary]" : ""}${repo.branch ? ` · ${repo.branch}` : ""}`,
         );
-        return `Attached repositories for this thread:\n${lines.join("\n")}`;
+        const worktrees = (await ctx.runQuery(api["worktree-data"].all, { threadId: turn.threadId }))
+          .filter((row) => row.workspace && !row.pendingCleanup);
+        const setup = worktrees.flatMap((row) => row.setup && row.setupState !== "done"
+          ? [`The setup command for ${row.name} ${row.setupState === "failed" ? "failed" : "has not run"} here: ${row.setup}`] : []);
+        return [
+          `Attached repositories for this thread:\n${lines.join("\n")}`,
+          ...(worktrees.length ? ["Each one is this thread's own Git worktree. Work here, not in the original folders."] : []),
+          ...setup,
+        ].join("\n");
       },
     }),
     note: action({
@@ -59,7 +80,11 @@ export const snapshotHooks = provide(
       handler: async (ctx, turn: ai.TurnInfo) => {
         const thread = await ctx.runQuery(chat.getThread, { threadId: turn.threadId });
         if (thread?.scope?.surface !== "code" && !thread?.localFolder) return;
-        if (await ctx.runQuery(chat.unnamed, { threadId: turn.threadId })) return NAME_THREAD;
+        const notes = [
+          await ctx.runQuery(chat.unnamed, { threadId: turn.threadId }) ? NAME_THREAD : undefined,
+          await branchNote(ctx, turn.threadId, thread?.scope?.projectId),
+        ].filter(Boolean);
+        if (notes.length) return notes.join("\n");
       },
     }),
     before: action({

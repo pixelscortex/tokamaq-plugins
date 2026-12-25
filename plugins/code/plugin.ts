@@ -2,10 +2,10 @@ import { definePlugin } from "@tokamaq/sdk";
 
 export default definePlugin({
   id: "code",
-  version: "0.1.2",
+  version: "0.2.0",
   name: "Code",
   description: "Saves the code before and after a turn in the thread's Git repository.",
   depends: ["chat"],
-  optional: ["ai"],
+  optional: ["ai", "settings"],
   permissions: ["env:TOKAMAQ_SYNC_MAX_FILE_BYTES"],
 });

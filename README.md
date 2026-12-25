@@ -80,6 +80,29 @@ control credential) with `TOKAMAQ_SERVER_DIR`.
 This script is a stopgap until Tokamaq has its own installer. The app knows
 nothing about it; the plugins folder is the only thing they share.
 
+## Try a change without touching your app
+
+```sh
+./try.sh                 # the desktop defaults, in a copy named "try"
+./try.sh diff chat code  # another copy beside it, with only these plugins
+./try.sh diff code       # while "diff" is open: rebuild Code and reload it there
+./try.sh --copy real code # start from your own threads, projects, plugins and sign-ins
+./try.sh --list
+./try.sh --stop diff     # quit it and delete what it stored
+```
+
+Each copy is a clone of `/Applications/Tokamaq.app` (or `TOKAMAQ_APP`) with its own data,
+plugins, saved servers and theme. The command waits until the copy quits and then
+deletes it; `--keep` keeps its data for the next run. The installed app is only read.
+
+`--copy` clones the installed app's data while it runs; the clone takes no extra disk space.
+Agents stay signed in because the sign-in folder is shared, so signing out in the copy signs out
+your app too. MCP servers are left out. The copied threads point at your real folders: an agent
+you run there changes real files, though the copy cannot remove your app's worktrees. Turns that
+were running and messages that were queued stay with your app; the copy shows them as interrupted.
+Run `./install.sh`
+when you want the change in your own app. macOS only.
+
 ## Releases
 
 Each [GitHub release](https://github.com/pixelscortex/tokamaq-plugins/releases)

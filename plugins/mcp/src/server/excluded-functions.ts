@@ -4,6 +4,7 @@ import type { PublicFunction } from "./core";
 const excludedPlugins: ReadonlySet<string> = new Set([
   "auth", // Host sign-in and account operations are for the member.
   "basic-auth", // Credentials and member sign-in belong in the app.
+  "settings", // Plugin settings are the person's to change.
   "sandbox", // Execution and cancellation require a direct user request.
   "agent-proxy", // Provider subscription management and credential leases belong in the app.
   "ai-profiles", // Profile settings control credentials and how an agent is launched.
@@ -32,7 +33,14 @@ const excludedFunctions: ReadonlySet<string> = new Set([
   "chat/threads:start", // Creates another thread and posts as the member.
   "chat/threads:remove", // Deletes a chat thread and schedules associated cleanup.
   "chat/threads:removeLocal", // Deletes a chat thread and may remove its worktree.
+  "code/projects:create", // Projects hold commands that run on the person's computer.
+  "code/project-settings:update", // Projects hold commands that run on the person's computer.
+  "code/projects:remove", // Only the person removes a project.
   "code/worktrees:start", // Creates a worktree from a caller-selected path.
+  "code/worktrees:startProject", // Starts another thread and posts as the member.
+  "code/worktrees:cleanSettled", // Removes the worktrees of a settled thread.
+  "code/worktrees:setup", // Runs the project's setup commands.
+  "code/worktrees:branches", // Reads Git metadata from a caller-selected path.
   "code/worktrees:locate", // Adopts a worktree at a caller-selected path.
   "code/worktrees:status", // Reconciles and writes the worktree state on the person’s device.
   "code/worktrees:restore", // Recreates a worktree on the person's machine.

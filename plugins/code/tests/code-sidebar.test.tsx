@@ -35,6 +35,9 @@ function mount(threads: Thread[], options: { current?: Id<"threads">; statuses?:
   const [statuses, setStatuses] = createSignal(new Map((options.statuses ?? []).map((row) => [row.threadId, row])));
   const onSelectThread = vi.fn((threadId: Id<"threads">) => setOpen(threadId));
   const onNewThreadInProject = vi.fn((_group: ProjectGroup<Thread>) => {});
+  const onAddRepository = vi.fn((_projectId: string) => {});
+  const onProjectSettings = vi.fn((_projectId: string) => {});
+  const onRemoveProject = vi.fn((_projectId: string) => {});
   const client = new TokamaqClient({
     query: async () => null, mutation: async () => null, action: async () => null, subscribe: () => () => {},
   }, { action: async () => null });
@@ -50,6 +53,9 @@ function mount(threads: Thread[], options: { current?: Id<"threads">; statuses?:
           onSelectThread={onSelectThread}
           onNewThreadInProject={onNewThreadInProject}
           onCreateProject={async () => {}}
+          onAddRepository={onAddRepository}
+          onProjectSettings={onProjectSettings}
+          onRemoveProject={onRemoveProject}
         />
       </ClientContext>
     ),
@@ -73,6 +79,9 @@ function mount(threads: Thread[], options: { current?: Id<"threads">; statuses?:
     },
     onSelectThread,
     onNewThreadInProject,
+    onAddRepository,
+    onProjectSettings,
+    onRemoveProject,
     stop() {
       stop();
       node.remove();
@@ -80,7 +89,7 @@ function mount(threads: Thread[], options: { current?: Id<"threads">; statuses?:
   };
 }
 
-test("projects list their threads, and a quiet thread is one line without an icon", () => {
+test("projects list their threads, and a quiet thread names its last agent without an icon", () => {
   const sidebar = mount(
     [thread("a", "Code tab"), thread("b", "Drop OAuth loopback"), thread("c", "Plain chat", { folder: undefined })],
     { current: id("a"), statuses: [status("a", "done")] },
@@ -90,7 +99,7 @@ test("projects list their threads, and a quiet thread is one line without an ico
     // A project with no thread yet still shows, so a thread can be started in it.
     expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual(["Tokamaq", "torca"]);
     const rows = sidebar.rows(groups[0]!);
-    expect(rows.map((row) => row.textContent)).toEqual(["Code tab5m", "Drop OAuth loopback5m"]);
+    expect(rows.map((row) => row.textContent)).toEqual(["Code tab5m6.3 Astra", "Drop OAuth loopback5m"]);
     expect(rows[0]!.getAttribute("aria-current")).toBe("true");
     expect(rows[0]!.querySelector('[data-slot="status-icon"]')).toBeNull();
     expect(sidebar.node.textContent).not.toContain("Plain chat");
@@ -118,7 +127,7 @@ test("a running thread says what it does, for how long and with how many agents"
     const [running, failed] = sidebar.rows();
     expect(running!.textContent).toMatch(/^Code tab8:2\dRunning a command · 1 agent$/);
     expect(running!.querySelector('[aria-label="running"]')).not.toBeNull();
-    expect(failed!.textContent).toBe("Broken5m");
+    expect(failed!.textContent).toBe("Broken5m6.3 Astra");
     expect(failed!.querySelector('[aria-label="failed"]')).not.toBeNull();
   } finally {
     sidebar.stop();
@@ -281,6 +290,34 @@ test("settled threads stay accessible outside the active project rows", () => {
     expect(settled?.textContent).toContain("Finished");
     settled!.click();
     expect(ui.onSelectThread).toHaveBeenCalledWith(id("two"));
+  } finally {
+    ui.stop();
+  }
+});
+
+test("a saved project's menu adds a repository, opens its settings and removes it", async () => {
+  const ui = mount([thread("lost", "Old", { folder: undefined, scope: { surface: "code", projectId: "gone" } } as Partial<Thread>)]);
+  const pick = async (label: string) => {
+    ui.button("Tokamaq actions")!.click();
+    flush();
+    const item = await vi.waitFor(() => {
+      flush();
+      const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((one) => one.textContent === label);
+      expect(found).toBeDefined();
+      return found!;
+    });
+    item.click();
+    flush();
+    await vi.waitFor(() => { flush(); expect(document.querySelector('[role="menuitem"]')).toBeNull(); });
+  };
+  try {
+    expect(ui.button("Unlinked project actions")).toBeUndefined();
+    await pick("Add repository…");
+    expect(ui.onAddRepository).toHaveBeenCalledWith("p1");
+    await pick("Project settings");
+    expect(ui.onProjectSettings).toHaveBeenCalledWith("p1");
+    await pick("Remove project…");
+    expect(ui.onRemoveProject).toHaveBeenCalledWith("p1");
   } finally {
     ui.stop();
   }

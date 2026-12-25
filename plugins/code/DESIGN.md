@@ -82,6 +82,8 @@ existing text stays coloured until the worker returns the updated tokens.
 | Screen                                                                                                                                                               | Source                                                                                      | Paper artboard              |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------- |
 | New thread with a Git folder: worktree choice, base branch and dirty repository notice | `ui/worktree-choice.tsx` | `Code · new worktree` |
+| A project's new thread: the message, which repositories, where it works and each one's starting branch | `ui/new-thread.tsx`, `ui/branch-select.tsx`, `ui/segments.tsx`, `lib/project-thread.ts` | `Code · new thread in a project` |
+| Project settings, from a project's `…` menu, and the removal dialog | `ui/project-settings.tsx`, `ui/remove-project-dialog.tsx` | `Code · project settings` |
 | Open thread with a missing worktree: Restore and Locate, with recovery dialogs | `ui/worktree-recovery.tsx` | `Code · worktree missing` |
 | Base: chat's open thread without this plugin (a copy of `Chat · open thread`)                                                                                        | `plugins/chat`                                                                              | `Base · Chat · open thread` |
 | Dedicated **Code** rail tab with the project sidebar (see “The sidebar”), the card beside a thread, and the child-thread back chip; delegated tasks show only in the parent reply's work (ai's Delegated group), whose Open switches this page to the child thread | `plugins/code/src/client/pages/code.tsx`, `ui/code-sidebar.tsx`, `ui/thread-card.tsx`, `ui/new-project-dialog.tsx`, `lib/agent-status.ts`, `shared/project-groups.ts`, `server/projects.ts` | `Code · sidebar, needs you` |
@@ -125,12 +127,19 @@ Quiet unless something works or waits. It reads ai's `threads:statuses` for
 every listed thread and its children; without ai every row is a quiet one.
 
 - A project: a 16 px folder in ink, its name at 500, and `+` for a new thread
-  in it. Pressing the row folds it and shows how many threads it holds.
-- A quiet thread: one 32 px line, title in ink-2, age in mono. No done icon.
+  in it. Hover or focus adds `…`: Add repository…, Project settings, Remove
+  project…. Pressing the row folds it and shows how many threads it holds.
+- A quiet thread: title in ink-2 and age in mono, then the model of the agent
+  that ran last with its 12 px mark. 48 px, no done icon. A thread no agent ran
+  in is one 32 px line.
+- The second line ends with what the thread made: +12 −3, "2 new files" or
+  "Merged". A thread in the original folder shows that folder's branch instead,
+  so a branch there means the thread is not isolated. Git is read again only
+  after a message, or when a turn starts or ends.
 - A running thread: spinner, title in ink, elapsed time, and a second line with
   its agent's 12 px mark, what it is doing and how many agents work for it
   ("✳ Running a command · 2 agents"). 48 px. A waiting thread's second line has
-  the mark too. A failed thread keeps one line with the red icon.
+  the mark too. A failed thread has the red icon.
 - "Needs you", above the projects only while something waits: threads and child
   threads whose question this device can answer. A thread leaves its project
   while it is there. A question on another device stays in the project as
@@ -139,9 +148,11 @@ every listed thread and its children; without ai every row is a quiet one.
   the rest. "New project" follows the last project.
 - An open child thread marks its parent's row.
 - The card (352 px, card tone, `side="right"`) opens on hover or keyboard focus:
-  title, agent mark, model, branch, then one row per child agent or helper. Up
+  title, agent mark, model, then one row per child agent or helper. Up
   to four, or every working one; "4 more finished" opens the rest. A child's row
-  opens its thread.
+  opens its thread. Under a line, every repository with its state (counts, "No
+  changes", "Merged", "Original folder", "Worktree removed", "Setup failed") and
+  its branch, which copies when pressed.
 
 Code's turn hook asks the agent to name a thread whose automatic title is
 longer than five words (`chat/threads:name`), so rows stay short.
@@ -152,7 +163,20 @@ stay with their parent. A pending question stays in Needs you. On the originatin
 device, a settled managed worktree offers **Clean up worktree** with a separate
 confirmation. The branch, commits and conversation remain available for Restore.
 
+### Worktrees in a project
+
+A new thread offers the repositories of the last one. Each chosen repository gets its own
+worktree, side by side in one folder and on one branch name, from the branch chosen here,
+else the project's, else the repository's main branch. **Original folders** works in
+place. Uncommitted changes stay where they are, and the row says so. A folder without Git
+or without a commit is used where it is. The project's setup command runs before the agent
+starts; when it fails the thread starts anyway and the agent is told. The agent names the branch
+(`worktrees:nameBranch`) before its first push, following the project's rule.
+
 ## If you change X, check Y
+
+- Project settings' column and field sizes: [Plugin settings](../settings/DESIGN.md)
+  uses the same ones. `contracts/settings.ts` is a copy of that plugin's contract.
 
 - Check syntax colours on both themes in Files, in Chat’s Markdown and in
   steered AI replies. Open Markdown first and check labelled code blocks.

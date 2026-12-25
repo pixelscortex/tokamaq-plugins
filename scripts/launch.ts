@@ -3,6 +3,7 @@ export const desktopDefaults = [
   "chat",
   "ai",
   "code",
+  "settings",
   "claude",
   "codex",
   "antigravity",

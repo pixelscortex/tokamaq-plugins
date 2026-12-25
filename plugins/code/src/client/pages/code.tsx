@@ -3,23 +3,26 @@ import { authCaller, isFailure, type Id } from "@tokamaq/sdk";
 import { Region, state, useClient, usePageTitle, useQuery, useMutation, view } from "@tokamaq/sdk/client";
 import { Icon } from "@tokamaq/ui";
 import {
-  Composer,
   OpenThread,
   ThreadHeader,
   createChatState,
   showNotice,
   announceSent,
   onShowThread,
-  resolveFolder,
-  startLocalThread,
+  projectFolderPicker,
+  runnerFailureMessage,
   useThreadList,
   type Thread,
 } from "plugin:chat/client";
 import { api } from "../../server/_generated/api";
-import { groupCodeThreads, type ProjectGroup } from "../../shared/project-groups";
+import { groupCodeThreads, normalizePath, type ProjectGroup, type SavedProject } from "../../shared/project-groups";
 import { useAgentStatuses } from "../lib/agent-status";
+import { startProjectThread, type RepoChoice, type Workspace } from "../lib/project-thread";
 import { openReview } from "../lib/changes";
 import { CodeSidebar } from "../ui/code-sidebar";
+import { NewThread } from "../ui/new-thread";
+import { ProjectSettings, type ProjectPatch } from "../ui/project-settings";
+import { RemoveProjectDialog } from "../ui/remove-project-dialog";
 
 const CODE_TAB_ICON =
   "M24 12L18.3431 17.6569L16.9289 16.2426L21.1716 12L16.9289 7.75736L18.3431 6.34315L24 12ZM2.82843 12L7.07107 16.2426L5.65685 17.6569L0 12L5.65685 6.34315L7.07107 7.75736L2.82843 12ZM9.78845 21H7.66009L14.2116 3H16.3399L9.78845 21Z";
@@ -35,11 +38,15 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
   const threads = useThreadList(() => caller.data());
   const projects = useQuery(api.projects.list);
   const createProject = useMutation(api.projects.create);
-  const attachRepo = useMutation(api["repo-data"].attach);
+  const removeProject = useMutation(api.projects.remove);
   const [projectDrafts, setProjectDrafts] = createSignal<Record<string, string>>({});
   const draft = () => projectDrafts()[newProject()?.id ?? ""] ?? "";
   const setDraft = (id: string, value: string) => setProjectDrafts((all) => ({ ...all, [id]: value }));
-  const [sending, setSending] = createSignal(false);
+  const [step, setStep] = createSignal<string>();
+  const sending = () => step() !== undefined;
+  const [settingsFor, setSettingsFor] = createSignal<string>();
+  const [removing, setRemoving] = createSignal<string>();
+  const saved = (id: string | undefined): SavedProject | undefined => projects()?.find((project) => project._id === id);
   const [newProject, setNewProject] = createSignal<ProjectGroup<Thread> | undefined>(undefined);
   const [sendError, setSendError] = createSignal<string>();
 
@@ -58,7 +65,7 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
   const currentThread = createMemo(() => members().get(activeCodeThread() ?? ""));
   // Bindings can arrive after the project list without changing the number of groups.
   createEffect(
-    () => [members(), activeCodeThread(), newProject(), sending()] as const,
+    () => [members(), activeCodeThread(), newProject() ?? settingsFor(), sending()] as const,
     ([list, selected, composing, busy]) => {
       if (busy || composing || (selected && list.has(selected))) return;
       const first = [...list.values()].find((thread) => !thread.archived && !thread.parentThreadId)?._id;
@@ -75,41 +82,69 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
   // thread here when Code lists it, instead of only in chat.
   onShowThread((threadId) => {
     if (!members().has(threadId)) return false;
-    setNewProject(undefined);
-    activeCodeThread.set(threadId);
+    open(threadId);
     return true;
   });
 
-  usePageTitle(() => currentThread()?.title ?? (newProject() ? `New thread · ${newProject()!.name}` : "Code"));
+  function open(threadId: Id<"threads">) {
+    setNewProject(undefined);
+    setSettingsFor(undefined);
+    setSendError(undefined);
+    activeCodeThread.set(threadId);
+  }
 
-  async function startInProject(text: string) {
+  usePageTitle(() => currentThread()?.title ?? (saved(settingsFor()) ? `${saved(settingsFor())!.name} settings` : undefined) ?? (newProject() ? `New thread · ${newProject()!.name}` : "Code"));
+
+  async function updateProject(projectId: string, patch: ProjectPatch) {
+    const result = await client.action(api["project-settings"].update, { projectId: projectId as Id<"projects">, ...patch });
+    if (isFailure(result)) throw new Error(runnerFailureMessage(result.kind, "Code", "The Runner couldn’t save this project."));
+  }
+
+  async function addRepository(projectId: string, path: string) {
+    const project = saved(projectId);
+    if (!project) throw new Error("This project no longer exists.");
+    if (!project.repos.map(normalizePath).includes(normalizePath(path))) await updateProject(projectId, { repos: [...project.repos, path] });
+  }
+
+  async function pickRepository(projectId: string) {
+    const picker = projectFolderPicker();
+    // Without the desktop's folder dialog, the settings page has a field for the path.
+    if (!picker) return openSettings(projectId);
+    try {
+      const picked = await picker();
+      if (picked) await addRepository(projectId, picked);
+    } catch (cause) {
+      showNotice(cause instanceof Error ? cause.message : "Could not add the repository.");
+    }
+  }
+
+  function openSettings(projectId: string) {
+    setNewProject(undefined);
+    activeCodeThread.set(undefined);
+    setSettingsFor(projectId);
+  }
+
+  async function startInProject(text: string, choice: { workspace: Workspace; repos: RepoChoice[] }) {
     const proj = newProject();
     const trimmed = text.trim();
     if (!proj || !trimmed || sending()) return;
-    const primary = proj.repos[0];
-    if (!primary) return;
-    setSending(true);
+    setStep("Starting…");
     setSendError(undefined);
     try {
-      const started = await startLocalThread(client, trimmed, primary, {
-        surface: "code", ...(proj.savedId && { projectId: proj.savedId }),
-      });
+      const started = await startProjectThread(client, { text: trimmed, project: proj, ...choice, onStep: setStep });
+      if (proj.savedId) void updateProject(proj.savedId, { lastRepos: choice.repos.map((repo) => repo.path) }).catch(() => {});
       if (projectDrafts()[proj.id] === text) setDraft(proj.id, "");
       if (newProject()?.id === proj.id) {
-        setNewProject(undefined);
-        activeCodeThread.set(started.threadId);
+        open(started.threadId);
+        openReview(started.threadId);
       }
-      if ("warning" in started && started.warning) throw new Error(started.warning);
-      for (const extra of proj.repos.slice(1)) {
-        await attachRepo({ threadId: started.threadId, path: extra });
-      }
-      if (activeCodeThread() === started.threadId) openReview(started.threadId);
-      const folder = await resolveFolder(client, started.threadId);
+      if (started.notice) showNotice(started.notice);
+      if (!started.ready) return;
       announceSent({
         threadId: started.threadId,
         messageId: started.messageId,
         text: trimmed,
-        folder,
+        folder: started.folder,
         first: true,
       });
     } catch (err) {
@@ -117,7 +152,7 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
       if (newProject()) setSendError(message);
       else showNotice(message);
     } finally {
-      setSending(false);
+      setStep(undefined);
     }
   }
 
@@ -129,12 +164,12 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
           threads={allThreads()}
           statuses={statuses()}
           currentThreadId={activeCodeThread()}
-          onSelectThread={(threadId) => {
-            setNewProject(undefined);
-            setSendError(undefined);
-            activeCodeThread.set(threadId);
-          }}
+          onSelectThread={open}
+          onAddRepository={(projectId) => void pickRepository(projectId)}
+          onProjectSettings={openSettings}
+          onRemoveProject={setRemoving}
           onNewThreadInProject={(group) => {
+            setSettingsFor(undefined);
             activeCodeThread.set(undefined);
             setSendError(undefined);
             setNewProject(group);
@@ -144,9 +179,17 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
             if (isFailure(res)) throw new Error("Could not create project.");
           }}
         />
+        <RemoveProjectDialog project={saved(removing())} onClose={() => setRemoving(undefined)} onRemove={async (project) => {
+          await removeProject({ projectId: project._id as Id<"projects"> });
+          if (settingsFor() === project._id) setSettingsFor(undefined);
+          if (newProject()?.savedId === project._id) setNewProject(undefined);
+        }} />
       </Region.Sidebar>
 
       <Region.Header>
+        <Show when={!currentThread() && saved(settingsFor())}>
+          <h1 class="truncate text-row font-medium text-ink">Project settings</h1>
+        </Show>
         <Show when={currentThread()}>
           {(thread) => (
             <div class="flex min-w-0 flex-1 items-center justify-between gap-2">
@@ -181,6 +224,7 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
             <Show
               when={newProject()}
               fallback={
+                <Show when={saved(settingsFor())} keyed fallback={
                 <div class="flex flex-1 flex-col items-center justify-center gap-2 p-12 text-center">
                   <Icon path={CODE_TAB_ICON} size={16} class="text-ink-3" />
                   <p class="text-row font-medium text-ink">Code workspace</p>
@@ -188,30 +232,27 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
                     Pick a thread from the sidebar or click + on a project to start a multi-repo coding thread.
                   </p>
                 </div>
+                }>
+                  {(project) => (
+                    <ProjectSettings project={saved(project._id) ?? project} onRemove={() => setRemoving(project._id)}
+                      onUpdate={(patch) => updateProject(project._id, patch)} />
+                  )}
+                </Show>
               }
             >
               {(proj) => (
-                <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 p-12">
-                  <div class="flex flex-col items-center gap-2 text-center">
-                    <h2 class="text-row font-medium text-ink">New thread in {proj().name}</h2>
-                    <p class="text-label text-ink-3">
-                      {proj().repos.length} {proj().repos.length === 1 ? "repository" : "repositories"} will be attached automatically.
-                    </p>
-                  </div>
-                  <div class="flex w-full max-w-thread flex-col gap-2">
-                    <Show when={sendError()}>
-                      {(msg) => <p role="alert" class="text-label text-removed">{msg()}</p>}
-                    </Show>
-                    <Composer
-                      threadId={undefined}
-                      folder={proj().repos[0] ? { kind: "chosen", path: proj().repos[0]! } : undefined}
-                      draft={draft()}
-                      sending={sending()}
-                      onDraft={(value) => setDraft(proj().id, value)}
-                      onSend={() => void startInProject(draft())}
-                    />
-                  </div>
-                </div>
+                <Show keyed when={proj().id}>
+                  <NewThread
+                    group={proj()}
+                    project={saved(proj().savedId)}
+                    draft={draft()}
+                    step={step()}
+                    error={sendError()}
+                    onDraft={(value) => setDraft(proj().id, value)}
+                    onSend={(choice) => void startInProject(draft(), choice)}
+                    onAddRepository={(path) => addRepository(proj().savedId!, path)}
+                  />
+                </Show>
               )}
             </Show>
           }

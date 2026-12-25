@@ -25,6 +25,7 @@ const suites: Record<string, Suite> = {
   "code-sync-random": { kind: "server", script: "tests/server/code-sync-random-driver.mjs", mode: "run" },
   "code-sync-measure": { kind: "server", script: "tests/server/code-sync-measure-driver.mjs", mode: "run", optIn: true },
   "code-worktrees": { kind: "server", script: "tests/server/code-worktrees-driver.mjs", mode: "run" },
+  "code-projects": { kind: "server", script: "tests/server/code-projects-driver.mjs", mode: "run" },
   "code-snapshots": { kind: "server", script: "tests/server/code-snapshots-driver.mjs", mode: "run" },
   "agent-routing": { kind: "server", script: "tests/runner/agent-routing.mjs", mode: "runner" },
   starter: { kind: "server", script: "tests/starter.mjs", mode: "run" },

@@ -34,7 +34,8 @@ export function BranchChip(props: HeaderProps): JSX.Element {
   createEffect(
     () => {
       const list = extraRepos() ?? [];
-      return list.length ? `${props.thread._id}:${list.map((r) => r.path).join("|")}` : undefined;
+      // An agent renames the branch of every worktree at once, so the first one's name covers them all.
+      return list.length ? `${props.thread._id}:${branchOf(props.thread._id)}:${list.map((r) => r.path).join("|")}` : undefined;
     },
     (key) => {
       if (!key) {
@@ -91,7 +92,8 @@ export function BranchChip(props: HeaderProps): JSX.Element {
         </Show>
         <For each={extras()} keyed={(repo) => repo.path}>
           {(repo) => (
-            <RepositoryChip name={repo().name} branch={repo().branch} onDetach={() => void detachRepo(repo().path)} />
+            <RepositoryChip name={repo().name} branch={repo().branch}
+              onDetach={extraRepos()?.some((item) => item.worktree && item.path === repo().path) ? undefined : () => void detachRepo(repo().path)} />
           )}
         </For>
       </div>

@@ -67,7 +67,7 @@ test("Code's sidebar stays quiet until a thread works or needs its person", asyn
     await running.hover();
     const card = page.locator('[data-slot="hover-card-content"]');
     await expect(card).toContainText("6.3 Astra");
-    await expect(card.getByRole("listitem")).toContainText("Read the sidebar code");
+    await expect(card.getByRole("list", { name: "Agents" }).getByRole("listitem")).toContainText("Read the sidebar code");
     const [cardBox, sidebarBox] = [(await card.boundingBox())!, (await sidebar.boundingBox())!];
     expect(cardBox.width).toBe(352);
     expect(cardBox.x).toBeGreaterThanOrEqual(sidebarBox.x + sidebarBox.width);
@@ -93,7 +93,9 @@ test("Code's sidebar stays quiet until a thread works or needs its person", asyn
     await expect(needsYou).toHaveCount(0);
     await finish(client, turnId, "done");
     await expect(running).not.toContainText("Running");
-    expect((await running.boundingBox())!.height).toBe(32);
+    // The agent that ran last stays under the title.
+    await expect(running).toContainText("6.3 Astra");
+    expect((await running.boundingBox())!.height).toBe(48);
 
     await running.click();
     await page.getByRole("button", { name: "Thread actions" }).click();
@@ -140,6 +142,7 @@ test("settling a managed worktree offers cleanup and keeps its chat", async ({ b
     await page.getByRole("menuitem", { name: "Settle", exact: true }).click();
     await page.getByRole("button", { name: "Clean up worktree" }).click();
     await page.getByRole("button", { name: "Remove worktree" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Restore", exact: true })).toBeVisible();
     await expect(page.getByRole("log", { name: "Conversation" })).toContainText(title);
     await page.getByRole("button", { name: "Restore", exact: true }).click();

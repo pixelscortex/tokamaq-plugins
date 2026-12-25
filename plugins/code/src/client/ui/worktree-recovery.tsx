@@ -1,4 +1,4 @@
-import { Show, createSignal, onCleanup } from "solid-js";
+import { Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { isFailure, type Id } from "@tokamaq/sdk";
 import { useClient } from "@tokamaq/sdk/client";
 import { Button, Dialog, Input } from "@tokamaq/ui";
@@ -13,6 +13,8 @@ export function WorktreeRecovery(props: { threadId: Id<"threads">; settled?: boo
   const [ready, setReady] = createSignal(false, { ownedWrite: true });
   const [unavailable, setUnavailable] = createSignal<"missing" | "provisioning" | undefined>(undefined, { ownedWrite: true });
   const [dialog, setDialog] = createSignal<Recovery | undefined>(undefined, { ownedWrite: true });
+  // Kept while the dialog fades out, so its words do not change on the way.
+  const shown = createMemo<Recovery | undefined>((last) => dialog() ?? last);
   const [path, setPath] = createSignal("", { ownedWrite: true });
   const [problem, setProblem] = createSignal<string | undefined>(undefined, { ownedWrite: true });
   const [busy, setBusy] = createSignal(false, { ownedWrite: true });
@@ -91,12 +93,12 @@ export function WorktreeRecovery(props: { threadId: Id<"threads">; settled?: boo
         <Dialog.Backdrop />
         <Dialog.Content>
           <Dialog.Title>
-            {dialog() === "clean" ? "Remove this worktree?" : dialog() === "locate" ? "Locate worktree" : unavailable() === "provisioning" ? "Retry worktree creation" : "Restore worktree"}
+            {shown() === "clean" ? "Remove this worktree?" : shown() === "locate" ? "Locate worktree" : unavailable() === "provisioning" ? "Retry worktree creation" : "Restore worktree"}
           </Dialog.Title>
           <Dialog.Description>
-            {dialog() === "clean"
+            {shown() === "clean"
               ? "Remove the clean worktree on this device. The conversation, branch and commits stay available. Restore recreates the folder."
-              : dialog() === "locate"
+              : shown() === "locate"
               ? "Choose the moved worktree or type its full path. It must still be on this thread’s branch."
               : unavailable() === "provisioning"
                 ? "Finish creating the worktree for this thread."
@@ -107,19 +109,19 @@ export function WorktreeRecovery(props: { threadId: Id<"threads">; settled?: boo
             const mode = dialog();
             if (mode) void recover(mode);
           }}>
-            <Show when={dialog() === "locate"}>
+            <Show when={shown() === "locate"}>
               <Input aria-label="Worktree folder path" mono value={path()} onInput={(event) => setPath(event.currentTarget.value)} />
             </Show>
             <Show when={problem()}><p role="alert" class="text-row text-ink-2">{problem()}</p></Show>
             <div class="flex flex-wrap justify-end gap-2">
               <Dialog.Close disabled={busy()}>Cancel</Dialog.Close>
-              <Show when={dialog() === "locate" && projectFolderPicker()}>
+              <Show when={shown() === "locate" && projectFolderPicker()}>
                 <Button type="button" variant="ghost" disabled={busy()} onClick={() => void recover("locate", true)}>
                   Choose folder…
                 </Button>
               </Show>
-              <Button type="submit" variant="primary" disabled={busy() || (dialog() === "locate" && !path().trim())}>
-                {dialog() === "clean" ? "Remove worktree" : dialog() === "locate" ? "Use folder" : unavailable() === "provisioning" ? "Retry" : "Restore"}
+              <Button type="submit" variant="primary" disabled={busy() || (shown() === "locate" && !path().trim())}>
+                {shown() === "clean" ? "Remove worktree" : shown() === "locate" ? "Use folder" : unavailable() === "provisioning" ? "Retry" : "Restore"}
               </Button>
             </div>
           </form>

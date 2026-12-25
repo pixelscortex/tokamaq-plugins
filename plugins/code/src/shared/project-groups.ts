@@ -2,6 +2,11 @@ export type SavedProject = {
   readonly _id: string;
   readonly name: string;
   readonly repos: readonly string[];
+  readonly repoOptions?: readonly { readonly path: string; readonly baseRef?: string; readonly setup?: string }[];
+  readonly workspace?: "worktrees" | "original";
+  readonly cleanup?: string;
+  readonly branchNames?: string;
+  readonly lastRepos?: readonly string[];
 };
 
 export type ThreadLike = {

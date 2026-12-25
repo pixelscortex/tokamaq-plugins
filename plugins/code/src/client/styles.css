@@ -18,6 +18,13 @@
   --spacing-tree-row: 28px;
   /* The card beside a thread in the sidebar. */
   --container-thread-card: 352px;
+  /* A branch name in a picker's button, before it is cut. */
+  --container-branch: 112px;
+  /* The column such buttons stand in. */
+  --container-base-branch: 160px;
+  /* A project's settings, and the command fields in them. */
+  --container-project: 760px;
+  --container-command: 264px;
   /* The quick file switch's list is at most this tall before it scrolls. */
   --max-height-results: 320px;
 }

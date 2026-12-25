@@ -86,6 +86,10 @@
         "@noble/ciphers": "2.4.0",
       },
     },
+    "plugins/settings": {
+      "name": "settings",
+      "version": "0.1.0",
+    },
   },
   "packages": {
     "@lumis-sh/lumis": ["@lumis-sh/lumis@0.10.13", "", { "dependencies": { "@noble/hashes": "2.5.0", "pathe": "2.0.3", "semver": "7.8.6" }, "optionalDependencies": { "@lumis-sh/lumis-native-darwin-arm64": "0.10.13", "@lumis-sh/lumis-native-darwin-x64": "0.10.13", "@lumis-sh/lumis-native-linux-arm64-gnu": "0.10.13", "@lumis-sh/lumis-native-linux-arm64-musl": "0.10.13", "@lumis-sh/lumis-native-linux-x64-gnu": "0.10.13", "@lumis-sh/lumis-native-linux-x64-musl": "0.10.13", "@lumis-sh/lumis-native-win32-arm64-msvc": "0.10.13", "@lumis-sh/lumis-native-win32-x64-msvc": "0.10.13" } }, "sha512-BcWaOew1qQUOE5p1skS3M/hSzDe7JZRNir3U9MRYYY7V9Tw7cLZ0ukz1kwpUPL73f+OnDVX5cebPnQ1ki96SUA=="],
@@ -191,6 +195,8 @@
     "sandbox": ["sandbox@workspace:plugins/sandbox"],
 
     "semver": ["semver@7.8.6", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw=="],
+
+    "settings": ["settings@workspace:plugins/settings"],
 
     "shebang-command": ["shebang-command@2.0.0", "", { "dependencies": { "shebang-regex": "^3.0.0" } }, "sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA=="],
 

@@ -75,7 +75,7 @@ for (const id of ["chat", "ai"]) {
 }
 for (const [directory, ids] of [
   [plugins, ["code", "basic-auth"]],
-  [env.TOKAMAQ_E2E_EXTRA_PLUGINS, ["claude", "codex", "antigravity", "code-sync", "mcp", "agent-proxy", "ai-profiles", "sandbox"]],
+  [env.TOKAMAQ_E2E_EXTRA_PLUGINS, ["claude", "codex", "antigravity", "code-sync", "mcp", "settings", "agent-proxy", "ai-profiles", "sandbox"]],
 ] as const) {
   for (const id of ids) {
     const source = join(workspace, "plugins", id);

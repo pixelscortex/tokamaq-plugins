@@ -3,14 +3,14 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, realpath, rename, rmdir, unlink } from "node:fs/promises";
 import { basename, dirname, relative, sep } from "node:path";
 import type { CallerActionContext } from "@tokamaq/sdk";
-import { deleteBranchAt, folderPath, inspectHead, inspectRepository, readGit, readGitUntil, repository, writeWorktree } from "./git";
+import { deleteBranchAt, folderPath, inspectHead, inspectRepository, readGit, readGitUntil, renameBranch, repository, writeWorktree } from "./git";
 import { ancestors, isFullLocalPath, join, pathKey, resolveGitPath, samePath } from "./paths";
 
 type Registration = { path: string; gitDir: string };
 export type WorktreeLocation = Registration & { reservedPath: string; recovery?: Registration | null };
 
 type Identity = { gitCommonDir: string; gitDir: string };
-export type Worktree = Identity & { repoRoot: string; path: string; reservedPath: string; branch: string; baseCommit: string; prefix: string };
+export type Worktree = Identity & { repoRoot: string; path: string; reservedPath: string; branch: string; baseCommit: string; prefix: string; setupFolders?: string[] };
 
 export const MISSING_WORKTREE = "This thread’s worktree is missing or has moved. Restore or locate it in the thread header.";
 
@@ -42,6 +42,57 @@ export async function inspectFolder(ctx: CallerActionContext, folder: string) {
   return { repoRoot, gitCommonDir, head, baseRef: baseRef ?? "HEAD", dirty, prefix: repo.prefix };
 }
 
+/** The branch new work starts from when nobody chose one: what the remote calls its default, else main or master. */
+export async function defaultBranch(ctx: CallerActionContext, repoRoot: string) {
+  const heads = new Set(await readGit(ctx, repoRoot, ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"]));
+  const [remote] = await readGit(ctx, repoRoot, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]).catch(() => []);
+  return [remote?.replace("refs/remotes/origin/", ""), "main", "master"].find((name) => name && heads.has(name));
+}
+
+/** Local branches, the most recently used first. */
+export function localBranches(ctx: CallerActionContext, repoRoot: string) {
+  return readGit(ctx, repoRoot, ["for-each-ref", "--format=%(refname:lstrip=2)", "--sort=-committerdate", "--count=200", "refs/heads"]);
+}
+
+type Renamed = { repoRoot: string; path: string; branch: string };
+
+/** Why this branch cannot be used in this repository; nothing when it can. */
+export async function branchProblem(ctx: CallerActionContext, worktree: Renamed, name: string): Promise<string | undefined> {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{1,79}$/.test(name) ||
+      !await readGit(ctx, worktree.repoRoot, ["check-ref-format", `refs/heads/${name}`]).then(() => true, () => false))
+    return "Use 2 to 80 letters, numbers, dashes, dots or slashes, for example fix/safe-reload.";
+  const refs = await readGit(ctx, worktree.repoRoot, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"]);
+  const wanted = name.toLowerCase();
+  // Two branches cannot be a file and a folder of the same path, and macOS ignores case.
+  if (refs.some((ref) => {
+    const other = ref.replace(/^refs\/(?:heads|remotes\/[^/]+)\//, "").toLowerCase();
+    if (ref === `refs/heads/${worktree.branch}`) return false;
+    return other === wanted || (ref.startsWith("refs/heads/") && (other.startsWith(wanted + "/") || wanted.startsWith(other + "/")));
+  })) return `The branch ${name} already exists. Pick another name.`;
+  // tokamaq/x cannot become tokamaq/x/y while the old name still exists.
+  if (wanted.startsWith(worktree.branch.toLowerCase() + "/")) return "Pick a name that does not start with the current branch.";
+}
+
+/** A pushed branch keeps its name: a pull request may depend on it. */
+export async function branchPushed(ctx: CallerActionContext, { repoRoot, branch }: Renamed) {
+  const refs = await readGit(ctx, repoRoot, ["for-each-ref", "--format=%(refname)", "refs/remotes"]);
+  return refs.some((ref) => ref.replace(/^refs\/remotes\/[^/]+\//, "") === branch);
+}
+
+/** Renames the branch in every repository, or in none of them. */
+export async function renameBranches(ctx: CallerActionContext, worktrees: readonly Renamed[], name: string) {
+  const done: Renamed[] = [];
+  try {
+    for (const worktree of worktrees) {
+      await renameBranch(ctx, worktree.repoRoot, worktree.branch, name);
+      done.push(worktree);
+    }
+  } catch (cause) {
+    for (const worktree of done) await renameBranch(ctx, worktree.repoRoot, name, worktree.branch).catch(() => {});
+    throw cause;
+  }
+}
+
 export function repositoryDigest(repoRoot: string) {
   return createHash("sha256").update(repoRoot).digest("hex").slice(0, 8);
 }
@@ -64,6 +115,26 @@ export async function branchTaken(ctx: CallerActionContext, { repoRoot, branch }
 
 async function dirtyFiles(ctx: CallerActionContext, path: string, ignored = false) {
   return (await readGit(ctx, path, ["status", "--porcelain", "--untracked-files=all", ...(ignored ? ["--ignored"] : [])])).length;
+}
+
+/** Ignored folders, as Git lists them. A name Git has to quote is left out, so it is never removed for the person. */
+export async function ignoredFolders(ctx: CallerActionContext, path: string) {
+  const lines = await readGit(ctx, path, ["status", "--porcelain", "--ignored", "--untracked-files=normal"]);
+  return lines.flatMap((line) => /^!! ([^"].*\/)$/.exec(line)?.[1] ?? []);
+}
+
+/** Whether removing the worktree would lose a file. Folders its setup command made can be made again. */
+async function holdsFiles(ctx: CallerActionContext, { path, setupFolders }: Worktree) {
+  if (!setupFolders?.length) return await dirtyFiles(ctx, path, true) > 0;
+  if (await dirtyFiles(ctx, path)) return true;
+  const ignored = await readGit(ctx, path, ["status", "--porcelain", "--ignored", "--untracked-files=normal"]);
+  return ignored.some((line) => !setupFolders.some((folder) => line.startsWith(`!! ${folder}`)));
+}
+
+/** Whether a cleanup command may run here: nothing uncommitted, and no Git operation under way. */
+export async function isSettled(ctx: CallerActionContext, worktree: Worktree) {
+  return await matchesWorktree(ctx, worktree.path, worktree).catch(() => false) &&
+    !await dirtyFiles(ctx, worktree.path) && !await operationInProgress(ctx, worktree.path);
 }
 
 export async function existingPath(path: string) {
@@ -178,8 +249,16 @@ export async function addWorktree(ctx: CallerActionContext, worktree: Worktree) 
   }
   await checkRepository(ctx, worktree);
   await prepareParent(worktree);
-  if (await existingPath(worktree.gitDir)) throw new Error("The worktree’s Git registration is already occupied.");
-  await writeWorktree(ctx, worktree.repoRoot, "add", "-b", worktree.branch, worktree.path, worktree.baseCommit);
+  // Git names its registration after the folder. A project's folders carry the repository's
+  // name instead of the reserved key, so those are made under the key and then moved.
+  const staged = join(dirname(worktree.path), basename(worktree.gitDir));
+  if (!samePath(staged, worktree.path) && await matchesWorktree(ctx, staged, worktree).catch(() => false)) {
+    if (await branchName(ctx, staged) !== worktree.branch) throw new Error("The staged worktree does not match this thread.");
+  } else {
+    if (await existingPath(worktree.gitDir)) throw new Error("The worktree’s Git registration is already occupied.");
+    await writeWorktree(ctx, worktree.repoRoot, "add", "-b", worktree.branch, staged, worktree.baseCommit);
+  }
+  if (!samePath(staged, worktree.path)) await writeWorktree(ctx, worktree.repoRoot, "move", "--", staged, worktree.path);
   if (!await matchesWorktree(ctx, worktree.path, worktree))
     throw new Error("Git created a worktree with an unexpected registration. Locate it manually.");
 }
@@ -271,15 +350,19 @@ async function operationInProgress(ctx: CallerActionContext, path: string) {
   return false;
 }
 
-export async function removeWorktree(ctx: CallerActionContext, worktree: Worktree, others: WorktreeLocation[], mode: "delete" | "settle" = "delete"): Promise<boolean> {
-  const safe = await (async () => {
+/** Whether removing this worktree is allowed and loses nothing. */
+export function canRemoveWorktree(ctx: CallerActionContext, worktree: Worktree, others: WorktreeLocation[]): Promise<boolean> {
+  return (async () => {
     await checkWorktreeLocation(worktree.path, worktree.repoRoot, others);
     return await matchesWorktree(ctx, worktree.path, worktree) &&
-      !await dirtyFiles(ctx, worktree.path, true) &&
+      !await holdsFiles(ctx, worktree) &&
       await readGitUntil(ctx, worktree.path, ["ls-files", "-v"], (line) => !/^[a-zS] /.test(line)) &&
       !await operationInProgress(ctx, worktree.path);
   })().catch(() => false);
-  if (!safe) return false;
+}
+
+export async function removeWorktree(ctx: CallerActionContext, worktree: Worktree, others: WorktreeLocation[], mode: "delete" | "settle" = "delete"): Promise<boolean> {
+  if (!await canRemoveWorktree(ctx, worktree, others)) return false;
   const branch = await branchName(ctx, worktree.path);
   if (mode === "settle" && (branch !== worktree.branch || worktree.path !== worktree.reservedPath)) return false;
   if (!branch) {

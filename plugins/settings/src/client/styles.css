@@ -1,0 +1,10 @@
+/* Utilities only: the shell already loads Tailwind's base and the Tokamaq theme. */
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@tokamaq/ui/theme.css" reference;
+@source "./";
+
+/* As Code's project settings: a 760 px column with 264 px fields. */
+@theme inline {
+  --container-settings: 760px;
+  --container-field: 264px;
+}

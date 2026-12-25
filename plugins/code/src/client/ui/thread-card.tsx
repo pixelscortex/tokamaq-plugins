@@ -2,12 +2,14 @@ import { For, Show, createEffect, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Id } from "@tokamaq/sdk";
 import { useClient } from "@tokamaq/sdk/client";
-import { StatusIcon, type Status } from "@tokamaq/ui";
+import { Icon, StatusIcon, type Status } from "@tokamaq/ui";
 import { AgentMarkSlot, type Thread } from "plugin:chat/client";
 import type { GroupedThread } from "../../shared/project-groups";
 import { age, elapsed, isWorking, modelOf, type AgentStatus, type AgentStatuses } from "../lib/agent-status";
-import { branchOf, followBranch } from "../lib/changes";
+import { branchIcon } from "../lib/icons";
+import { readRepos, reposOf, type RepoState } from "../lib/repo-summary";
 import { rememberClient } from "../lib/runner";
+import { Counts } from "./counts";
 
 /** Finished agents share this many rows with the working ones; the rest wait behind "N more finished". */
 const SHOWN_AGENTS = 4;
@@ -31,7 +33,7 @@ interface AgentLine {
   readonly threadId?: Id<"threads">;
 }
 
-/** What the sidebar row leaves out: the thread's agent, model and branch, and each agent it started. */
+/** What the sidebar row leaves out: the model, each agent the thread started, and every repository with its branch. */
 export function ThreadCard(props: {
   readonly entry: GroupedThread<Thread>;
   readonly statuses: AgentStatuses;
@@ -42,8 +44,10 @@ export function ThreadCard(props: {
   rememberClient(client);
   createEffect(
     () => props.entry.thread._id,
-    (threadId) => followBranch(client, threadId),
+    // Someone is looking, so read Git now rather than trust the row's last answer.
+    (threadId) => void readRepos(client, threadId, `card:${Date.now()}`),
   );
+  const repos = () => reposOf(props.entry.thread._id) ?? [];
   const [showAll, setShowAll] = createSignal(false);
   const status = () => props.statuses.get(props.entry.thread._id);
 
@@ -79,18 +83,13 @@ export function ThreadCard(props: {
     <>
       <div class="flex flex-col gap-1">
         <p class="text-row font-medium wrap-anywhere text-ink">{props.entry.thread.title}</p>
-        <Show when={status() || branchOf(props.entry.thread._id)}>
-          <p class="flex min-w-0 items-center gap-2 text-data text-ink-3">
-            <Show when={status()}>
-              {(run) => (
-                <>
-                  <AgentMarkSlot agentId={run().agent.id} size={12} />
-                  <span class="shrink-0">{modelOf(run())}</span>
-                </>
-              )}
-            </Show>
-            <span class="min-w-0 truncate">{branchOf(props.entry.thread._id)}</span>
-          </p>
+        <Show when={status()}>
+          {(run) => (
+            <p class="flex min-w-0 items-center gap-2 text-data text-ink-3">
+              <AgentMarkSlot agentId={run().agent.id} size={12} />
+              <span class="shrink-0">{modelOf(run())}</span>
+            </p>
+          )}
         </Show>
       </div>
       <Show when={agents().length > 0}>
@@ -128,7 +127,50 @@ export function ThreadCard(props: {
           </Show>
         </ul>
       </Show>
+      <Show when={repos().length > 0}>
+        <ul aria-label="Repositories" class="flex flex-col gap-3 border-t border-edge pt-3">
+          <For each={repos()} keyed={(repo) => repo.path}>{(repo) => <RepoLine repo={repo()} />}</For>
+        </ul>
+      </Show>
     </>
+  );
+}
+
+function RepoLine(props: { readonly repo: RepoState }): JSX.Element {
+  const [copied, setCopied] = createSignal(false);
+  const state = () => {
+    const { kind, changes, setup } = props.repo;
+    if (kind === "original") return "Original folder";
+    if (kind === "removed") return "Worktree removed";
+    if (setup === "running") return "Running setup";
+    if (setup === "failed") return "Setup failed";
+    if (!changes || changes.added || changes.removed) return undefined;
+    if (changes.untracked) return `${changes.untracked} new ${changes.untracked === 1 ? "file" : "files"}`;
+    return changes.merged ? "Merged" : "No changes";
+  };
+  async function copy() {
+    if (!props.repo.branch) return;
+    await navigator.clipboard.writeText(props.repo.branch).then(() => setCopied(true), () => {});
+    setTimeout(() => setCopied(false), 1500);
+  }
+  return (
+    <li class="flex flex-col">
+      <span class="flex items-center gap-2">
+        <span title={props.repo.path} class="min-w-0 flex-1 truncate text-row text-ink">{props.repo.name}</span>
+        <Show when={state()} fallback={<Counts added={props.repo.changes?.added ?? 0} removed={props.repo.changes?.removed ?? 0} />}>
+          {(text) => <span class="shrink-0 text-label font-normal text-ink-3">{text()}</span>}
+        </Show>
+      </span>
+      <Show when={props.repo.branch}>
+        {(branch) => (
+          <button type="button" title="Copy branch name" onClick={() => void copy()}
+            class="-mx-2 flex h-8 min-w-0 cursor-pointer items-center gap-1 rounded-sm px-2 text-start font-mono text-data text-ink-3 hover:bg-hover hover:text-ink focus-ring">
+            <Icon path={branchIcon} size={12} class="shrink-0" />
+            <span class="truncate">{copied() ? "Copied" : branch()}</span>
+          </button>
+        )}
+      </Show>
+    </li>
   );
 }
 

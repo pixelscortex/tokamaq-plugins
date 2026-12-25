@@ -1,9 +1,9 @@
-import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Id } from "@tokamaq/sdk";
-import { state } from "@tokamaq/sdk/client";
+import { state, useClient } from "@tokamaq/sdk/client";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui-sdk/solid/hover-card";
-import { Button, Icon, Row, ScrollArea, StatusIcon, icons } from "@tokamaq/ui";
+import { Button, Icon, Menu, Row, ScrollArea, StatusIcon, icons } from "@tokamaq/ui";
 import { AgentMarkSlot, type Thread } from "plugin:chat/client";
 import {
   basenameOf,
@@ -12,8 +12,11 @@ import {
   type ProjectGroup,
   type SavedProject,
 } from "../../shared/project-groups";
-import { age, elapsed, isWorking, workLine, type AgentStatuses } from "../lib/agent-status";
+import { age, elapsed, isWorking, modelOf, workLine, type AgentStatuses } from "../lib/agent-status";
 import { folderIcon } from "../lib/icons";
+import { outcomeOf, readRepos, reposOf } from "../lib/repo-summary";
+import { rememberClient } from "../lib/runner";
+import { Counts } from "./counts";
 import { NewProjectDialog, type NewProject } from "./new-project-dialog";
 import { ThreadCard, statusIcon } from "./thread-card";
 
@@ -36,13 +39,16 @@ export interface CodeSidebarProps {
   readonly onSelectThread: (threadId: Id<"threads">) => void;
   readonly onNewThreadInProject: (group: ProjectGroup<Thread>) => void;
   readonly onCreateProject: (input: NewProject) => Promise<void>;
+  readonly onAddRepository: (projectId: string) => void;
+  readonly onProjectSettings: (projectId: string) => void;
+  readonly onRemoveProject: (projectId: string) => void;
 }
 
 /**
  * Code's sidebar (Paper "Flow · Code sidebar rework", C): projects with their
- * threads, newest first. A quiet thread is one line. Only a working one gets an
- * icon and a second line, and one that waits for this person moves to "Needs
- * you" at the top. The agents a thread started are in the card beside its row.
+ * threads, newest first. A thread's second line says which agent ran last, or what
+ * it does now, and what the thread has produced. Only a working one gets an icon,
+ * and one that waits for this person moves to "Needs you" at the top. The agents a thread started are in the card beside its row.
  */
 export function CodeSidebar(props: CodeSidebarProps): JSX.Element {
   const [creating, setCreating] = createSignal(false);
@@ -124,7 +130,7 @@ export function CodeSidebar(props: CodeSidebarProps): JSX.Element {
             <For each={groups()} keyed={(group) => group.id}>
               {(group) => (
                 <section aria-label={group().name} data-part="project-group" class="flex flex-col">
-                  <div class="flex items-center">
+                  <div class="group/project flex items-center">
                     <Row
                       as="button"
                       class="flex-1"
@@ -136,6 +142,25 @@ export function CodeSidebar(props: CodeSidebarProps): JSX.Element {
                     >
                       <span class="font-medium text-ink">{group().name}</span>
                     </Row>
+                    <Show when={group().savedId}>
+                      {(projectId) => (
+                        <Menu.Root onAction={(value: string) => {
+                          if (value === "add") props.onAddRepository(projectId());
+                          if (value === "settings") props.onProjectSettings(projectId());
+                          if (value === "remove") props.onRemoveProject(projectId());
+                        }}>
+                          {/* Quiet until the project is pointed at, but always there for the keyboard. */}
+                          <Menu.Trigger variant="ghost" icon={icons.more} label={`${group().name} actions`}
+                            class="opacity-0 group-hover/project:opacity-100 focus-visible:opacity-100 data-open:opacity-100" />
+                          <Menu.Content align="start">
+                            <Menu.Item value="add">Add repository…</Menu.Item>
+                            <Menu.Item value="settings">Project settings</Menu.Item>
+                            <Menu.Separator />
+                            <Menu.Item value="remove">Remove project…</Menu.Item>
+                          </Menu.Content>
+                        </Menu.Root>
+                      )}
+                    </Show>
                     {/* An unlinked project has no folder to start a thread in. */}
                     <Show when={group().repos.length > 0}>
                       <Button
@@ -226,7 +251,7 @@ export function CodeSidebar(props: CodeSidebarProps): JSX.Element {
   );
 }
 
-/** One line for a quiet thread; a working one adds its agent's mark and what it is doing. Resting on it, or focusing it, opens the card. */
+/** The title, then the last agent and what the thread has produced. A thread no agent ran in is one line. Resting on it, or focusing it, opens the card. */
 function ThreadRow(props: {
   readonly entry: GroupedThread<Thread>;
   readonly statuses: AgentStatuses;
@@ -234,8 +259,16 @@ function ThreadRow(props: {
   readonly now: number;
   readonly onSelect: (threadId: Id<"threads">) => void;
 }): JSX.Element {
+  const client = useClient();
+  rememberClient(client);
   const thread = () => props.entry.thread;
   const status = () => props.statuses.get(thread()._id);
+  // Git is read again only when the thread moves on: a message, or a turn that starts or ends.
+  createEffect(
+    () => thread().folder?.kind === "chosen" ? [thread()._id, `${thread().updatedAt}:${status()?.state ?? ""}:${thread().archived ? "settled" : ""}`] as const : undefined,
+    (next) => { if (next) void readRepos(client, next[0], next[1]); },
+  );
+  const outcome = () => outcomeOf(reposOf(thread()._id));
   const icon = () => {
     const shape = statusIcon(status()?.state);
     return shape === "done" ? undefined : shape;
@@ -243,7 +276,7 @@ function ThreadRow(props: {
   const agents = () =>
     props.entry.children.filter((child) => isWorking(props.statuses.get(child._id))).length +
     (status()?.helpers.filter((helper) => helper.state === "running").length ?? 0);
-  const line = () => workLine(status(), agents());
+  const line = () => workLine(status(), agents()) ?? (status() ? modelOf(status()!) : undefined);
   const time = () => {
     const run = status();
     return run?.state === "running" && run.startedAt
@@ -276,11 +309,21 @@ function ThreadRow(props: {
           detail={
             <>
               <Show when={status()}>{(run) => <AgentMarkSlot agentId={run().agent.id} size={12} />}</Show>
-              <span class="truncate font-normal">{line()}</span>
+              <span class="min-w-0 flex-1 truncate font-normal">{line()}</span>
+              <Show when={outcome()}>
+                {(made) => (
+                  <span data-part="thread-outcome" class="flex max-w-1/2 shrink-0 items-center gap-1 text-data">
+                    {made().kind === "counts" ? <Counts {...(made() as { added: number; removed: number })} />
+                      : <span class={["truncate", made().kind === "branch" && "font-mono"]}>
+                          {(made() as { text?: string; branch?: string }).text ?? (made() as { branch?: string }).branch}
+                        </span>}
+                  </span>
+                )}
+              </Show>
             </>
           }
         >
-          <span class={line() ? "text-ink" : undefined}>{thread().title}</span>
+          <span class={isWorking(status()) ? "text-ink" : undefined}>{thread().title}</span>
         </Row>
       )}
     />

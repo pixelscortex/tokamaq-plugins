@@ -1,7 +1,7 @@
 import { createRunner, v } from "@tokamaq/sdk";
-import schema from "./schema";
+import schema, { projectWorkspace } from "./schema";
 
-const { mutation, query } = createRunner(schema);
+const { internalMutation, mutation, query } = createRunner(schema);
 
 export const PROJECT_COLORS = ["purple", "teal", "blue", "amber", "rose", "green"] as const;
 export type ProjectColor = (typeof PROJECT_COLORS)[number];
@@ -17,6 +17,9 @@ export function deriveBadge(name: string): string {
   const single = words[0] ?? "PR";
   return single.slice(0, 2).toUpperCase();
 }
+
+const cleanPath = (path: string) => path.trim().replace(/[\\/]+$/, "");
+const cleanPaths = (paths: readonly string[]) => [...new Set(paths.map(cleanPath).filter(Boolean))];
 
 export const list = query({
   handler: async (ctx) => {
@@ -38,7 +41,7 @@ export const create = mutation({
   handler: async (ctx, { name, badge, color, repos }) => {
     const trimmed = name.trim();
     if (!trimmed) throw new Error("Project name is required.");
-    const cleanedRepos = [...new Set(repos.map((r) => r.trim().replace(/[\\/]+$/, "")).filter(Boolean))];
+    const cleanedRepos = cleanPaths(repos);
     if (!cleanedRepos.length) throw new Error("Add at least one repository folder.");
     const normalizedBadge = (badge?.trim() || deriveBadge(trimmed)).slice(0, 2).toUpperCase();
     const normalizedColor = color && (PROJECT_COLORS as readonly string[]).includes(color) ? color : "purple";
@@ -54,26 +57,54 @@ export const create = mutation({
   },
 });
 
-export const update = mutation({
-  args: {
-    projectId: v.id("projects"),
-    name: v.optional(v.string()),
-    badge: v.optional(v.string()),
-    color: v.optional(v.string()),
-    repos: v.optional(v.array(v.string())),
-  },
-  handler: async (ctx, { projectId, name, badge, color, repos }) => {
+export const updateArgs = {
+  projectId: v.id("projects"),
+  name: v.optional(v.string()),
+  badge: v.optional(v.string()),
+  color: v.optional(v.string()),
+  repos: v.optional(v.array(v.string())),
+  /** One repository's options; an empty value goes back to the default. */
+  repo: v.optional(v.object({ path: v.string(), baseRef: v.optional(v.string()), setup: v.optional(v.string()) })),
+  workspace: v.optional(projectWorkspace),
+  cleanup: v.optional(v.string()),
+  branchNames: v.optional(v.string()),
+  /** The repositories the last thread used, offered again for the next one. */
+  lastRepos: v.optional(v.array(v.string())),
+};
+
+/** `project-settings:update` is the way in: it can tell an agent's call from a person's. */
+export const update = internalMutation({
+  args: updateArgs,
+  handler: async (ctx, { projectId, name, badge, color, repos, repo, workspace, cleanup, branchNames, lastRepos }) => {
     const row = await ctx.db.get(projectId);
     if (!row || row.userId !== ctx.auth.user.id || row.deviceId !== ctx.auth.device.id) {
       throw new Error("Project not found.");
     }
-    const patch: Partial<{ name: string; badge: string; color: string; repos: string[] }> = {};
+    const patch: Partial<Omit<typeof row, "_id" | "_creationTime">> = {};
     if (name !== undefined && name.trim()) patch.name = name.trim();
     if (badge !== undefined && badge.trim()) patch.badge = badge.trim().slice(0, 2).toUpperCase();
     if (color !== undefined && (PROJECT_COLORS as readonly string[]).includes(color)) patch.color = color;
     if (repos !== undefined) {
-      patch.repos = [...new Set(repos.map((r) => r.trim().replace(/[\\/]+$/, "")).filter(Boolean))];
+      patch.repos = cleanPaths(repos);
+      if (!patch.repos.length) throw new Error("A project needs at least one repository.");
+      patch.repoOptions = row.repoOptions?.filter((item) => patch.repos!.includes(item.path));
     }
+    if (repo) {
+      const path = cleanPath(repo.path);
+      if (!(patch.repos ?? row.repos).includes(path)) throw new Error("This repository is not in the project.");
+      const options = patch.repoOptions ?? row.repoOptions ?? [];
+      const known = options.find((item) => item.path === path);
+      const baseRef = (repo.baseRef ?? known?.baseRef ?? "").trim();
+      const setup = (repo.setup ?? known?.setup ?? "").trim();
+      patch.repoOptions = [
+        ...options.filter((item) => item.path !== path),
+        ...(baseRef || setup ? [{ path, ...(baseRef && { baseRef }), ...(setup && { setup }) }] : []),
+      ];
+    }
+    if (workspace !== undefined) patch.workspace = workspace;
+    if (cleanup !== undefined) patch.cleanup = cleanup.trim();
+    if (branchNames !== undefined) patch.branchNames = branchNames.trim().slice(0, 300);
+    if (lastRepos !== undefined) patch.lastRepos = cleanPaths(lastRepos).filter((path) => (patch.repos ?? row.repos).includes(path));
     if (Object.keys(patch).length) await ctx.db.patch(projectId, patch);
   },
 });

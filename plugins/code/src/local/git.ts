@@ -72,7 +72,7 @@ function gitAt(
   return async (args: string[], input?: string) => {
     if (signal.aborted) throw new Error("Snapshot cancelled");
     // An interrupted ref transaction can leave a lock in the user's repository.
-    const writesRefs = args[0] === "update-ref" || args[0] === "worktree";
+    const writesRefs = args[0] === "update-ref" || args[0] === "worktree" || args[0] === "branch";
     const program = startGit(ctx, cwd, args, override, writesRefs);
     const stop = () => program.stop("SIGKILL");
     if (!writesRefs) signal.addEventListener("abort", stop, { once: true });
@@ -102,6 +102,11 @@ export async function writeWorktree(
 ): Promise<void> {
   const result = await gitAt(ctx, root)(["worktree", operation, ...args]);
   if (result.code !== 0) throw new Error(`Git could not ${operation} the worktree: ${result.err.join("\n")}`);
+}
+
+/** Renames a branch, and the HEAD of the worktree that has it checked out. Git refuses a taken name. */
+export async function renameBranch(ctx: CallerActionContext, root: string, from: string, to: string) {
+  await checked(gitAt(ctx, root), ["branch", "-m", from, to]);
 }
 
 /** Delete only the exact tip inspected by the caller. */
