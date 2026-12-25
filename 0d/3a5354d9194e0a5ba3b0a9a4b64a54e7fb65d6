@@ -1,0 +1,54 @@
+bun.lock
+  h_51b7a781d7f2c3 54-60,63,111-112,133-134
+plugins/essentials/DESIGN.md
+  h_51b7a781d7f2c3 1-38
+plugins/essentials/README.md
+  h_51b7a781d7f2c3 1-26
+plugins/essentials/package.json
+  h_51b7a781d7f2c3 1-8
+plugins/essentials/plugin.ts
+  h_51b7a781d7f2c3 1-10
+plugins/essentials/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 1-33
+plugins/essentials/src/client/api.tsx
+  h_51b7a781d7f2c3 1-142
+plugins/essentials/src/client/frame.ts
+  h_51b7a781d7f2c3 1-24
+plugins/essentials/src/client/pdf.tsx
+  h_51b7a781d7f2c3 1-49
+plugins/essentials/src/client/styles.css
+  h_51b7a781d7f2c3 1-6
+plugins/essentials/src/client/tsconfig.json
+  h_51b7a781d7f2c3 1-11
+plugins/essentials/src/local/read.ts
+  h_51b7a781d7f2c3 1-38
+plugins/essentials/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 1-11
+plugins/essentials/src/server/_generated/internal.ts
+  h_51b7a781d7f2c3 1-5
+plugins/essentials/src/server/preview.ts
+  h_51b7a781d7f2c3 1-15
+plugins/essentials/src/server/schema.ts
+  h_51b7a781d7f2c3 1-2
+plugins/essentials/src/server/tsconfig.json
+  h_51b7a781d7f2c3 1-12
+plugins/essentials/src/shared/paths.ts
+  h_51b7a781d7f2c3 1-21
+plugins/essentials/tests/preview.test.ts
+  h_51b7a781d7f2c3 1-50
+tests/e2e/browser.ts
+  h_51b7a781d7f2c3 78
+tests/e2e/browser/essentials.spec.ts
+  h_51b7a781d7f2c3 1-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0d3a5354d9194e0a5ba3b0a9a4b64a54e7fb65d6",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
