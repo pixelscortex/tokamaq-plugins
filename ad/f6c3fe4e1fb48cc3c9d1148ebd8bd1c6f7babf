@@ -1,0 +1,26 @@
+README.md
+  h_51b7a781d7f2c3 66-70
+plugins/ai/tests/publication.test.ts
+  h_51b7a781d7f2c3 97-99
+plugins/mcp/package.json
+  h_51b7a781d7f2c3 3
+plugins/mcp/plugin.ts
+  h_51b7a781d7f2c3 5
+scripts/install.test.ts
+  h_51b7a781d7f2c3 1-87
+scripts/install.ts
+  h_51b7a781d7f2c3 15-17,23,83-109,125,137,139,153-158,164-171,186,201-202,209-210,214-221,261-263,299-303,307,317-318
+scripts/test.ts
+  h_51b7a781d7f2c3 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "adf6c3fe4e1fb48cc3c9d1148ebd8bd1c6f7babf",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
