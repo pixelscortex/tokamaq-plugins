@@ -4,7 +4,7 @@ import { Button } from "@tokamaq/ui";
 import { api } from "../lib/api";
 import { glyphs } from "../lib/icons";
 
-function Preview(props: { id: string; open: (url: string) => void; small: boolean }) {
+function Preview(props: { id: string; open: (url: string) => void; small: boolean; draftIndex?: number; multiple?: boolean }) {
   const client = useClient();
   const [url, setUrl] = createSignal<string>();
   const [missing, setMissing] = createSignal(false);
@@ -16,9 +16,22 @@ function Preview(props: { id: string; open: (url: string) => void; small: boolea
     if (typeof value === "string") setUrl(value);
     else setMissing(true);
   });
+  const draft = () => props.draftIndex !== undefined;
+  const state = () => missing() ? "Image unavailable" : "Loading image…";
   return (
-    <Show when={url()} fallback={<span class="text-label text-ink-3">{missing() ? "Image unavailable" : "Loading image…"}</span>}>
-      <button type="button" class="block overflow-hidden rounded-md surface-band" aria-label="Open image" onClick={() => props.open(url()!)}>
+    <Show when={url()} fallback={
+      <Show when={draft()} fallback={<span class="text-label text-ink-3">{state()}</span>}>
+        <span role="img" aria-label={state()} title={state()} class="grid size-full items-end justify-start rounded-sm surface-band p-2 text-label text-ink-2">
+          {missing() ? "!" : "…"}
+        </span>
+      </Show>
+    }>
+      <button
+        type="button"
+        class={`block overflow-hidden surface-band focus-ring ${draft() ? "rounded-sm" : "rounded-md"}`}
+        aria-label={props.multiple ? `Open image ${props.draftIndex}` : "Open image"}
+        onClick={() => props.open(url()!)}
+      >
         <img src={url()} alt="Attachment" class={props.small ? "chat-thumb" : "chat-inline"} />
       </button>
     </Show>
@@ -37,13 +50,13 @@ export function ImageStrip(props: { ids: string[]; remove?: (id: string) => void
   }
   return (
     <Show when={props.ids.length}>
-      <div class={props.remove ? "flex gap-2 overflow-x-auto ps-2" : "mb-2 flex flex-wrap gap-2"}>
-        <For each={props.ids}>{id => (
-          <div class={props.remove ? "relative shrink-0 pe-2 pt-2" : "max-w-full"}>
-            <Preview id={id} small={!!props.remove} open={open} />
+      <div class={props.remove ? "flex gap-2 overflow-x-auto py-1 ps-2 pe-1 -mb-1" : "mb-2 flex flex-wrap gap-2"}>
+        <For each={props.ids}>{(id, index) => (
+          <div class={props.remove ? "chat-draft-thumb relative shrink-0 rounded-sm" : "max-w-full"}>
+            <Preview id={id} small={!!props.remove} draftIndex={props.remove ? index() + 1 : undefined} multiple={!!props.remove && props.ids.length > 1} open={open} />
             <Show when={props.remove}>
-              <div class="absolute end-0 top-0 rounded-full surface-card">
-                <Button variant="ghost" icon={glyphs.close} label="Remove image" onClick={() => props.remove?.(id)} />
+              <div class="chat-draft-remove absolute">
+                <Button variant="bare" icon={glyphs.close} label={props.ids.length > 1 ? `Remove image ${index() + 1}` : "Remove image"} onClick={() => props.remove?.(id)} />
               </div>
             </Show>
           </div>

@@ -133,7 +133,7 @@ function OpenThreadRow(props: {
         }
       >
         {(started) => (
-          <div role="group" aria-label="Agent" class="flex h-8 shrink-0 items-center px-3">
+          <div role="group" aria-label="Agent" class="flex h-8 shrink-0 items-center ps-4 pe-3">
             <span role="status" class="text-label text-ink-3">
               {turnLine() ?? creatorOnlyLine(started().name)}
             </span>
@@ -248,13 +248,11 @@ function Row(props: {
       </Show>
     }>
       {(current) => (
-        // No padding at the start: the picker's edge sits on the box's edge above it, and
-        // 4 px from the tray on the left and below alike.
         <div
           ref={(element: HTMLDivElement) => (row = element)}
           role="group"
           aria-label="Agent"
-          class="flex h-8 shrink-0 items-center gap-1 pe-3"
+          class="flex h-8 shrink-0 items-center gap-1 ps-1 pe-3"
         >
           <ProfileSlot
             threadId={props.threadId}
