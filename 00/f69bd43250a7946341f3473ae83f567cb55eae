@@ -1,0 +1,94 @@
+bun.lock
+  h_51b7a781d7f2c3 31-43,180-181,204-205,212-229,240-241
+plugins/brainstorm/DESIGN.md
+  h_51b7a781d7f2c3 1-53
+plugins/brainstorm/README.md
+  h_51b7a781d7f2c3 1-24
+plugins/brainstorm/package.json
+  h_51b7a781d7f2c3 1-18
+plugins/brainstorm/plugin.ts
+  h_51b7a781d7f2c3 1-9
+plugins/brainstorm/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 1-106
+plugins/brainstorm/src/client/api.tsx
+  h_51b7a781d7f2c3 1-517
+plugins/brainstorm/src/client/attachment.tsx
+  h_51b7a781d7f2c3 1-49
+plugins/brainstorm/src/client/canvas.tsx
+  h_51b7a781d7f2c3 1-501
+plugins/brainstorm/src/client/card.tsx
+  h_51b7a781d7f2c3 1-323
+plugins/brainstorm/src/client/doc.ts
+  h_51b7a781d7f2c3 1-290
+plugins/brainstorm/src/client/editor.ts
+  h_51b7a781d7f2c3 1-624
+plugins/brainstorm/src/client/glyph.tsx
+  h_51b7a781d7f2c3 1-51
+plugins/brainstorm/src/client/styles.css
+  h_51b7a781d7f2c3 1-288
+plugins/brainstorm/src/client/tsconfig.json
+  h_51b7a781d7f2c3 1-11
+plugins/brainstorm/src/client/view.ts
+  h_51b7a781d7f2c3 1-148
+plugins/brainstorm/src/server/_functions.ts
+  h_51b7a781d7f2c3 1-146
+plugins/brainstorm/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 1-49
+plugins/brainstorm/src/server/_generated/internal.ts
+  h_51b7a781d7f2c3 1-15
+plugins/brainstorm/src/server/assets.ts
+  h_51b7a781d7f2c3 1-91
+plugins/brainstorm/src/server/board.ts
+  h_51b7a781d7f2c3 1-447
+plugins/brainstorm/src/server/schema.ts
+  h_51b7a781d7f2c3 1-54
+plugins/brainstorm/src/server/tools.ts
+  h_51b7a781d7f2c3 1-599
+plugins/brainstorm/src/server/tsconfig.json
+  h_51b7a781d7f2c3 1-12
+plugins/brainstorm/src/shared/arrows.ts
+  h_51b7a781d7f2c3 1-61
+plugins/brainstorm/src/shared/controls.ts
+  h_51b7a781d7f2c3 1-101
+plugins/brainstorm/src/shared/markdown.ts
+  h_51b7a781d7f2c3 1-250
+plugins/brainstorm/src/shared/notes.ts
+  h_51b7a781d7f2c3 1-13
+plugins/brainstorm/src/shared/pieces.ts
+  h_51b7a781d7f2c3 1-29
+plugins/brainstorm/src/shared/placement.ts
+  h_51b7a781d7f2c3 1-86
+plugins/brainstorm/src/shared/types.ts
+  h_51b7a781d7f2c3 1-17
+plugins/brainstorm/tests/controls.test.ts
+  h_51b7a781d7f2c3 1-35
+plugins/brainstorm/tests/doc.test.ts
+  h_51b7a781d7f2c3 1-47
+plugins/brainstorm/tests/layout.test.ts
+  h_51b7a781d7f2c3 1-49
+plugins/brainstorm/tests/markdown.test.ts
+  h_51b7a781d7f2c3 1-80
+plugins/brainstorm/tests/notes.test.ts
+  h_51b7a781d7f2c3 1-18
+plugins/mcp/src/server/excluded-functions.ts
+  h_51b7a781d7f2c3 17
+scripts/suites.ts
+  h_51b7a781d7f2c3 16
+tests/e2e/browser.ts
+  h_51b7a781d7f2c3 78
+tests/e2e/browser/brainstorm.spec.ts
+  h_51b7a781d7f2c3 1-289
+tests/server/brainstorm-driver.mjs
+  h_51b7a781d7f2c3 1-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "00f69bd43250a7946341f3473ae83f567cb55eae",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
