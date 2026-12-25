@@ -149,6 +149,8 @@ export class ReplyEvents {
   #tool(part: Block) {
     if (!part.id || !part.name || this.#tools.has(part.id) || this.#helpers.has(part.id)) return;
     this.#toolUses.add(part.id);
+    // Text after a tool is a new message: start it on its own paragraph.
+    this.#separateText = this.#hasText;
     const input = part.input ?? {};
     if (part.name === "Agent" || part.name === "Task") {
       const name = asText(input.subagent_type) ?? "Agent";

@@ -396,7 +396,10 @@ the program path with the home prefix and email components obscured.
 - Work lines and cards (`max-w-read` 560, `min-w-fold` 360): chat's message
   column (760) and `code`'s change card, which spans the full column.
 - The steered body (`ui/turn-steers.tsx`) shares Chat's Markdown and thread
-  width. Keep its author line (18 px avatar, `text-label text-ink-3`, `h-5`)
+  width. On `AI · steered Markdown reply`, prose, literal steers, tables and
+  code all run the 760 px column. Tables and code scroll within their own
+  surfaces. Check selection while the last block streams and Copy when
+  the fence closes. Keep its author line (18 px avatar, `text-label text-ink-3`, `h-5`)
   aligned with Chat. Messages sit 40 px apart (`gap-10`); each header sits
   8 px above its text. A user's steer keeps literal whitespace and punctuation.
 - `ReplyCards` relies on chat's `Message` gap (8) plus its own `pt-2` for the
