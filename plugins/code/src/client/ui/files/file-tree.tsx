@@ -2,7 +2,7 @@ import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Button, Icon, ScrollArea, icons } from "@tokamaq/ui";
 import type { RepoTree } from "../../../server/files";
-import { chevronRightIcon } from "../../lib/icons";
+import { fileIcon, folderIcon } from "../../lib/file-icon";
 import { ChangeMark } from "./change-mark";
 import { buildTree, isUnder, type TreeNode } from "./tree-model";
 
@@ -20,7 +20,7 @@ function changedLabel(count: number): string {
 function Indent(props: { depth: number }): JSX.Element {
   return (
     <For each={Array.from({ length: props.depth })}>
-      {() => <span aria-hidden="true" class="w-3 shrink-0" />}
+      {() => <span aria-hidden="true" class="w-2 shrink-0" />}
     </For>
   );
 }
@@ -58,7 +58,7 @@ function Nodes(props: {
               class={[row, "aria-[current=true]:bg-selected aria-[current=true]:font-medium aria-[current=true]:text-ink"]}
             >
               <Indent depth={props.depth} />
-              <span aria-hidden="true" class="w-3 shrink-0" />
+              <Icon path={fileIcon(item().name)} size={16} />
               <span class="min-w-0 flex-1 truncate">{item().name}</span>
               <ChangeMark change={item().modified ? "modified" : undefined} />
             </button>
@@ -76,11 +76,7 @@ function Nodes(props: {
                 class={row}
               >
                 <Indent depth={props.depth} />
-                <Icon
-                  path={props.tree.isOpen(props.repoPath, dir()) ? icons.chevronDown : chevronRightIcon}
-                  size={12}
-                  class="text-ink-3"
-                />
+                <Icon path={folderIcon(props.tree.isOpen(props.repoPath, dir()))} size={16} />
                 <span class="min-w-0 flex-1 truncate">{dir().name}</span>
               </button>
               <Show when={props.tree.isOpen(props.repoPath, dir())}>
@@ -183,7 +179,7 @@ export function FileTree(props: {
     <aside
       aria-label="File tree"
       data-part="file-tree"
-      class="flex w-tree shrink-0 flex-col border-s border-edge-soft"
+      class="flex min-w-0 flex-1 flex-col border-s border-edge-soft"
     >
       <header class="flex h-12 shrink-0 items-center justify-between ps-4 pe-2">
         <h2 class="text-row font-medium text-ink">Files</h2>
@@ -212,12 +208,8 @@ export function FileTree(props: {
                     onClick={() => toggleRepo(tree().repo.path)}
                     class={row}
                   >
-                    <Icon
-                      path={closedRepos().has(tree().repo.path) ? chevronRightIcon : icons.chevronDown}
-                      size={12}
-                      class="text-ink-3"
-                    />
-                    <span class="shrink-0 font-medium text-ink">{tree().repo.name}</span>
+                    <Icon path={folderIcon(!closedRepos().has(tree().repo.path))} size={16} />
+                    <span class="min-w-0 truncate font-medium text-ink">{tree().repo.name}</span>
                     <span class="min-w-0 flex-1 truncate text-ink-3">{tree().repo.branch ?? ""}</span>
                     <Show when={tree().repo.modifiedCount > 0}>
                       <span aria-label={changedLabel(tree().repo.modifiedCount)} class="shrink-0 text-info">

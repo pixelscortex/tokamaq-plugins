@@ -11,3 +11,6 @@ export const chevronRightIcon =
 /** The layout control: the thread alone, or the thread beside the review panel (Paper's two blocks). */
 export const singleLayoutIcon = "M1.5 6H22.5V18H1.5Z";
 export const splitLayoutIcon = "M1.5 6H12V18H1.5ZM15 6H22.5V18H15Z";
+/** A project in the sidebar (folder-line). */
+export const folderIcon =
+  "M12.4142 5H21C21.5523 5 22 5.44772 22 6V20C22 20.5523 21.5523 21 21 21H3C2.44772 21 2 20.5523 2 20V4C2 3.44772 2.44772 3 3 3H10.4142L12.4142 5ZM4 5V19H20V7H11.5858L9.58579 5H4Z";

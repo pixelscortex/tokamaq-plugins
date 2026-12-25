@@ -28,6 +28,7 @@ const excludedFunctions: ReadonlySet<string> = new Set([
   "chat/folders:check", // Probes arbitrary paths on the caller's device.
   "chat/folders:resolve", // Resolves and can create a caller-selected folder.
   "chat/threads:setFolder", // Binds the thread to a caller-selected folder.
+  "chat/threads:unnamed", // Only the turn hook that asks for a name needs it.
   "chat/threads:start", // Creates another thread and posts as the member.
   "chat/threads:remove", // Deletes a chat thread and schedules associated cleanup.
   "chat/threads:removeLocal", // Deletes a chat thread and may remove its worktree.

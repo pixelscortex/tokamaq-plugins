@@ -14,6 +14,10 @@ import { checkTurnWorktree, closeWorktree } from "./worktrees";
 
 const NOT_READY = "Couldn't bring this folder to the newest code version.";
 
+const NAME_THREAD =
+  "This thread has no short name yet. If you have Tokamaq's chat__threads__name tool, call it once now with 2 to 5 words " +
+  "that say what the work is. Don't mention the name in your reply.";
+
 async function prepareFolder(ctx: CallerActionContext, turn: ai.TurnInfo) {
   let unavailable = false;
   const missed = () => { unavailable = true; };
@@ -48,6 +52,14 @@ export const snapshotHooks = provide(
           `- ${repo.name} (${repo.path})${repo.primary ? " [primary]" : ""}${repo.branch ? ` · ${repo.branch}` : ""}`,
         );
         return `Attached repositories for this thread:\n${lines.join("\n")}`;
+      },
+    }),
+    note: action({
+      on: "caller",
+      handler: async (ctx, turn: ai.TurnInfo) => {
+        const thread = await ctx.runQuery(chat.getThread, { threadId: turn.threadId });
+        if (thread?.scope?.surface !== "code" && !thread?.localFolder) return;
+        if (await ctx.runQuery(chat.unnamed, { threadId: turn.threadId })) return NAME_THREAD;
       },
     }),
     before: action({

@@ -173,6 +173,24 @@ export const status = runner.action({
   }),
 });
 
+export const cleanSettled = runner.action({
+  args: threadArgs,
+  handler: (ctx, { threadId }) => serial(threadId, async () => {
+    const row = await requireWorktree(ctx, threadId);
+    const thread = await ctx.runQuery(chat.getThread, { threadId });
+    if (!thread?.archived || thread.localFolder !== "worktree" || thread.createdBy !== ctx.auth.user.id ||
+        thread.folderDevice !== ctx.auth.device.id || row.state !== "ready")
+      throw new Error("Only the creator can clean up a settled worktree on its original device.");
+    const messages = await ctx.runQuery(chat.listMessages, { threadId });
+    if (messages.some((message) => message.status === "streaming" || message.status === "queued"))
+      throw new Error("Wait until the thread has finished working.");
+    if (!await removeWorktree(ctx, row, await otherLocations(ctx, threadId), "settle"))
+      throw new Error("Worktree kept. Check for local files, a moved folder, a different branch or an unfinished Git operation.");
+    await mark(ctx, row, "missing");
+    return null;
+  }),
+});
+
 export const restore = runner.action({
   args: threadArgs,
   handler: (ctx, { threadId }) => serial(threadId, async () => {

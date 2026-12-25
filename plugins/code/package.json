@@ -4,6 +4,26 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "pretest": "bun bundle-client.ts",
     "test": "bun ../../node_modules/vitest/vitest.mjs run --config tests/vitest.config.ts"
+  },
+  "dependencies": {
+    "@lumis-sh/lumis": "0.10.13",
+    "@lumis-sh/themes": "0.4.9",
+    "@lumis-sh/wasm-bash": "0.26.8",
+    "@lumis-sh/wasm-css": "0.26.6",
+    "@lumis-sh/wasm-go": "0.26.6",
+    "@lumis-sh/wasm-html": "0.26.7",
+    "@lumis-sh/wasm-javascript": "0.26.7",
+    "@lumis-sh/wasm-json": "0.26.7",
+    "@lumis-sh/wasm-markdown": "0.26.5",
+    "@lumis-sh/wasm-python": "0.26.7",
+    "@lumis-sh/wasm-rust": "0.26.7",
+    "@lumis-sh/wasm-sql": "0.26.8",
+    "@lumis-sh/wasm-toml": "0.26.4",
+    "@lumis-sh/wasm-tsx": "0.26.6",
+    "@lumis-sh/wasm-typescript": "0.26.6",
+    "@lumis-sh/wasm-yaml": "0.26.5",
+    "@mdi/js": "7.4.47"
   }
 }

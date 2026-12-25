@@ -271,7 +271,7 @@ async function operationInProgress(ctx: CallerActionContext, path: string) {
   return false;
 }
 
-export async function removeWorktree(ctx: CallerActionContext, worktree: Worktree, others: WorktreeLocation[]): Promise<boolean> {
+export async function removeWorktree(ctx: CallerActionContext, worktree: Worktree, others: WorktreeLocation[], mode: "delete" | "settle" = "delete"): Promise<boolean> {
   const safe = await (async () => {
     await checkWorktreeLocation(worktree.path, worktree.repoRoot, others);
     return await matchesWorktree(ctx, worktree.path, worktree) &&
@@ -280,7 +280,9 @@ export async function removeWorktree(ctx: CallerActionContext, worktree: Worktre
       !await operationInProgress(ctx, worktree.path);
   })().catch(() => false);
   if (!safe) return false;
-  if (!await branchName(ctx, worktree.path)) {
+  const branch = await branchName(ctx, worktree.path);
+  if (mode === "settle" && (branch !== worktree.branch || worktree.path !== worktree.reservedPath)) return false;
+  if (!branch) {
     const refs = await readGit(ctx, worktree.path, ["for-each-ref", "--contains", "HEAD", "refs/heads", "refs/tags"]);
     if (!refs.length) return false;
   }
@@ -293,7 +295,7 @@ export async function removeWorktree(ctx: CallerActionContext, worktree: Worktre
   } catch {
     return false;
   }
-  if (tip && ahead === "0") {
+  if (mode === "delete" && tip && ahead === "0") {
     const refs = await readGit(ctx, worktree.repoRoot, ["worktree", "list", "--porcelain"]).catch(() => undefined);
     if (refs && !refs.includes(`branch refs/heads/${worktree.branch}`))
       await deleteBranchAt(ctx, worktree.repoRoot, worktree.branch, tip).catch(() => {});

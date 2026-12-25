@@ -5,7 +5,7 @@ import { basename, join, resolve } from "node:path";
 
 const repo = resolve(import.meta.dirname, "../..");
 const modules = join(repo, "node_modules");
-const omitted = new Set(["dist", "node_modules", ".tokamaq", "target", "portable-client.js"]);
+const omitted = new Set(["dist", "node_modules", ".tokamaq", "target", "portable-client.js", "portable-syntax.css"]);
 
 export async function copyPluginSources(sources: string, ids: readonly string[]) {
   await mkdir(sources, { recursive: true });

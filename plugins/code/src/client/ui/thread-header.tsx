@@ -106,7 +106,7 @@ export function BranchChip(props: HeaderProps): JSX.Element {
       </Show>
 
       <Show keyed when={props.thread.folderOrigin ? props.thread._id : undefined}>
-        {(threadId) => <WorktreeRecovery threadId={threadId} />}
+        {(threadId) => <WorktreeRecovery threadId={threadId} settled={props.surface === "code" && props.thread.archived} />}
       </Show>
     </div>
   );

@@ -1,4 +1,4 @@
-import { isFailure } from "@tokamaq/sdk";
+import { isFailure, type TokamaqClient } from "@tokamaq/sdk";
 import { useClient } from "@tokamaq/sdk/client";
 import { createSignal, onCleanup } from "solid-js";
 import { api } from "./api";
@@ -47,6 +47,13 @@ function base64(blob: Blob) {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
+}
+
+export async function stageImage(client: TokamaqClient, file: File): Promise<string> {
+  if (!isImage(file)) throw new Error("Unsupported image type.");
+  const id = await client.action(api.images.save, { data: await encode(file) });
+  if (isFailure(id)) throw new Error("Could not attach this image on the current Runner.");
+  return withImages("", [id]);
 }
 
 export function useImages(props: ComposerProps) {

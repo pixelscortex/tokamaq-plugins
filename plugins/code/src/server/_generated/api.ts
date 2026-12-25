@@ -9,7 +9,6 @@ type References = {
   };
   readonly "files": {
     readonly "changedLines": ReferenceFromDefinition<typeof import("../files")["changedLines"]>;
-    readonly "grammar": ReferenceFromDefinition<typeof import("../files")["grammar"]>;
     readonly "read": ReferenceFromDefinition<typeof import("../files")["read"]>;
     readonly "tree": ReferenceFromDefinition<typeof import("../files")["tree"]>;
   };
@@ -26,6 +25,7 @@ type References = {
     readonly "after": ReferenceFromDefinition<typeof import("../snapshots")["after"]>;
   };
   readonly "worktrees": {
+    readonly "cleanSettled": ReferenceFromDefinition<typeof import("../worktrees")["cleanSettled"]>;
     readonly "cleanupPending": ReferenceFromDefinition<typeof import("../worktrees")["cleanupPending"]>;
     readonly "inspect": ReferenceFromDefinition<typeof import("../worktrees")["inspect"]>;
     readonly "locate": ReferenceFromDefinition<typeof import("../worktrees")["locate"]>;
@@ -55,13 +55,13 @@ export const api: References = createApi("code", [
   "changes:diff",
   "changes:forTurn",
   "files:changedLines",
-  "files:grammar",
   "files:read",
   "files:tree",
   "hooks:prune",
   "notices:forTurn",
   "repos:allForThread",
   "snapshots:after",
+  "worktrees:cleanSettled",
   "worktrees:cleanupPending",
   "worktrees:inspect",
   "worktrees:locate",
@@ -78,4 +78,4 @@ export const api: References = createApi("code", [
   "worktree-data:get",
   "worktree-data:otherLocations",
   "worktree-data:pending",
-], {"changes:branch":"action","changes:diff":"action","changes:forTurn":"action","files:changedLines":"action","files:grammar":"action","files:read":"action","files:tree":"action","hooks:prune":"action","notices:forTurn":"action","repos:allForThread":"action","snapshots:after":"action","worktrees:cleanupPending":"action","worktrees:inspect":"action","worktrees:locate":"action","worktrees:restore":"action","worktrees:start":"action","worktrees:status":"action","projects:create":"mutation","projects:list":"query","projects:remove":"mutation","projects:update":"mutation","repo-data:attach":"mutation","repo-data:detach":"mutation","repo-data:list":"query","worktree-data:get":"query","worktree-data:otherLocations":"query","worktree-data:pending":"query"}, {}, {"changes:branch":"runner","changes:diff":"runner","changes:forTurn":"runner","files:changedLines":"runner","files:grammar":"runner","files:read":"runner","files:tree":"runner","hooks:prune":"runner","notices:forTurn":"runner","repos:allForThread":"runner","snapshots:after":"runner","worktrees:cleanupPending":"runner","worktrees:inspect":"runner","worktrees:locate":"runner","worktrees:restore":"runner","worktrees:start":"runner","worktrees:status":"runner","projects:create":"runner","projects:list":"runner","projects:remove":"runner","projects:update":"runner","repo-data:attach":"runner","repo-data:detach":"runner","repo-data:list":"runner","worktree-data:get":"runner","worktree-data:otherLocations":"runner","worktree-data:pending":"runner"});
+], {"changes:branch":"action","changes:diff":"action","changes:forTurn":"action","files:changedLines":"action","files:read":"action","files:tree":"action","hooks:prune":"action","notices:forTurn":"action","repos:allForThread":"action","snapshots:after":"action","worktrees:cleanSettled":"action","worktrees:cleanupPending":"action","worktrees:inspect":"action","worktrees:locate":"action","worktrees:restore":"action","worktrees:start":"action","worktrees:status":"action","projects:create":"mutation","projects:list":"query","projects:remove":"mutation","projects:update":"mutation","repo-data:attach":"mutation","repo-data:detach":"mutation","repo-data:list":"query","worktree-data:get":"query","worktree-data:otherLocations":"query","worktree-data:pending":"query"}, {}, {"changes:branch":"runner","changes:diff":"runner","changes:forTurn":"runner","files:changedLines":"runner","files:read":"runner","files:tree":"runner","hooks:prune":"runner","notices:forTurn":"runner","repos:allForThread":"runner","snapshots:after":"runner","worktrees:cleanSettled":"runner","worktrees:cleanupPending":"runner","worktrees:inspect":"runner","worktrees:locate":"runner","worktrees:restore":"runner","worktrees:start":"runner","worktrees:status":"runner","projects:create":"runner","projects:list":"runner","projects:remove":"runner","projects:update":"runner","repo-data:attach":"runner","repo-data:detach":"runner","repo-data:list":"runner","worktree-data:get":"runner","worktree-data:otherLocations":"runner","worktree-data:pending":"runner"});

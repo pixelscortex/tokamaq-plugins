@@ -44,7 +44,10 @@ test("Code starts an agent on the first message in a project", async ({ browser 
     await expect.poll(async () => (await client.query(chat.threads.list, {})).length).toBe(1);
     const [thread] = await client.query(chat.threads.list, {});
     await expect.poll(async () => (await client.query(ai.turns.list, { threadId: thread._id })).map(t => t.state)).toEqual(["done"]);
-    await expect(page.getByRole("button", { name: /Hello/ }).getByRole("img", { name: "done" })).toBeVisible();
+    // A finished thread is one quiet line without an icon.
+    const row = page.getByRole("navigation", { name: "Code projects" }).getByRole("button", { name: /Hello/ });
+    await expect(row).toBeVisible();
+    await expect(row.getByRole("img")).toHaveCount(0);
     await expect(page.getByText("ready with MCP", { exact: true })).toBeVisible();
 
     expect(thread.scope?.surface).toBe("code");
@@ -57,15 +60,13 @@ test("Code starts an agent on the first message in a project", async ({ browser 
     await expect(page.getByText("ready with MCP", { exact: true })).toBeVisible();
     await expect(page.getByText("Regular chat", { exact: true })).toHaveCount(0);
 
-    // A saved message alone must not get a completion mark. It can still be followed up.
+    // A saved message alone can still be followed up.
     await client.action(chat.folders.startLocal, { text: "No turn yet", path: repo });
     const unanswered = page.getByRole("button", { name: /No turn yet/ });
     await expect(unanswered).toBeVisible();
-    await expect(unanswered.getByRole("img", { name: "done" })).toHaveCount(0);
     await unanswered.click();
     await composer.fill("Try again");
     await send.click();
-    await expect(unanswered.getByRole("img", { name: "done" })).toBeVisible();
     await expect(page.getByText("ready with MCP", { exact: true })).toBeVisible();
   } finally {
     await context.close();

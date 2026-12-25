@@ -1,7 +1,14 @@
 /* Utilities only: the shell already loads Tailwind's base and the Tokamaq theme. */
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "@tokamaq/ui/theme.css" reference;
+@import "../../portable-syntax.css";
 @source "./";
+
+/* Keep panel widths local so resizing does not restyle every syntax token. */
+[data-part="code-workspace"], [data-part="file-viewer-code"], [data-part="markdown"] {
+  --tk-nav: initial;
+  --resizable-panel-size: initial;
+}
 
 /* Sizes Paper draws off the 4 px scale ("Flow · Files & Code viewer", "Flow · Code
    workspace + multi-harness"). Inline: a plugin's stylesheet has no theme layer to
@@ -9,72 +16,17 @@
 @theme inline {
   /* A file tree row and a project's header row. */
   --spacing-tree-row: 28px;
-  /* The file tree beside the code. Paper draws 168; 192 keeps a two-level path readable. */
-  --container-tree: 192px;
+  /* The card beside a thread in the sidebar. */
+  --container-thread-card: 352px;
   /* The quick file switch's list is at most this tall before it scrolls. */
   --max-height-results: 320px;
-  /* The eight syntax tokens (Paper "3 · Quick File Switch & Syntax Palette"). */
-  --color-syntax-keyword: var(--code-syntax-keyword);
-  --color-syntax-tag: var(--code-syntax-tag);
-  --color-syntax-attribute: var(--code-syntax-attribute);
-  --color-syntax-string: var(--code-syntax-string);
-  --color-syntax-number: var(--code-syntax-number);
-  --color-syntax-type: var(--code-syntax-type);
-  --color-syntax-comment: var(--code-syntax-comment);
-  --color-syntax-punctuation: var(--code-syntax-punctuation);
-}
-
-/* Each token clears 4.5 against the stage and the selection band on its theme. */
-:root,
-[data-theme] {
-  --code-syntax-keyword: #c5a3f5;
-  --code-syntax-tag: #7cb2f2;
-  --code-syntax-attribute: #9cc4c9;
-  --code-syntax-string: #a9d18e;
-  --code-syntax-number: #f0b070;
-  --code-syntax-type: #e8cf8a;
-  --code-syntax-comment: #8c8c8c;
-  --code-syntax-punctuation: #8a8a8a;
-}
-[data-theme="light"] {
-  --code-syntax-keyword: #6d3fc4;
-  --code-syntax-tag: #1d5fbf;
-  --code-syntax-attribute: #1f6f78;
-  --code-syntax-string: #2f6b1e;
-  --code-syntax-number: #8f4c00;
-  --code-syntax-type: #735700;
-  --code-syntax-comment: #666666;
-  --code-syntax-punctuation: #5e5e5e;
-}
-
-/* A project's two-letter badge: one hue at 16% under a 40% ring, its letters the hue
-   pulled toward the ink so they read on both themes. The hue names a project; it
-   never carries a status. */
-.code-project-badge {
-  --code-badge: #9845f2;
-  background-color: color-mix(in oklab, var(--code-badge) 16%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--code-badge) 40%, transparent);
-  color: color-mix(in oklab, var(--code-badge) 55%, var(--color-ink));
-}
-.code-project-badge[data-color="teal"] {
-  --code-badge: #3cb8a6;
-}
-.code-project-badge[data-color="blue"] {
-  --code-badge: #60a5fa;
-}
-.code-project-badge[data-color="amber"] {
-  --code-badge: #e5a23c;
-}
-.code-project-badge[data-color="rose"] {
-  --code-badge: #e5636a;
-}
-.code-project-badge[data-color="green"] {
-  --code-badge: #4cc38a;
 }
 
 /* Other plugins also emit utilities like .hidden and .flex. Keep the two
    mutually exclusive controls independent of stylesheet load order. */
 @container (width < 440px) {
+  [data-part="files-panel"] [data-part="code-pane"] { flex: 1 !important; }
+  [data-part="files-panel"] [data-part="tree-divider"],
   [data-part="files-panel"] [data-part="tree-pane"] { display: none; }
 }
 @container (width >= 440px) {

@@ -110,6 +110,14 @@ test("a thread is renamed by double-clicking its title and deleted from its menu
   await expect(threads(page).filter({ hasText: renamed })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Thread actions" }).click();
+  await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+  await expect(threads(page).filter({ hasText: renamed })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Archived/ }).click();
+  await expect(page.getByRole("listbox", { name: "Archived threads" }).getByText(renamed)).toBeVisible();
+  await page.getByRole("button", { name: "Thread actions" }).click();
+  await page.getByRole("menuitem", { name: "Unarchive" }).click();
+  await expect(threads(page).filter({ hasText: renamed })).toHaveCount(1);
+  await page.getByRole("button", { name: "Thread actions" }).click();
   await page.getByRole("menuitem", { name: "Delete thread" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(threads(page).filter({ hasText: renamed })).toHaveCount(0);

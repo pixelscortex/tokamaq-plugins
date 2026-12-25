@@ -6,10 +6,11 @@ import { projectFolderPicker, resolveFolder, runnerFailureMessage } from "plugin
 import { api } from "../../server/_generated/api";
 import { onRunner, runnerMissing, watchRunnerFocus } from "../lib/runner";
 
-type Recovery = "restore" | "locate";
+type Recovery = "restore" | "locate" | "clean";
 
-export function WorktreeRecovery(props: { threadId: Id<"threads"> }) {
+export function WorktreeRecovery(props: { threadId: Id<"threads">; settled?: boolean }) {
   const client = useClient();
+  const [ready, setReady] = createSignal(false, { ownedWrite: true });
   const [unavailable, setUnavailable] = createSignal<"missing" | "provisioning" | undefined>(undefined, { ownedWrite: true });
   const [dialog, setDialog] = createSignal<Recovery | undefined>(undefined, { ownedWrite: true });
   const [path, setPath] = createSignal("", { ownedWrite: true });
@@ -25,6 +26,7 @@ export function WorktreeRecovery(props: { threadId: Id<"threads"> }) {
     reading = true;
     try {
       const current = await onRunner(client, () => client.action(api.worktrees.status, args));
+      if (active) setReady(!isFailure(current) && current?.state === "ready");
       if (active && !isFailure(current)) setUnavailable(current && current.state !== "ready" ? current.state : undefined);
     } catch {
       // Keep the last known state until the Runner answers again.
@@ -49,12 +51,14 @@ export function WorktreeRecovery(props: { threadId: Id<"threads"> }) {
     try {
       const folder = mode === "locate" ? pick ? await projectFolderPicker()?.() : path().trim() : undefined;
       if (mode === "locate" && !folder) return;
-      const result = mode === "restore"
+      const result = mode === "clean" ? await client.action(api.worktrees.cleanSettled, args)
+        : mode === "restore"
         ? await client.action(api.worktrees.restore, args)
         : await client.action(api.worktrees.locate, { ...args, path: folder! });
       if (isFailure(result))
         throw new Error(runnerFailureMessage(result.kind, "Code", "The Runner couldn’t recover this worktree."));
-      await resolveFolder(client, props.threadId);
+      if (mode !== "clean") await resolveFolder(client, props.threadId);
+      else setReady(false);
       setDialog(undefined);
       setUnavailable(undefined);
       void refresh();
@@ -67,6 +71,9 @@ export function WorktreeRecovery(props: { threadId: Id<"threads"> }) {
 
   return (
     <>
+      <Show when={props.settled && ready()}>
+        <Button variant="ghost" onClick={() => open("clean")}>Clean up worktree</Button>
+      </Show>
       <Show when={unavailable()}>
         <span role="status" class="ms-2 min-w-0 truncate text-label text-ink-2">
           {unavailable() === "missing" ? "Worktree missing" : "Worktree not ready"}
@@ -84,10 +91,12 @@ export function WorktreeRecovery(props: { threadId: Id<"threads"> }) {
         <Dialog.Backdrop />
         <Dialog.Content>
           <Dialog.Title>
-            {dialog() === "locate" ? "Locate worktree" : unavailable() === "provisioning" ? "Retry worktree creation" : "Restore worktree"}
+            {dialog() === "clean" ? "Remove this worktree?" : dialog() === "locate" ? "Locate worktree" : unavailable() === "provisioning" ? "Retry worktree creation" : "Restore worktree"}
           </Dialog.Title>
           <Dialog.Description>
-            {dialog() === "locate"
+            {dialog() === "clean"
+              ? "Remove the clean worktree on this device. The conversation, branch and commits stay available. Restore recreates the folder."
+              : dialog() === "locate"
               ? "Choose the moved worktree or type its full path. It must still be on this thread’s branch."
               : unavailable() === "provisioning"
                 ? "Finish creating the worktree for this thread."
@@ -110,7 +119,7 @@ export function WorktreeRecovery(props: { threadId: Id<"threads"> }) {
                 </Button>
               </Show>
               <Button type="submit" variant="primary" disabled={busy() || (dialog() === "locate" && !path().trim())}>
-                {dialog() === "locate" ? "Use folder" : unavailable() === "provisioning" ? "Retry" : "Restore"}
+                {dialog() === "clean" ? "Remove worktree" : dialog() === "locate" ? "Use folder" : unavailable() === "provisioning" ? "Retry" : "Restore"}
               </Button>
             </div>
           </form>

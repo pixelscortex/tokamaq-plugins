@@ -1,6 +1,5 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { randomUUID } from "node:crypto";
 import { runner, v, type CallerActionContext } from "@tokamaq/sdk";
 import { detectLanguage, parseDiffChangedLines } from "../shared/files";
 import { readRepoFile, resolveRepoFile } from "../local/files";
@@ -33,21 +32,6 @@ export type ReadFileResult = {
   readonly changedLines: number[];
   readonly truncated: boolean;
   readonly binary: boolean;
-};
-
-const GRAMMAR_URLS: Readonly<Record<string, string>> = {
-  typescript: "https://unpkg.com/tree-sitter-wasms@0.1.13/out/tree-sitter-typescript.wasm",
-  tsx: "https://unpkg.com/tree-sitter-wasms@0.1.13/out/tree-sitter-tsx.wasm",
-  javascript: "https://unpkg.com/tree-sitter-wasms@0.1.13/out/tree-sitter-javascript.wasm",
-  rust: "https://unpkg.com/tree-sitter-wasms@0.1.13/out/tree-sitter-rust.wasm",
-  json: "https://unpkg.com/tree-sitter-wasms@0.1.13/out/tree-sitter-json.wasm",
-  css: "https://unpkg.com/tree-sitter-wasms@0.1.13/out/tree-sitter-css.wasm",
-  html: "https://unpkg.com/tree-sitter-wasms@0.1.13/out/tree-sitter-html.wasm",
-  python: "https://unpkg.com/tree-sitter-wasms@0.1.13/out/tree-sitter-python.wasm",
-  go: "https://unpkg.com/tree-sitter-wasms@0.1.13/out/tree-sitter-go.wasm",
-  toml: "https://unpkg.com/tree-sitter-wasms@0.1.13/out/tree-sitter-toml.wasm",
-  yaml: "https://unpkg.com/tree-sitter-wasms@0.1.13/out/tree-sitter-yaml.wasm",
-  bash: "https://unpkg.com/tree-sitter-wasms@0.1.13/out/tree-sitter-bash.wasm",
 };
 
 async function runGit(ctx: CallerActionContext, cwd: string, args: string[]): Promise<string | null> {
@@ -183,39 +167,5 @@ export const changedLines = runner.action({
     await resolveRepoFile(repo.path, input.filePath);
     const diff = await runGit(ctx, repo.path, ["--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "-U0", "--", input.filePath]);
     return diff ? parseDiffChangedLines(diff) : [];
-  },
-});
-
-export const grammar = runner.action({
-  args: { language: v.string() },
-  async handler(_ctx, { language }): Promise<{ base64: string } | null> {
-    const url = GRAMMAR_URLS[language];
-    const dataDir = process.env.TOKAMAQ_APP_DATA_DIR;
-    if (!url || !dataDir) return null;
-
-    const dir = path.join(dataDir, "grammars");
-    const target = path.join(dir, `tree-sitter-${language}.wasm`);
-    const cached = await fs.readFile(target).catch(() => null);
-    if (cached && cached.byteLength > 0) {
-      return { base64: cached.toString("base64") };
-    }
-
-    try {
-      const response = await fetch(url);
-      if (!response.ok) return null;
-      const bytes = Buffer.from(await response.arrayBuffer());
-      if (!bytes.byteLength) return null;
-      await fs.mkdir(dir, { recursive: true });
-      const staging = `${target}.${randomUUID()}`;
-      await fs.writeFile(staging, bytes);
-      try {
-        await fs.rename(staging, target);
-      } catch {
-        await fs.unlink(staging).catch(() => {});
-      }
-      return { base64: bytes.toString("base64") };
-    } catch {
-      return null;
-    }
   },
 });

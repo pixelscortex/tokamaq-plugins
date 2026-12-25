@@ -1,5 +1,5 @@
 import { ListboxItem } from "@ui-sdk/solid/listbox";
-import { For, Show } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Id } from "@tokamaq/sdk";
 import { Icon, Kbd, Row, RowList, cn, rowVariants } from "@tokamaq/ui";
@@ -56,6 +56,9 @@ export function ThreadList(props: {
   onNew: () => void;
 }): JSX.Element {
   const now = useNow();
+  const [expanded, setExpanded] = createSignal(false);
+  const archived = () => props.threads?.filter((thread) => thread.archived) ?? [];
+  const active = () => props.threads?.filter((thread) => !thread.archived) ?? [];
   return (
     <nav aria-label="Chat threads" class="flex flex-col gap-4">
       <Row
@@ -67,18 +70,35 @@ export function ThreadList(props: {
       >
         New thread
       </Row>
-      <Show when={props.threads?.length}>
+      <Show when={active().length}>
         <RowList.Root
           aria-label="Threads"
           value={props.current ?? null}
           onValueChange={(value: unknown) => value && props.onOpen(value as Id<"threads">)}
         >
           <RowList.Group>
-            <For each={props.threads ?? []} keyed={(thread) => thread._id}>
+            <For each={active()} keyed={(thread) => thread._id}>
               {(thread) => <ThreadRow thread={thread()} now={now()} />}
             </For>
           </RowList.Group>
         </RowList.Root>
+      </Show>
+      <Show when={archived().length}>
+        <div class="flex flex-col">
+          <Row as="button" aria-expanded={expanded() ? "true" : "false"} onClick={() => setExpanded(!expanded())}>
+            Archived ({archived().length})
+          </Row>
+          <Show when={expanded()}>
+            <RowList.Root aria-label="Archived threads" value={props.current ?? null}
+              onValueChange={(id: unknown) => id && props.onOpen(id as Id<"threads">)}>
+              <RowList.Group>
+                <For each={archived()} keyed={(thread) => thread._id}>
+                  {(thread) => <ThreadRow thread={thread()} now={now()} />}
+                </For>
+              </RowList.Group>
+            </RowList.Root>
+          </Show>
+        </div>
       </Show>
     </nav>
   );

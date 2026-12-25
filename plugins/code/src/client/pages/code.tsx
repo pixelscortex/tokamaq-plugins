@@ -17,6 +17,7 @@ import {
 } from "plugin:chat/client";
 import { api } from "../../server/_generated/api";
 import { groupCodeThreads, type ProjectGroup } from "../../shared/project-groups";
+import { useAgentStatuses } from "../lib/agent-status";
 import { openReview } from "../lib/changes";
 import { CodeSidebar } from "../ui/code-sidebar";
 
@@ -47,19 +48,20 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
 
   const members = createMemo(() => {
     const map = new Map<string, Thread>();
-    for (const group of grouped().groups) for (const { thread, children } of group.threads) {
+    for (const group of grouped()) for (const { thread, children } of group.threads) {
       map.set(thread._id, thread);
       for (const child of children) map.set(child._id, child);
     }
     return map;
   });
+  const statuses = useAgentStatuses(client, () => [...members().keys()]);
   const currentThread = createMemo(() => members().get(activeCodeThread() ?? ""));
   // Bindings can arrive after the project list without changing the number of groups.
   createEffect(
     () => [members(), activeCodeThread(), newProject(), sending()] as const,
     ([list, selected, composing, busy]) => {
       if (busy || composing || (selected && list.has(selected))) return;
-      const first = list.values().next().value?._id;
+      const first = [...list.values()].find((thread) => !thread.archived && !thread.parentThreadId)?._id;
       if (first !== selected) activeCodeThread.set(first);
     },
   );
@@ -125,6 +127,7 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
         <CodeSidebar
           projects={projects() ?? []}
           threads={allThreads()}
+          statuses={statuses()}
           currentThreadId={activeCodeThread()}
           onSelectThread={(threadId) => {
             setNewProject(undefined);
@@ -159,7 +162,13 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
                   </button>
                 )}
               </Show>
-              <ThreadHeader hideFolder thread={thread()} parentTitle={parentThread()?.title} />
+              <ThreadHeader
+                surface="code"
+                hideFolder
+                thread={thread()}
+                parentTitle={parentThread()?.title}
+                archiveLabel={parentThread() ? null : thread().archived ? "Reopen" : "Settle"}
+              />
             </div>
           )}
         </Show>

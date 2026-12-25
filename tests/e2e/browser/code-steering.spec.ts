@@ -51,7 +51,7 @@ test("Code steers one live multi-repo turn, preserves the transcript after reloa
     await expect(page.locator("strong").filter({ hasText: "example" })).toBeVisible();
     const file = page.locator("[data-part=file-row]").filter({ hasText: "index.ts" }).first();
     await file.click();
-    await expect(page.locator("[data-line]").first()).toContainText("greeting");
+    await expect(page.locator('[data-syntax="function"]')).toHaveText("greeting");
     await expect(page.getByRole("alert", { name: "Plugin alerts" })).toHaveCount(0);
     await expect(page.locator("[data-part=live-head]")).toContainText("Running");
     if (out) await shot(page, "code-running");
@@ -84,7 +84,7 @@ test("Code steers one live multi-repo turn, preserves the transcript after reloa
     await expect(page.locator("[data-part=work]")).toContainText("1 action");
     await page.getByRole("button", { name: "Files panel" }).click();
     await file.click();
-    await expect(page.locator("[data-line]").first()).toContainText("greeting");
+    await expect(page.locator('[data-syntax="function"]')).toHaveText("greeting");
     await expect(page.locator('[data-part="repo"]')).toHaveCount(2);
     if (out) await shot(page, "code-final");
     async function followUp(text: string, count: number) {

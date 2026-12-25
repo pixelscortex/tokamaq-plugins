@@ -35,7 +35,7 @@ See [App 1:1 · Code & Chat components](https://app.paper.design/file/01M71V1GDS
 | Choose a folder: missing desktop build | `ui/empty.tsx`, `lib/runner-failure.ts` | `Chat · choose folder, build missing` |
 | Open thread: header, messages, composer                            | `pages/chat.tsx` (`OpenThread`), `ui/message.tsx`, `ui/thread-header.tsx` | `Chat · open thread`         |
 | Child thread: “Started by” and the parent thread’s title under its own title | `pages/chat.tsx`, `ui/thread-header.tsx` | `Chat · delegated thread` |
-| Thread menu open (Rename, Delete thread)                           | `ui/thread-header.tsx` (`ThreadMenu`)                                     | `Chat · thread menu`         |
+| Thread menu open (Rename, Archive, Delete thread)                           | `ui/thread-header.tsx` (`ThreadMenu`)                                     | `Chat · thread menu`         |
 | Thread list in the sidebar ("New thread ⌘N", then threads)         | `ui/thread-list.tsx`                                                      | shown on every chat artboard |
 | Highlight-and-type inline commenting & collapsible `1 comment` card | `ui/inline-comment.tsx`, `lib/quote-comment.ts`, `ui/message.tsx`         | `Flow · Multi-repo Code + Thread MCP` (`Thread · Highlight & inline comment`) |
 | Markdown reply with a scrollable table and copyable code | `ui/markdown.tsx`, `styles.css` | `Chat · Markdown reply` |
@@ -91,7 +91,8 @@ These are the searches used by the starter add-ons:
 | `chat.find("header")`                  | `ui/message.tsx`       | Agent reply header in place of the author line.                                                  |
 | `chat.find("body")`                    | `ui/message.tsx`       | Cards for replies, steered text when needed, and actions and an editor for the author of a queued message. |
 | `chat.find("footer")`                  | `ui/message.tsx`       | AI activity after the latest message, then the change card and notices.                                                       |
-| `chat.find("status")`                  | `ui/thread-list.tsx`   | `ThreadStatusSlot` reserves the same 16 px lane before the title in Chat and Code, empty without a turn. |
+| `chat.find("status")`                  | `ui/thread-list.tsx`   | `ThreadStatusSlot` reserves a 16 px lane before the title in Chat, empty without a turn. |
+| `chat.find("agent-mark")`              | `ui/agent-mark-slot.tsx` | `AgentMarkSlot`: an agent's mark in another plugin's list, such as Code's thread card. Empty without ai. |
 | `chat.find("detail")`                  | `ui/thread-list.tsx`   | Agent, model and optional profile code in the second line; helper rows after it.                 |
 | `chat.find("title", { in: "Header" })` | `ui/thread-header.tsx` | Branch chip after the title.                                                                     |
 | `chat.find("ThreadMenu")`              | `ui/thread-header.tsx` | Review toggle before the menu.                                                                   |
@@ -147,6 +148,12 @@ still use temporary paths and transfer in chunks without transcoding. Dropping
 other non-empty files up to 100 MiB each anywhere on the composer adds
 editable local paths to temporary copies, one per line.
 
+The thread actions menu includes **Archive**. Archived threads leave the active
+list and appear under **Archived** with a count. Open one and choose **Unarchive**
+to bring it back. The creator controls this shared state. Messages, folder links
+and the original activity time stay intact. Brainstorm claims its board threads
+while loaded, including delegated children.
+
 ### Markdown replies
 
 Replies and Markdown previews are set in Source Serif 4 (`--font-read`, in
@@ -167,8 +174,15 @@ the hover tone and 12 px corners, scrolls sideways and offers Copy when the fenc
 
 ## If you change X, check Y
 
-- The composer's edges: the tray (`#1A1A1A`) and the box inside it (a card, `#222222`)
-  each carry the soft hairline `inset-ring-edge-soft` (ink at 7%), the resting-surface
+- Code uses the Files viewer’s Nightfly and GitHub Light colours for inline
+  code, labelled fences and quoted source. TanStack Markdown parses a streaming
+  reply as a document. Chat keeps unchanged blocks mounted so a selection
+  or syntax colour survives the next chunk. Check `Chat · Markdown reply`,
+  quote selection and copying when the markup changes. Without Code, Chat
+  keeps plain text.
+
+- The composer's edges: the tray (`#1E1E1E`) and the box inside it (a card, `#282828`)
+  each carry the soft hairline `inset-ring-edge-soft` (ink at 12%), the resting-surface
   edge from the shell's tone ladder (Tokamaq `design/shell.md`, Tones and hairlines). It
   needs a Tokamaq build with `edge-soft`; without it the ring draws nothing.
 - The composer tray (`nest-lg/1 surface-tray`, gap 4) or the box padding

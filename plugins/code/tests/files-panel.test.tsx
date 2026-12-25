@@ -27,7 +27,6 @@ test("the viewer paints local text without Git and drops late results after A â†
         async action(name): Promise<JsonValue> {
           if (name === "code/files:tree") return { repos: [{ ...repo, files: [{ path: "file.txt", modified: false }] }] };
           if (name === "code/files:read" && ++reads === 3) return file("fresh-content");
-          if (name === "code/files:grammar") return null;
           if (name === "code/files:read" || name === "code/files:changedLines")
             return new Promise((resolve) => delayed.push(resolve));
           throw new Error("Unexpected action " + name);

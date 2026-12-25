@@ -40,8 +40,42 @@ to match a saved repository. Explicit Chat threads remain in Chat even in that r
 Code uses Chat's header and open conversation, with a parent shortcut for a child.
 Repository chips scroll inside the header so the title, Files toggle and menu stay
 available. Code omits the duplicate folder chip. Go to file sits above the viewer;
-the file tree occupies the right 192 px when the panel is at least 440 px wide.
-The modified indicator is a blue M. See [App 1:1 · Code & Chat components](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/Pa1K) for the shared instances.
+the file tree starts at 192 px on the right. Drag the divider or focus it
+and use the arrow keys. The split is saved on this device. The tree keeps
+at least 144 px and the viewer keeps 240 px. Below 440 px the tree and
+divider hide and the viewer fills the panel.
+
+The tree uses 16 px monochrome icons in the row’s text colour. Repositories
+and folders show an outline when closed and a raised flap when open. Each
+level adds 12 px of indentation. `lib/file-icon.ts` uses rounded TS and JS
+badges, an atom for TSX and JSX, an open book for README and an outline
+page for unknown files. The blue M stays at the right edge. See [App 1:1 · Code & Chat components](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/Pa1K) for the shared instances.
+
+The Files viewer and Chat use the [Lumis themes](https://docs.lumis.sh/themes)
+Nightfly in dark mode and GitHub Light in light mode. Tokamaq keeps its
+backgrounds. Nightfly uses violet keywords, blue functions, pink parameters,
+teal types and warm yellow strings. The build generates both palettes from
+the themes in `lib/syntax-theme.ts`. The worker preserves the most specific
+Tree-sitter capture each theme can style, including Markdown headings, links,
+lists, emphasis and inline code.
+
+The worker parses the whole file with Lumis. Code bundles 14 languages and
+loads each on first use. Opening Markdown also loads the bundled languages
+named in backtick and tilde fences, including short labels like `ts` and `py`.
+An unknown language keeps the theme’s raw block style.
+Plain text appears immediately. For files over 200 lines, the viewer adds
+coloured spans near the viewport and keeps the remaining lines as selectable
+text. Highlighting waits for an active selection
+to clear so quoting keeps the original range. Line numbers and changed-line
+bars keep the shell colours.
+
+The same worker colours Chat’s labelled code blocks, inline code and quoted
+source. Inline code uses TSX when there is no language label. Recognised file
+paths, unlabelled fences and unsupported languages keep their text colour.
+Only the snippet’s own spans carry syntax colours. WebKit checks document-wide
+CSS highlights even when painting unrelated text. As a reply streams in,
+unchanged snippets retain their colours. When a code block grows, the
+existing text stays coloured until the worker returns the updated tokens.
 
 ## Screens
 
@@ -50,8 +84,8 @@ The modified indicator is a blue M. See [App 1:1 · Code & Chat components](http
 | New thread with a Git folder: worktree choice, base branch and dirty repository notice | `ui/worktree-choice.tsx` | `Code · new worktree` |
 | Open thread with a missing worktree: Restore and Locate, with recovery dialogs | `ui/worktree-recovery.tsx` | `Code · worktree missing` |
 | Base: chat's open thread without this plugin (a copy of `Chat · open thread`)                                                                                        | `plugins/chat`                                                                              | `Base · Chat · open thread` |
-| Dedicated **Code** rail tab with Projects-with-badges sidebar (`[TK]` badge, repo count, inline `+`, rounded tree connectors, agent summary and click-to-open child menu) and child-thread back chip; delegated tasks show only in the parent reply's work (ai's Delegated group), whose Open switches this page to the child thread | `plugins/code/src/client/pages/code.tsx`, `ui/code-sidebar.tsx`, `shared/project-groups.ts`, `server/projects.ts` | `Flow · Code workspace + multi-harness` (`Code workspace · projects with badges`) |
-| Multi-repo header chips (`+` to attach repos) and the **Files** panel (collapsible multi-repo tree with Go to file + blue M marks, read-only syntax-highlighted file viewer with blue changed-line gutters, click-to-open from chat, and highlight-and-type inline comments or Quote in chat) | `plugins/code/src/client/ui/files-panel.tsx`, `ui/thread-header.tsx`, `lib/syntax.ts`, `lib/files-state.ts` | `Flow · Multi-repo Code + Thread MCP` (`Code view · Files`) |
+| Dedicated **Code** rail tab with the project sidebar (see “The sidebar”), the card beside a thread, and the child-thread back chip; delegated tasks show only in the parent reply's work (ai's Delegated group), whose Open switches this page to the child thread | `plugins/code/src/client/pages/code.tsx`, `ui/code-sidebar.tsx`, `ui/thread-card.tsx`, `ui/new-project-dialog.tsx`, `lib/agent-status.ts`, `shared/project-groups.ts`, `server/projects.ts` | `Code · sidebar, needs you` |
+| Multi-repo header chips (`+` to attach repos) and the **Files** panel (resizable multi-repo tree with Go to file + blue M marks, read-only syntax-highlighted file viewer with blue changed-line gutters, click-to-open from chat, and highlight-and-type inline comments or Quote in chat) | `plugins/code/src/client/ui/files-panel.tsx`, `ui/thread-header.tsx`, `lib/syntax.ts`, `lib/files-state.ts` | `Code · review panel`, `Code · Steering across two repositories`, `AI · reply running`, `AI · reply steered` |
 
 Not drawn yet: "Started tracking · 12 files", a binary-only change, the
 panel's notes ("Reading the changes…", "No turn in this thread has changed
@@ -73,6 +107,7 @@ All actions are in `plugins/code/src/client/api.tsx`.
 
 | Target                                 | Action                                          | What is drawn                                                                 | File                                                               | Paper artboard                                                                         |
 | -------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `chat.find("markdown")`, `inline-comment-quote`, `quote-comment-snippet` | layer | Syntax colours in replies and file comments | `ui/syntax-snippets.tsx` | `Chat · Markdown reply`, `AI · steered Markdown reply` |
 | `chat.find("folderOptions")` | append | Worktree mode and base branch for a new Git thread | `ui/worktree-choice.tsx` | `Code · new worktree` |
 | `chat.find("title", { in: "Header" })` | after                                           | Branch chip (mono, branch icon), read every 3 s while visible; missing worktrees offer recovery                 | `ui/thread-header.tsx` (`BranchChip`)                              | `Code · review panel`; also every `AI · reply` artboard                                |
 | `chat.find("ThreadMenu")`              | before                                          | Layout control: "Thread only" / "Review panel" on a tray, pressed half lifted | `ui/thread-header.tsx` (`ReviewToggle`)                            | `Code · review panel` ("Review panel" pressed); `AI · reply` artboards ("Thread only") |
@@ -84,12 +119,48 @@ All actions are in `plugins/code/src/client/api.tsx`.
 Code depends on chat and optionally on ai; it reads ai's `turns:list` to find
 and number a reply's turn ("Turn 2").
 
-The project sidebar uses Chat's `ThreadStatusSlot`. A saved message alone has
-no icon. AI supplies the same live running, waiting, done or failed icon as in
-Chat. See “Code · review panel”.
+### The sidebar
+
+Quiet unless something works or waits. It reads ai's `threads:statuses` for
+every listed thread and its children; without ai every row is a quiet one.
+
+- A project: a 16 px folder in ink, its name at 500, and `+` for a new thread
+  in it. Pressing the row folds it and shows how many threads it holds.
+- A quiet thread: one 32 px line, title in ink-2, age in mono. No done icon.
+- A running thread: spinner, title in ink, elapsed time, and a second line with
+  its agent's 12 px mark, what it is doing and how many agents work for it
+  ("✳ Running a command · 2 agents"). 48 px. A waiting thread's second line has
+  the mark too. A failed thread keeps one line with the red icon.
+- "Needs you", above the projects only while something waits: threads and child
+  threads whose question this device can answer. A thread leaves its project
+  while it is there. A question on another device stays in the project as
+  "Waiting for an answer".
+- Five threads per project, plus any that work or are open; "Show 9 more" opens
+  the rest. "New project" follows the last project.
+- An open child thread marks its parent's row.
+- The card (352 px, card tone, `side="right"`) opens on hover or keyboard focus:
+  title, agent mark, model, branch, then one row per child agent or helper. Up
+  to four, or every working one; "4 more finished" opens the rest. A child's row
+  opens its thread.
+
+Code's turn hook asks the agent to name a thread whose automatic title is
+longer than five words (`chat/threads:name`), so rows stay short.
+
+Choose **Settle** from a project thread’s actions to move it to **Settled**
+below the projects. **Reopen** returns it to its project. Delegated conversations
+stay with their parent. A pending question stays in Needs you. On the originating
+device, a settled managed worktree offers **Clean up worktree** with a separate
+confirmation. The branch, commits and conversation remain available for Restore.
 
 ## If you change X, check Y
 
+- Check syntax colours on both themes in Files, in Chat’s Markdown and in
+  steered AI replies. Open Markdown first and check labelled code blocks.
+  Verify copying, file links and quoting a selection.
+
+- The sidebar's status words and icons: ai's `threads:statuses` supplies the
+  activity, and Chat's list draws the same states with `ThreadStatusSlot`. Keep
+  running, needs you and failed alike in both; Code alone hides done.
 - The change card (a `Row as="button" variant="card"` in a `density-dense`
   `surface-card` box, 32 tall, full column width; the tracking-only card is a
   plain `h-8 px-2` box): chat's
@@ -106,7 +177,8 @@ Chat. See “Code · review panel”.
   [Code Sync](../code-sync/DESIGN.md)’s version chip.
 - The Files panel: keep the root transparent so the shell’s inset hairline
   stays visible around the panel. Keep search level with the tree heading.
-  When the tree hides, keep the close button beside search.
+  When the tree hides, keep the close button beside search. Check that icons
+  leave the filename and M aligned in deeply nested rows.
 - Diff colours (`added`, `removed`, `diff-added`, `diff-removed`) and
   `text-code`: tokens in `packages/ui/src/theme.css`; light theme values too.
 - The skipped-files list in `SnapshotNotice` (its unnamed `div`): [Code
@@ -119,7 +191,7 @@ Chat. See “Code · review panel”.
 
 ## Primitives used
 
-`Button`, `Chip`, `Command`, `Kbd`, `Menu`, `StatusIcon`, `Dialog`, `Input`, `FileName`, `Icon`, `Row` (`as="button" variant="card"` for the change card), `ScrollArea`; `Region.Panel` from the SDK.
+`Button`, `Chip`, `Command`, `Kbd`, `Menu`, `StatusIcon`, `Dialog`, `Input`, `FileName`, `Icon`, `HoverCard` (ui-sdk), `Row` (`as="button" variant="card"` for the change card), `Resizable`, `ScrollArea`; `Region.Panel` from the SDK.
 
 ## Open questions
 

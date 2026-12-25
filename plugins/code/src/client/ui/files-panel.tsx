@@ -2,7 +2,7 @@ import { Show, createEffect, createMemo, createSignal, onCleanup, useContext } f
 import type { JSX } from "@solidjs/web";
 import { isFailure, type Id } from "@tokamaq/sdk";
 import { ShortcutContext, state, useAction, useClient, useMutation, type Shortcuts } from "@tokamaq/sdk/client";
-import { Button, FileName, ScrollArea, StatusIcon, icons } from "@tokamaq/ui";
+import { Button, FileName, Resizable, ScrollArea, StatusIcon, icons } from "@tokamaq/ui";
 import {
   InlineCommentBox,
   messageApi,
@@ -17,7 +17,7 @@ import { api } from "../../server/_generated/api";
 import type { ReadFileResult, RepoTree } from "../../server/files";
 import { review } from "../lib/changes";
 import { openFileInPanel, rememberTrees, selectedFile } from "../lib/files-state";
-import { ensureGrammar, languageBadge } from "../lib/syntax";
+import { languageBadge } from "../lib/syntax";
 import { CodeView, type CodeSelection } from "./files/code-view";
 import { FileTree } from "./files/file-tree";
 import { GoToFile } from "./files/go-to-file";
@@ -159,7 +159,6 @@ export function FilesPanel(props: { readonly threadId: Id<"threads">; readonly r
         if (isFailure(res)) throw new Error("Could not read this file.");
         setFileData(res);
         if (res.binary) return;
-        void ensureGrammar(client, res.language);
         // Keep the text visible even if the repository or Git is slow.
         void changedLines(target, { signal: request.signal }).then((lines) => {
           if (current() && !isFailure(lines) && lines.length) setFileData({ ...res, changedLines: lines });
@@ -235,174 +234,176 @@ export function FilesPanel(props: { readonly threadId: Id<"threads">; readonly r
       data-part="files-panel"
       class="@container flex h-full min-h-0 flex-1"
     >
-      <div data-part="code-pane" class="flex min-w-0 flex-1 flex-col">
-        <div class="flex h-12 shrink-0 items-center gap-1 px-2">
-          <GoToFile
-            repos={repos()}
-            inputRef={(element) => (searchInput = element)}
-            onOpen={(match) =>
-              openFileInPanel({ threadId: props.threadId, repoPath: match.repoPath, filePath: match.path })
-            }
-            onLeave={() => {
-              searchInput?.blur();
-              viewport?.focus();
-            }}
-          />
-          {/* The tree, and its close button, are hidden while the panel is narrow. */}
-          <span data-part="narrow-close" class="flex shrink-0">
-            <Button variant="ghost" icon={icons.close} label="Close panel" onClick={() => review.set(undefined)} />
-          </span>
-        </div>
+      <Resizable.Root autoSaveId="code-files" aria-label="File viewer and explorer" class="flex-1">
+        <Resizable.Panel id="code-viewer" data-part="code-pane" minSize="240px" class="flex-col">
+          <div class="flex h-12 shrink-0 items-center gap-1 px-2">
+            <GoToFile
+              repos={repos()}
+              inputRef={(element) => (searchInput = element)}
+              onOpen={(match) =>
+                openFileInPanel({ threadId: props.threadId, repoPath: match.repoPath, filePath: match.path })
+              }
+              onLeave={() => {
+                searchInput?.blur();
+                viewport?.focus();
+              }}
+            />
+            {/* The tree, and its close button, are hidden while the panel is narrow. */}
+            <span data-part="narrow-close" class="flex shrink-0">
+              <Button variant="ghost" icon={icons.close} label="Close panel" onClick={() => review.set(undefined)} />
+            </span>
+          </div>
 
-        <Show
-          when={fileData()}
-          fallback={
-            <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
-              <Show
-                when={activeTarget() && loadingFile() ? activeTarget() : undefined}
-                fallback={
-                  <Show
-                    when={fileError()}
-                    fallback={
-                      <Show
-                        when={!loadingTree()}
-                        fallback={
-                          <p role="status" class="text-label font-normal text-ink-3">
-                            Reading files…
+          <Show
+            when={fileData()}
+            fallback={
+              <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
+                <Show
+                  when={activeTarget() && loadingFile() ? activeTarget() : undefined}
+                  fallback={
+                    <Show
+                      when={fileError()}
+                      fallback={
+                        <Show
+                          when={!loadingTree()}
+                          fallback={
+                            <p role="status" class="text-label font-normal text-ink-3">
+                              Reading files…
+                            </p>
+                          }
+                        >
+                          <p class="text-row font-medium text-ink">No file open</p>
+                          <p class="text-label font-normal text-ink-3">
+                            Pick one from the tree, or press / to find one
                           </p>
-                        }
-                      >
-                        <p class="text-row font-medium text-ink">No file open</p>
-                        <p class="text-label font-normal text-ink-3">
-                          Pick one from the tree, or press / to find one
-                        </p>
-                      </Show>
-                    }
-                  >
-                    {(message) => (
-                      <>
-                        <p class="text-row font-medium text-ink">Couldn’t open this</p>
-                        <p role="alert" class="text-label font-normal text-ink-3">
-                          {message()}
-                        </p>
-                      </>
-                    )}
-                  </Show>
-                }
-              >
-                {(target) => (
-                  <p role="status" class="flex items-center gap-2 text-data text-ink-3">
-                    <StatusIcon status="running" size={12} />
-                    Reading {baseName(target().filePath)}
-                  </p>
-                )}
-              </Show>
-            </div>
-          }
-        >
-          {(file) => (
-            <>
-              <div data-part="file-strip" class="flex h-8 shrink-0 items-center justify-between gap-2 ps-4 pe-2">
-                <div class="flex min-w-0 items-baseline gap-3">
-                  <span class="flex min-w-0 items-baseline gap-1">
-                    <Show when={repos().length > 1}>
-                      <span class="shrink-0 text-data text-ink-3">{file().repoName} /</span>
-                    </Show>
-                    <span class="flex min-w-0 text-code font-medium text-ink">
-                      <FileName path={file().filePath} />
-                    </span>
-                  </span>
-                  <span class="shrink-0 text-data text-ink-3">{languageBadge(file().language)}</span>
-                  <Show when={changedLineSet().size > 0}>
-                    <span class="shrink-0 text-data text-info">{count(changedLineSet().size, "changed line")}</span>
-                  </Show>
-                </div>
-                <div class="flex shrink-0 items-center">
-                  <Show when={!file().binary}>
-                    <Button
-                      variant="ghost"
-                      icon={WRAP_ICON}
-                      label="Wrap lines"
-                      aria-pressed={wrapLines() ? "true" : "false"}
-                      data-open={wrapLines() ? "" : undefined}
-                      onClick={() => wrapLines.set(!wrapLines())}
-                    />
-                    <Button
-                      variant="ghost"
-                      icon={copied() ? icons.check : COPY_ICON}
-                      label={copied() ? "Copied" : "Copy file"}
-                      onClick={() => void copyFile()}
-                    />
-                  </Show>
-                  <Button variant="ghost" icon={REFRESH_ICON} label="Refresh files" onClick={() => void loadTree(true)} />
-                </div>
-              </div>
-
-              <Show when={commentDraft()}>
-                {(draft) => (
-                  <div class="shrink-0 px-3 pb-3">
-                    <InlineCommentBox
-                      quote={draft().quote}
-                      source={`${file().repoName}/${file().filePath}`}
-                      initialText={draft().initialText}
-                      submitting={submittingComment()}
-                      onCancel={() => setCommentDraft(undefined)}
-                      onSubmit={(comment) => void submitCodeComment(comment)}
-                    />
-                  </div>
-                )}
-              </Show>
-
-              <Show
-                when={!file().binary}
-                fallback={
-                  <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
-                    <p class="text-row font-medium text-ink">Not shown as text</p>
-                    <p class="text-data text-ink-3">Binary file</p>
-                  </div>
-                }
-              >
-                <ScrollArea class="min-h-0 flex-1" label="File" viewportRef={(element) => (viewport = element)}>
-                  <CodeView
-                    content={file().content}
-                    language={file().language}
-                    changedLines={changedLineSet()}
-                    wrap={wrapLines()}
-                    codeRef={(element) => (codeEl = element)}
-                    onSelection={setSelection}
-                    onQuote={() => quoteSelection()}
-                  />
-                </ScrollArea>
-                <footer class="flex h-8 shrink-0 items-center justify-between gap-3 px-4 text-data text-ink-3">
-                  <span role="status" class="min-w-0 truncate">
-                    <Show when={selection()} fallback="Select code, then type to comment">
-                      {(selected) =>
-                        selected().from === selected().to
-                          ? `Ln ${selected().from}`
-                          : `Ln ${selected().from}–${selected().to} · ${count(selected().to - selected().from + 1, "line")} selected`
+                        </Show>
                       }
+                    >
+                      {(message) => (
+                        <>
+                          <p class="text-row font-medium text-ink">Couldn’t open this</p>
+                          <p role="alert" class="text-label font-normal text-ink-3">
+                            {message()}
+                          </p>
+                        </>
+                      )}
                     </Show>
-                  </span>
-                  <span class="shrink-0">
-                    {count(lineCount(), "line")}
-                    {file().truncated ? " · first 512 KB" : ""}
-                  </span>
-                </footer>
-              </Show>
-            </>
-          )}
-        </Show>
-      </div>
+                  }
+                >
+                  {(target) => (
+                    <p role="status" class="flex items-center gap-2 text-data text-ink-3">
+                      <StatusIcon status="running" size={12} />
+                      Reading {baseName(target().filePath)}
+                    </p>
+                  )}
+                </Show>
+              </div>
+            }
+          >
+            {(file) => (
+              <>
+                <div data-part="file-strip" class="flex h-8 shrink-0 items-center justify-between gap-2 ps-4 pe-2">
+                  <div class="flex min-w-0 items-baseline gap-3">
+                    <span class="flex min-w-0 items-baseline gap-1">
+                      <Show when={repos().length > 1}>
+                        <span class="shrink-0 text-data text-ink-3">{file().repoName} /</span>
+                      </Show>
+                      <span class="flex min-w-0 text-code font-medium text-ink">
+                        <FileName path={file().filePath} />
+                      </span>
+                    </span>
+                    <span class="shrink-0 text-data text-ink-3">{languageBadge(file().language)}</span>
+                    <Show when={changedLineSet().size > 0}>
+                      <span class="shrink-0 text-data text-info">{count(changedLineSet().size, "changed line")}</span>
+                    </Show>
+                  </div>
+                  <div class="flex shrink-0 items-center">
+                    <Show when={!file().binary}>
+                      <Button
+                        variant="ghost"
+                        icon={WRAP_ICON}
+                        label="Wrap lines"
+                        aria-pressed={wrapLines() ? "true" : "false"}
+                        data-open={wrapLines() ? "" : undefined}
+                        onClick={() => wrapLines.set(!wrapLines())}
+                      />
+                      <Button
+                        variant="ghost"
+                        icon={copied() ? icons.check : COPY_ICON}
+                        label={copied() ? "Copied" : "Copy file"}
+                        onClick={() => void copyFile()}
+                      />
+                    </Show>
+                    <Button variant="ghost" icon={REFRESH_ICON} label="Refresh files" onClick={() => void loadTree(true)} />
+                  </div>
+                </div>
 
-      <div data-part="tree-pane" class="flex min-h-0">
-        <FileTree
-          repos={repos()}
-          loading={loadingTree()}
-          selected={activeTarget()}
-          onOpen={(target) => openFileInPanel({ threadId: props.threadId, ...target })}
-          onClose={() => review.set(undefined)}
-        />
-      </div>
+                <Show when={commentDraft()}>
+                  {(draft) => (
+                    <div class="shrink-0 px-3 pb-3">
+                      <InlineCommentBox
+                        quote={draft().quote}
+                        source={`${file().repoName}/${file().filePath}`}
+                        initialText={draft().initialText}
+                        submitting={submittingComment()}
+                        onCancel={() => setCommentDraft(undefined)}
+                        onSubmit={(comment) => void submitCodeComment(comment)}
+                      />
+                    </div>
+                  )}
+                </Show>
+
+                <Show
+                  when={!file().binary}
+                  fallback={
+                    <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
+                      <p class="text-row font-medium text-ink">Not shown as text</p>
+                      <p class="text-data text-ink-3">Binary file</p>
+                    </div>
+                  }
+                >
+                  <ScrollArea class="min-h-0 flex-1" label="File" viewportRef={(element) => (viewport = element)}>
+                    <CodeView
+                      content={file().content}
+                      language={file().language}
+                      changedLines={changedLineSet()}
+                      wrap={wrapLines()}
+                      codeRef={(element) => (codeEl = element)}
+                      onSelection={setSelection}
+                      onQuote={() => quoteSelection()}
+                    />
+                  </ScrollArea>
+                  <footer class="flex h-8 shrink-0 items-center justify-between gap-3 px-4 text-data text-ink-3">
+                    <span role="status" class="min-w-0 truncate">
+                      <Show when={selection()} fallback="Select code, then type to comment">
+                        {(selected) =>
+                          selected().from === selected().to
+                            ? `Ln ${selected().from}`
+                            : `Ln ${selected().from}–${selected().to} · ${count(selected().to - selected().from + 1, "line")} selected`
+                        }
+                      </Show>
+                    </span>
+                    <span class="shrink-0">
+                      {count(lineCount(), "line")}
+                      {file().truncated ? " · first 512 KB" : ""}
+                    </span>
+                  </footer>
+                </Show>
+              </>
+            )}
+          </Show>
+        </Resizable.Panel>
+        <Resizable.Handle data-part="tree-divider" aria-label="Resize file explorer" />
+        <Resizable.Panel id="code-explorer" data-part="tree-pane" defaultSize="192px" minSize="144px">
+          <FileTree
+            repos={repos()}
+            loading={loadingTree()}
+            selected={activeTarget()}
+            onOpen={(target) => openFileInPanel({ threadId: props.threadId, ...target })}
+            onClose={() => review.set(undefined)}
+          />
+        </Resizable.Panel>
+      </Resizable.Root>
     </section>
   );
 }

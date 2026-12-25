@@ -337,6 +337,7 @@ All actions are in `plugins/ai/src/client/api.ts`.
 | `chat.find("status")`     | prepend                              | Status icon: running, needs you (amber lock), done, failed                                                                               | `ui/thread-status.tsx`                    | `AI · reply running`, `reply finished`, `reply opened`, `permission question` |
 | `chat.find("detail")`     | append, while running or waiting     | Agent mark, model in mono, folder                                                                                                        | `ui/thread-status.tsx`                    | `AI · reply running`, `AI · permission question`                              |
 | `chat.find("detail")`     | after, while helpers run             | Half rows, one per helper agent                                                                                                          | `ui/thread-status.tsx`                    | `AI · reply running`                                                          |
+| `chat.find("agent-mark")` | append | The agent's mark in another plugin's list (Code's thread card) | `ui/agent-mark.tsx` | `Code · sidebar, needs you` (page `App 1:1 · Code plugin`) |
 
 A steer continues the same execution. Before delivery, the Runner publishes its latest
 output and the server closes the preceding assistant message. The reply reads these
@@ -370,6 +371,13 @@ the program path with the home prefix and email components obscured.
 
 ## If you change X, check Y
 
+- Steered replies use Chat’s Markdown. Check both Code themes on the
+  inline snippets and fences in `AI · steered Markdown reply` when
+  changing how a reply is divided into parts.
+
+- `threads:statuses` (state, activity, start time, the sender's question): Chat's
+  list and Code's sidebar both read it; Code words the activities in
+  `plugins/code/src/client/lib/agent-status.ts`.
 - The agent row's height (`h-8`) or its 4 px start padding: chat's
   composer tray (gap 4, 4 px edge) must still frame it; the first icon aligns
   with the message text and draft images 16 px inside the box.

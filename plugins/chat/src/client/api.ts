@@ -9,6 +9,7 @@ import { api } from "./lib/api";
 export const messageApi = api.messages;
 export const attachThreadFolder = api.folders.attach;
 export { Chat, OpenThread, ThreadHeader } from "./pages/chat";
+export { AgentMarkSlot, type AgentMarkSlotProps } from "./ui/agent-mark-slot";
 export { Composer, type ComposerProps } from "./ui/composer";
 export { Empty, type EmptyProps } from "./ui/empty";
 export { Header, type HeaderProps } from "./ui/thread-header";
@@ -45,3 +46,4 @@ export {
   useHighlightToType,
   type InlineCommentBoxProps,
 } from "./ui/inline-comment";
+export { stageImage } from "./lib/images";

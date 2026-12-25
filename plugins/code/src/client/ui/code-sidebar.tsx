@@ -2,459 +2,287 @@ import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Id } from "@tokamaq/sdk";
 import { state } from "@tokamaq/sdk/client";
-import { Button, Dialog, Icon, Input, Menu, Row, ScrollArea, icons } from "@tokamaq/ui";
-import { ThreadStatusSlot, projectFolderPicker, type Thread } from "plugin:chat/client";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui-sdk/solid/hover-card";
+import { Button, Icon, Row, ScrollArea, StatusIcon, icons } from "@tokamaq/ui";
+import { AgentMarkSlot, type Thread } from "plugin:chat/client";
 import {
-  badgeForName,
   basenameOf,
   groupCodeThreads,
-  normalizePath,
   type GroupedThread,
-  type ProjectColor,
   type ProjectGroup,
   type SavedProject,
 } from "../../shared/project-groups";
+import { age, elapsed, isWorking, workLine, type AgentStatuses } from "../lib/agent-status";
+import { folderIcon } from "../lib/icons";
+import { NewProjectDialog, type NewProject } from "./new-project-dialog";
+import { ThreadCard, statusIcon } from "./thread-card";
 
-const COLOR_OPTIONS: readonly ProjectColor[] = ["purple", "teal", "blue", "amber", "rose", "green"];
+/** A project lists its latest threads; the rest wait behind "Show 9 more". */
+const SHOWN_THREADS = 5;
 
-// Remix Icon 4.9.1 (Apache-2.0): chat-3-line, as on the rail's Chat tab.
-const CHAT_ICON =
-  "M10 3H14C18.4183 3 22 6.58172 22 11C22 15.4183 18.4183 19 14 19V22.5C9 20.5 2 17.5 2 11C2 6.58172 5.58172 3 10 3ZM12 17H14C17.3137 17 20 14.3137 20 11C20 7.68629 17.3137 5 14 5H10C6.68629 5 4 7.68629 4 11C4 14.61 6.46208 16.9656 12 19.4798V17Z";
-
-/** The projects a person folded; kept while the window is open, across tabs. */
+/** The projects a person folded, and those they opened in full; kept while the window is open, across tabs. */
 const foldedProjects = state<readonly string[]>([]);
+const fullProjects = state<readonly string[]>([]);
 
-/** A thread's age at the end of its row, as in Chat: now, 5m, 3h, 2d, 1w. */
-function age(time: number, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - time) / 60000));
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
-  if (minutes < 10080) return `${Math.floor(minutes / 1440)}d`;
-  return `${Math.floor(minutes / 10080)}w`;
-}
-
-function plural(n: number, singular: string): string {
-  return `${n} ${n === 1 ? singular : `${singular}s`}`;
-}
+const toggled = (ids: readonly string[], id: string) =>
+  ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id];
 
 export interface CodeSidebarProps {
   readonly projects: readonly SavedProject[];
   readonly threads: readonly Thread[];
+  /** What each thread's agent is doing; empty without ai. */
+  readonly statuses: AgentStatuses;
   readonly currentThreadId: Id<"threads"> | undefined;
   readonly onSelectThread: (threadId: Id<"threads">) => void;
   readonly onNewThreadInProject: (group: ProjectGroup<Thread>) => void;
-  readonly onCreateProject: (input: {
-    name: string;
-    badge: string;
-    color: ProjectColor;
-    repos: string[];
-  }) => Promise<void>;
+  readonly onCreateProject: (input: NewProject) => Promise<void>;
 }
 
 /**
- * Code's sidebar (Paper "Flow · Code workspace + multi-harness", "projects
- * with badges"): each project under its two-letter badge, its threads hanging
- * from it on thin connectors, newest first. A thread's status is the live icon
- * AI draws in Chat's list. A thread that spawned agents carries a second line;
- * it opens the list of them, and unfolds into rows while one of them is open.
+ * Code's sidebar (Paper "Flow · Code sidebar rework", C): projects with their
+ * threads, newest first. A quiet thread is one line. Only a working one gets an
+ * icon and a second line, and one that waits for this person moves to "Needs
+ * you" at the top. The agents a thread started are in the card beside its row.
  */
 export function CodeSidebar(props: CodeSidebarProps): JSX.Element {
   const [creating, setCreating] = createSignal(false);
   const [now, setNow] = createSignal(Date.now(), { ownedWrite: true });
-  const timer = setInterval(() => setNow(Date.now()), 60_000);
+  const groups = createMemo(() => groupCodeThreads(props.projects, props.threads));
+  const [expanded, setExpanded] = createSignal(false);
+  const entries = createMemo(() => groups().flatMap((group) => group.threads));
+
+
+  // Seconds matter only beside a running turn; ages change by the minute.
+  let ticks = 0;
+  const timer = setInterval(() => {
+    if (++ticks % 60 === 0 || [...props.statuses.values()].some(isWorking)) setNow(Date.now());
+  }, 1000);
   onCleanup(() => clearInterval(timer));
 
-  const grouped = createMemo(() => groupCodeThreads(props.projects, props.threads));
-  const isFolded = (id: string) => foldedProjects().includes(id);
-  const toggleFold = (id: string) =>
-    foldedProjects.set((folded) => (folded.includes(id) ? folded.filter((other) => other !== id) : [...folded, id]));
+  /** Threads, and agents they started, with a question only this person can answer. */
+  const asking = createMemo(() => {
+    const asks = (thread: Thread) => props.statuses.get(thread._id)?.question !== undefined;
+    return entries().flatMap((entry): GroupedThread<Thread>[] => [
+      ...(asks(entry.thread) ? [entry] : []),
+      ...entry.children.filter(asks).map((thread) => ({ thread, children: [] })),
+    ]);
+  });
+  const isAsking = (id: string) => asking().some((entry) => entry.thread._id === id);
+  const settled = () => entries().filter((entry) => entry.thread.archived && !isAsking(entry.thread._id));
+  const holdsCurrent = (entry: GroupedThread<Thread>) =>
+    entry.thread._id === props.currentThreadId || entry.children.some((child) => child._id === props.currentThreadId);
+
+  const listed = (group: ProjectGroup<Thread>) => group.threads.filter((entry) => !entry.thread.archived && !isAsking(entry.thread._id));
+  /** Past the first few, a thread still shows while it works or is open. */
+  const shown = (group: ProjectGroup<Thread>) =>
+    fullProjects().includes(group.id)
+      ? listed(group)
+      : listed(group).filter(
+          (entry, index) =>
+            index < SHOWN_THREADS || holdsCurrent(entry) || isWorking(props.statuses.get(entry.thread._id)),
+        );
+  const isFolded = (group: ProjectGroup<Thread>) => foldedProjects().includes(group.id);
+
+  /** The card's thread, looked up again so the card stays live. */
+  const entryOf = (id: unknown) =>
+    entries().find((entry) => entry.thread._id === id) ?? asking().find((entry) => entry.thread._id === id);
 
   /** "New code thread" starts where the person is working: the open thread's project, else the newest. */
   function newThread() {
-    const groups = grouped().groups.filter((group) => group.repos.length > 0);
-    const current = groups.find((group) =>
-      group.threads.some(
-        (entry) =>
-          entry.thread._id === props.currentThreadId ||
-          entry.children.some((child) => child._id === props.currentThreadId),
-      ),
-    );
-    const target = current ?? groups[0];
+    const usable = groups().filter((group) => group.repos.length > 0);
+    const target = usable.find((group) => group.threads.some(holdsCurrent)) ?? usable[0];
     if (target) props.onNewThreadInProject(target);
     else setCreating(true);
   }
 
   return (
-    <nav aria-label="Code projects" class="flex min-h-0 flex-1 flex-col gap-1">
+    <nav aria-label="Code projects" class="flex min-h-0 flex-1 flex-col gap-4">
       <Row as="button" lead={<Icon path={icons.add} />} onClick={newThread}>
         New code thread
       </Row>
 
-      <div class="flex h-8 shrink-0 items-center justify-between ps-2 pe-1">
-        <h2 class="text-label text-ink-3">Projects</h2>
-        <Button variant="ghost" size="sm" icon={icons.add} label="New project" onClick={() => setCreating(true)} />
-      </div>
-
-      <ScrollArea class="min-h-0 flex-1" label="Projects">
-        <div class="flex flex-col gap-3 pb-2">
-          <For each={grouped().groups} keyed={(group) => group.id}>
-            {(group) => (
-              <section aria-label={group().name} data-part="project-group" class="flex flex-col">
-                <div class="flex items-center gap-1">
-                  <Row
-                    as="button"
-                    class="flex-1"
-                    aria-expanded={isFolded(group().id) ? "false" : "true"}
-                    title={group().repos.map(basenameOf).join(", ")}
-                    lead={<ProjectBadge badge={group().badge} color={group().color} />}
-                    onClick={() => toggleFold(group().id)}
-                  >
-                    <span class="font-medium text-ink">{group().name}</span>
-                    <span class="ps-2 text-label font-normal text-ink-3">
-                      {[
-                        group().repos.length ? plural(group().repos.length, "repo") : "",
-                        isFolded(group().id) || !group().repos.length ? plural(group().threads.length, "thread") : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </Row>
-                  {/* An unlinked project has no folder to start a thread in. */}
-                  <Show when={group().repos.length > 0}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon={icons.add}
-                      label={`New thread in ${group().name}`}
-                      onClick={() => props.onNewThreadInProject(group())}
+      <HoverCard>
+        <ScrollArea class="min-h-0 flex-1" label="Projects">
+          <div class="flex flex-col gap-5 pb-2">
+            <Show when={asking().length > 0}>
+              <section aria-label="Needs you" class="flex flex-col">
+                <h2 class="flex h-6 items-center px-2 text-label font-normal text-ink-3">Needs you</h2>
+                <For each={asking()} keyed={(entry) => entry.thread._id}>
+                  {(entry) => (
+                    <ThreadRow
+                      entry={entry()}
+                      statuses={props.statuses}
+                      selected={entry().thread._id === props.currentThreadId}
+                      now={now()}
+                      onSelect={props.onSelectThread}
                     />
-                  </Show>
-                </div>
+                  )}
+                </For>
+              </section>
+            </Show>
 
-                <Show when={!isFolded(group().id)}>
-                  <div class="flex flex-col ps-4">
-                    <For each={group().threads} keyed={(entry) => entry.thread._id}>
-                      {(entry, index) => (
-                        <CodeThreadRow
+            <For each={groups()} keyed={(group) => group.id}>
+              {(group) => (
+                <section aria-label={group().name} data-part="project-group" class="flex flex-col">
+                  <div class="flex items-center">
+                    <Row
+                      as="button"
+                      class="flex-1"
+                      aria-expanded={isFolded(group()) ? "false" : "true"}
+                      title={group().repos.map(basenameOf).join(", ")}
+                      lead={<Icon path={folderIcon} class="text-ink" />}
+                      trail={<Show when={isFolded(group())}>{listed(group()).length}</Show>}
+                      onClick={() => foldedProjects.set((ids) => toggled(ids, group().id))}
+                    >
+                      <span class="font-medium text-ink">{group().name}</span>
+                    </Row>
+                    {/* An unlinked project has no folder to start a thread in. */}
+                    <Show when={group().repos.length > 0}>
+                      <Button
+                        variant="ghost"
+                        icon={icons.add}
+                        label={`New thread in ${group().name}`}
+                        onClick={() => props.onNewThreadInProject(group())}
+                      />
+                    </Show>
+                  </div>
+
+                  <Show when={!isFolded(group())}>
+                    <For each={shown(group())} keyed={(entry) => entry.thread._id}>
+                      {(entry) => (
+                        <ThreadRow
                           entry={entry()}
-                          isLast={index() === group().threads.length - 1}
-                          currentThreadId={props.currentThreadId}
+                          statuses={props.statuses}
+                          selected={
+                            holdsCurrent(entry()) && !(props.currentThreadId && isAsking(props.currentThreadId))
+                          }
                           now={now()}
                           onSelect={props.onSelectThread}
                         />
                       )}
                     </For>
-                  </div>
+                    <Show when={listed(group()).length > SHOWN_THREADS}>
+                      <Show when={fullProjects().includes(group().id) || shown(group()).length < listed(group()).length}>
+                        <button
+                          type="button"
+                          class="h-8 cursor-pointer rounded-sm ps-8 text-start text-label font-normal text-ink-3 hover:bg-hover focus-ring"
+                          onClick={() => fullProjects.set((ids) => toggled(ids, group().id))}
+                        >
+                          {fullProjects().includes(group().id)
+                            ? "Show less"
+                            : `Show ${listed(group()).length - shown(group()).length} more`}
+                        </button>
+                      </Show>
+                    </Show>
+                  </Show>
+                </section>
+              )}
+            </For>
+
+            <Show when={settled().length}>
+              <section aria-label="Settled threads" class="flex flex-col">
+                <Row as="button" aria-expanded={expanded() ? "true" : "false"} onClick={() => setExpanded(!expanded())}>
+                  Settled ({settled().length})
+                </Row>
+                <Show when={expanded()}>
+                  <For each={settled()} keyed={(entry) => entry.thread._id}>
+                    {(entry) => <ThreadRow entry={entry()} statuses={props.statuses}
+                      selected={holdsCurrent(entry())} now={now()} onSelect={props.onSelectThread} />}
+                  </For>
                 </Show>
               </section>
-            )}
-          </For>
-
-          <Show when={grouped().groups.length === 0}>
-            <div class="flex flex-col gap-1 px-2 py-1">
-              <p class="text-row text-ink-2">No projects yet</p>
-              <p class="text-label font-normal text-ink-3">
+            </Show>
+            <Show when={groups().length === 0}>
+              <p class="px-2 text-label font-normal text-ink-3">
                 A project groups one or more repositories. Its threads run with all of them attached.
               </p>
-            </div>
-          </Show>
-        </div>
-      </ScrollArea>
+            </Show>
+            <Row as="button" lead={<Icon path={icons.add} />} onClick={() => setCreating(true)}>
+              <span class="text-ink-3">New project</span>
+            </Row>
+          </div>
+        </ScrollArea>
 
-      <Show when={grouped().chatOnlyCount > 0}>
-        <p class="flex h-8 shrink-0 items-center gap-2 px-2 text-label font-normal text-ink-3">
-          <Icon path={CHAT_ICON} size={14} />
-          <span class="min-w-0 truncate">
-            {plural(grouped().chatOnlyCount, "thread")} without a project {grouped().chatOnlyCount === 1 ? "stays" : "stay"} in
-            Chat
-          </span>
-        </p>
-      </Show>
+        <HoverCardContent
+          side="right"
+          align="start"
+          sideOffset={16}
+          collisionPadding={16}
+          aria-label="Thread details"
+          class="z-50 m-0 flex max-h-(--available-height) w-thread-card flex-col gap-3 overflow-y-auto rounded-md border-0 surface-card p-4 inset-ring inset-ring-edge shadow-float outline-none"
+        >
+          {(card: { payload?: unknown }) => (
+            <Show when={entryOf(card.payload)}>
+              {(entry) => (
+                <ThreadCard entry={entry()} statuses={props.statuses} now={now()} onSelect={props.onSelectThread} />
+              )}
+            </Show>
+          )}
+        </HoverCardContent>
+      </HoverCard>
 
       <NewProjectDialog open={creating()} onOpenChange={setCreating} onCreate={props.onCreateProject} />
     </nav>
   );
 }
 
-/** A project's two letters on its hue (the hue and its theme values are in styles.css). */
-function ProjectBadge(props: { badge: string; color: ProjectColor }): JSX.Element {
-  return (
-    <span
-      aria-hidden="true"
-      data-color={props.color}
-      class="code-project-badge flex size-avatar shrink-0 items-center justify-center rounded-xs text-initial"
-    >
-      {props.badge}
-    </span>
-  );
-}
-
-/** The line from the project's badge down to a thread: a tee, or an elbow on the last one. */
-function Connector(props: { last: boolean }): JSX.Element {
-  return (
-    <span aria-hidden="true" class="relative w-4 shrink-0">
-      <Show
-        when={props.last}
-        fallback={
-          <>
-            <span class="absolute inset-y-0 start-0 border-s border-edge" />
-            <span class="absolute start-0 top-4 w-3 border-t border-edge" />
-          </>
-        }
-      >
-        <span class="absolute start-0 top-0 h-4 w-3 rounded-es-sm border-s border-b border-edge" />
-      </Show>
-    </span>
-  );
-}
-
-function CodeThreadRow(props: {
+/** One line for a quiet thread; a working one adds its agent's mark and what it is doing. Resting on it, or focusing it, opens the card. */
+function ThreadRow(props: {
   readonly entry: GroupedThread<Thread>;
-  readonly isLast: boolean;
-  readonly currentThreadId: Id<"threads"> | undefined;
+  readonly statuses: AgentStatuses;
+  readonly selected: boolean;
   readonly now: number;
   readonly onSelect: (threadId: Id<"threads">) => void;
 }): JSX.Element {
   const thread = () => props.entry.thread;
-  const children = () => props.entry.children;
-  const selected = () => props.currentThreadId === thread()._id;
-  /** While one of its agents is open, the thread shows them all, so the open one is in view. */
-  const childOpen = () => children().some((child) => child._id === props.currentThreadId);
+  const status = () => props.statuses.get(thread()._id);
+  const icon = () => {
+    const shape = statusIcon(status()?.state);
+    return shape === "done" ? undefined : shape;
+  };
+  const agents = () =>
+    props.entry.children.filter((child) => isWorking(props.statuses.get(child._id))).length +
+    (status()?.helpers.filter((helper) => helper.state === "running").length ?? 0);
+  const line = () => workLine(status(), agents());
+  const time = () => {
+    const run = status();
+    return run?.state === "running" && run.startedAt
+      ? elapsed(run.startedAt, props.now)
+      : age(thread().updatedAt, props.now);
+  };
 
   return (
-    <div data-part="thread-branch" class="flex">
-      <Connector last={props.isLast} />
-      <div class="flex min-w-0 flex-1 flex-col">
+    <HoverCardTrigger
+      payload={thread()._id}
+      onClick={() => props.onSelect(thread()._id)}
+      render={(attrs: Record<string, unknown>) => (
         <Row
+          {...attrs}
           as="button"
-          selected={selected()}
-          aria-current={selected() ? "true" : undefined}
-          lead={<ThreadStatusSlot thread={thread()} now={props.now} />}
-          trail={age(thread().updatedAt, props.now)}
-          onClick={() => props.onSelect(thread()._id)}
-        >
-          {thread().title}
-        </Row>
-
-        <Show when={children().length > 0 && !childOpen()}>
-          <Menu.Root onAction={(value: string) => props.onSelect(value as Id<"threads">)}>
-            <Menu.Trigger
-              variant="ghost"
-              size="sm"
-              class="ms-6 self-start"
-              lead={
-                <span class="flex items-center gap-1 *:empty:hidden">
-                  <For each={children().slice(0, 4)} keyed={(child) => child._id}>
-                    {(child) => <ThreadStatusSlot thread={child()} now={props.now} />}
-                  </For>
+          data-part="code-thread"
+          kind={line() ? "double" : "single"}
+          selected={props.selected}
+          aria-current={props.selected ? "true" : undefined}
+          lead={
+            <Show when={icon()}>
+              {(shape) => (
+                <span class={["flex", shape() === "running" && "text-ink"]}>
+                  <StatusIcon status={shape()} />
                 </span>
-              }
-            >
-              {plural(children().length, "agent")}
-            </Menu.Trigger>
-            <Menu.Content class="max-w-fold">
-              <Menu.Group>
-                <Menu.GroupLabel>Spawned by this thread</Menu.GroupLabel>
-                <For each={children()} keyed={(child) => child._id}>
-                  {(child) => (
-                    <Menu.Item value={child()._id}>
-                      <ThreadStatusSlot thread={child()} now={props.now} />
-                      <span class="min-w-0 flex-1 truncate">{child().title}</span>
-                      <span class="shrink-0 ps-2 text-data text-ink-3">{age(child().updatedAt, props.now)}</span>
-                    </Menu.Item>
-                  )}
-                </For>
-              </Menu.Group>
-            </Menu.Content>
-          </Menu.Root>
-        </Show>
-
-        <Show when={childOpen()}>
-          <div data-part="agent-rows" class="flex flex-col ps-4">
-            <For each={children()} keyed={(child) => child._id}>
-              {(child) => (
-                <Row
-                  as="button"
-                  selected={props.currentThreadId === child()._id}
-                  aria-current={props.currentThreadId === child()._id ? "true" : undefined}
-                  lead={<ThreadStatusSlot thread={child()} now={props.now} />}
-                  trail={age(child().updatedAt, props.now)}
-                  onClick={() => props.onSelect(child()._id)}
-                >
-                  {child().title}
-                </Row>
               )}
-            </For>
-          </div>
-        </Show>
-      </div>
-    </div>
-  );
-}
-
-function NewProjectDialog(props: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly onCreate: CodeSidebarProps["onCreateProject"];
-}): JSX.Element {
-  const [name, setName] = createSignal("");
-  const [badge, setBadge] = createSignal("");
-  const [color, setColor] = createSignal<ProjectColor>("purple");
-  const [repos, setRepos] = createSignal<string[]>([]);
-  const [path, setPath] = createSignal("");
-  const [error, setError] = createSignal<string>();
-  const [saving, setSaving] = createSignal(false);
-  const picker = projectFolderPicker();
-  const shownBadge = () => (badge().trim() || badgeForName(name() || "Project")).slice(0, 2).toUpperCase();
-
-  function addRepo(raw: string) {
-    const folder = normalizePath(raw);
-    if (!folder) return;
-    setRepos((list) => (list.includes(folder) ? list : [...list, folder]));
-    if (!name().trim()) setName(basenameOf(folder));
-    setPath("");
-    setError(undefined);
-  }
-
-  async function browse() {
-    const picked = await picker?.();
-    if (picked) addRepo(picked);
-  }
-
-  async function submit(event: Event) {
-    event.preventDefault();
-    if (saving()) return;
-    // A path still in the field counts: the person typed it and pressed Create.
-    const folders = path().trim() ? [...new Set([...repos(), normalizePath(path())])] : repos();
-    if (!name().trim()) return setError("Give the project a name.");
-    if (!folders.length) return setError("Add at least one repository folder.");
-    setError(undefined);
-    setSaving(true);
-    try {
-      await props.onCreate({ name: name().trim(), badge: badge().trim(), color: color(), repos: folders });
-      props.onOpenChange(false);
-      setName("");
-      setBadge("");
-      setRepos([]);
-      setPath("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save the project.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
-      <Dialog.Backdrop />
-      <Dialog.Content>
-        <Dialog.Title>New project</Dialog.Title>
-        <Dialog.Description>
-          A project groups one or more repositories. Its threads run with all of them attached.
-        </Dialog.Description>
-        <form onSubmit={(event) => void submit(event)} class="flex flex-col gap-4">
-          <div class="flex min-w-0 gap-2">
-            <label class="flex min-w-0 flex-1 flex-col gap-1">
-              <span class="text-label text-ink-2">Name</span>
-              <Input value={name()} placeholder="Tokamaq" onInput={(event) => setName(event.currentTarget.value)} />
-            </label>
-            <label class="flex w-16 shrink-0 flex-col gap-1">
-              <span class="text-label text-ink-2">Badge</span>
-              <Input
-                mono
-                value={badge()}
-                maxlength={2}
-                placeholder={shownBadge()}
-                onInput={(event) => setBadge(event.currentTarget.value.toUpperCase())}
-              />
-            </label>
-          </div>
-
-          <div class="flex flex-col gap-1">
-            <span id="code-project-color" class="text-label text-ink-2">
-              Color
-            </span>
-            <div role="radiogroup" aria-labelledby="code-project-color" class="flex items-center gap-2">
-              <For each={COLOR_OPTIONS}>
-                {(option) => (
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-label={option}
-                    aria-checked={color() === option ? "true" : "false"}
-                    data-color={option}
-                    onClick={() => setColor(option)}
-                    class="code-project-badge flex size-6 cursor-pointer items-center justify-center rounded-xs text-initial focus-ring aria-checked:outline-2 aria-checked:outline-offset-2 aria-checked:outline-edge-strong"
-                  >
-                    {shownBadge()}
-                  </button>
-                )}
-              </For>
-            </div>
-          </div>
-
-          <div class="flex flex-col gap-1">
-            <span class="text-label text-ink-2">Repositories</span>
-            <Show when={repos().length > 0}>
-              <ul aria-label="Repositories in this project" class="flex flex-col">
-                <For each={repos()}>
-                  {(repo) => (
-                    <li class="flex h-8 items-center gap-2 ps-3 pe-1">
-                      <span class="shrink-0 text-row text-ink">{basenameOf(repo)}</span>
-                      <span title={repo} class="min-w-0 flex-1 truncate text-data text-ink-3">
-                        {repo}
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        icon={icons.close}
-                        label={`Remove ${basenameOf(repo)}`}
-                        onClick={() => setRepos((list) => list.filter((other) => other !== repo))}
-                      />
-                    </li>
-                  )}
-                </For>
-              </ul>
             </Show>
-            <div class="flex min-w-0 items-center gap-2">
-              <Input
-                mono
-                class="min-w-0 flex-1"
-                aria-label="Repository folder"
-                value={path()}
-                placeholder="Paste a folder path"
-                onInput={(event) => setPath(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" || !path().trim()) return;
-                  event.preventDefault();
-                  addRepo(path());
-                }}
-              />
-              <Show when={picker}>
-                <Button onClick={() => void browse()}>Choose folder…</Button>
-              </Show>
-            </div>
-          </div>
-
-          <Show when={error()}>
-            {(message) => (
-              <p role="alert" class="text-label text-removed">
-                {message()}
-              </p>
-            )}
-          </Show>
-
-          <div class="flex justify-end gap-2">
-            <Dialog.Close variant="ghost" type="button">
-              Cancel
-            </Dialog.Close>
-            <Button variant="primary" type="submit" disabled={saving()}>
-              Create project
-            </Button>
-          </div>
-        </form>
-      </Dialog.Content>
-    </Dialog.Root>
+          }
+          trail={time()}
+          detail={
+            <>
+              <Show when={status()}>{(run) => <AgentMarkSlot agentId={run().agent.id} size={12} />}</Show>
+              <span class="truncate font-normal">{line()}</span>
+            </>
+          }
+        >
+          <span class={line() ? "text-ink" : undefined}>{thread().title}</span>
+        </Row>
+      )}
+    />
   );
 }
