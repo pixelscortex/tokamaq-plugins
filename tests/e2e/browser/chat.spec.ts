@@ -30,6 +30,28 @@ async function startThread(page: Page, text: string) {
   await expect(conversation(page).getByText(text, { exact: true })).toBeVisible();
 }
 
+test("long drafts scroll inside the composer and shrink when cleared", async ({ page }) => {
+  await openChat(page);
+  const input = composer(page);
+  await page.getByRole("button", { name: "Hide sidebar" }).click();
+  const draft = "A long draft that wraps across several lines. ".repeat(150);
+  for (const [width, height] of [[1200, 1000], [390, 600]] as const) {
+    await page.setViewportSize({ width, height });
+    await input.fill(draft);
+    const limit = Math.min(height / 4, 216);
+    await expect.poll(() => input.evaluate(node => node.clientHeight)).toBe(limit);
+    await expect(input).toHaveCSS("overflow-y", "auto");
+    expect(await input.evaluate(node => {
+      node.scrollTop = node.scrollHeight;
+      return node.scrollTop;
+    })).toBeGreaterThan(0);
+    await expect(input).toHaveValue(draft);
+    await expect(page.getByRole("button", { name: "Send", exact: true })).toBeInViewport();
+    await input.fill("");
+    await expect.poll(() => input.evaluate(node => node.clientHeight)).toBeLessThan(60);
+  }
+});
+
 test("the app opens on a new thread, and only the first Send creates it", async ({ page }) => {
   await openChat(page);
   await expect(page.getByRole("radiogroup", { name: "Folder" })).toBeVisible();
