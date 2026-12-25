@@ -1,5 +1,5 @@
-export const VIDEO_LIMIT = 100 * 1024 * 1024;
-export const VIDEO_CHUNK = 600 * 1024;
+export const FILE_LIMIT = 100 * 1024 * 1024;
+export const FILE_CHUNK = 600 * 1024;
 
 const imageId = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\.(?:png|jpg)";
 export const validImage = new RegExp("^" + imageId + "$");
