@@ -1,0 +1,31 @@
+plugins/ai/DESIGN.md
+  s_e54b1fd41da908::t_62e931605952ae 415-416
+plugins/ai/src/client/ui/turn-steers.tsx
+  s_e54b1fd41da908::t_a3b31d9c8250cf 81
+plugins/chat/DESIGN.md
+  s_e54b1fd41da908::t_340abd5d546ed3 140,143-144
+plugins/chat/src/client/styles.css
+  s_e54b1fd41da908::t_c3e9c246f8dc75 16-22
+plugins/chat/src/client/ui/inline-comment.tsx
+  s_e54b1fd41da908::t_b867b6f7639ae6 172,178
+plugins/chat/src/client/ui/message.tsx
+  s_e54b1fd41da908::t_2b54fba541772c 110
+tests/e2e/browser/message-width.spec.ts
+  s_e54b1fd41da908::t_2a3baef39558ce 10,34-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c9c896d72c98d396363924245836c60cd7ad576a",
+  "prompts": {},
+  "sessions": {
+    "s_e54b1fd41da908": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_e54b1fd41da908",
+        "model": "unknown"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
