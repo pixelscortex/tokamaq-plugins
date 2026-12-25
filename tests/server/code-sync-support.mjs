@@ -46,7 +46,7 @@ async function addStorageAudit(sources) {
 
 export async function withSync(name, body, env = {}) {
   const h = await signedIn({
-    name, plugins: ["code", "code-sync"], prepare: addStorageAudit,
+    name, plugins: ["settings", "code", "code-sync"], prepare: addStorageAudit,
   });
   try {
     const address = await h.serve("shared", { shared: true });

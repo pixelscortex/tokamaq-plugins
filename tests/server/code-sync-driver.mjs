@@ -10,7 +10,7 @@ import { signedIn } from "./signed-in.mjs";
 import { installHookClient, prepare } from "./turn-functions.mjs";
 import { startProject, until } from "./code-sync-support.mjs";
 
-const h = await signedIn({ name: "code-sync", plugins: ["code", "code-sync"], prepare: addStorageAudit });
+const h = await signedIn({ name: "code-sync", plugins: ["settings", "code", "code-sync"], prepare: addStorageAudit });
 const { ai, chat } = h.api;
 const { audit } = createApi("code-sync", ["audit:rows", "audit:download", "audit:list", "audit:upload", "audit:publishPack", "audit:swapPack", "audit:setAsides"]);
 const { api: code } = await import("../../plugins/code/src/server/_generated/api.ts");
