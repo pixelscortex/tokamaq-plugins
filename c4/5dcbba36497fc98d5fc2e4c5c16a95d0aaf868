@@ -1,0 +1,142 @@
+.gitignore
+  h_51b7a781d7f2c3 15-16
+bun.lock
+  h_51b7a781d7f2c3 45-63,75,91-142,187-188,193-194,202-203
+plugins/ai/DESIGN.md
+  h_51b7a781d7f2c3 340,374-380
+plugins/ai/src/client/api.tsx
+  h_51b7a781d7f2c3 16,98-99
+plugins/ai/src/server/threads.ts
+  h_51b7a781d7f2c3 2-3,10-17,24-26,30,61-62,69-73
+plugins/chat/DESIGN.md
+  h_51b7a781d7f2c3 38,94-95,151-156,177-185
+plugins/chat/plugin.ts
+  h_51b7a781d7f2c3 4
+plugins/chat/src/client/api.ts
+  h_51b7a781d7f2c3 12,49
+plugins/chat/src/client/lib/icons.ts
+  h_51b7a781d7f2c3 8
+plugins/chat/src/client/lib/images.ts
+  h_51b7a781d7f2c3 1,52-58
+plugins/chat/src/client/pages/chat.tsx
+  h_51b7a781d7f2c3 240-246,253-258
+plugins/chat/src/client/ui/agent-mark-slot.tsx
+  h_51b7a781d7f2c3 1-9
+plugins/chat/src/client/ui/thread-header.tsx
+  h_51b7a781d7f2c3 13-15,74-79,113-114,116-120,127-132
+plugins/chat/src/client/ui/thread-list.tsx
+  h_51b7a781d7f2c3 2,59-61,73,80,86-102
+plugins/chat/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 28,33,35,58,63,65,67
+plugins/chat/src/server/api.ts
+  h_51b7a781d7f2c3 8
+plugins/chat/src/server/schema.ts
+  h_51b7a781d7f2c3 35
+plugins/chat/src/server/threads/threads.ts
+  h_51b7a781d7f2c3 2,7-15,125-170,278
+plugins/code/DESIGN.md
+  h_51b7a781d7f2c3 43-78,87-88,110,122-153,157-163,180-181,194
+plugins/code/bundle-client.ts
+  h_51b7a781d7f2c3 1-70
+plugins/code/package.json
+  h_51b7a781d7f2c3 7,9-27
+plugins/code/plugin.ts
+  h_51b7a781d7f2c3 5
+plugins/code/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 3,12,17-20,22-23,27-30,40-44,50-51,58-59,66-89,91-95,100-102,105,109,112-119,121-172,179-199
+plugins/code/src/client/api.tsx
+  h_51b7a781d7f2c3 3,10,174-185
+plugins/code/src/client/lib/agent-status.ts
+  h_51b7a781d7f2c3 1-100
+plugins/code/src/client/lib/file-icon.ts
+  h_51b7a781d7f2c3 1-67
+plugins/code/src/client/lib/highlight.ts
+  h_51b7a781d7f2c3 1-34
+plugins/code/src/client/lib/icons.ts
+  h_51b7a781d7f2c3 14-16
+plugins/code/src/client/lib/syntax-theme.ts
+  h_51b7a781d7f2c3 1-9
+plugins/code/src/client/lib/syntax.ts
+  h_51b7a781d7f2c3 1-3,5-8,10-13,16-20,22,24-36,40-46,48-51
+plugins/code/src/client/lib/syntax.worker.ts
+  h_51b7a781d7f2c3 1-58
+plugins/code/src/client/pages/code.tsx
+  h_51b7a781d7f2c3 20,51,57,64,130,165-171
+plugins/code/src/client/styles.css
+  h_51b7a781d7f2c3 4,7-12,19-20,28-29
+plugins/code/src/client/ui/code-sidebar.tsx
+  h_51b7a781d7f2c3 5-7,15-18,20-21,23,25,27-28,33-34,38,42-45,50-59,62-88,92-93,99,104-117,119-148,150-153,155-158,164-191,194-196,199-204,206-222,229-230,232-233,238-252,255-258,260,262-270,274-286
+plugins/code/src/client/ui/files-panel.tsx
+  h_51b7a781d7f2c3 5,20,237-255,257-277,279-289,291-299,301-318,320-335,337-354,356-406
+plugins/code/src/client/ui/files/code-view.tsx
+  h_51b7a781d7f2c3 1,4,31,37-74,94-99,125,128-147
+plugins/code/src/client/ui/files/file-tree.tsx
+  h_51b7a781d7f2c3 5,23,61,79,182,211-212
+plugins/code/src/client/ui/new-project-dialog.tsx
+  h_51b7a781d7f2c3 1-138
+plugins/code/src/client/ui/syntax-snippets.tsx
+  h_51b7a781d7f2c3 1-141
+plugins/code/src/client/ui/thread-card.tsx
+  h_51b7a781d7f2c3 1-152
+plugins/code/src/client/ui/thread-header.tsx
+  h_51b7a781d7f2c3 109
+plugins/code/src/client/ui/worktree-recovery.tsx
+  h_51b7a781d7f2c3 9,11,13,29,54-55,60-61,74-76,94,97-99,122
+plugins/code/src/local/worktrees.ts
+  h_51b7a781d7f2c3 274,283-285,298
+plugins/code/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 28,64,81
+plugins/code/src/server/hooks.ts
+  h_51b7a781d7f2c3 17-20,57-64
+plugins/code/src/server/worktrees.ts
+  h_51b7a781d7f2c3 176-193
+plugins/code/src/shared/project-groups.ts
+  h_51b7a781d7f2c3 42-43,48,90,99,132
+plugins/code/syntax-licenses.txt
+  h_51b7a781d7f2c3 1-33
+plugins/code/tests/code-sidebar.test.tsx
+  h_51b7a781d7f2c3 2-3,7,24-27,29-30,33-35,38-40,44-54,59-60,66-73,83,85-86,91-97,99,106-185,187,201-202,206-207,210,216-226,228-238,240-256,267,273-287
+plugins/code/tests/files-viewer.test.tsx
+  h_51b7a781d7f2c3 1,5,8,10,61-111,122-123,187-210
+plugins/code/tests/files.test.ts
+  h_51b7a781d7f2c3 3-13,40-71
+plugins/code/tests/projects.test.ts
+  h_51b7a781d7f2c3 2,21-24,31,37-40
+plugins/code/tests/syntax-snippets.test.tsx
+  h_51b7a781d7f2c3 1-108
+plugins/code/tests/worktrees.test.ts
+  h_51b7a781d7f2c3 179-180
+plugins/mcp/src/server/excluded-functions.ts
+  h_51b7a781d7f2c3 31
+tests/e2e/browser/chat.spec.ts
+  h_51b7a781d7f2c3 112-119
+tests/e2e/browser/code-agent.spec.ts
+  h_51b7a781d7f2c3 47-50,63
+tests/e2e/browser/code-sidebar.spec.ts
+  h_51b7a781d7f2c3 1-151
+tests/e2e/browser/code-steering.spec.ts
+  h_51b7a781d7f2c3 54,87
+tests/e2e/browser/code.spec.ts
+  h_51b7a781d7f2c3 9,51-178,326-340,365-373
+tests/server/ai-turns-driver.mjs
+  h_51b7a781d7f2c3 535-538,546-550,568,570-571
+tests/server/chat-threads-driver.mjs
+  h_51b7a781d7f2c3 209-217,255
+tests/server/code-worktrees-driver.mjs
+  h_51b7a781d7f2c3 437-457
+tests/server/mcp-turns-driver.mjs
+  h_51b7a781d7f2c3 37,97,112-124
+tests/support/build-plugins.ts
+  h_51b7a781d7f2c3 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c45dcbba36497fc98d5fc2e4c5c16a95d0aaf868",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
