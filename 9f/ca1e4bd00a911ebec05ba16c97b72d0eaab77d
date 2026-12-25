@@ -1,0 +1,39 @@
+plugins/ai/DESIGN.md
+  s_1b1be24b651779::t_ea456a251e3825 399-402
+plugins/ai/src/client/ui/turn-steers.tsx
+  s_1b1be24b651779::t_f996252db76315 23,35,64
+plugins/chat/DESIGN.md
+  s_1b1be24b651779::t_bfa0b98d7194fd 41,138-155
+plugins/chat/src/client/_generated/components.d.ts
+  s_1b1be24b651779::t_288d205fc2203f 29-40,48-51,57-59,66-73,82,89-90,94,99,104-109,111-112,114,119-120,123-175,191-202
+plugins/chat/src/client/styles.css
+  s_1b1be24b651779::t_3287e332efc823 6-7,10,12-13,16-21,24-26,29-31,34-35,38-54,58,61-63,66-68,71-72,75-77,80-82,85-91,94-98,102-104,108,111-114,121-126,131-140
+plugins/chat/src/client/ui/markdown.tsx
+  s_1b1be24b651779::t_2c682c6f6f39ef 1-5,22-56,58-97,99-190,192-210
+plugins/chat/tests/markdown.test.tsx
+  s_1b1be24b651779::t_e68ef9c4079bc4 1-3,5,29-86
+plugins/claude/src/server/events.ts
+  s_1b1be24b651779::t_faf77ded1146ce 35-40,158-159,174
+plugins/claude/tests/parser.test.ts
+  s_1b1be24b651779::t_bbe7b140800a06 215-234
+scripts/paper.json
+  s_1b1be24b651779::t_552e09f711dd19 33,36
+tests/e2e/browser/message-width.spec.ts
+  s_1b1be24b651779::t_e8be02a2675172 1-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9fca1e4bd00a911ebec05ba16c97b72d0eaab77d",
+  "prompts": {},
+  "sessions": {
+    "s_1b1be24b651779": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_1b1be24b651779",
+        "model": "unknown"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
