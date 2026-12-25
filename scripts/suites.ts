@@ -13,6 +13,7 @@ const suites: Record<string, Suite> = {
   "ai-profiles-server": { kind: "server", script: "node_modules/vitest/vitest.mjs", mode: "vitest", files: ["plugins/ai-profiles/tests/profiles-server.test.ts"] },
   "chat-threads": { kind: "server", script: "tests/server/chat-threads-driver.mjs", mode: "run" },
   sandbox: { kind:"server",script:"tests/server/sandbox-driver.mjs",mode:"run" },
+  brainstorm: { kind: "server", script: "tests/server/brainstorm-driver.mjs", mode: "runner" },
   "mcp-turns": { kind: "server", script: "tests/server/mcp-turns-driver.mjs", mode: "run" },
   "ai-turns": { kind: "server", script: "tests/server/ai-turns-driver.mjs", mode: "run" },
   "ai-launch": { kind: "server", script: "tests/runner/ai-launch.mjs", mode: "runner" },

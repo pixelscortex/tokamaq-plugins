@@ -1,0 +1,288 @@
+@layer ui-sdk;
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@tokamaq/ui/theme.css" reference;
+@source "./";
+
+
+header[aria-label="Page header"]:has(+ main .bs-board) {display:none}
+.bs-board {
+  display:flex;
+  height:100%;
+  min-width:0;
+  flex:1;
+  font-size:14px;
+  color:var(--color-ink);
+}
+/* The shell's stage draws the surface, corners and ring. The board and Chat run
+   to its bottom edge, and the footer floats over the board's bottom left. */
+div:has(> main .bs-board) {position:relative}
+div:has(> main .bs-board) > footer {position:absolute;inset:auto auto 20px 0;z-index:10;justify-content:flex-start;pointer-events:none}
+div:has(> main .bs-board) > footer > * {pointer-events:auto}
+.bs-stage,.bs-chat {
+  min-height:0;
+  overflow:hidden;
+  flex:1;
+  min-width:0;
+  display:flex;
+}
+.bs-stage {position:relative}
+.bs-chat {flex-direction:column;container-type:inline-size}
+.bs-chat .px-8:has(> [role=log]) {padding-inline:20px}
+.bs-chat .px-8.pb-4 {padding:0 12px 12px}
+.bs-chat [data-part=statusExtras] {white-space:nowrap}
+.bs-chat .h-8:has(> [data-part=statusExtras]) {white-space:nowrap}
+.bs-chat .h-8 > [role=status] {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bs-chat header {
+  font-weight: 500;
+}
+.bs-chat-toggle {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.bs-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+.bs-empty strong {
+  font-size: 20px;
+  font-weight: 600;
+}
+.bs-empty p {
+  margin: 6px 0 16px;
+  color: var(--color-ink-2);
+}
+
+.bs-note,.bs-tone {background:#222;color:#ededed}
+.bs-board [data-tone="paper"] {background:#f4f5f6;color:#17181a}
+.bs-board [data-tone="yellow"] {background:#ffe27a;color:#3b2f05}
+.bs-board [data-tone="pink"] {background:#f6dde6;color:#3a2730}
+.bs-board [data-tone="green"] {background:#def39b;color:#253209}
+
+/* Cards. Pieces add no outside space: the card sets every gap. Words sit
+   --bs-pad from the edge, pictures and code 8px. */
+.bs-note {
+  --bs-pad:20px;
+  --bs-quiet:color-mix(in srgb,currentColor 70%,transparent);
+  --bs-fill:color-mix(in srgb,currentColor 10%,transparent);
+  position:relative;
+  border-radius:16px;
+  --bs-well:color-mix(in srgb,currentColor 8%,transparent);
+  --bs-raised:color-mix(in srgb,currentColor 16%,transparent);
+  --bs-sunk:none;
+  box-shadow:0 12px 32px #00000080,inset 0 0 0 1px #ededed12;
+}
+.bs-note[data-tone=paper] {--bs-pad:28px}
+.bs-note[data-tone=pink] {--bs-pad:24px}
+.bs-note:is([data-tone=dark],[data-tone=idea]) {--bs-quiet:#969696;--bs-fill:#353535;--bs-well:#111;--bs-raised:#404040;--bs-sunk:inset 0 1px 3px #000000a6,inset 0 0 0 1px #ededed0a}
+.bs-note:not([data-editing]):is([data-tone=paper],[data-tone=green],[data-tone=pink],[data-tone=yellow]) {rotate:var(--bs-tilt)}
+.bs-note:is([data-tone=paper],[data-tone=green],[data-tone=pink],[data-tone=yellow]) {box-shadow:0 10px 28px #00000059}
+.bs-note:is([data-tone=yellow],[data-tone=green]) {border-radius:12px}
+.bs-note[data-selected] {outline:2px solid #ab6cf6}
+.bs-content {display:flex;flex-direction:column;gap:16px;padding:var(--bs-pad);border-radius:inherit;overflow-wrap:anywhere;font-size:14px;line-height:22px}
+.bs-content[data-handle] {cursor:grab;touch-action:none;user-select:none}
+.bs-content[data-handle]:active {cursor:grabbing}
+.bs-content:focus-visible {outline:2px solid #ab6cf6;outline-offset:2px}
+.bs-content > img,.bs-content > pre {margin-inline:calc(8px - var(--bs-pad));width:calc(100% + 2*var(--bs-pad) - 16px);max-width:none;border-radius:10px}
+.bs-content > img {max-height:320px;object-fit:cover}
+.bs-content > :is(img,pre):first-child {margin-top:calc(8px - var(--bs-pad))}
+.bs-content small {font-size:13px;line-height:18px;color:var(--bs-quiet)}
+.bs-note:is([data-tone=dark],[data-tone=idea]) .bs-content {color:#b8b8b8}
+.bs-note[data-tone=paper] .bs-content {color:#3f4347}
+
+/* The document. Drawing and editing share these, so nothing moves on edit. */
+.bs-doc {min-width:0;outline:none;white-space:pre-wrap;font-variant-ligatures:none}
+.bs-doc > * + * {margin-top:16px}
+.bs-doc > p {min-height:22px}
+.bs-doc > p + p {margin-top:0}
+.bs-doc > :is([data-line=bullet],[data-line=number]) + :is([data-line=bullet],[data-line=number]) {margin-top:4px}
+.bs-doc > :is([data-line=bullet],[data-line=number]) + p,.bs-doc > p + :is([data-line=bullet],[data-line=number]) {margin-top:8px}
+.bs-doc > [data-line=check] + [data-line=check] {margin-top:12px}
+.bs-doc > [data-line=fact] + [data-line=fact] {margin-top:10px}
+.bs-title {font-weight:600;font-size:16px;line-height:22px;letter-spacing:-.01em}
+.bs-doc:not([contenteditable]) > .bs-title:empty {display:none}
+.bs-note:is([data-tone=dark],[data-tone=idea]) :is(.bs-title,.bs-value,blockquote,.bs-tags,[data-line=check]) {color:#ededed}
+.bs-note:is([data-tone=dark],[data-tone=idea]) .bs-title + p {margin-top:4px}
+.bs-note:is([data-tone=paper],[data-tone=pink]) .bs-title {font-size:20px;line-height:26px;letter-spacing:-.015em}
+.bs-note[data-tone=paper] :is(.bs-title,.bs-value,blockquote) {color:#17181a}
+.bs-note:is([data-tone=yellow],[data-tone=green]) .bs-title {font-weight:500}
+.bs-doc strong {font-weight:600}
+.bs-doc em {font-style:italic}
+.bs-doc a:not(.bs-source) {text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:3px}
+.bs-doc a:not(.bs-source):hover {text-decoration-color:currentColor}
+.bs-doc :not(pre) > code {padding:1px 5px;border-radius:5px;background:var(--bs-fill);font-family:var(--font-mono);font-size:13px}
+
+/* Pieces */
+.bs-item {display:flex;align-items:flex-start;gap:12px}
+.bs-item > div {flex:1;min-width:0}
+.bs-item:is([data-line=bullet],[data-line=number]) {gap:8px}
+.bs-mark {flex-shrink:0;min-width:14px;color:var(--bs-quiet);user-select:none}
+[data-line=bullet] > .bs-mark::before {content:"•"}
+.bs-doc {counter-reset:bs-number}
+.bs-doc > :not([data-line=number]) {counter-reset:bs-number}
+[data-line=number] {counter-increment:bs-number}
+[data-line=number] > .bs-mark::before {content:counter(bs-number) "."}
+[data-line=check] {line-height:20px;font-weight:500}
+[data-line=check][data-done] > div {color:var(--bs-quiet)}
+.bs-check {display:grid;place-items:center;flex-shrink:0;width:18px;height:18px;margin-top:1px;border-radius:5px;border:1.5px solid var(--bs-quiet);cursor:pointer;user-select:none;transition:background-color .12s,border-color .12s}
+.bs-check:hover {border-color:currentColor}
+.bs-check:focus-visible {outline:2px solid #ab6cf6;outline-offset:2px}
+[data-done] > .bs-check {--bs-on:#b8b8b8;--bs-tick:#131313;border-color:var(--bs-on);background:var(--bs-on)}
+[data-done] > .bs-check::after {content:"";width:5px;height:9px;margin-top:-2px;border:solid var(--bs-tick);border-width:0 1.8px 1.8px 0;rotate:45deg}
+.bs-note[data-tone=paper] [data-done] > .bs-check {--bs-on:#17181a;--bs-tick:#f4f5f6}
+.bs-note[data-tone=yellow] [data-done] > .bs-check {--bs-on:#3b2f05;--bs-tick:#ffe27a}
+.bs-note[data-tone=pink] [data-done] > .bs-check {--bs-on:#3a2730;--bs-tick:#f6dde6}
+.bs-note[data-tone=green] [data-done] > .bs-check {--bs-on:#253209;--bs-tick:#def39b}
+.bs-doc blockquote {font-size:16px;line-height:24px;font-weight:500}
+.bs-doc blockquote::before {content:"“"}
+.bs-doc blockquote::after {content:"”"}
+.bs-doc pre {margin-inline:calc(8px - var(--bs-pad));padding:14px 16px;border-radius:10px;max-height:240px;overflow:auto;white-space:pre-wrap;user-select:text;font-family:var(--font-mono);font-size:13px;line-height:20px;background:var(--bs-fill)}
+.bs-note:is([data-tone=dark],[data-tone=idea]) :is(.bs-doc,.bs-content) > pre {background:var(--bs-well);box-shadow:var(--bs-sunk)}
+.bs-fact {display:grid;grid-template-columns:max(72px,30%) 1fr;gap:16px;line-height:20px}
+.bs-key {color:var(--bs-quiet)}
+.bs-tags {display:flex;flex-wrap:wrap;gap:6px;line-height:18px;font-size:13px;font-weight:500}
+.bs-tags span:not(.bs-pill) {padding:5px 10px;border-radius:8px;background:var(--bs-fill)}
+.bs-doc[contenteditable] .bs-tags {display:block;line-height:32px;color:var(--bs-quiet)}
+.bs-pill {padding:5px 8px;border-radius:8px;background:var(--bs-fill);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.bs-note:is([data-tone=dark],[data-tone=idea]) .bs-pill {color:#ededed}
+.bs-swatches {display:flex;gap:4px}
+.bs-swatches > div {position:relative;height:28px;flex:1;border-radius:6px}
+.bs-swatches input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.bs-swatches > button {width:28px;height:28px;border-radius:6px;background:var(--bs-fill);cursor:pointer}
+.bs-swatches > div > button {position:absolute;top:-6px;right:-4px;display:none;place-items:center;width:16px;height:16px;border-radius:50%;background:#353535;color:#ededed;font-size:12px;line-height:1;cursor:pointer}
+.bs-swatches > div:is(:hover,:focus-within) > button {display:grid}
+.bs-source {display:flex;align-items:center;gap:10px;width:fit-content;max-width:100%;line-height:20px;min-height:28px}
+a.bs-source {cursor:pointer}
+a.bs-source:hover {text-decoration:underline}
+.bs-source > span:not([class]) {display:grid;place-items:center;flex-shrink:0;width:28px;height:28px;border-radius:8px;background:var(--bs-fill);font-size:13px;font-weight:600}
+.bs-doc[contenteditable] .bs-source {display:block;width:auto;padding:4px 10px;margin-inline:-10px;border-radius:8px;background:var(--bs-fill)}
+
+/* Pictures sit 8 from the edge, in a well. */
+.bs-doc > :is(.bs-sketch,.bs-frames) {margin-inline:calc(8px - var(--bs-pad))}
+.bs-content:not(:has(> :is(img,pre))) > .bs-doc > :is(.bs-sketch,.bs-frames):first-child {margin-top:calc(8px - var(--bs-pad))}
+.bs-sketch {position:relative;border-radius:10px;background:var(--bs-well);box-shadow:var(--bs-sunk);line-height:0}
+.bs-sketch svg {display:block;width:100%;height:auto;fill:none;stroke:#b8b8b8;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.bs-note:not([data-tone=dark],[data-tone=idea]) .bs-sketch svg {stroke:currentColor}
+.bs-doc[contenteditable] .bs-sketch {cursor:crosshair;touch-action:none;user-select:none}
+.bs-sketch-tools {position:absolute;right:8px;bottom:8px;display:flex;align-items:center;gap:4px;font-size:13px;line-height:18px;font-weight:500;color:var(--bs-quiet)}
+.bs-sketch-tools > span {margin-right:4px;pointer-events:none}
+.bs-sketch-tools button {padding:5px 10px;border-radius:8px;background:var(--bs-fill);cursor:pointer}
+.bs-frames {display:flex;gap:4px}
+.bs-frame {display:grid;place-items:center;flex:1;min-width:0;height:144px;padding:8px;border-radius:10px;background:var(--bs-well);box-shadow:var(--bs-sunk)}
+.bs-frame:only-child {height:auto;aspect-ratio:464/208}
+.bs-frame > span {display:grid;place-items:center;max-width:100%;min-width:112px;min-height:40px;padding:8px 16px;border-radius:12px;background:var(--bs-raised);font-weight:500;line-height:20px;text-align:center}
+.bs-note:is([data-tone=dark],[data-tone=idea]) :is(.bs-frame,.bs-control :is([aria-pressed=true],.bs-field,.bs-slider)) {color:#ededed}
+
+/* Controls */
+.bs-control {display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:32px;line-height:20px}
+.bs-doc > .bs-control + .bs-control {margin-top:12px}
+.bs-control-name {min-width:min-content;overflow-wrap:break-word}
+.bs-control > :not(.bs-control-name) {flex-shrink:1}
+.bs-control[data-wide] {margin-inline:calc(8px - var(--bs-pad))}
+.bs-control[data-wide] > * {flex:1}
+.bs-picker {display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--bs-well)}
+.bs-picker button {flex:1 0 auto;white-space:nowrap;min-height:28px;padding-inline:12px;border-radius:6px;color:var(--bs-quiet);font-size:13px;line-height:18px;font-weight:500;cursor:pointer;transition:background-color .12s,color .12s}
+[data-wide] .bs-picker button {min-height:32px;font-size:14px}
+.bs-picker button:hover {color:inherit}
+.bs-picker [aria-pressed=true] {background:var(--bs-raised);color:inherit}
+.bs-slider {display:flex;align-items:center;gap:12px;min-width:0}
+.bs-slider > span {flex-shrink:0;min-width:20px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.bs-slider input {appearance:none;flex:0 1 144px;width:144px;min-width:0;height:16px;background:none;cursor:pointer;--bs-fillto:calc(8px + var(--bs-at)*(100% - 16px))}
+[data-wide] .bs-slider input {flex:1}
+.bs-slider input::-webkit-slider-runnable-track {height:4px;border-radius:2px;background:linear-gradient(90deg,var(--bs-quiet) var(--bs-fillto),var(--bs-raised) var(--bs-fillto))}
+.bs-slider input::-webkit-slider-thumb {appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:currentColor}
+.bs-field {width:212px;min-width:0;height:32px;padding-inline:12px;border-radius:8px;background:var(--bs-well);user-select:text;outline:none}
+.bs-switch {position:relative;flex-shrink:0;width:36px;height:20px;border-radius:10px;background:var(--bs-raised);cursor:pointer;transition:background-color .12s}
+.bs-control[data-wide] > .bs-switch {flex:none}
+.bs-switch::after {content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--bs-quiet);transition:translate .12s,background-color .12s}
+.bs-switch[aria-checked=true] {background:color-mix(in srgb,currentColor 80%,transparent)}
+.bs-switch[aria-checked=true]::after {translate:16px 0;background:#1a1a1a}
+.bs-note:is([data-tone=paper],[data-tone=yellow],[data-tone=pink],[data-tone=green]) .bs-switch[aria-checked=true]::after {background:#fff}
+.bs-control :is(button,input):focus-visible {outline:2px solid #ab6cf6;outline-offset:2px}
+.bs-raw {min-height:32px;padding:6px 12px;border-radius:8px;background:var(--bs-well);line-height:20px}
+.bs-doc > .bs-raw + .bs-raw {margin-top:4px}
+
+.bs-hint::before {content:attr(data-hint);float:left;height:0;opacity:.5;pointer-events:none;font-weight:inherit}
+.bs-item.bs-hint::before {position:absolute;margin-left:30px;float:none}
+.bs-doc blockquote.bs-hint::before {content:"“" attr(data-hint)}
+
+/* Arrow labels keep to free space. One with none sits on its line. */
+.bs-label {position:absolute;translate:-50% -50%;width:max-content;color:#969696;font-size:13px;line-height:18px;font-weight:500;pointer-events:none;user-select:none}
+.bs-label[data-over] {z-index:1;padding:2px 8px;border-radius:8px;background:var(--color-card);color:var(--color-ink-2);box-shadow:inset 0 0 0 1px var(--color-edge)}
+
+/* Floating tools */
+.bs-tools,.bs-actions,.bs-link,.bs-error,.bs-undo,.bs-menu {
+  background:var(--color-card);
+  color:var(--color-ink);
+  box-shadow:0 2px 8px #0003,inset 0 0 0 1px var(--color-edge);
+}
+.bs-tools,.bs-actions,.bs-link,.bs-error,.bs-undo {
+  position:absolute;
+  left:50%;
+  translate:-50% 0;
+  display:flex;
+  align-items:center;
+  width:max-content;
+  font-size:13px;
+  z-index:5;
+}
+/* The tray, the view controls and the footer share one line, 36px up. */
+.bs-tools {bottom:12px;gap:4px;padding:4px;border-radius:14px}
+.bs-view {position:absolute;right:16px;bottom:20px;display:flex;gap:2px;z-index:4}
+.bs-tools button,.bs-view button {display:grid;place-items:center;padding:0;cursor:pointer;color:var(--color-ink-2)}
+.bs-tools button {width:40px;height:40px;border-radius:10px}
+.bs-view button {width:32px;height:32px;border-radius:8px}
+.bs-tools button:hover,.bs-view button:hover {background:#8883;color:var(--color-ink)}
+.bs-tools button[data-active] {background:var(--color-band);color:var(--color-ink)}
+.bs-tools button:is(:disabled,[aria-disabled=true]) {opacity:.4;cursor:default;background:none}
+:is(.bs-tools,.bs-view) button:focus-visible {outline:2px solid #ab6cf6;outline-offset:-2px}
+/* Counter the note's tilt so anything clickable stays straight. */
+.bs-actions {bottom:calc(100% + 12px);rotate:calc(-1*var(--bs-tilt,0deg));gap:2px;padding:4px;border-radius:12px}
+.bs-actions button {height:32px;gap:8px;border-radius:8px;font-size:13px;font-weight:500}
+.bs-actions button:not([aria-label]) {padding-inline:10px;color:var(--color-ink)}
+.bs-link,.bs-error {top:16px;gap:8px;padding:4px 4px 4px 12px;border-radius:12px;max-width:94%}
+.bs-link {font-weight:500}
+.bs-link input {width:110px;height:32px;padding-inline:10px;background:#8882;border-radius:8px;font-weight:400}
+.bs-link button {height:32px}
+.bs-error {z-index:9;white-space:normal;overflow-wrap:anywhere}
+
+.bs-undo {bottom:72px;gap:2px;padding:4px 4px 4px 14px;border-radius:12px;font-weight:500}
+.bs-undo > span {margin-right:6px;color:var(--color-ink-2)}
+.bs-undo button {border-radius:8px;font-size:13px}
+
+/* Editing on the card */
+.bs-note[data-editing] {rotate:none}
+.bs-note {transition:rotate .16s ease-out}
+.bs-note[data-editing] .bs-actions {rotate:none}
+.bs-format {white-space:nowrap}
+.bs-tool {display:grid;place-items:center;width:32px;height:32px;border-radius:8px;color:var(--color-ink-2);font-size:13px;font-weight:500;cursor:pointer}
+.bs-tool:hover {background:#8883;color:var(--color-ink)}
+.bs-tool[aria-pressed=true] {background:var(--color-band);color:var(--color-ink)}
+.bs-tool:disabled {opacity:.4;cursor:default;background:none}
+.bs-rule {width:1px;height:16px;margin-inline:4px;background:var(--color-edge)}
+.bs-tones {display:flex;gap:8px;padding-inline:6px}
+.bs-actions .bs-tone {width:18px;height:18px;min-height:0;padding:0;border-radius:50%}
+.bs-tones {align-items:center}
+.bs-sizes {display:flex}
+.bs-address {display:flex;gap:2px}
+.bs-address input {width:240px;height:32px;padding-inline:10px;border-radius:8px;background:#8882;outline:none}
+.bs-address input[aria-invalid] {box-shadow:inset 0 0 0 1.5px var(--color-removed)}
+.bs-add {position:absolute;left:50%;bottom:-16px;translate:-50% 0;z-index:6}
+.bs-plus {display:grid;place-items:center;width:32px;height:32px;border-radius:16px;background:#353535;color:#ededed;box-shadow:inset 0 0 0 1px #ededed1f,0 2px 8px #0003;cursor:pointer}
+.bs-plus:hover {background:#404040}
+.bs-menu {position:absolute;top:40px;left:50%;translate:-50% 0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px;width:336px;padding:4px;border-radius:12px;font-size:13px;line-height:18px;font-weight:500}
+.bs-menu button {display:flex;align-items:center;gap:8px;height:32px;padding-inline:10px;border-radius:8px;cursor:pointer}
+.bs-menu button:hover {background:#8883}
+.bs-menu svg {color:var(--color-ink-2)}
+@media (prefers-reduced-motion:reduce) {.bs-note,.bs-check,.bs-picker button,.bs-switch,.bs-switch::after {transition:none}}
+.bs-tone {width:20px;height:20px;cursor:pointer;border-radius:50%;box-shadow:inset 0 0 0 1px #8886}
+.bs-tone[aria-pressed="true"] {outline:2px solid #ab6cf6;outline-offset:2px}
+.bs-stage [data-slot="brainstorm-canvas-card"]:has(> [data-selected="true"]) {z-index:2}
+
+.bs-stage {container-type:inline-size}
+@container (max-width:400px) {
+  .bs-view {bottom:72px;right:50%;translate:50% 0}
+}

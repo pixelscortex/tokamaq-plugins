@@ -14,6 +14,7 @@ const excludedPlugins: ReadonlySet<string> = new Set([
 ]);
 
 const excludedModules: ReadonlySet<string> = new Set([
+  "brainstorm/board",
   "ai/agents", // Agent setup and sign-in instructions are for the window.
   "ai/managed", // Managed client homes, downloads and choices belong to the app.
   "ai/run", // Only the app starts, steers, stops and answers questions for a running turn.
