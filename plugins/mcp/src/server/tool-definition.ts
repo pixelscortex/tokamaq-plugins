@@ -3,10 +3,10 @@ import type { McpTool } from "./protocol";
 import { tokenHash } from "./token";
 
 const encoder = new TextEncoder();
-const limits = { definition: 16 * 1024, description: 4 * 1024, schemaDepth: 32, schemaNodes: 2000 };
+const limits = { definition: 64 * 1024, description: 4 * 1024, schemaDepth: 32, schemaNodes: 2000 };
 
 export const toolProblems = {
-  definition: "A tool definition exceeded 16 KiB.",
+  definition: "A tool definition exceeded 64 KiB.",
   description: "A tool description exceeded 4 KiB.",
   schema: "A tool schema exceeded 32 levels or 2,000 nodes.",
   listSize: "The tool list exceeded 1 MiB.",
@@ -32,7 +32,7 @@ export function definitionBudget(tool: { inputSchema: unknown; description?: str
   if (!schemaBudget(tool.inputSchema) || tool.outputSchema !== undefined && !schemaBudget(tool.outputSchema))
     return { problem: toolProblems.schema } as const;
   if (!schemaBudget(tool, limits.schemaDepth + 1, limits.schemaNodes * 4))
-    return { problem: toolProblems.definition } as const;
+    return { problem: toolProblems.schema } as const;
   if (tool.description !== undefined && encoder.encode(tool.description).length > limits.description)
     return { problem: toolProblems.description } as const;
   const size = encoder.encode(JSON.stringify(tool)).length;

@@ -234,6 +234,8 @@ export async function openUpstream(
     await client.connect(transport, options);
     if (running.signal.aborted) throw new UpstreamError(problems.timeout);
     const tools: McpTool[] = [];
+    const counts = new Map<string, number>();
+    let skipped: Problem | undefined;
     type Definition = NonNullable<Parameters<Client["callTool"]>[1]>["toolDefinition"];
     const definitions = new Map<string, NonNullable<Definition>>();
     const cursors = new Set<string>();
@@ -248,9 +250,17 @@ export async function openUpstream(
       for (const definition of page.tools) {
         if (running.signal.aborted) throw new UpstreamError(problems.timeout);
         const { name, description, inputSchema } = definition;
+        const qualified = toolName(server.name, name);
+        if (!qualified) continue;
+        // Count rejected definitions too so duplicate names stay ambiguous.
+        counts.set(name, (counts.get(name) ?? 0) + 1);
         const budget = definitionBudget(definition);
-        if (budget.problem) throw new UpstreamError(budget.problem);
-        if (!toolName(server.name, name)) continue;
+        if (budget.problem) {
+          skipped ??= budget.problem;
+          safeReply(name, [...seen]);
+          console.warn(`MCP skipped ${qualified}. ${budget.problem}`);
+          continue;
+        }
         const tool = { name, ...(description !== undefined && { description }), inputSchema };
         tools.push(safeReply(tool, [...seen]) as unknown as McpTool);
         // The override prevents the SDK from refetching and resending a call.
@@ -265,8 +275,7 @@ export async function openUpstream(
     listing = false;
     if (running.signal.aborted) throw new UpstreamError(problems.timeout);
     if (total > limit) throw new UpstreamError(problems.listSize);
-    const counts = new Map<string, number>();
-    for (const { name } of tools) counts.set(name, (counts.get(name) ?? 0) + 1);
+    if (!tools.length && skipped) throw new UpstreamError(skipped);
     for (const [name, count] of counts) if (count !== 1) definitions.delete(name);
     return {
       tools: tools.filter(({ name }) => counts.get(name) === 1),
