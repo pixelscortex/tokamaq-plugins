@@ -3,4 +3,5 @@
 @source "./";
 
 .essentials-preview { min-height: 12rem; }
-.essentials-preview .tokamaq-md { overflow-wrap: anywhere; }
+/* Chat sets its reply width outside a layer, so a width utility cannot narrow it. */
+.essentials-preview .tokamaq-md { max-width: var(--container-read); overflow-wrap: anywhere; }

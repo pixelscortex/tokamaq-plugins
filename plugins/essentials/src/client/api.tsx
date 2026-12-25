@@ -40,7 +40,7 @@ export function FilePreview(props: { file: FileData; open: (path: string) => voi
     <Switch fallback={<pre class="overflow-auto p-4 text-code whitespace-pre-wrap">{text()}</pre>}>
       <Match when={kind === "markdown"}>
         <div class="overflow-auto p-5" onClick={(event) => follow(event, props.open, props.file.path)}>
-          <chat.Markdown class="mx-auto max-w-read" text={text()} />
+          <chat.Markdown class="mx-auto" text={text()} />
         </div>
       </Match>
       <Match when={kind === "html"}><Html source={text()} /></Match>
