@@ -83,6 +83,8 @@ const currentStep = v.object({
   kind: v.optional(toolKind),
   name: v.optional(v.string()),
   title: v.string(),
+  /** For a command: what it does, in the agent's words. */
+  detail: v.optional(v.string()),
   startedAt: v.number(),
   /** Its position in the turn (`steps.n`), so a steered reply knows which side of a steer it began on. */
   n: v.optional(v.number()),

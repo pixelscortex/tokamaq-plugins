@@ -232,3 +232,12 @@ test("MCP tools are named by server and tool, as Codex names them", () => {
   reportFrame({ type: "assistant", message: { id: "one", content } } as Parameters<typeof reportFrame>[0], events, new Permissions(run, () => {}), false);
   expect(titles).toEqual(["linear: create_issue", "Skill"]);
 });
+
+test("A command carries the sentence Claude wrote for it", () => {
+  const tools: object[] = [];
+  const run = { tool: (tool: object) => tools.push(tool) } as unknown as Run;
+  const input = { command: "bun test", description: "Run the unit tests" };
+  const content = [{ type: "tool_use", id: "t", name: "Bash", input }];
+  reportFrame({ type: "assistant", message: { id: "one", content } } as Parameters<typeof reportFrame>[0], new ReplyEvents(run, new Set()), new Permissions(run, () => {}), false);
+  expect(tools).toEqual([{ id: "t", kind: "command", title: "bun test", detail: "Run the unit tests", state: "running" }]);
+});

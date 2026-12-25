@@ -54,6 +54,10 @@ test("Code steers one live multi-repo turn, preserves the transcript after reloa
     await expect(page.locator("[data-line]").first()).toContainText("greeting");
     await expect(page.getByRole("alert", { name: "Plugin alerts" })).toHaveCount(0);
     await expect(page.locator("[data-part=live-head]")).toContainText("Running");
+    // A described command says what it does; another names what it runs, never its arguments.
+    await expect(page.getByRole("list", { name: "Recent actions" })).toContainText("Run the unit tests");
+    await expect(page.locator("[data-part=live-head]")).toContainText("bun run build");
+    await expect(page.getByRole("log", { name: "Conversation" })).not.toContainText("hidden");
     if (out) await shot(page, "code-running");
     await composer.fill("Check the plugins repository too.");
     await composer.press("Enter");
