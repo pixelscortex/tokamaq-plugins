@@ -39,7 +39,7 @@ runtime=$(git -C ../tokamaq rev-parse --short=12 HEAD)
 plugins=$(git rev-parse --short=12 HEAD)
 export TOKAMAQ_SERVER_DIR="$(mktemp -d)"
 export TOKAMAQ_PLUGIN_DIR="$TOKAMAQ_SERVER_DIR/plugins"
-./install.sh basic-auth chat ai claude codex agent-proxy ai-profiles mcp sandbox code code-sync
+./install.sh chat ai claude codex agent-proxy ai-profiles mcp sandbox code code-sync
 docker build -t "tokamaq-base:$runtime" ../tokamaq
 docker build --build-arg "BASE=tokamaq-base:$runtime" -t "tokamaq-dev:$runtime-$plugins" -f - "$TOKAMAQ_PLUGIN_DIR" <<'DOCKERFILE'
 ARG BASE
@@ -84,7 +84,7 @@ another Space. Connect in the hosted Space where the thread lives.
 
 1. Deploy the matching hosted Server image with HTTPS, a separate persistent
    /data volume, and installed plugin artifacts under /opt/tokamaq/plugins.
-   Use the normal shared workspace sign-in setup. Install chat, ai, basic-auth,
+   Give members a sign-in plugin; this repository has none. Install chat, ai,
    agent-proxy, ai-profiles, mcp, sandbox and the desired agent plugins.
    Set TOKAMAQ_PUBLIC_URL to the exact HTTPS origin without a trailing slash.
    Set a random TOKAMAQ_SANDBOX_WORKER_KEY (at least 32 bytes). Do not set test

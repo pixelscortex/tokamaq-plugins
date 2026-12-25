@@ -7,12 +7,17 @@ const repo = resolve(import.meta.dirname, "../..");
 const modules = join(repo, "node_modules");
 const omitted = new Set(["dist", "node_modules", ".tokamaq", "target", "portable-client.js", "portable-syntax.css"]);
 
+/** Where a plugin's source is. Shared-server tests sign members in with a password provider that is only a fixture. */
+export function pluginSource(id: string) {
+  return id === "basic-auth" ? join(repo, "tests/server/fixtures", id) : join(repo, "plugins", id);
+}
+
 export async function copyPluginSources(sources: string, ids: readonly string[]) {
   await mkdir(sources, { recursive: true });
   const sharedModules = join(sources, "node_modules");
   if (!existsSync(sharedModules)) await symlink(modules, sharedModules, "dir");
   for (const id of ids) {
-    const sourceDir = join(repo, "plugins", id);
+    const sourceDir = pluginSource(id);
     const folder = join(sources, id);
     await cp(sourceDir, folder, {
       recursive: true,

@@ -21,7 +21,7 @@ import type { Addresses } from "../src/server/addresses";
 import { addressesVariable } from "../src/server/addresses";
 
 /**
- * A real shared server for the sign-in tests: chat, ai, basic-auth,
+ * A real shared server for the sign-in tests: chat, ai, the basic-auth fixture,
  * agent-proxy and ai-profiles built from this checkout, the addresses
  * variable pointing at the fake companies, and `net:127.0.0.1` granted to the
  * installed copy of agent-proxy only (the shipped build has no loopback grant).

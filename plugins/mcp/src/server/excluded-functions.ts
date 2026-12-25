@@ -3,7 +3,7 @@ import type { PublicFunction } from "./core";
 // Public function metadata does not identify sign-in providers. Add new sign-in plugins here.
 const excludedPlugins: ReadonlySet<string> = new Set([
   "auth", // Host sign-in and account operations are for the member.
-  "basic-auth", // Credentials and member sign-in belong in the app.
+  "basic-auth", // No longer shipped, but a server may still have it installed.
   "settings", // Plugin settings are the person's to change.
   "sandbox", // Execution and cancellation require a direct user request.
   "agent-proxy", // Provider subscription management and credential leases belong in the app.
