@@ -99,6 +99,12 @@ test("the live head says the question first, then the step, then children, then 
   expect(
     liveHead(turnWith({ current: { type: "tool", kind: "command", title: "pnpm build", startedAt: 0 } })),
   ).toMatchObject({ verb: "Running", detail: "pnpm build", mono: true });
+  // A command its agent described says that instead of the verb.
+  expect(
+    liveHead(turnWith({
+      current: { type: "tool", kind: "command", title: "pnpm build", detail: "Build the site", startedAt: 0 },
+    })),
+  ).toMatchObject({ verb: "Build the site", detail: "" });
   // A task tool call (an MCP tool) while a child works reads as waiting on that child.
   expect(
     liveHead(

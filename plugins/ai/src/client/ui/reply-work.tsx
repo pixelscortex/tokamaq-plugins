@@ -167,7 +167,7 @@ function LiveHead(props: {
           {...(props.head.status === "running" && { label: props.head.verb })}
         />
       </span>
-      <span class="shrink-0 text-row font-medium text-ink">{props.head.verb}</span>
+      <span class={["truncate text-row font-medium text-ink", props.head.detail ? "shrink-0" : "min-w-0"]}>{props.head.verb}</span>
       <span class="flex min-w-0 flex-1 items-center gap-2">
         <Show when={props.head.detail}>
           {(detail) => (

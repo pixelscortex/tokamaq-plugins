@@ -66,6 +66,7 @@ export async function summary(
       ...(running.kind !== undefined && { kind: running.kind }),
       ...(running.name !== undefined && { name: running.name }),
       title: running.title,
+      ...(running.kind === "command" && running.detail !== undefined && { detail: running.detail }),
       startedAt: running.startedAt,
       n: running.n,
     },

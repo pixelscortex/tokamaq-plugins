@@ -171,7 +171,10 @@ export class ReplyEvents {
       return;
     }
     const { kind, title } = describeTool(part.name, input);
-    const tool: Tool = { id: part.id, kind, title: mcpTitle(part.name) ?? title, state: "running" };
+    const about = kind === "command" ? asText(input.description)?.trim() : undefined;
+    const tool: Tool = {
+      id: part.id, kind, title: mcpTitle(part.name) ?? title, state: "running", ...(about && { detail: about }),
+    };
     this.#tools.set(part.id, { tool, name: part.name, input });
     this.#run.tool(tool);
     if (part.name === "ExitPlanMode") this.plan(input.plan);
