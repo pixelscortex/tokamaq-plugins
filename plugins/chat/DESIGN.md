@@ -38,6 +38,7 @@ See [App 1:1 · Code & Chat components](https://app.paper.design/file/01M71V1GDS
 | Thread menu open (Rename, Delete thread)                           | `ui/thread-header.tsx` (`ThreadMenu`)                                     | `Chat · thread menu`         |
 | Thread list in the sidebar ("New thread ⌘N", then threads)         | `ui/thread-list.tsx`                                                      | shown on every chat artboard |
 | Highlight-and-type inline commenting & collapsible `1 comment` card | `ui/inline-comment.tsx`, `lib/quote-comment.ts`, `ui/message.tsx`         | `Flow · Multi-repo Code + Thread MCP` (`Thread · Highlight & inline comment`) |
+| Markdown reply with a scrollable table and copyable code | `ui/markdown.tsx`, `styles.css` | `Chat · Markdown reply` |
 
 Not drawn yet: the composer with text in it (Send filled), the delete dialog, a failed or
 stopped reply line ("Stopped · by Ari", "Failed · …"), and a queued message
@@ -133,6 +134,24 @@ user's private chat-images folder. Drafts and messages store image IDs.
 Removing an attachment from a draft leaves the local file in place. Other
 devices show an unavailable state. Videos up to 100 MiB (MP4, MOV or WebM)
 still use temporary paths and transfer in chunks without transcoding.
+
+### Markdown replies
+
+Replies and Markdown previews are set in Source Serif 4 (`--font-read`, in
+`@tokamaq/ui`) at 17/26 in `ink-2`. Bold and headings sit halfway between `ink-2`
+and `ink`. An app without the font falls back to the system serif. Prose fills
+the 760 px thread, as wide as the composer. What a person writes stays Geist.
+
+Blocks sit 16 px apart. A heading has 28 px above it and 8 below, at weight 600:
+22/28 for level 1, 20/26 for 2, 18/26 for 3 and body size from 4. A paragraph
+of only bold text (not a sentence ending in `.` or `!`) is drawn as a section title: 20/26,
+or body size when the reply also has real headings of level 1 to 3. Lists use 8 px between
+entries. Quotes use a 2 px rule and links use the brand text tone.
+
+Tables use the body's size with a soft hairline under every row, no fill or
+frame, and 10 px above and below the text. Cells wrap; a table that still does
+not fit scrolls sideways. Right-aligned columns use tabular numbers. Code keeps
+the hover tone and 12 px corners, scrolls sideways and offers Copy when the fence closes.
 
 ## If you change X, check Y
 
