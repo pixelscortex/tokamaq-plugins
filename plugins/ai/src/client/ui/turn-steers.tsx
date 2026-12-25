@@ -28,7 +28,7 @@ export function SteeredBody(props: MessageProps): JSX.Element {
           <Show when={piece().kind === "text"} fallback={
             <Steer text={piece().text} pending={isPending(piece())} sender={turn()?.sender.name ?? "You"} />
           }>
-            <section data-speaker="assistant" class="flex flex-col gap-2">
+            <section data-speaker="assistant" class="flex min-w-0 flex-col gap-2">
               <ReplyHeader {...props} />
               <Show when={piece().text}>
                 <Markdown text={piece().text} streaming={
@@ -45,7 +45,7 @@ export function SteeredBody(props: MessageProps): JSX.Element {
     );
   }
   return (
-    <div data-part="body" class="flex w-full max-w-thread flex-col gap-10 text-read break-words text-ink">
+    <div data-part="body" class="flex w-full max-w-thread min-w-0 flex-col gap-10 text-read text-ink">
       <ReplyText reply={props} turnId={turn()?._id}>
         {(text) => (
           <Show when={turn()?.segmented && turn()?._id}
@@ -78,7 +78,7 @@ export function Steer(props: { text: string; sender: string; pending: boolean })
         <Icon path={steerIcon} size={12} />
         <span role="status">{props.pending ? "Sending…" : "Steer"}</span>
       </header>
-      <p class="whitespace-pre-wrap">{props.text}</p>
+      <p class="whitespace-pre-wrap break-words">{props.text}</p>
     </section>
   );
 }
