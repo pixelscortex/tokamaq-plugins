@@ -1,3 +1,4 @@
+import { turnControl } from "./controls";
 import { hooksFor } from "./turn-hooks";
 import { createHash, randomBytes } from "node:crypto";
 import { runner, createApi, isFailure, v, type FunctionReference } from "@tokamaq/sdk";
@@ -107,5 +108,14 @@ export const contextNotes = runner.action({
       freshAgain: await hooks.notes(true, delegation),
       notice: hooks.notice() ?? null,
     };
+  },
+});
+
+export const receiveLive = runner.action({
+  args: { turnId: v.id("turns") },
+  handler(_ctx, { turnId }) {
+    const control = turnControl(turnId, "fixture");
+    control.onSteer(async () => {});
+    return null;
   },
 });
