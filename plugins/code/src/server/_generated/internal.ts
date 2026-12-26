@@ -2,15 +2,21 @@
 import { createApi, type ReferenceFromDefinition } from "@tokamaq/sdk";
 export const formatVersion = 2 as const;
 type References = {
+  readonly "projects": {
+    readonly "update": ReferenceFromDefinition<typeof import("../projects")["update"]>;
+  };
   readonly "repo-data": {
     readonly "bind": ReferenceFromDefinition<typeof import("../repo-data")["bind"]>;
     readonly "ownList": ReferenceFromDefinition<typeof import("../repo-data")["ownList"]>;
   };
   readonly "worktree-data": {
     readonly "begin": ReferenceFromDefinition<typeof import("../worktree-data")["begin"]>;
+    readonly "beginProject": ReferenceFromDefinition<typeof import("../worktree-data")["beginProject"]>;
     readonly "finishRecovery": ReferenceFromDefinition<typeof import("../worktree-data")["finishRecovery"]>;
     readonly "forget": ReferenceFromDefinition<typeof import("../worktree-data")["forget"]>;
     readonly "queueCleanup": ReferenceFromDefinition<typeof import("../worktree-data")["queueCleanup"]>;
+    readonly "recordBranch": ReferenceFromDefinition<typeof import("../worktree-data")["recordBranch"]>;
+    readonly "recordSetup": ReferenceFromDefinition<typeof import("../worktree-data")["recordSetup"]>;
     readonly "relocate": ReferenceFromDefinition<typeof import("../worktree-data")["relocate"]>;
     readonly "reserveRecovery": ReferenceFromDefinition<typeof import("../worktree-data")["reserveRecovery"]>;
     readonly "retry": ReferenceFromDefinition<typeof import("../worktree-data")["retry"]>;
@@ -18,14 +24,18 @@ type References = {
   };
 };
 export const internal: References = createApi("code", [
+  "projects:update",
   "repo-data:bind",
   "repo-data:ownList",
   "worktree-data:begin",
+  "worktree-data:beginProject",
   "worktree-data:finishRecovery",
   "worktree-data:forget",
   "worktree-data:queueCleanup",
+  "worktree-data:recordBranch",
+  "worktree-data:recordSetup",
   "worktree-data:relocate",
   "worktree-data:reserveRecovery",
   "worktree-data:retry",
   "worktree-data:update",
-], {"repo-data:bind":"mutation","repo-data:ownList":"query","worktree-data:begin":"mutation","worktree-data:finishRecovery":"mutation","worktree-data:forget":"mutation","worktree-data:queueCleanup":"mutation","worktree-data:relocate":"mutation","worktree-data:reserveRecovery":"mutation","worktree-data:retry":"mutation","worktree-data:update":"mutation"}, {}, {"repo-data:bind":"runner","repo-data:ownList":"runner","worktree-data:begin":"runner","worktree-data:finishRecovery":"runner","worktree-data:forget":"runner","worktree-data:queueCleanup":"runner","worktree-data:relocate":"runner","worktree-data:reserveRecovery":"runner","worktree-data:retry":"runner","worktree-data:update":"runner"});
+], {"projects:update":"mutation","repo-data:bind":"mutation","repo-data:ownList":"query","worktree-data:begin":"mutation","worktree-data:beginProject":"mutation","worktree-data:finishRecovery":"mutation","worktree-data:forget":"mutation","worktree-data:queueCleanup":"mutation","worktree-data:recordBranch":"mutation","worktree-data:recordSetup":"mutation","worktree-data:relocate":"mutation","worktree-data:reserveRecovery":"mutation","worktree-data:retry":"mutation","worktree-data:update":"mutation"}, {}, {"projects:update":"runner","repo-data:bind":"runner","repo-data:ownList":"runner","worktree-data:begin":"runner","worktree-data:beginProject":"runner","worktree-data:finishRecovery":"runner","worktree-data:forget":"runner","worktree-data:queueCleanup":"runner","worktree-data:recordBranch":"runner","worktree-data:recordSetup":"runner","worktree-data:relocate":"runner","worktree-data:reserveRecovery":"runner","worktree-data:retry":"runner","worktree-data:update":"runner"});

@@ -1,6 +1,6 @@
 import { type Accessor, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { authCaller, type Id } from "@tokamaq/sdk";
-import { sendFile, useClient, useQuery, view } from "@tokamaq/sdk/client";
+import { attach, sendFile, useClient, useQuery, view } from "@tokamaq/sdk/client";
 import { Button, icons, Resizable } from "@tokamaq/ui";
 import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
 import * as chat from "plugin:chat/client";
@@ -20,6 +20,11 @@ import { setControl, toggleCheck, type Content } from "./doc";
 import { Glyph } from "./glyph";
 import { scatter } from "../shared/notes";
 import { Canvas } from "./canvas";
+
+export const BoardThreads = attach(chat.find("ThreadList"), () => {
+  onCleanup(chat.registerThreadSurface("brainstorm", () => false));
+  return null;
+});
 
 const mark = "M3 3h7v7H8v3h8v-3h-2V3h7v7h-3v5h-5v2h2v5H9v-5h2v-2H6v-5H3zM5 5v3h3V5zm11 0v3h3V5z";
 const MAX_TEXT = 4000;

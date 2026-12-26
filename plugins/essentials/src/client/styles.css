@@ -1,0 +1,7 @@
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@tokamaq/ui/theme.css" reference;
+@source "./";
+
+.essentials-preview { min-height: 12rem; }
+/* Chat sets its reply width outside a layer, so a width utility cannot narrow it. */
+.essentials-preview .tokamaq-md { max-width: var(--container-read); overflow-wrap: anywhere; }

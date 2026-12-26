@@ -1,9 +1,18 @@
 import { splitImages } from "../../shared/media";
+import { textOf } from "../../shared/text";
 import { runner, pluginOnly, v, type CallerActionContext, type DatabaseReader, type Doc, type Id, type MutationContext } from "@tokamaq/sdk";
 import { threadDeletedLocal, threadDeletedServer } from "../../contracts";
 import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
-import { mutation, nonempty, query, thread, threadCreatorId, type Model } from "../_functions";
+import { DEFAULT_TITLE, mutation, nonempty, query, thread, threadCreatorId, type Model } from "../_functions";
+
+export const setArchived = mutation({
+  args: { threadId: v.id("threads"), archived: v.boolean() },
+  handler: async ({ db, auth }, { threadId, archived }) => {
+    await creatorsThread(db, threadId, auth.user.id, "change its archive status");
+    await db.patch(threadId, { archived });
+  },
+});
 
 export const list = query({
   handler: ({ db }) => db.query("threads").withIndex("by_updatedAt").order("desc").collect(),
@@ -113,6 +122,52 @@ export const rename = mutation({
   },
 });
 
+/** Longer than a short name, so a thread titled with a sentence gets one. */
+const NAME_WORDS = 5;
+const NAME_LENGTH = 60;
+
+/** Whether the thread still has the long title Chat cut from its first message. */
+export const unnamed = query({
+  args: { threadId: v.id("threads") },
+  handler: async ({ db }, { threadId }) => {
+    const current = await db.get(threadId);
+    if (!current || !(await automaticTitle(db, current))) return false;
+    return current.title === DEFAULT_TITLE || current.title.split(/\s+/).length > NAME_WORDS;
+  },
+});
+
+/**
+ * The agent's name for the thread its turn runs in. It replaces only the title
+ * Chat made, never one a person or an earlier turn chose, and it does not count
+ * as activity, so the thread keeps its place in the list.
+ */
+export const name = mutation({
+  description: "Give this thread a short name for the sidebar: 2 to 5 words that say what the work is. Only replaces the automatic title.",
+  args: { title: v.string() },
+  handler: async ({ db, auth, call }, { title }) => {
+    if (!call.threadId) throw new Error("Only an agent's turn can name its thread");
+    const threadId = call.threadId as Id<"threads">;
+    const current = await creatorsThread(db, threadId, auth.user.id, "rename it");
+    if (!(await automaticTitle(db, current))) return { named: false };
+    const line = nonempty(title.replace(/[\p{Cc}\p{Bidi_Control}\s]+/gu, " "));
+    await db.patch(threadId, { title: Array.from(line).slice(0, NAME_LENGTH).join("").trim() });
+    return { named: true };
+  },
+});
+
+async function automaticTitle(db: DatabaseReader<Model>, current: Doc<Model, "threads">) {
+  if (current.title === DEFAULT_TITLE) return true;
+  const first = await db
+    .query("messages")
+    .withIndex("by_threadId_createdAt", (q) => q.eq("threadId", current._id))
+    .first();
+  if (!first) return false;
+  const text = textOf(first);
+  // `start` titles a thread with the first line; the first `post` to an untitled one uses the whole text.
+  return current.title === titleFrom(text) ||
+    current.title === Array.from(splitImages(text).text || "Image").slice(0, 80).join("");
+}
+
 /** Only register the authenticated device; no path or supplied device id crosses the wire. */
 export const linkDevice = mutation({
   args: { threadId: v.id("threads") },
@@ -220,7 +275,7 @@ export const removeLocal = runner.action({
 });
 
 /** What the creator alone may do to a thread, as the refusal says it ("rename it"). */
-type CreatorAction = "attach a folder to it" | "delegate from it" | "rename it" | "delete it";
+type CreatorAction = "change its archive status" | "attach a folder to it" | "delegate from it" | "rename it" | "delete it";
 
 /** The thread, if `userId` started it; otherwise refuses `action`. */
 async function creatorsThread(

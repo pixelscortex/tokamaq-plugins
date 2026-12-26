@@ -31,6 +31,12 @@ gets no snapshots, even if the agent runs `git init` during that turn.
   for threads deleted elsewhere. A plain browser cannot change local refs.
   The cleanup attaches to Chat's `Composer` and prunes once per connection.
 
+A project groups repositories. Its threads get a worktree of each repository they use, in the
+folder set under Settings → Plugin settings → Code, else in Tokamaq's data folder. A project's
+settings hold a setup command and starting branch per repository, a cleanup command and a rule
+for branch names. **Settle** archives a thread; **Clean up worktree** then removes all its
+worktrees, or none when one holds uncommitted work. **Restore** brings them back.
+
 In a window connected to a Runner:
 
 - A change card under the last reply of a turn that changed files: "4 files +86 −21 · open in

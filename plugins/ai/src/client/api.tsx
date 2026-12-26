@@ -13,6 +13,7 @@ import { StopButton } from "./ui/turn-controls";
 import { editingQueued, QueuedActions, QueuedEditor } from "./ui/queued-message";
 import { refreshAgents } from "./lib/agents";
 import { newThreadChoices } from "./lib/choices";
+import { AgentMark } from "./ui/agent-mark";
 import { ReplyCards } from "./ui/reply-cards";
 import { DelegatedMark, ReplyHeader } from "./ui/reply-header";
 import { ReplyWork } from "./ui/reply-work";
@@ -94,6 +95,8 @@ export const HideDelegatedThread = layer(chat.find("thread-row"), () => null, {
 });
 /** The status icon before each thread's title in chat's list. */
 export const ThreadStatus = prepend(chat.find("status"), ThreadStatusIcon);
+/** The agent's mark wherever a list names an agent. */
+export const ListedAgentMark = append(chat.find("agent-mark"), AgentMark);
 /** The second line (agent, model, folder), only while the thread's turn runs or waits. */
 export const ThreadWork = append(chat.find("detail"), ThreadDetail, {
   when: (row) => isWorking(statusOf(row.thread._id)),

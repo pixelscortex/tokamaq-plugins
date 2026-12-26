@@ -30,6 +30,10 @@ The window entry exports Brainstorm. The generated screen search exposes Board, 
 
 No additions to Code or the Chat screen. Brainstorm embeds Chat's Composer and OpenThread. First Send creates a Chat thread with its own folder. The board retains the thread ID. Ask copies the card revision into the editable draft and stages images through Chat on a local Runner. The thread's approved board tools can read an outline independently of selection.
 
+Brainstorm registers the board’s conversation with Chat while loaded. Board
+threads and their children stay out of the general Chat sidebar, including its
+archive. The board still opens the same conversation.
+
 ## If you change X, check Y
 
 - Composer size or placement affects Chat and AI's agent row, permission cards and send controls. Check the MCP trigger in the agent row on narrow panels.

@@ -90,8 +90,9 @@ and account state. Check for updates asks each managed provider for its stable
 release. Install and Update apply only to the selected managed copy. Each download
 locks its own row and shows Installing… or Updating…; other agents can download
 at the same time. Check for updates waits until the downloads finish. A personal
-CLI is never updated here. Windows has personal setups only. The setup switch
-and sign-in controls share the picker's state.
+CLI is never updated here. Windows x64 and arm64 offer managed Claude and Codex
+alongside personal setups. The setup switch and sign-in controls share the
+picker's state.
 
 The other screens are chat screens with ai's parts in them. The client draws them
 when the caller has a Runner. Caller actions discover agents, run turns and handle controls.
@@ -116,7 +117,7 @@ permission questions also show the reason when the Runner cannot act.
 | Parent reply delegating: the Delegated group on the spine, one card per run, "Waiting · on Codex 6.3 Astra" in the live head | `ui/delegated.tsx`, `ui/reply-work.tsx` | `AI · delegated tasks` (artboard 2) |
 | Thinking and every step opened from the summary line; Tasks card with its segmented bar; "Needs you" in the live head | `ui/reply-work.tsx`, `ui/reply-cards.tsx` | `AI · reply opened` (artboard 3) |
 | A delegated child's first prompt, signed "Gemini 4 Neon · delegated" with the parent agent's mark | chat's `ui/message.tsx`, `ui/reply-header.tsx` (`DelegatedMark`) | proposal Notes, "04 · Child thread header" |
-| Reply with steers: each follow-up drawn where it arrived in the text, as the person's message  | `ui/turn-steers.tsx`, `lib/steers.ts`                               | `AI · reply steered`        |
+| Reply with steers: each follow-up drawn where it arrived, as the person's message, with the work done before it settled above it | `ui/turn-steers.tsx`, `lib/steers.ts`, `lib/work-range.ts` | `AI · reply steered`        |
 | Permission question on the composer (Ask first): the amber "Needs you" band, lock, "Neon wants to run" and the command, then Cancel 4, Decline 3, Always allow this session 2, Approve 1 | `ui/permission-card.tsx` | `AI · permission question` (artboard 3) |
 | Another member's turn runs: "Messages wait for Sam's turn" in the agent row, Stop in this window | `ui/agent-row.tsx`, `ui/turn-controls.tsx` | `AI · waiting for another member` |
 | Stop and send beside Stop, with a draft in the composer | `ui/turn-controls.tsx` | `AI · stop and send` |
@@ -162,7 +163,22 @@ Drawn from the page "Flow · AI turns & delegation (proposal)" (Paper file
   thinking grows and fades, collapsibles grow to their measured height
   (`MotionPanel`). All of it is `motion-safe`; with reduced motion everything
   simply appears.
-- **Usage**: the agent's own, then "+ 112k in · 5.0k out delegated" when its
+- **Steers**: a steer closes the work above it. The steps, thinking, helpers and
+  delegated tasks from before it settle into a summary line under that
+  message's text, with that stretch's own time; a step still running stays
+  there as one row. Below the steer the agent's header and the live head start
+  over ("Working"), and only new steps join them. The live head keeps the
+  whole turn's clock. Steers recorded before this kept no position for their
+  work, so those replies still show it all at the end.
+- **Step names**: the same for every agent. Codex reads and searches through
+  the shell, so a command that only does that shows as "Read" or "Searched";
+  MCP tools read "server: tool".
+- **Commands**: a command its agent described (Claude) shows that sentence in
+  place of the verb, in the row and the live head. Otherwise the row names what
+  runs, "Ran · git fetch, bun run test": program names and their own command,
+  never arguments, paths or output, because everyone in the thread sees steps.
+- **Usage** (ended only, since Codex counts while it runs and Claude does not):
+  the agent's own, then "+ 112k in · 5.0k out delegated" when its
   children reported usage.
 
 ### The agent picker
@@ -326,6 +342,7 @@ All actions are in `plugins/ai/src/client/api.ts`.
 | `chat.find("status")`     | prepend                              | Status icon: running, needs you (amber lock), done, failed                                                                               | `ui/thread-status.tsx`                    | `AI · reply running`, `reply finished`, `reply opened`, `permission question` |
 | `chat.find("detail")`     | append, while running or waiting     | Agent mark, model in mono, folder                                                                                                        | `ui/thread-status.tsx`                    | `AI · reply running`, `AI · permission question`                              |
 | `chat.find("detail")`     | after, while helpers run             | Half rows, one per helper agent                                                                                                          | `ui/thread-status.tsx`                    | `AI · reply running`                                                          |
+| `chat.find("agent-mark")` | append | The agent's mark in another plugin's list (Code's thread card) | `ui/agent-mark.tsx` | `Code · sidebar, needs you` (page `App 1:1 · Code plugin`) |
 
 A steer continues the same execution. Before delivery, the Runner publishes its latest
 output and the server closes the preceding assistant message. The reply reads these
@@ -334,8 +351,8 @@ and Markdown; each follow-up is signed by the sender and marked “Sending…”
 the provider handler accepts it. This is not a read receipt. A refused handoff
 leaves the draft in the composer. Older replies still use their original offsets.
 
-Work appears once, after the latest text and cards, before the change card. It settles
-there when the turn ends. See [App 1:1 · Code & Chat components](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/Pa1K) for the Steer component and multi-repo capture.
+The live work appears once, after the latest text and cards, before the change card, and
+settles there when the turn ends. Work from before a steer stays above that steer. See [App 1:1 · Code & Chat components](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/Pa1K) for the Steer component and multi-repo capture.
 Replies without steers keep chat's own body.
 
 It also turns chat's Send off with `holdSend` while the thread's agent is
@@ -359,9 +376,16 @@ the program path with the home prefix and email components obscured.
 
 ## If you change X, check Y
 
-- The agent row's height (`h-8`) or its missing start padding: chat's
-  composer tray (gap 4, 4 px edge) must still frame it; the chip's edge sits
-  on the box edge above it.
+- Steered replies use Chat’s Markdown. Check both Code themes on the
+  inline snippets and fences in `AI · steered Markdown reply` when
+  changing how a reply is divided into parts.
+
+- `threads:statuses` (state, activity, start time, the sender's question): Chat's
+  list and Code's sidebar both read it; Code words the activities in
+  `plugins/code/src/client/lib/agent-status.ts`.
+- The agent row's height (`h-8`) or its 4 px start padding: chat's
+  composer tray (gap 4, 4 px edge) must still frame it; the first icon aligns
+  with the message text and draft images 16 px inside the box.
 - `PickerChip` (the ghost `Menu.Trigger`): Button's `md` size owns its height,
   padding and text; changing Button's ghost look changes the chip.
 - The popover's anchor is the agent row's parent, chat's composer tray: if chat
@@ -396,9 +420,13 @@ the program path with the home prefix and email components obscured.
 - Work lines and cards (`max-w-read` 560, `min-w-fold` 360): chat's message
   column (760) and `code`'s change card, which spans the full column.
 - The steered body (`ui/turn-steers.tsx`) shares Chat's Markdown and thread
-  width. Keep its author line (18 px avatar, `text-label text-ink-3`, `h-5`)
+  width. On `AI · steered Markdown reply`, prose, literal steers, tables and
+  code all run the 760 px column. Tables and code scroll within their own
+  surfaces. Check selection while the last block streams and Copy when
+  the fence closes. Keep its author line (18 px avatar, `text-label text-ink-3`, `h-5`)
   aligned with Chat. Messages sit 40 px apart (`gap-10`); each header sits
-  8 px above its text. A user's steer keeps literal whitespace and punctuation.
+  8 px above its text. A user's steer keeps literal whitespace and punctuation,
+  in Chat's `.tokamaq-prose` reading style.
 - `ReplyCards` relies on chat's `Message` gap (8) plus its own `pt-2` for the
   16 px between text and card; changing either changes the other.
 - Status icon size (16) and the detail line: chat's `ThreadRow` lead lane

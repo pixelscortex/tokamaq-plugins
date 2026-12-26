@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { api as ai } from "../../plugins/ai/src/server/_generated/api.ts";
 import { api as chat } from "../../plugins/chat/src/server/_generated/api.ts";
 import { build, connect, copySource, post, signInMember, startServer, watchQuery, workspace } from "../support/harness.mjs";
+import { pluginSource } from "../support/build-plugins.ts";
 import { startRunner } from "../support/local.mjs";
 import { testModules, testTemp } from "../support/paths.mjs";
 import { cleanScratch } from "../support/scratch.mjs";
@@ -30,7 +31,7 @@ export async function signedIn({ name, binary = process.argv[2], plugins: ids = 
   await folder("");
   const names = ["chat", "ai", "basic-auth", ...ids, ...fixtures];
   for (const id of names) {
-    const from = fixtures.includes(id) ? join(workspace, "tests/server/fixtures", id) : join(workspace, "plugins", id);
+    const from = fixtures.includes(id) ? join(workspace, "tests/server/fixtures", id) : pluginSource(id);
     await copySource(from, join(sources, id), testModules);
   }
   await prepare?.(sources);

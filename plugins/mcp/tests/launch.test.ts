@@ -2,10 +2,27 @@ import { expect, test } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { tmpdir } from "node:os";
-import { claudeMcp, sweep } from "../../claude/src/server/mcp-files";
+import type { LocalProcess } from "@tokamaq/sdk";
+import { assertPrivate, claudeMcp, sweep } from "../../claude/src/server/mcp-files";
 import { codexMcp } from "../../codex/src/server/mcp";
 import { mcpRedactor, mcpStreamRedactor } from "../../ai/src/server/mcp-redact";
 import { newToken, tokenHash } from "../src/server/token";
+
+// Stands in for the caller action's process API: runs the executable directly, no shell.
+const proc: LocalProcess = (argv) => {
+  const child = Bun.spawn([...argv], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const lines = async function* (stream: ReadableStream<Uint8Array>) {
+    for (const line of (await new Response(stream).text()).split(/\r?\n/)) if (line) yield line;
+  };
+  return {
+    stdout: lines(child.stdout),
+    stderr: lines(child.stderr),
+    exited: child.exited,
+    write() {},
+    closeInput() {},
+    stop(signal) { child.kill(signal === "SIGKILL" ? 9 : 15); },
+  };
+};
 
 const session = {
   url: "http://127.0.0.1:5000/plugins/mcp/turn",
@@ -14,26 +31,83 @@ const session = {
   tools: ["chat__threads__get", "chat__threads__rename"],
 };
 
-test.skipIf(process.platform === "win32")("Claude gets one endpoint in a private file and abandoned files are swept", async () => {
+test("Claude gets one endpoint in a private file and abandoned files are swept", async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), "mcp-wiring-"));
   const parent = path.join(root, "mcp-turns");
-  const claude = await claudeMcp(session, root);
+  const claude = await claudeMcp(session, proc, root);
   try {
     expect(claude.args[0]).toBe("--mcp-config");
     const file = claude.args[1]!;
-    expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
-    expect((await fs.stat(path.dirname(file))).mode & 0o777).toBe(0o700);
+    if (process.platform === "win32") {
+      await assertPrivate(proc, path.dirname(file));
+      await assertPrivate(proc, parent);
+    } else {
+      expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
+      expect((await fs.stat(path.dirname(file))).mode & 0o777).toBe(0o700);
+    }
     expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual({ mcpServers: {
       tokamaq: { url: session.url, type: "http",
         headers: { Authorization: "Bearer fixture bearer", "Tokamaq-Caller-Grant": "fixture grant" } },
     } });
     const orphan = await fs.mkdtemp(path.join(parent, "turn-2147483647-"));
     await fs.writeFile(path.join(orphan, "claude.json"), "{}", { mode: 0o600 });
-    await sweep(root);
+    await sweep(proc, root);
     expect(await fs.readdir(parent)).toEqual([path.basename(path.dirname(file))]);
   } finally {
     await claude.close();
     expect(await fs.readdir(parent)).toEqual([]);
+    await fs.rmdir(parent);
+    await fs.rmdir(root);
+  }
+});
+
+test.skipIf(process.platform !== "win32")("Windows rejects a turn folder that other accounts can read", async () => {
+  const dir = await fs.mkdtemp(path.join(tmpdir(), "mcp-acl-"));
+  try {
+    await expect(assertPrivate(proc, dir)).rejects.toThrow("MCP turn storage is not private.");
+  } finally {
+    await fs.rmdir(dir);
+  }
+});
+
+test.skipIf(process.platform !== "win32")("Windows can retry after the first parent ACL grant fails", async () => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), "mcp-acl-retry-"));
+  const parent = path.join(root, "mcp-turns");
+  const failingProc: LocalProcess = (argv) => argv.includes("/grant:r")
+    ? proc(["icacls.exe", path.join(root, "missing"), "/verify"])
+    : proc(argv);
+  try {
+    await expect(claudeMcp(session, failingProc, root)).rejects.toThrow("MCP turn storage is not private.");
+    expect(await fs.readdir(root)).toEqual([]);
+    const turn = await claudeMcp(session, proc, root);
+    await turn.close();
+    expect(await fs.readdir(parent)).toEqual([]);
+  } finally {
+    await fs.rmdir(parent).catch(() => {});
+    await fs.rmdir(root);
+  }
+});
+
+test.skipIf(process.platform !== "win32")("Windows recovers an empty turn parent with inherited permissions", async () => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), "mcp-acl-existing-"));
+  const parent = path.join(root, "mcp-turns");
+  await fs.mkdir(parent);
+  const existing = path.join(parent, "existing");
+  try {
+    await expect(assertPrivate(proc, parent)).rejects.toThrow("MCP turn storage is not private.");
+    await fs.writeFile(existing, "fixture");
+    await expect(claudeMcp(session, proc, root)).rejects.toThrow("MCP turn storage is not private.");
+    expect(await fs.readFile(existing, "utf8")).toBe("fixture");
+    await fs.unlink(existing);
+    const turn = await claudeMcp(session, proc, root);
+    try {
+      await assertPrivate(proc, parent);
+      await assertPrivate(proc, path.dirname(turn.args[1]!));
+    } finally {
+      await turn.close();
+    }
+  } finally {
+    await fs.unlink(existing).catch(() => {});
     await fs.rmdir(parent);
     await fs.rmdir(root);
   }

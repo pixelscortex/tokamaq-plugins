@@ -1,6 +1,6 @@
-import { createServer, type AuthContext, type DatabaseReader, type Doc, type ModelForPlacement } from "@tokamaq/sdk";
+import { createServer, type AuthContext, type DatabaseReader, type Doc, type Infer, type ModelForPlacement } from "@tokamaq/sdk";
 import { ACTIVE, ENDED, isSendersDevice } from "../shared/turn-shared";
-import schema from "./schema";
+import schema, { type workMark } from "./schema";
 
 export const { query, mutation, internalQuery, internalMutation } = createServer(schema);
 export type Model = ModelForPlacement<typeof schema, "server">;
@@ -18,6 +18,8 @@ export type TurnView = Omit<
   | "outputId" | "outputVersion" | "progressId" | "progressVersion"
 > & {
   segmented?: boolean;
+  /** Where the last steer closed the reply's work; what follows belongs to the open message. */
+  since?: Infer<typeof workMark> & { at: number; hasThinking: boolean };
   hasThinking: boolean;
 };
 
@@ -74,8 +76,12 @@ export function view({
   ...turn
 }: Turn, auth: AuthContext): TurnView {
   const sender = isSendersDevice(turn, auth);
+  const last = exchanges?.at(-1);
   return {
     ...turn, ...(exchanges?.length && { segmented: true }), hasThinking: Boolean(thinking),
+    ...(last?.mark && {
+      since: { ...last.mark, at: last.createdAt, hasThinking: (thinking?.length ?? 0) > last.mark.thinking },
+    }),
     ...(sender && question && { question }),
     ...(sender && sessionId && { sessionId }),
   };

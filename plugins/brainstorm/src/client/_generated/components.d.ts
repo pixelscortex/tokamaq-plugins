@@ -37,7 +37,7 @@ type P9 = Extract<NonNullable<{
 }>, object>;
 type P10 = Extract<NonNullable<P9 & { readonly $row: { readonly item: "paper" | "yellow" | "pink" | "green" | "dark"; readonly index: () => number } }>, object>;
 type P11 = Extract<NonNullable<P9 & { readonly $row: { readonly item: 240 | 320 | 480; readonly index: () => number } }>, object>;
-type P12 = Extract<NonNullable<P9 & { readonly $row: { readonly item: "code" | "picker" | "slider" | "switch" | "field" | "quote" | "tags" | "colours" | "frame" | "sketch" | "check" | "paragraph" | "bullet" | "fact" | "source"; readonly index: () => number } }>, object>;
+type P12 = Extract<NonNullable<P9 & { readonly $row: { readonly item: "code" | "source" | "switch" | "picker" | "slider" | "field" | "quote" | "tags" | "colours" | "frame" | "sketch" | "check" | "paragraph" | "bullet" | "fact"; readonly index: () => number } }>, object>;
 type P13 = Extract<NonNullable<{
   card: import("solid-js").Accessor<import("../../shared/types").Card>;
   selected: boolean;

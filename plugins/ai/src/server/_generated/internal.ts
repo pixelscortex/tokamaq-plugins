@@ -16,6 +16,9 @@ type References = {
   readonly "publication": {
     readonly "receive": ReferenceFromDefinition<typeof import("../publication")["receive"]>;
   };
+  readonly "relay": {
+    readonly "route": ReferenceFromDefinition<typeof import("../relay")["route"]>;
+  };
   readonly "task-data": {
     readonly "attach": ReferenceFromDefinition<typeof import("../task-data")["attach"]>;
     readonly "cancelOwned": ReferenceFromDefinition<typeof import("../task-data")["cancelOwned"]>;
@@ -41,6 +44,7 @@ export const internal: References = createApi("ai", [
   "mcpTicket:clear",
   "mcpTicket:issue",
   "publication:receive",
+  "relay:route",
   "task-data:attach",
   "task-data:cancelOwned",
   "task-data:failedToCreate",
@@ -54,4 +58,4 @@ export const internal: References = createApi("ai", [
   "output:rememberSession",
   "output:save",
   "output:session",
-], {"choices:rememberedModel":"query","choices:usedOnDevice":"query","liveness:sweep":"mutation","mcpTicket:clear":"mutation","mcpTicket:issue":"mutation","publication:receive":"mutation","task-data:attach":"mutation","task-data:cancelOwned":"mutation","task-data:failedToCreate":"mutation","task-data:hasWorktree":"query","task-data:listForParent":"query","task-data:readOwned":"query","task-data:readParent":"query","task-data:reserve":"mutation","output:discard":"mutation","output:forgetSession":"mutation","output:rememberSession":"mutation","output:save":"mutation","output:session":"query"}, {}, {"choices:rememberedModel":"server","choices:usedOnDevice":"server","liveness:sweep":"server","mcpTicket:clear":"server","mcpTicket:issue":"server","publication:receive":"server","task-data:attach":"server","task-data:cancelOwned":"server","task-data:failedToCreate":"server","task-data:hasWorktree":"server","task-data:listForParent":"server","task-data:readOwned":"server","task-data:readParent":"server","task-data:reserve":"server","output:discard":"runner","output:forgetSession":"runner","output:rememberSession":"runner","output:save":"runner","output:session":"runner"});
+], {"choices:rememberedModel":"query","choices:usedOnDevice":"query","liveness:sweep":"mutation","mcpTicket:clear":"mutation","mcpTicket:issue":"mutation","publication:receive":"mutation","relay:route":"mutation","task-data:attach":"mutation","task-data:cancelOwned":"mutation","task-data:failedToCreate":"mutation","task-data:hasWorktree":"query","task-data:listForParent":"query","task-data:readOwned":"query","task-data:readParent":"query","task-data:reserve":"mutation","output:discard":"mutation","output:forgetSession":"mutation","output:rememberSession":"mutation","output:save":"mutation","output:session":"query"}, {}, {"choices:rememberedModel":"server","choices:usedOnDevice":"server","liveness:sweep":"server","mcpTicket:clear":"server","mcpTicket:issue":"server","publication:receive":"server","relay:route":"server","task-data:attach":"server","task-data:cancelOwned":"server","task-data:failedToCreate":"server","task-data:hasWorktree":"server","task-data:listForParent":"server","task-data:readOwned":"server","task-data:readParent":"server","task-data:reserve":"server","output:discard":"runner","output:forgetSession":"runner","output:rememberSession":"runner","output:save":"runner","output:session":"runner"});

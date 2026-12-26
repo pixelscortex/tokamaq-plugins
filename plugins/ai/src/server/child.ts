@@ -1,4 +1,5 @@
-import { v, type QueryContext } from "@tokamaq/sdk";
+import { v, type ArgsOf, type QueryContext } from "@tokamaq/sdk";
+import { api as chat } from "plugin:chat/server";
 import { isSendersDevice } from "../shared/turn-shared";
 import { activeTurnOf, isActive, mutation, query, type Model } from "./_functions";
 import { childTask } from "./task-lifecycle";
@@ -30,6 +31,35 @@ export const context = query({
       ...(task.branch && { branch: task.branch }),
       ...(task.title && { title: task.title }),
     };
+  },
+});
+
+export const parentMessages = query({
+  description: "Read your direct parent thread’s sent text, including during follow-ups after the delegated task ends. Returns up to eight recent messages or numbered message parts in chronological order. Pass nextOffset as offset for older messages.",
+  args: { offset: v.optional(v.number()) },
+  async handler(ctx, { offset = 0 }) {
+    const denied = { error: "This thread has no accessible parent." };
+    if (!ctx.call.threadId) return denied;
+    const child = await ctx.runQuery(chat.getThread, {
+      threadId: ctx.call.threadId as string as ArgsOf<typeof chat.getThread>["threadId"],
+    });
+    if (!child?.parentThreadId || child.createdBy !== ctx.auth.user.id) return denied;
+    const parent = await ctx.runQuery(chat.getThread, { threadId: child.parentThreadId });
+    if (!parent || parent.createdBy !== ctx.auth.user.id) return denied;
+    if (!Number.isSafeInteger(offset) || offset < 0) return { error: "Use a non-negative whole message offset." };
+    const history = await ctx.runQuery(chat.historyBefore, {
+      threadId: child.parentThreadId,
+    });
+    const parts = history.flatMap(({ role, name, text }) => {
+      const chunks = text.match(/.{1,4096}/gsu) ?? [];
+      return chunks.map((chunk, index) => ({
+        role, name, text: chunk,
+        ...(chunks.length > 1 && { part: index + 1, totalParts: chunks.length }),
+      }));
+    });
+    const end = Math.max(0, parts.length - offset);
+    const start = Math.max(0, end - 8);
+    return { messages: parts.slice(start, end), ...(start > 0 && { nextOffset: parts.length - start }) };
   },
 });
 

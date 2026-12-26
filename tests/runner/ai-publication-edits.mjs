@@ -65,8 +65,15 @@ export async function edits({ scratch, ai, chat, client, observer, cleanup }) {
       assert.equal(replies[0].steerOffsets, undefined);
       assert.equal(replies[0].exchanges, undefined);
       const exchanges = await observer.query(ai.turns.exchanges, turn);
-      assert.deepEqual(timeline(text, exchanges, false), [
-        { kind: "text", text: "edited A" },
+      // The edit was reported before the steer, the check after it.
+      assert.deepEqual(exchanges[0].mark, { steps: 1, actions: 1, thinking: 0, thinkingMs: 0 });
+      assert.equal(steps.steps.length, 2);
+      const before = await observer.query(ai.turns.steps, { ...turn, to: 1 });
+      const after = await observer.query(ai.turns.steps, { ...turn, from: 1 });
+      assert.deepEqual([before.steps.map((step) => step.kind), after.steps.map((step) => step.kind)], [["edit"], ["command"]]);
+      const [closed, ...rest] = timeline(text, exchanges, false);
+      assert.deepEqual([closed.kind, closed.text, closed.work.to], ["text", "edited A", exchanges[0].mark]);
+      assert.deepEqual(rest, [
         { kind: "steer", text: "verify", pending: false },
         { kind: "text", text: "test passed" },
       ]);

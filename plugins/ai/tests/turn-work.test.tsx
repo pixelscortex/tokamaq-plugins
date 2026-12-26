@@ -99,6 +99,12 @@ test("the live head says the question first, then the step, then children, then 
   expect(
     liveHead(turnWith({ current: { type: "tool", kind: "command", title: "pnpm build", startedAt: 0 } })),
   ).toMatchObject({ verb: "Running", detail: "pnpm build", mono: true });
+  // A command its agent described says that instead of the verb.
+  expect(
+    liveHead(turnWith({
+      current: { type: "tool", kind: "command", title: "pnpm build", detail: "Build the site", startedAt: 0 },
+    })),
+  ).toMatchObject({ verb: "Build the site", detail: "" });
   // A task tool call (an MCP tool) while a child works reads as waiting on that child.
   expect(
     liveHead(
@@ -327,5 +333,10 @@ test("the Tasks card counts done items, marks the one waiting on the person, and
   const card = await screen.findByRole("region", { name: "Tasks" });
   expect(card.textContent).toContain("2 of 4");
   expect(screen.getByLabelText("Waits on you, needs you")).toBeTruthy();
-  expect(screen.getByLabelText("Usage").textContent).toBe("2.8k in · 412 out+112k in · 5k out delegated");
+  // Usage waits for the turn to end, whichever agent runs it.
+  expect(screen.queryByLabelText("Usage")).toBeNull();
+  for (const cleanup of cleanups.splice(0)) cleanup();
+  current = { ...current, state: "done" };
+  mount(ReplyCards);
+  expect((await screen.findByLabelText("Usage")).textContent).toBe("2.8k in · 412 out+112k in · 5k out delegated");
 });

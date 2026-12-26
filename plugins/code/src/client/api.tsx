@@ -1,12 +1,13 @@
 import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
 import { isFailure, type Id, type MachineFailure, type ResultOf } from "@tokamaq/sdk";
-import { after, append, attach, before, useClient, useQuery } from "@tokamaq/sdk/client";
+import { after, append, attach, before, layer, useClient, useQuery } from "@tokamaq/sdk/client";
 import * as chat from "plugin:chat/client";
 import { normalizePath } from "../shared/project-groups";
 import { api } from "../server/_generated/api";
 import { lastOfTurn, oneAtATime, turnChanged, turnOf } from "./lib/changes";
 import { tryOpenPathFromChat } from "./lib/files-state";
 import { onRunner, rememberClient, runnerCache, runnerMissing, useRunnerEpoch, watchRunnerFocus } from "./lib/runner";
+import { SyntaxSnippets } from "./ui/syntax-snippets";
 import { ChangeCard } from "./ui/change-card";
 import { WorktreeChoice } from "./ui/worktree-choice";
 import { BranchChip, ReviewPanelMount, ReviewToggle } from "./ui/thread-header";
@@ -169,6 +170,18 @@ export const Review = before(chat.find("ThreadMenu"), ReviewToggle);
 
 /** The review panel itself, in the shell's panel region; mounted with the thread's header. */
 export const Panel = attach(chat.find("Header"), ReviewPanelMount);
+
+export const MarkdownSyntax = layer(chat.find("markdown"), (props, Original) => (
+  <SyntaxSnippets text={props.text}><Original /></SyntaxSnippets>
+));
+
+export const DraftSyntax = layer(chat.find("inline-comment-quote"), (props, Original) => (
+  <SyntaxSnippets text={props.quote} source={props.source}><Original /></SyntaxSnippets>
+));
+
+export const QuoteSyntax = layer(chat.find("quote-comment-snippet"), (props, Original) => (
+  <SyntaxSnippets text={props.entry.quote} source={props.entry.source}><Original /></SyntaxSnippets>
+));
 
 function ChatFileLinkListener(props: { readonly threadId: Id<"threads"> }) {
   const client = useClient();

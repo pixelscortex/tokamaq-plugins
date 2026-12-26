@@ -1,106 +1,54 @@
-import { isFailure, type TokamaqClient } from "@tokamaq/sdk";
-import { api } from "../../server/_generated/api";
+import source from "../../../portable-client.js?raw";
+import type { HighlightedLines } from "./highlight";
+export type { HighlightedLines } from "./highlight";
 
-export type TokenKind = "plain" | "keyword" | "string" | "comment" | "number" | "type";
-export type SyntaxToken = { readonly kind: TokenKind; readonly text: string };
+let worker: Worker | undefined;
+let nextId = 0;
+let idle: ReturnType<typeof setTimeout> | undefined;
+const pending = new Map<number, (lines: HighlightedLines) => void>();
 
-const KEYWORDS: Readonly<Record<string, ReadonlySet<string>>> = {
-  typescript: new Set([
-    "import", "export", "from", "const", "let", "var", "function", "return", "if", "else",
-    "for", "while", "switch", "case", "break", "continue", "async", "await", "try", "catch",
-    "finally", "throw", "new", "typeof", "instanceof", "in", "of", "type", "interface",
-    "readonly", "extends", "implements", "class", "default", "as", "true", "false", "null", "undefined",
-  ]),
-  rust: new Set([
-    "use", "mod", "pub", "fn", "let", "mut", "const", "static", "struct", "enum", "trait",
-    "impl", "for", "in", "while", "loop", "if", "else", "match", "return", "async", "await",
-    "move", "ref", "where", "type", "crate", "self", "Self", "super", "true", "false", "as",
-  ]),
-  python: new Set([
-    "import", "from", "def", "class", "return", "if", "elif", "else", "for", "while", "in",
-    "try", "except", "finally", "with", "as", "async", "await", "yield", "lambda", "pass",
-    "break", "continue", "and", "or", "not", "is", "True", "False", "None",
-  ]),
-  go: new Set([
-    "package", "import", "func", "var", "const", "type", "struct", "interface", "map", "chan",
-    "if", "else", "for", "range", "switch", "case", "default", "return", "go", "defer", "select",
-    "true", "false", "nil",
-  ]),
-};
-
-function keywordSet(language: string): ReadonlySet<string> | undefined {
-  if (language === "tsx" || language === "javascript") return KEYWORDS.typescript;
-  return KEYWORDS[language];
+function stop() {
+  worker?.terminate();
+  worker = undefined;
+  pending.clear();
 }
 
-const TOKEN_RE =
-  /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b[A-Z][A-Za-z0-9_]*\b|\b[a-z_][A-Za-z0-9_]*\b)/gm;
-
-/**
- * Fast, deterministic single-line syntax tokenizer for muted code viewer colors.
- * Runs synchronously so the file viewer never flashes unstyled text while WASM grammars warm.
- */
-export function highlightLine(line: string, language: string): SyntaxToken[] {
-  if (!line || language === "text") return [{ kind: "plain", text: line }];
-  const keywords = keywordSet(language);
-  const hashComments = language === "python" || language === "bash" || language === "toml" || language === "yaml";
-  const tokens: SyntaxToken[] = [];
-  let cursor = 0;
-
-  TOKEN_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = TOKEN_RE.exec(line)) !== null) {
-    const start = match.index;
-    const text = match[0];
-    if (text.startsWith("#") && !hashComments) continue;
-    if (start > cursor) {
-      tokens.push({ kind: "plain", text: line.slice(cursor, start) });
-    }
-    let kind: TokenKind = "plain";
-    if (text.startsWith("//") || (hashComments && text.startsWith("#"))) {
-      kind = "comment";
-    } else if (text.startsWith('"') || text.startsWith("'") || text.startsWith("`")) {
-      kind = "string";
-    } else if (/^\d/.test(text)) {
-      kind = "number";
-    } else if (keywords?.has(text)) {
-      kind = "keyword";
-    } else if (/^[A-Z]/.test(text)) {
-      kind = "type";
-    }
-    tokens.push({ kind, text });
-    cursor = start + text.length;
+function release(id: number) {
+  pending.delete(id);
+  if (!pending.size) {
+    clearTimeout(idle);
+    idle = setTimeout(stop, 60_000);
   }
-
-  if (cursor < line.length) {
-    tokens.push({ kind: "plain", text: line.slice(cursor) });
-  }
-  return tokens.length ? tokens : [{ kind: "plain", text: line }];
 }
 
-const grammarCache = new Map<string, Promise<Uint8Array | null>>();
-
-/**
- * Triggers on-demand download & caching of the tree-sitter WASM grammar in
- * TOKAMAQ_APP_DATA_DIR/grammars/ and caches the decoded bytes per language.
- */
-export function ensureGrammar(client: TokamaqClient, language: string): Promise<Uint8Array | null> {
-  if (!language || language === "text") return Promise.resolve(null);
-  let cached = grammarCache.get(language);
-  if (!cached) {
-    cached = client
-      .action(api.files.grammar, { language })
-      .then((res) => {
-        if (!res || isFailure(res) || !res.base64) return null;
-        const bin = atob(res.base64);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        return bytes;
-      })
-      .catch(() => null);
-    grammarCache.set(language, cached);
+function start() {
+  const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+  try {
+    const instance = new Worker(url);
+    instance.onmessage = ({ data }: MessageEvent<{ id: number; lines?: HighlightedLines }>) => {
+      const callback = pending.get(data.id);
+      release(data.id);
+      if (data.lines) callback?.(data.lines);
+    };
+    instance.onerror = stop;
+    return instance;
+  } finally {
+    URL.revokeObjectURL(url);
   }
-  return cached;
+}
+
+export function highlightFile(content: string, language: string, ready: (lines: HighlightedLines) => void) {
+  if (!content || language === "text" || typeof Worker === "undefined") return;
+  clearTimeout(idle);
+  try {
+    worker ??= start();
+  } catch {
+    return;
+  }
+  const id = ++nextId;
+  pending.set(id, ready);
+  worker.postMessage({ id, content, language });
+  return () => release(id);
 }
 
 export function languageBadge(language: string): string {

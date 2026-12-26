@@ -67,6 +67,7 @@ test("the usage line is left out when the agent counted no tokens", () => {
 // Drawn: the reply with a stand-in client whose `turns:replies` answers `turn`.
 
 let turn: Partial<Turn> = {};
+let exchanges: JsonValue = [];
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
@@ -76,6 +77,10 @@ function client(): TokamaqClient {
   const transport = {
     action: async () => null,
     subscribe: (name: string, _args: JsonValue, onEvent: (event: { value: JsonValue }) => void) => {
+      if (name === "ai/turns:exchanges") {
+        queueMicrotask(() => onEvent({ value: exchanges }));
+        return () => {};
+      }
       if (name !== "ai/turns:replies") throw new Error(`Unexpected query ${name}`);
       queueMicrotask(() => onEvent({ value: [{ agent: { name: "Fake", id: "fake" }, helpers: [], delegated: [], ...turn, replyId: "r1" }] as JsonValue }));
       return () => {};
@@ -175,4 +180,65 @@ test("Markdown stays with each assistant, pending input never looks like an answ
   await screen.findByText("Sending…");
   expect(root.querySelector("strong")?.textContent).toBe("answer");
   expect(root.querySelector('[data-speaker="user"] p')?.textContent).toBe("**literal**");
+});
+
+const mark = { steps: 5, actions: 5, thinking: 0, thinkingMs: 0 };
+const step = (n: number, title: string, state = "done") =>
+  ({ _id: `s${n}`, n, type: "tool", kind: "command", title, state, startedAt: 0, finishedAt: 1 });
+const both = (props: MessageProps) => <><SteeredBody {...props} /><ReplyCards {...props} /><ReplyWork {...props} /></>;
+
+test("work done before a steer closes above it; only later work is below", async () => {
+  exchanges = [{ assistant: "Looking.", user: "Check the cache", createdAt: 60_000, mark }];
+  turn = {
+    _id: "t" as Turn["_id"], state: "running", startedAt: 0, segmented: true, steers: ["Check the cache"],
+    sender: { id: "u", name: "Sam", device: "d" }, actions: 7,
+    since: { ...mark, at: 60_000, hasThinking: false },
+    recentSteps: [step(5, "pnpm lint")] as unknown as Turn["recentSteps"],
+    current: { type: "tool", kind: "command", title: "pnpm build", startedAt: 0, n: 6 },
+    usage: { inputTokens: 5, outputTokens: 5 },
+  };
+  const root = mount(both, "Looking.");
+  await screen.findByText("Check the cache");
+  const text = root.textContent!;
+  const at = (part: string) => { expect(text).toContain(part); return text.indexOf(part); };
+  expect(at("Looking.")).toBeLessThan(at("5 actions"));
+  expect(at("5 actions")).toBeLessThan(at("Check the cache"));
+  expect(at("Check the cache")).toBeLessThan(at("pnpm lint"));
+  expect(at("pnpm lint")).toBeLessThan(at("pnpm build"));
+  expect(text).not.toContain("earlier step");
+  // The agent signs the work below the steer, though it has written nothing there yet.
+  expect([...root.querySelectorAll("[data-speaker]")].map((node) => node.getAttribute("data-speaker")))
+    .toEqual(["assistant", "user", "assistant"]);
+  // Codex counts tokens while it runs and Claude does not: neither shows them yet.
+  expect(root.querySelector("[aria-label=Usage]")).toBeNull();
+});
+
+test("a command still running when the steer came stays above it", async () => {
+  exchanges = [{ assistant: "", user: "Check the cache", createdAt: 60_000, mark }];
+  turn = {
+    _id: "t" as Turn["_id"], state: "running", startedAt: 0, segmented: true, pendingSteer: "Check the cache",
+    sender: { id: "u", name: "Sam", device: "d" }, actions: 5,
+    since: { ...mark, at: 60_000, hasThinking: false }, recentSteps: [],
+    current: { type: "tool", kind: "command", title: "pnpm build", startedAt: 0, n: 4 },
+  };
+  const root = mount(both, "");
+  await screen.findByText("Check the cache");
+  const text = root.textContent!;
+  expect(text.indexOf("pnpm build")).toBeGreaterThan(-1);
+  expect(text.indexOf("pnpm build")).toBeLessThan(text.indexOf("Check the cache"));
+  expect(root.querySelector("[data-part=live-head]")!.textContent).toContain("Working");
+  expect(root.querySelector("[data-part=live-head]")!.textContent).not.toContain("pnpm build");
+});
+
+test("a finished steered reply keeps each message's work with it", async () => {
+  exchanges = [{ assistant: "Looking.", user: "Check the cache", createdAt: 60_000, mark }];
+  turn = {
+    _id: "t" as Turn["_id"], state: "done", startedAt: 0, finishedAt: 90_000, segmented: true,
+    steers: ["Check the cache"], sender: { id: "u", name: "Sam", device: "d" }, actions: 7,
+    since: { ...mark, at: 60_000, hasThinking: false },
+  };
+  const root = mount(both, "Looking.Fixed.");
+  await screen.findByText("Fixed.");
+  expect(root.querySelector("[data-part=closed-work]")!.textContent).toBe("5 actions1m 0s");
+  expect(root.querySelector("[data-part=work]")!.textContent).toBe("2 actions30s");
 });

@@ -719,6 +719,21 @@ class PendingReports {
     this.dirtySteps.add(report.key);
   }
 
+  /** What a steer waits for: everything reported up to now, not what keeps arriving meanwhile. */
+  mark() {
+    return { text: this.whole.text.length, thinking: this.whole.thinking.length, steps: new Set(this.dirtySteps) };
+  }
+
+  /** Whether everything reported up to `mark` has been taken by `next`. */
+  reached(mark: ReturnType<PendingReports["mark"]>, sent: WriteArgs): boolean {
+    for (const step of sent.steps ?? []) mark.steps.delete(step.key);
+    return (
+      this.whole.text.length - this.text.length >= mark.text &&
+      this.whole.thinking.length - this.thinking.length >= mark.thinking &&
+      mark.steps.size === 0
+    );
+  }
+
   any(): boolean {
     return this.text !== "" || this.thinking !== "" || this.dirty.size > 0 || this.dirtySteps.size > 0;
   }
@@ -768,7 +783,7 @@ function turnWriter(ctx: CallerActionContext, turnId: Id<"turns">) {
   let broken: unknown;
   let closed = false;
   let draining = false;
-  let checkpoint: { target: number; resolve: () => void } | undefined;
+  let checkpoint: { target: ReturnType<PendingReports["mark"]>; resolve: () => void } | undefined;
   let wake: (() => void) | undefined;
   let onBroken: () => void = () => {};
   const broke = new Promise<undefined>((resolve) => (onBroken = () => resolve(undefined)));
@@ -783,7 +798,7 @@ function turnWriter(ctx: CallerActionContext, turnId: Id<"turns">) {
             broken = cause;
             onBroken();
           });
-        if (checkpoint && unsent.whole.text.length - unsent.text.length >= checkpoint.target) {
+        if (checkpoint && unsent.reached(checkpoint.target, args)) {
           checkpoint.resolve();
           checkpoint = undefined;
         }
@@ -855,7 +870,7 @@ function turnWriter(ctx: CallerActionContext, turnId: Id<"turns">) {
     broke,
     async checkpoint() {
       if (flight) await new Promise<void>((resolve) => {
-        checkpoint = { target: unsent.whole.text.length, resolve };
+        checkpoint = { target: unsent.mark(), resolve };
         wake?.();
       });
       open();

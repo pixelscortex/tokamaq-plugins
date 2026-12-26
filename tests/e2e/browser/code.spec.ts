@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { api as ai } from "../../../plugins/ai/src/server/_generated/api";
 import { api as chat } from "../../../plugins/chat/src/server/_generated/api";
-import { prepare } from "../../server/turn-functions.mjs";
+import { beginPublished, finish, prepare, publish } from "../../server/turn-functions.mjs";
 import { startHostedFixture } from "../hosted-fixture";
 import { asDesktop } from "./desktop";
 
@@ -47,6 +47,134 @@ async function runSeededTurn(
   if (reply) await client.mutation(ai.turns.write, { turnId: active.turnId, text: reply });
   return active.complete();
 }
+
+test("Code highlights Chat snippets and file selections in both themes", async ({ browser }) => {
+  const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1728, height: 1117 } });
+  try {
+    const desk = await asDesktop(context);
+    const client = await desk.connect();
+    const folder = join(desk.home, "syntax");
+    await mkdir(folder);
+    gitIn(folder, desk.home)("init", "--quiet");
+    await writeFile(join(folder, "README.md"), [
+      "# Overview",
+      "",
+      "- **Run** the `example`",
+      "- [Read the guide](https://example.org)",
+      "",
+      "```ts",
+      "const answer = 42;",
+      "```",
+      "",
+      "~~~py",
+      "def double(n):",
+      "    return n * 2",
+      "~~~",
+      "",
+      "```unknown",
+      "<plain>",
+      "```",
+    ].join("\n"));
+    const example = "export function example() { return 42; }";
+    await writeFile(join(folder, "demo.ts"), Array(1000).fill(example).join("\n"));
+    const started = await client.action(chat.folders.startLocal, { text: "Show syntax", path: folder });
+    const python = "def welcome(name):\n    return 'Hi, ' + name";
+    await runSeededTurn(client, { ...started, folder }, {
+      reply: "Try `greet(name)`\n\n```py\n" + python + "\n```",
+    });
+    const page = await context.newPage();
+    await page.goto("/");
+    await page.getByRole("navigation", { name: "Chat threads" }).getByText("Show syntax", { exact: true }).click();
+    await expect(replies(page).locator("pre code")).toHaveText(python);
+    const inline = replies(page).locator('code .tokamaq-snippet-function-call');
+    const block = replies(page).locator('pre code .tokamaq-snippet-function');
+    await expect(inline).toHaveText("greet");
+    await expect(block).toHaveText("welcome");
+    await expect(block).toHaveCSS("color", "rgb(130, 170, 255)");
+    await expect(replies(page).locator('pre code .tokamaq-snippet-keyword')).toHaveText(["def", "return"]);
+    await expect(replies(page).locator("pre code")).toHaveText(python, { useInnerText: true });
+    expect(await page.evaluate(() => [...CSS.highlights.keys()].some(key => key.startsWith("code-")))).toBe(false);
+    await page.getByRole("button", { name: "Files panel" }).click();
+    await page.getByRole("button", { name: /^README\.md/ }).click();
+    const viewer = page.locator('[data-part="file-viewer-code"]');
+    const heading = viewer.locator('[data-syntax="markup-heading-1-markdown"]');
+    await expect(heading).toHaveCSS("color", "rgb(176, 178, 244)");
+    await expect(viewer.locator('[data-syntax="markup-strong"]')).toHaveText("**Run**");
+    await expect(viewer.locator('[data-syntax="markup-link-url"]')).toHaveText("https://example.org");
+    await expect(viewer.locator('[data-syntax="markup-raw"]')).toHaveText("`example`");
+    await expect(viewer.locator('[data-syntax="number"]')).toHaveText(["42", "2"]);
+    await expect(viewer.locator('[data-syntax="function"]')).toHaveText("double");
+    await expect(viewer.getByText("<plain>", { exact: true })).toBeVisible();
+    if (process.env.TOKAMAQ_SCREENS) {
+      await viewer.screenshot({ path: join(process.env.TOKAMAQ_SCREENS, "markdown.png") });
+    }
+    await viewer.evaluate(el => el.parentElement!.setAttribute("data-theme", "light"));
+    await expect(heading).toHaveCSS("color", "rgb(5, 80, 174)");
+    await viewer.evaluate(el => el.parentElement!.removeAttribute("data-theme"));
+    await page.getByRole("button", { name: /^demo\.ts/ }).click();
+    const first = viewer.locator('[data-line="1"]');
+    const last = viewer.locator('[data-line="1000"]');
+    const fn = first.locator('[data-syntax="function"]');
+    await expect(fn).toHaveCSS("color", "rgb(130, 170, 255)");
+    await expect(last).toContainText(example);
+    await expect(last.locator("[data-syntax]")).toHaveCount(0);
+    await last.scrollIntoViewIfNeeded();
+    await expect(last.locator('[data-syntax="function"]')).toHaveText("example");
+    await expect(first.locator("[data-syntax]")).toHaveCount(0);
+    await first.scrollIntoViewIfNeeded();
+    await expect(fn).toHaveText("example");
+    if (process.env.TOKAMAQ_SCREENS) {
+      await page.screenshot({ path: join(process.env.TOKAMAQ_SCREENS, "code-syntax.png") });
+    }
+    await viewer.evaluate(el => el.parentElement!.setAttribute("data-theme", "light"));
+    await expect(fn).toHaveCSS("color", "rgb(102, 57, 186)");
+    await viewer.evaluate(el => el.parentElement!.removeAttribute("data-theme"));
+    await fn.evaluate(el => window.getSelection()!.selectAllChildren(el.parentElement!));
+    await page.getByRole("button", { name: "Quote in chat" }).click();
+    await expect(page.locator('[data-part="inline-comment-quote"]')).toHaveText("export function example() { return 42; }");
+    await expect(page.locator('[data-part="inline-comment-quote"] .tokamaq-snippet-function')).toHaveText("example");
+    await expect(page.getByRole("alert", { name: "Plugin alerts" })).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("Code keeps syntax colours as an agent streams more Markdown", async ({ browser }) => {
+  const context = await browser.newContext();
+  try {
+    const desk = await asDesktop(context);
+    const client = await desk.connect();
+    const folder = join(desk.home, "stream");
+    await mkdir(folder);
+    const { threadId, messageId } = await client.action(chat.folders.startLocal, { text: "Stream a reply", path: folder });
+    const { turnId } = await beginPublished(client, { threadId, messageId });
+    const write = (text: string) => publish(client, { turnId, text });
+    await write("```ts\nconst answer = 42;\n```\n\nNext `greet(name)`");
+    const page = await context.newPage();
+    await page.goto("/");
+    await page.getByRole("navigation", { name: "Chat threads" }).getByText("Stream a reply", { exact: true }).click();
+    const reply = replies(page);
+    const number = reply.locator("pre code .tokamaq-snippet-number");
+    const call = reply.locator("p code .tokamaq-snippet-function-call");
+    await expect(number).toHaveText("42");
+    await expect(call).toHaveText("greet");
+    const original = await reply.evaluateHandle(el => [
+      el.querySelector("pre code .tokamaq-snippet-number"),
+      el.querySelector("p code .tokamaq-snippet-function-call"),
+    ]);
+    for (const part of [" runs", " again"]) {
+      await write(part);
+      await expect(reply).toContainText(part.trim());
+      expect(await original.evaluate(nodes => nodes.every(node => node?.isConnected))).toBe(true);
+    }
+    await finish(client, turnId);
+    await expect(reply).toContainText("Next greet(name) runs again");
+    await expect(number).toHaveText("42");
+    await expect(call).toHaveText("greet");
+  } finally {
+    await context.close();
+  }
+});
 
 test("a turn names the large file it skipped and deleting the thread removes its snapshots", async ({
   browser,
@@ -195,6 +323,21 @@ test("a turn's change card opens the files panel and the branch chip follows the
     await expect(page.getByRole("button", { name: "Files panel" })).toHaveAttribute("aria-pressed", "true");
     const readme = panel.getByRole("button", { name: "README.md Modified" });
     await expect(readme).toBeVisible();
+    const divider = panel.getByRole("separator", { name: "Resize file explorer" });
+    const tree = panel.getByRole("complementary", { name: "File tree" });
+    const treeWidth = () => tree.evaluate((el) => el.clientWidth);
+    await expect(divider).toBeVisible();
+    await expect.poll(treeWidth).toBeCloseTo(192, -1);
+    const box = (await divider.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 60, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(treeWidth).toBeGreaterThan(240);
+    const dragged = await treeWidth();
+    await divider.press("ArrowRight");
+    await expect.poll(treeWidth).toBeLessThan(dragged);
+    const resized = await treeWidth();
     await readme.click();
     await expect(panel).toContainText("Export as PDF or CSV.");
     await panel.getByRole("button", { name: /^agent\.txt/ }).click();
@@ -218,6 +361,15 @@ test("a turn's change card opens the files panel and the branch chip follows the
     await expect(panel).toHaveCount(0);
     await page.getByRole("button", { name: "Files panel" }).click();
     await expect(readme).toBeVisible();
+
+    await expect.poll(treeWidth).toBe(resized);
+    await page.getByRole("separator", { name: "Resize panel", exact: true }).press("End");
+    await expect(divider).toBeHidden();
+    await expect(tree).toBeHidden();
+    await expect(panel.getByRole("button", { name: "Close panel" })).toBeVisible();
+    await expect.poll(() => panel.locator('[data-part="code-pane"]').evaluate(
+      (el) => el.clientWidth === el.closest("section")!.clientWidth,
+    )).toBe(true);
 
     // This browser shares the conversation, but has no checkout on this device.
     const plain = await browser.newPage();

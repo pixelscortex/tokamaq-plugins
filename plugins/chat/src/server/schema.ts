@@ -32,6 +32,7 @@ export default schema({
       }),
     ),
     title: v.string(),
+    archived: v.optional(v.boolean()),
     // Navigation metadata only. Never store a checkout path or grant access here.
     scope: v.optional(v.object({ surface: v.string(), projectId: v.optional(v.string()) })),
     parentThreadId: v.optional(v.id("threads")),

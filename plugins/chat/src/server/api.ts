@@ -5,6 +5,7 @@ export {
   get as getThread,
   creator as threadCreator,
   rename,
+  unnamed,
   remove,
 } from "./threads/threads";
 export {

@@ -30,6 +30,28 @@ async function startThread(page: Page, text: string) {
   await expect(conversation(page).getByText(text, { exact: true })).toBeVisible();
 }
 
+test("long drafts scroll inside the composer and shrink when cleared", async ({ page }) => {
+  await openChat(page);
+  const input = composer(page);
+  await page.getByRole("button", { name: "Hide sidebar" }).click();
+  const draft = "A long draft that wraps across several lines. ".repeat(150);
+  for (const [width, height] of [[1200, 1000], [390, 600]] as const) {
+    await page.setViewportSize({ width, height });
+    await input.fill(draft);
+    const limit = Math.min(height / 4, 216);
+    await expect.poll(() => input.evaluate(node => node.clientHeight)).toBe(limit);
+    await expect(input).toHaveCSS("overflow-y", "auto");
+    expect(await input.evaluate(node => {
+      node.scrollTop = node.scrollHeight;
+      return node.scrollTop;
+    })).toBeGreaterThan(0);
+    await expect(input).toHaveValue(draft);
+    await expect(page.getByRole("button", { name: "Send", exact: true })).toBeInViewport();
+    await input.fill("");
+    await expect.poll(() => input.evaluate(node => node.clientHeight)).toBeLessThan(60);
+  }
+});
+
 test("the app opens on a new thread, and only the first Send creates it", async ({ page }) => {
   await openChat(page);
   await expect(page.getByRole("radiogroup", { name: "Folder" })).toBeVisible();
@@ -87,6 +109,14 @@ test("a thread is renamed by double-clicking its title and deleted from its menu
   await expect(page.getByRole("heading", { level: 1, name: renamed })).toBeVisible();
   await expect(threads(page).filter({ hasText: renamed })).toHaveCount(1);
 
+  await page.getByRole("button", { name: "Thread actions" }).click();
+  await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+  await expect(threads(page).filter({ hasText: renamed })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Archived/ }).click();
+  await expect(page.getByRole("listbox", { name: "Archived threads" }).getByText(renamed)).toBeVisible();
+  await page.getByRole("button", { name: "Thread actions" }).click();
+  await page.getByRole("menuitem", { name: "Unarchive" }).click();
+  await expect(threads(page).filter({ hasText: renamed })).toHaveCount(1);
   await page.getByRole("button", { name: "Thread actions" }).click();
   await page.getByRole("menuitem", { name: "Delete thread" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
@@ -230,4 +260,30 @@ test("a desktop without the Chat build cannot accept a folder unchecked", async 
     "This computer doesn’t have this server’s Chat build. Install it in Settings → Plugins.",
   );
   if (out) await shot(page, "chat-choose-folder-build-missing");
+});
+
+test("dropping multiple files keeps the draft and copies each file locally", async ({ context }) => {
+  await asDesktop(context);
+  const page = await context.newPage();
+  await openChat(page);
+  const input = composer(page);
+  await input.fill("Review these");
+  const prevented = await input.evaluate((target) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["hello"], "my notes.md", { type: "text/plain" }));
+    transfer.items.add(new File([new Uint8Array(700000).fill(42)], "sample.bin"));
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: transfer });
+    return !target.dispatchEvent(event);
+  });
+  expect(prevented).toBe(true);
+  await expect(input).toHaveValue(/^Review these\nLocal file: .+my notes\.md\nLocal file: .+sample\.bin\n$/);
+  const paths = (await input.inputValue()).trim().split("\n").slice(1).map(line => line.slice("Local file: ".length));
+  for (const [index, path] of paths.entries()) {
+    expect(path).toMatch(/tokamaq-file-[\da-f-]{36}[\\/]/);
+    const bytes = await readFile(path);
+    await unlink(path);
+    await rmdir(dirname(path));
+    expect(bytes.equals(index === 0 ? Buffer.from("hello") : Buffer.alloc(700000, 42))).toBe(true);
+  }
 });

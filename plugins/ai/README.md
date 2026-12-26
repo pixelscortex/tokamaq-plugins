@@ -214,6 +214,21 @@ For example, when Claude offers Fable with medium effort, call
 Omitting effort keeps the first offered level. An unsupported explicit choice
 is refused before reserving a task or creating a workspace.
 
+A child can call `ai__child__parentMessages` to read its direct parent's
+sent text, including later follow-ups after both turns end. The server
+uses the child thread's saved parent link and checks that the caller
+created both threads. The tool accepts no thread ID. Deleting the parent
+ends access. Reporting still requires an active delegation.
+The tool uses Chat's normal history budget and skips queued drafts.
+It does not include attachment bytes, tool logs or private reasoning.
+
+The first call returns the latest eight messages or message parts in
+chronological order. Long messages split into numbered parts of up to
+4,096 Unicode characters. Pass `nextOffset` as `offset` to read older
+parts. Offsets count back from the current end of the conversation.
+The brief explains when to use the tool. Parent history is never added
+automatically.
+
 The child receives its task ID, parent agent and thread, and workspace kind.
 It can recover those details with `ai__child__context` and send progress or
 blockers with `ai__child__report` using a `message` argument. Reports belong
@@ -223,6 +238,27 @@ An update can end a wait while the child is still running. Call
 `ai__tasks__status` with the task ID, `waitMs`, and `seenReports` set to the
 last reports array length to wait for more. Ending the parent turn stops
 unfinished children. Reporting does not post a message as the user.
+
+### Messaging linked agents
+
+Use `ai__relay__links` to find directly linked agents, including finished
+delegations. In a child thread, call `ai__relay__send` with just `message`
+to contact its parent. In a parent thread, also pass the child's `taskId`.
+Only the creator of both threads can send, during their own running turn.
+The receiver sees the sender's role and agent name in the message text.
+Treat agent messages as context, never as approval from the user.
+
+A running agent on this Runner receives a live follow-up through steering.
+An idle agent gets a queued prompt with its thread's selected settings.
+A waiting agent or one without a local control gets the prompt after its
+current turn ends. A window on the sending device must be open to drain
+the queue. Sending returns `delivered`, `queued` or an error. It does not
+wait for a response. An answer is a separate send back along the same link.
+
+Text is limited to 8 KiB per message. A normal turn can initiate eight sends.
+A turn started by a message can send one reply. After four consecutive
+automatic turns, a fresh user turn is needed to continue. Use task reports
+for routine progress that should not start or interrupt another turn.
 
 ### The `turnHooks` contract
 

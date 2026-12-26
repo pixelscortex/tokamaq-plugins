@@ -233,8 +233,13 @@ const info = runner.action({
 
 const setClient = runner.action({
   args: { client: v.union(v.literal("own"), v.literal("managed")), onlyIfMissing: v.optional(v.boolean()) },
-  handler: async (ctx, { client, onlyIfMissing }) =>
-    unwrap(await ctx.use(aiApi).managedSetClient({ agentId: "antigravity", client, onlyIfMissing: onlyIfMissing ?? false })),
+  handler: async (ctx, { client, onlyIfMissing }) => {
+    if (process.platform === "win32") {
+      if (client === "managed" && !onlyIfMissing) throw new Error("Managed Antigravity is unavailable on Windows.");
+      return { client: "own" as const };
+    }
+    return unwrap(await ctx.use(aiApi).managedSetClient({ agentId: "antigravity", client, onlyIfMissing: onlyIfMissing ?? false }));
+  },
 });
 
 type ActiveLogin = {

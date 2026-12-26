@@ -25,11 +25,14 @@ type References = {
     readonly "get": ReferenceFromDefinition<typeof import("../threads/threads")["get"]>;
     readonly "linkDevice": ReferenceFromDefinition<typeof import("../threads/threads")["linkDevice"]>;
     readonly "list": ReferenceFromDefinition<typeof import("../threads/threads")["list"]>;
+    readonly "name": ReferenceFromDefinition<typeof import("../threads/threads")["name"]>;
     readonly "pendingCleanup": ReferenceFromDefinition<typeof import("../threads/threads")["pendingCleanup"]>;
     readonly "remove": ReferenceFromDefinition<typeof import("../threads/threads")["remove"]>;
     readonly "removeLocal": ReferenceFromDefinition<typeof import("../threads/threads")["removeLocal"]>;
     readonly "rename": ReferenceFromDefinition<typeof import("../threads/threads")["rename"]>;
+    readonly "setArchived": ReferenceFromDefinition<typeof import("../threads/threads")["setArchived"]>;
     readonly "start": ReferenceFromDefinition<typeof import("../threads/threads")["start"]>;
+    readonly "unnamed": ReferenceFromDefinition<typeof import("../threads/threads")["unnamed"]>;
   };
   readonly "folder-data": {
     readonly "list": ReferenceFromDefinition<typeof import("../folder-data")["list"]>;
@@ -52,10 +55,13 @@ export const api: References = createApi("chat", [
   "threads:get",
   "threads:linkDevice",
   "threads:list",
+  "threads:name",
   "threads:pendingCleanup",
   "threads:remove",
   "threads:removeLocal",
   "threads:rename",
+  "threads:setArchived",
   "threads:start",
+  "threads:unnamed",
   "folder-data:list",
-], {"folders:attach":"action","folders:callerFolder":"query","folders:check":"action","folders:deviceFolder":"query","folders:resolve":"action","folders:startLocal":"action","images:preview":"action","images:save":"action","messages:list":"query","messages:post":"mutation","threads:acknowledgeCleanup":"mutation","threads:cleanupPending":"action","threads:creator":"query","threads:get":"query","threads:linkDevice":"mutation","threads:list":"query","threads:pendingCleanup":"query","threads:remove":"mutation","threads:removeLocal":"action","threads:rename":"mutation","threads:start":"mutation","folder-data:list":"query"}, {}, {"folders:attach":"runner","folders:callerFolder":"server","folders:check":"runner","folders:deviceFolder":"server","folders:resolve":"runner","folders:startLocal":"runner","images:preview":"runner","images:save":"runner","messages:list":"server","messages:post":"server","threads:acknowledgeCleanup":"server","threads:cleanupPending":"runner","threads:creator":"server","threads:get":"server","threads:linkDevice":"server","threads:list":"server","threads:pendingCleanup":"server","threads:remove":"server","threads:removeLocal":"runner","threads:rename":"server","threads:start":"server","folder-data:list":"runner"});
+], {"folders:attach":"action","folders:callerFolder":"query","folders:check":"action","folders:deviceFolder":"query","folders:resolve":"action","folders:startLocal":"action","images:preview":"action","images:save":"action","messages:list":"query","messages:post":"mutation","threads:acknowledgeCleanup":"mutation","threads:cleanupPending":"action","threads:creator":"query","threads:get":"query","threads:linkDevice":"mutation","threads:list":"query","threads:name":"mutation","threads:pendingCleanup":"query","threads:remove":"mutation","threads:removeLocal":"action","threads:rename":"mutation","threads:setArchived":"mutation","threads:start":"mutation","threads:unnamed":"query","folder-data:list":"query"}, {}, {"folders:attach":"runner","folders:callerFolder":"server","folders:check":"runner","folders:deviceFolder":"server","folders:resolve":"runner","folders:startLocal":"runner","images:preview":"runner","images:save":"runner","messages:list":"server","messages:post":"server","threads:acknowledgeCleanup":"server","threads:cleanupPending":"runner","threads:creator":"server","threads:get":"server","threads:linkDevice":"server","threads:list":"server","threads:name":"server","threads:pendingCleanup":"server","threads:remove":"server","threads:removeLocal":"runner","threads:rename":"server","threads:setArchived":"server","threads:start":"server","threads:unnamed":"server","folder-data:list":"runner"});

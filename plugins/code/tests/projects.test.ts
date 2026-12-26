@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { badgeForName, groupCodeThreads, type SavedProject, type ThreadLike } from "../src/shared/project-groups";
+import { groupCodeThreads, type SavedProject, type ThreadLike } from "../src/shared/project-groups";
 
 describe("code project grouping", () => {
   test("groups multi-repo threads under saved projects, nests children, and counts chat-only threads", () => {
@@ -7,8 +7,6 @@ describe("code project grouping", () => {
       {
         _id: "p1",
         name: "Tokamaq",
-        badge: "TK",
-        color: "purple",
         repos: ["/work/tokamaq", "/work/tokamaq-plugins"],
       },
     ];
@@ -20,31 +18,25 @@ describe("code project grouping", () => {
       { _id: "t5", title: "Plain chat", updatedAt: 70 },
     ];
 
-    const { groups, chatOnlyCount } = groupCodeThreads(projects, threads);
-    expect(chatOnlyCount).toBe(1);
-    expect(groups.map((g) => [g.name, g.badge, g.threads.length])).toEqual([
-      ["Tokamaq", "TK", 2],
-      ["torca", "TO", 1],
+    const groups = groupCodeThreads(projects, threads);
+    expect(groups.map((g) => [g.name, g.threads.length])).toEqual([
+      ["Tokamaq", 2],
+      ["torca", 1],
     ]);
     expect(groups[0]!.threads[0]!.thread._id).toBe("t1");
     expect(groups[0]!.threads[0]!.children.map((c) => c._id)).toEqual(["t2"]);
   });
 
   test("explicit membership wins before folder lookup and survives project removal", () => {
-    const project = { _id: "p", name: "A", badge: "A", color: "blue", repos: ["/shared"] };
+    const project = { _id: "p", name: "A", repos: ["/shared"] };
     const threads: ThreadLike[] = [
       { _id: "a", title: "Work", updatedAt: 1, scope: { surface: "code", projectId: "p" } },
       { _id: "b", title: "Chat", updatedAt: 2, scope: { surface: "chat" },
         folder: { kind: "chosen", path: "/shared" } },
     ];
-    const result = groupCodeThreads([project, { ...project, _id: "b" }], threads);
-    expect(result.groups[0]?.savedId).toBe("p");
-    expect(result.chatOnlyCount).toBe(1);
-    expect(groupCodeThreads([], threads).groups[0]?.threads[0]?.thread._id).toBe("a");
-  });
-
-  test("derives clean 2-letter badges from single and multi-word names", () => {
-    expect(badgeForName("Tokamaq")).toBe("TO");
-    expect(badgeForName("tokamaq-plugins")).toBe("TP");
+    const groups = groupCodeThreads([project, { ...project, _id: "b" }], threads);
+    expect(groups[0]?.savedId).toBe("p");
+    expect(groups.flatMap((g) => g.threads.map((t) => t.thread._id))).toEqual(["a"]);
+    expect(groupCodeThreads([], threads)[0]?.threads[0]?.thread._id).toBe("a");
   });
 });

@@ -12,19 +12,17 @@
  *      before anything is copied, so the installed builds keep working.
  *   2. Place each build in one step: copy it to a dot-named folder inside the
  *      plugins folder (the app ignores dot-folders), move the old build aside,
- *      rename the copy to `<id>`, then delete the old build. No version check:
- *      an install always replaces what was there.
- *   3. If the app is running, ask it to reload each installed id, owners first.
- *      Otherwise say the plugins load at the next start. The app is never
- *      started or quit.
+ *      rename the copy to `<id>`. Check grants before replacing any build.
+ *   3. If the app is running, verify the reload before discarding backups.
+ *      Otherwise the plugins load at the next start.
  *
  * Deleting walks the tree with unlink and rmdir; nothing here calls rm.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { cp, mkdir, rename } from "node:fs/promises";
+import { cp, mkdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 
 import { desktopDefaults } from "./launch.ts";
 import {
@@ -62,6 +60,10 @@ function dataFolder(): string {
     const base = process.env.XDG_DATA_HOME || join(homedir(), ".local/share");
     return join(base, name.toLowerCase());
   }
+  if (process.platform === "win32") {
+    const base = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
+    return join(base, "pixelscortex", name, "data");
+  }
   fail(`no default data folder on ${process.platform}; set TOKAMAQ_SERVER_DIR and TOKAMAQ_PLUGIN_DIR`);
 }
 
@@ -82,6 +84,33 @@ function tokamaqCommit(checkout: string): string {
 
 type Staged = { plugin: Plugin; target: string; staging: string; aside: string; replaced: boolean };
 
+type Descriptor = { id: string; version: string; permissions?: string[] };
+
+function permissions(d: Descriptor) {
+  return JSON.stringify([...(d.permissions ?? [])].sort());
+}
+
+async function checkDesktopBuild(copy: Staged) {
+  const file = join(copy.staging, "manifest.json");
+  const manifest = JSON.parse(readFileSync(file, "utf8"));
+  const next: Descriptor = manifest.plugin;
+  if (next.id !== copy.plugin.id) throw new Error(`Unexpected plugin id ${next.id}`);
+  if (next.id === "mcp") {
+    // The hosted artifact needs cloud credentials and network access. The
+    // desktop uses local tools only. Never reuse a grant across those builds.
+    const local = new Set(["functions:list", "functions:call", "caller-grants:manage"]);
+    next.permissions = (next.permissions ?? []).filter((p) => local.has(p));
+    next.version += next.version.includes("+") ? ".desktop" : "+desktop";
+    await writeFile(file, JSON.stringify(manifest, null, 2) + "\n");
+  }
+  const installed = join(copy.target, "manifest.json");
+  if (!existsSync(installed)) return;
+  const old: Descriptor = JSON.parse(readFileSync(installed, "utf8")).plugin;
+  if (old.id === next.id && old.version === next.version && permissions(old) !== permissions(next)) {
+    throw new Error(`Permissions changed for ${next.id}@${next.version}; bump its version before installing`);
+  }
+}
+
 /**
  * Copies `<plugin>/dist` to a dot-named folder inside the plugins folder. The
  * app ignores dot-folders, so a half-finished copy is never loaded.
@@ -97,6 +126,7 @@ async function stage(plugin: Plugin): Promise<Staged> {
   await deleteTree(staged.staging);
   try {
     await cp(join(plugin.folder, "dist"), staged.staging, { recursive: true });
+    await checkDesktopBuild(staged);
   } catch (error) {
     await deleteTree(staged.staging);
     throw error;
@@ -108,9 +138,9 @@ async function stage(plugin: Plugin): Promise<Staged> {
  * Swaps every staged copy into place by rename: the old build moves aside,
  * the copy takes its name. If any swap fails, the ones already made are
  * undone, so the folder never holds a new owner beside an old dependent.
- * Old builds are deleted only after every swap has succeeded.
+ * Keep the previous builds until the running Runner accepts the replacements.
  */
-async function swapAll(all: Staged[]): Promise<void> {
+async function swapAll(all: Staged[], app?: App): Promise<void> {
   const done: Staged[] = [];
   try {
     for (const staged of all) {
@@ -124,12 +154,25 @@ async function swapAll(all: Staged[]): Promise<void> {
       }
       done.push(staged);
     }
+    if (app) {
+      for (const { plugin, target } of all) {
+        const error = await reload(app, plugin.id, target);
+        if (error) throw new Error(`Reload of ${plugin.id} failed: ${error}`);
+      }
+    }
   } catch (error) {
     for (const staged of done.reverse()) {
       await rename(staged.target, staged.staging);
       if (staged.replaced) await rename(staged.aside, staged.target);
     }
-    for (const staged of all) await deleteTree(staged.staging);
+    if (app && done.length === all.length) {
+      // Reload scans the installation again. Refresh restored builds if the
+      // Runner had already published part of the batch.
+      for (const copy of all.filter((copy) => copy.replaced)) {
+        const reason = await reload(app, copy.plugin.id, copy.target);
+        if (reason) console.error(`Restored ${copy.plugin.id} on disk; reload failed: ${reason}`);
+      }
+    }
     throw error;
   }
   for (const staged of all) {
@@ -144,7 +187,13 @@ async function swapAll(all: Staged[]): Promise<void> {
 // ---- Reload -----------------------------------------------------------------
 
 type App = { url: string; credential: string };
-type Catalog = { pluginsFolder?: string; plugins: { plugin: { id: string }; folder?: string; hashes?: unknown }[] };
+type Catalog = { pluginsFolder?: string; plugins: { plugin: Descriptor; folder?: string; hashes?: unknown }[] };
+
+function canonicalFolder(path: string): string {
+  const folder = realpathSync(path);
+  if (process.platform !== "win32") return folder;
+  return folder.replace(/^\\\\\?\\UNC\\/i, "\\\\").replace(/^\\\\\?\\(?=[a-z]:\\)/i, "").toLowerCase();
+}
 
 async function request(app: App, path: string, method = "GET", timeout = 10_000): Promise<Response> {
   return fetch(`${app.url}${path}`, {
@@ -159,18 +208,26 @@ async function request(app: App, path: string, method = "GET", timeout = 10_000)
 /**
  * Finds a running app from the files the Runner writes into its data folder:
  * `runner.json` holds the address, `runner.control` the credential that may
- * only list and reload plugins. Both are removed on a clean exit, so no file
- * means no running app. A file that is present but does not answer is
- * reported as such, not as a stopped app.
+ * only list and reload plugins. An interrupted exit can leave both files
+ * behind. Only treat a leftover address as offline if the process is gone.
  */
 async function runningApp(): Promise<{ app: App; catalog: Catalog } | { absent: true } | { problem: string }> {
   const discoveryFile = join(data, "runner.json");
   if (!existsSync(discoveryFile)) return { absent: true };
   let app: App;
   try {
-    const url = new URL(JSON.parse(readFileSync(discoveryFile, "utf8")).url);
+    const discovery = JSON.parse(readFileSync(discoveryFile, "utf8"));
+    const url = new URL(discovery.url);
     if (url.protocol !== "ws:" || !["127.0.0.1", "[::1]", "localhost"].includes(url.hostname)) {
       return { problem: `${discoveryFile} does not point at a local address` };
+    }
+    if (Number.isSafeInteger(discovery.pid) && discovery.pid > 0) {
+      try {
+        process.kill(discovery.pid, 0); // existence check, sends no signal
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ESRCH") return { absent: true };
+        throw error;
+      }
     }
     app = { url: `http://${url.host}`, credential: readFileSync(join(data, "runner.control"), "utf8").trim() };
   } catch (error) {
@@ -204,14 +261,16 @@ async function reload(app: App, id: string, target: string): Promise<string | nu
     const catalog = (await (await request(app, "/plugins")).json()) as Catalog;
     const entry = catalog.plugins.find((plugin) => plugin.plugin.id === id);
     if (!entry) return "the app does not list it after the reload";
-    if (!entry.folder || realpathSync(entry.folder) !== realpathSync(target)) {
+    if (!entry.folder || canonicalFolder(entry.folder) !== canonicalFolder(target)) {
       return `the app loaded it from ${entry.folder}, not ${target}`;
     }
     const installed = JSON.parse(readFileSync(join(target, "manifest.json"), "utf8"));
     // Compare as sorted entries: the catalog lists files in another order.
     const sorted = (hashes: unknown) =>
       JSON.stringify(Object.entries((hashes ?? {}) as Record<string, string>).sort());
-    if (sorted(entry.hashes) !== sorted(installed.hashes)) {
+    if (entry.plugin.version !== installed.plugin.version ||
+        permissions(entry.plugin) !== permissions(installed.plugin) ||
+        sorted(entry.hashes) !== sorted(installed.hashes)) {
       return "the app still runs a different build";
     }
     return null;
@@ -235,9 +294,9 @@ console.log(`Plugins folder:   ${pluginsFolder}${dev ? " (dev build)" : ""}`);
 // The plugins folder must not be (or sit inside) this repository: the
 // install would then delete and replace the sources it builds from.
 await mkdir(pluginsFolder, { recursive: true });
-const realFolder = realpathSync(pluginsFolder);
-const realRepo = realpathSync(repo);
-if (realFolder === realRepo || realFolder.startsWith(`${realRepo}/`) || realRepo.startsWith(`${realFolder}/`)) {
+const realFolder = canonicalFolder(pluginsFolder);
+const realRepo = canonicalFolder(repo);
+if (realFolder === realRepo || realFolder.startsWith(realRepo + sep) || realRepo.startsWith(realFolder + sep)) {
   fail(`the plugins folder ${pluginsFolder} overlaps this repository; point TOKAMAQ_PLUGIN_DIR elsewhere`);
 }
 
@@ -247,10 +306,15 @@ try {
   fail(`${error instanceof Error ? error.message : error} Nothing was installed; the installed builds are unchanged.`);
 }
 
+const found = await runningApp();
+if ("problem" in found) fail(`Could not reach the Runner: ${found.problem}. Nothing was installed.`);
+if ("app" in found && found.catalog.pluginsFolder && canonicalFolder(found.catalog.pluginsFolder) !== canonicalFolder(pluginsFolder))
+  fail(`The running Tokamaq loads plugins from ${found.catalog.pluginsFolder}, not ${pluginsFolder}. Nothing was installed.`);
+
 const staged: Staged[] = [];
 try {
   for (const plugin of chosen) staged.push(await stage(plugin));
-  await swapAll(staged);
+  await swapAll(staged, "app" in found ? found.app : undefined);
 } catch (error) {
   for (const copy of staged) await deleteTree(copy.staging).catch(() => {});
   fail(`could not place the builds (${error}). The installed builds are unchanged.`);
@@ -258,28 +322,8 @@ try {
 console.log("");
 for (const copy of staged) console.log(`Installed ${copy.plugin.id} at ${copy.target}`);
 
-const found = await runningApp();
 if ("absent" in found) {
   console.log("\nTokamaq is not running. The plugins load at the next start.");
-  process.exit(0);
-}
-if ("problem" in found) {
-  console.log(`\nCould not reach a running Tokamaq: ${found.problem}.`);
-  console.log("If the app is running, restart it to load the plugins; otherwise they load at the next start.");
-  process.exit(1);
-}
-const appFolder = found.catalog.pluginsFolder;
-if (appFolder && realpathSync(appFolder) !== realFolder) {
-  console.log(`\nThe running Tokamaq loads plugins from ${appFolder}, not ${pluginsFolder}. Not reloading.`);
-  process.exit(1);
-}
-let failed = 0;
-for (const copy of staged) {
-  const error = await reload(found.app, copy.plugin.id, copy.target);
-  if (error) failed++;
-  console.log(error ? `Reload of ${copy.plugin.id} failed: ${error}` : `Reloaded ${copy.plugin.id}`);
-}
-if (failed) {
-  console.log("A failed reload keeps the app's previous build running; the new build loads at the next start.");
-  process.exit(1);
+} else {
+  for (const copy of staged) console.log(`Reloaded ${copy.plugin.id}`);
 }

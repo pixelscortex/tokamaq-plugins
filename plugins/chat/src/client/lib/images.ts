@@ -1,10 +1,10 @@
-import { isFailure } from "@tokamaq/sdk";
+import { isFailure, type TokamaqClient } from "@tokamaq/sdk";
 import { useClient } from "@tokamaq/sdk/client";
 import { createSignal, onCleanup } from "solid-js";
 import { api } from "./api";
 import { holdSend } from "./hold";
 import { error } from "./state";
-import { splitImages, withImages, VIDEO_CHUNK, VIDEO_LIMIT } from "../../shared/media";
+import { splitImages, withImages, FILE_CHUNK, FILE_LIMIT } from "../../shared/media";
 import type { ComposerProps } from "../ui/composer";
 
 async function encode(file: File) {
@@ -30,6 +30,10 @@ async function encode(file: File) {
   }
 }
 
+function isImage(file: File) {
+  return /^image\/(png|jpeg|webp)$/.test(file.type);
+}
+
 function videoFormat(file: File) {
   if (file.type === "video/quicktime" || /\.mov$/i.test(file.name)) return "mov";
   if (file.type === "video/mp4" || /\.mp4$/i.test(file.name)) return "mp4";
@@ -45,6 +49,13 @@ function base64(blob: Blob) {
   });
 }
 
+export async function stageImage(client: TokamaqClient, file: File): Promise<string> {
+  if (!isImage(file)) throw new Error("Unsupported image type.");
+  const id = await client.action(api.images.save, { data: await encode(file) });
+  if (isFailure(id)) throw new Error("Could not attach this image on the current Runner.");
+  return withImages("", [id]);
+}
+
 export function useImages(props: ComposerProps) {
   const client = useClient();
   const [saving, setSaving] = createSignal(false);
@@ -53,7 +64,8 @@ export function useImages(props: ComposerProps) {
   onCleanup(holdSend((composer) => composer === props && saving()));
   return async (event: ClipboardEvent | DragEvent) => {
     const transfer = "clipboardData" in event ? event.clipboardData : event.dataTransfer;
-    const files = Array.from(transfer?.files ?? []).filter((file) => videoFormat(file) || /^image\/(png|jpeg|webp)$/.test(file.type));
+    const dropping = "dataTransfer" in event;
+    const files = Array.from(transfer?.files ?? []).filter(file => dropping || videoFormat(file) || isImage(file));
     if (!files.length) return;
     event.preventDefault();
     if (saving() || props.sending) return;
@@ -63,23 +75,26 @@ export function useImages(props: ComposerProps) {
     try {
       for (const file of files) {
         const format = videoFormat(file);
-        if (format) {
-          if (!file.size || file.size > VIDEO_LIMIT) {
-            error.set("Choose a video up to 100 MiB.");
+        if (format || !isImage(file)) {
+          if (!file.size || file.size > FILE_LIMIT) {
+            error.set("Choose a non-empty file up to 100 MiB.");
             return;
           }
           let id: string | undefined;
-          for (let offset = 0; offset < file.size; offset += VIDEO_CHUNK) {
-            const data = await base64(file.slice(offset, offset + VIDEO_CHUNK));
+          for (let offset = 0; offset < file.size; offset += FILE_CHUNK) {
+            const data = await base64(file.slice(offset, offset + FILE_CHUNK));
             if (!mounted || thread !== props.threadId) return;
+            const chunk = { offset, total: file.size, ...(id && { id }) };
             const result: unknown = await client.action(api.images.save, {
-              data, video: { format, offset, total: file.size, ...(id && { id }) },
+              data, ...(format ? { video: { format, ...chunk } } : { file: { name: file.name, ...chunk } }),
             });
             if (typeof result !== "string") throw new Error();
             id = result;
           }
           if (!mounted || thread !== props.threadId) return;
-          props.onDraft([props.draft, "Local video: " + id].filter(Boolean).join("\n") + "\n");
+          const { text, ids } = splitImages(props.draft);
+          const line = (format ? "Local video: " : "Local file: ") + id;
+          props.onDraft(withImages([text.trimEnd(), line].filter(Boolean).join("\n") + "\n", ids));
           continue;
         }
         const path = await client.action(api.images.save, { data: await encode(file) });
@@ -89,7 +104,7 @@ export function useImages(props: ComposerProps) {
         props.onDraft(withImages(text, [...ids, path]));
       }
     } catch {
-      if (mounted && thread === props.threadId) error.set("Couldn’t attach this file. Try a PNG, JPEG, WebP, MP4, MOV or WebM in a local chat.");
+      if (mounted && thread === props.threadId) error.set("Couldn’t attach this file. Try dropping an individual file in a local chat.");
     } finally {
       if (mounted) setSaving(false);
     }

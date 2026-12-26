@@ -2,7 +2,7 @@ import { definePlugin } from "@tokamaq/sdk";
 
 export default definePlugin({
   id: "mcp",
-  version: "0.1.1",
+  version: "0.1.2",
   name: "MCP",
   description: "Give agents access to approved Tokamaq tools.",
   depends: ["ai"],

@@ -379,7 +379,7 @@ test("launch redaction preserves ordinary settings and session ids", () => {
   expect(sessionChanged).toHaveBeenCalledWith("session-1-true");
 });
 
-test("the Runner redacts split local paths and withholds raw command reports before publication", () => {
+test("the Runner redacts split local paths and keeps command arguments out of publication", () => {
   const text = vi.fn(), tool = vi.fn(), thinking = vi.fn();
   const output = privateReports({
     text, tool, sessionChanged: vi.fn(), thinking, plan: vi.fn(),
@@ -388,12 +388,16 @@ test("the Runner redacts split local paths and withholds raw command reports bef
   output.reports.text("Changed C:\\priv");
   output.reports.text("ate\\project\\index.ts");
   output.reports.thinking("Inspected C:/private/project/index.ts");
-  output.reports.tool({ id: "local", kind: "command", state: "done", title: "cat .env", detail: "private raw output" });
+  output.reports.tool({
+    id: "local", kind: "command", state: "done", title: "cat C:/private/project/.env",
+    detail: "Read C:/private/project settings with api_key=hunter2\nsecond line",
+  });
   output.finish();
   expect(text.mock.calls.flat().join("")).toBe("Changed [redacted]\\index.ts");
   expect(thinking.mock.calls.flat().join("")).toBe("Inspected [redacted]/index.ts");
   expect(tool).toHaveBeenCalledWith({
-    id: expect.stringMatching(/^[a-f0-9]{64}$/), kind: "command", state: "done", title: "Command",
+    id: expect.stringMatching(/^[a-f0-9]{64}$/), kind: "command", state: "done", title: "cat",
+    detail: "Read [redacted] settings with api_key=[redacted]",
   });
 });
 

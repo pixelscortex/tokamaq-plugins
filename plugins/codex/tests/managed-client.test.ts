@@ -4,7 +4,8 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
-import type { CallerActionContext, RunningProcess } from "@tokamaq/sdk";
+import type { CallerActionContext } from "@tokamaq/sdk";
+import { systemProc } from "../../../tests/support/local-process";
 import { managedClient as aiManagedClient, managedEnvironment, type PinnedRelease } from "../../ai/src/server/managed";
 
 function managedClient(
@@ -23,8 +24,9 @@ function managedClient(
   }, files, paths, cryptoImpl, platform);
 }
 
-const caller = (id: string, device = "desk", proc?: CallerActionContext["proc"]) =>
-  ({ auth: { user: { id }, device: { id: device } }, ...(proc && { proc }) }) as CallerActionContext;
+const caller = (id: string, device = "desk") =>
+  ({ auth: { user: { id }, device: { id: device } }, proc: systemProc }) as CallerActionContext;
+const binary = (name: string) => process.platform === "win32" ? name + ".exe" : name;
 const hashMember = (id: string) => "id-" + crypto.createHash("sha256").update(id).digest("hex");
 function restore(name: string, value: string | undefined) {
   if (value === undefined) delete process.env[name];
@@ -58,7 +60,7 @@ test("managed environment gives each vendor its own home and never inherits over
   }
 });
 
-test.skipIf(process.platform === "win32")("client choice stays local to the authenticated member, device and vendor", async () => {
+test("client choice stays local to the authenticated member, device and vendor", async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), "managed-test-"));
   const previous = process.env.TOKAMAQ_APP_DATA_DIR;
   process.env.TOKAMAQ_APP_DATA_DIR = root;
@@ -112,22 +114,27 @@ test("own setup is available without a Runner data folder, but writes and prepar
   }
 });
 
-test("Windows refuses a managed home before touching the credential directory", async () => {
+test.skipIf(process.platform !== "win32")("refuses to write managed settings when an unrelated Windows principal retains access", async () => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), "managed-acl-"));
   const previous = process.env.TOKAMAQ_APP_DATA_DIR;
-  process.env.TOKAMAQ_APP_DATA_DIR = path.resolve(tmpdir(), "no-managed-windows");
-  const client = managedClient("codex", {
-    ...fs, mkdir: async () => { throw new Error("Windows credential directory was touched"); },
-  }, path, crypto, "win32");
+  process.env.TOKAMAQ_APP_DATA_DIR = root;
+  const ctx = caller("member");
+  const client = managedClient("codex");
+  const member = path.dirname(client.home(ctx));
   try {
-    expect((await client.choice(caller("member"))).choice).toBe("own");
-    await expect(client.setChoice(caller("member"), "managed")).rejects.toThrow("not available on Windows yet");
-    await expect(client.prepare(caller("member"))).rejects.toThrow("not available on Windows yet");
+    await client.setChoice(ctx, "own");
+    const change = systemProc(["icacls.exe", member, "/grant", "*S-1-1-0:(RX)"]);
+    change.closeInput();
+    expect(await change.exited).toBe(0);
+    await expect(client.setChoice(ctx, "managed")).rejects.toThrow("not a private directory");
+    expect((await client.choice(ctx)).choice).toBe("own");
   } finally {
     restore("TOKAMAQ_APP_DATA_DIR", previous);
+    await emptyDir(root);
   }
 });
 
-test.skipIf(process.platform === "win32")("removing the remembered CLI triggers lookup and eventually reports it missing", async () => {
+test("removing the remembered CLI triggers lookup and eventually reports it missing", async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), "managed-program-"));
   const first = path.join(root, "first");
   const second = path.join(root, "second");
@@ -136,7 +143,7 @@ test.skipIf(process.platform === "win32")("removing the remembered CLI triggers 
   const search = process.env.PATH;
   process.env.TOKAMAQ_APP_DATA_DIR = root;
   process.env.PATH = [first, second].join(path.delimiter);
-  const candidates = [first, second].map((dir) => path.join(dir, "codex"));
+  const candidates = [first, second].map((dir) => path.join(dir, binary("codex")));
   const exists = new Set(candidates);
   const client = managedClient("codex", {
     ...fs, stat: (async (candidate: string) => {
@@ -162,22 +169,6 @@ test.skipIf(process.platform === "win32")("removing the remembered CLI triggers 
   }
 });
 
-function systemProc(command: readonly string[], options?: { cwd?: string }): RunningProcess {
-  const child = Bun.spawn([...command], { cwd: options?.cwd, stdout: "pipe", stderr: "pipe" });
-  async function* lines(stream: ReadableStream<Uint8Array>) {
-    const text = await new Response(stream).text();
-    for (const line of text.split(/\r?\n/)) if (line) yield line;
-  }
-  return {
-    stdout: lines(child.stdout),
-    stderr: lines(child.stderr),
-    exited: child.exited,
-    write: () => {},
-    closeInput: () => {},
-    stop: (signal) => { child.kill(signal); },
-  };
-}
-
 async function emptyDir(dir: string) {
   for (const entry of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
     const full = path.join(dir, entry.name);
@@ -187,12 +178,12 @@ async function emptyDir(dir: string) {
   await fs.rmdir(dir).catch(() => {});
 }
 
-test.skipIf(process.platform === "win32")("pinned client downloads, verifies SHA-256, unpacks, and reuses across members without network", async () => {
+test("pinned client downloads, verifies SHA-256, unpacks, and reuses across members without network", async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), "managed-pinned-"));
   const archiveSrc = await fs.mkdtemp(path.join(tmpdir(), "managed-archive-"));
   const previous = process.env.TOKAMAQ_APP_DATA_DIR;
   process.env.TOKAMAQ_APP_DATA_DIR = root;
-  const entryName = "codex-test-payload";
+  const entryName = binary("codex-test-payload");
   const payload = "pinned-binary-bytes\n";
   await fs.writeFile(path.join(archiveSrc, entryName), payload, { mode: 0o644 });
   const tarball = path.join(archiveSrc, "bundle.tar.gz");
@@ -218,16 +209,16 @@ test.skipIf(process.platform === "win32")("pinned client downloads, verifies SHA
   });
 
   try {
-    const first = await client.prepare(caller("alice", "desk", systemProc));
-    const expected = path.join(root, "managed", "bin", "codex", "0.175.0", "codex");
+    const first = await client.prepare(caller("alice"));
+    const expected = path.join(root, "managed", "bin", "codex", "0.175.0", binary("codex"));
     expect(first.path).toBe(expected);
     expect(fetches).toBe(1);
     expect(await fs.readFile(expected, "utf8")).toBe(payload);
-    expect((await fs.stat(expected)).mode & 0o111).not.toBe(0);
-    expect(await fs.readdir(path.dirname(expected))).toEqual(["codex"]);
+    if (process.platform !== "win32") expect((await fs.stat(expected)).mode & 0o111).not.toBe(0);
+    expect(await fs.readdir(path.dirname(expected))).toEqual([binary("codex")]);
 
     // Second member reuses the shared binary without hitting the network.
-    const second = await client.prepare(caller("bob", "desk", systemProc));
+    const second = await client.prepare(caller("bob"));
     expect(second.path).toBe(expected);
     expect(fetches).toBe(1);
   } finally {
@@ -237,7 +228,7 @@ test.skipIf(process.platform === "win32")("pinned client downloads, verifies SHA
   }
 });
 
-test.skipIf(process.platform === "win32")("pinned client fetches missing companion binaries alongside an existing cached binary", async () => {
+test("pinned client fetches missing companion binaries alongside an existing cached binary", async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), "managed-companion-"));
   const previous = process.env.TOKAMAQ_APP_DATA_DIR;
   process.env.TOKAMAQ_APP_DATA_DIR = root;
@@ -268,24 +259,24 @@ test.skipIf(process.platform === "win32")("pinned client fetches missing compani
   try {
     const versionDir = path.join(root, "managed", "bin", "codex", "0.175.0");
     await fs.mkdir(versionDir, { recursive: true, mode: 0o700 });
-    await fs.writeFile(path.join(versionDir, "codex"), mainBytes, { mode: 0o755 });
+    await fs.writeFile(path.join(versionDir, binary("codex")), mainBytes, { mode: 0o755 });
     expect(await client.needsDownload()).toBe(true);
     const result = await client.prepare(caller("alice"));
-    expect(result.path).toBe(path.join(versionDir, "codex"));
+    expect(result.path).toBe(path.join(versionDir, binary("codex")));
     expect(fetched).toEqual(["https://downloads.example/codex-code-mode-host"]);
     expect(await client.needsDownload()).toBe(false);
-    expect(await fs.readFile(path.join(versionDir, "codex-code-mode-host"), "utf8")).toBe("helper-bin\n");
+    expect(await fs.readFile(path.join(versionDir, binary("codex-code-mode-host")), "utf8")).toBe("helper-bin\n");
   } finally {
     restore("TOKAMAQ_APP_DATA_DIR", previous);
     await emptyDir(root);
   }
 });
 
-test.skipIf(process.platform === "win32")("pinned client deletes temp file on wrong digest and never falls back to PATH", async () => {
+test("pinned client deletes temp file on wrong digest and never falls back to PATH", async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), "managed-digest-"));
   const pathDir = path.join(root, "on-path");
   await fs.mkdir(pathDir, { mode: 0o700 });
-  await fs.writeFile(path.join(pathDir, "codex"), "unrelated", { mode: 0o755 });
+  await fs.writeFile(path.join(pathDir, binary("codex")), "unrelated", { mode: 0o755 });
   const previousData = process.env.TOKAMAQ_APP_DATA_DIR;
   const previousPath = process.env.PATH;
   process.env.TOKAMAQ_APP_DATA_DIR = root;
@@ -330,7 +321,7 @@ test.skipIf(process.platform === "win32")("pinned client deletes temp file on wr
   });
 
   try {
-    await expect(wrongDigestClient.prepare(caller("member", "desk", systemProc))).rejects.toMatchObject({
+    await expect(wrongDigestClient.prepare(caller("member"))).rejects.toMatchObject({
       kind: "AgentStartFailed",
       retryable: true,
       message: expect.stringContaining("SHA-256 digest"),
@@ -338,13 +329,13 @@ test.skipIf(process.platform === "win32")("pinned client deletes temp file on wr
     const versionDir = path.join(root, "managed", "bin", "codex", "0.175.0");
     expect(await fs.readdir(versionDir)).toEqual([]);
 
-    await expect(offlineClient.prepare(caller("member", "desk", systemProc))).rejects.toMatchObject({
+    await expect(offlineClient.prepare(caller("member"))).rejects.toMatchObject({
       kind: "AgentStartFailed",
       retryable: true,
       message: expect.stringContaining("Could not download managed Codex"),
     });
 
-    await expect(unsupportedClient.prepare(caller("member", "desk", systemProc))).rejects.toMatchObject({
+    await expect(unsupportedClient.prepare(caller("member"))).rejects.toMatchObject({
       kind: "AgentStartFailed",
       retryable: false,
       message: expect.stringContaining("not available for"),
@@ -356,7 +347,7 @@ test.skipIf(process.platform === "win32")("pinned client deletes temp file on wr
   }
 });
 
-test.skipIf(process.platform === "win32")("pinned standalone executable works without unpacking (Claude reuse)", async () => {
+test("pinned standalone executable works without unpacking (Claude reuse)", async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), "managed-standalone-"));
   const previous = process.env.TOKAMAQ_APP_DATA_DIR;
   process.env.TOKAMAQ_APP_DATA_DIR = root;
@@ -377,17 +368,17 @@ test.skipIf(process.platform === "win32")("pinned standalone executable works wi
     expect(await client.needsDownload()).toBe(true);
     const result = await client.prepare(caller("member"));
     expect(await client.needsDownload()).toBe(false);
-    const expected = path.join(root, "managed", "bin", "claude", "1.0.0", "claude");
+    const expected = path.join(root, "managed", "bin", "claude", "1.0.0", binary("claude"));
     expect(result.path).toBe(expected);
     expect(await fs.readFile(expected, "utf8")).toBe("standalone-payload\n");
-    expect((await fs.stat(expected)).mode & 0o111).not.toBe(0);
+    if (process.platform !== "win32") expect((await fs.stat(expected)).mode & 0o111).not.toBe(0);
   } finally {
     restore("TOKAMAQ_APP_DATA_DIR", previous);
     await emptyDir(root);
   }
 });
 
-test.skipIf(process.platform === "win32")("pinned download resets stall timer on chunks and aborts only when stalled", async () => {
+test("pinned download resets stall timer on chunks and aborts only when stalled", async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), "managed-stall-"));
   const previous = process.env.TOKAMAQ_APP_DATA_DIR;
   process.env.TOKAMAQ_APP_DATA_DIR = root;
@@ -451,7 +442,7 @@ test.skipIf(process.platform === "win32")("pinned download resets stall timer on
   }
 });
 
-test.skipIf(process.platform === "win32")("pinned download reports ENOSPC as disk space instead of network failure", async () => {
+test("pinned download reports ENOSPC as disk space instead of network failure", async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), "managed-enospc-"));
   const previous = process.env.TOKAMAQ_APP_DATA_DIR;
   process.env.TOKAMAQ_APP_DATA_DIR = root;

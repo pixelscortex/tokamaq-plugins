@@ -116,14 +116,20 @@ export function actions(count: number): string {
   return `${count} ${count === 1 ? "action" : "actions"}`;
 }
 
+/** What a command does in its agent's words ("Run the unit tests"), when the agent said. */
+export function saidOf(step: { kind?: Step["kind"]; detail?: string }): string | undefined {
+  return step.kind === "command" ? step.detail : undefined;
+}
+
 /**
  * What the actions line says while a step runs, in two parts: the verb and
  * what it acts on ("Running" · `pnpm test auth`), or a helper's name and task
- * ("Explore" · "Find the cache").
+ * ("Explore" · "Find the cache"). A command its agent described says that instead.
  */
 export function doingParts(step: NonNullable<Turn["current"]>): { verb: string; detail: string } {
   if (step.type === "helper") return { verb: step.name ?? "Helper", detail: step.title };
-  return { verb: kinds[step.kind ?? "other"].verb, detail: step.title };
+  const about = saidOf(step);
+  return about ? { verb: about, detail: "" } : { verb: kinds[step.kind ?? "other"].verb, detail: step.title };
 }
 
 /** Token counts the way usage is read at a glance: 950, 12.4k, 1.2M. */

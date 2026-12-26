@@ -310,3 +310,44 @@ export async function currentBranch(ctx: CallerActionContext, { root }: Reposito
   const [commit] = await readGit(ctx, root, ["rev-parse", "--short", "HEAD"]);
   return commit ?? "HEAD";
 }
+
+export interface RepoSummary {
+  readonly branch: string;
+  readonly added: number;
+  readonly removed: number;
+  /** New files Git does not track yet; their lines are not counted. */
+  readonly untracked: number;
+  /** Everything committed here is already in the branch it started from. */
+  readonly merged: boolean;
+}
+
+/** What a worktree holds that its base branch does not, committed or not. */
+export async function repoSummary(
+  ctx: CallerActionContext, repo: Repository, base: { ref: string; commit: string },
+): Promise<RepoSummary> {
+  const { root } = repo;
+  const one = (args: string[]) => readGit(ctx, root, args).then((lines) => lines[0]?.trim(), () => undefined);
+  const [branch, head, shared] = await Promise.all([
+    currentBranch(ctx, repo),
+    one(["rev-parse", "HEAD"]),
+    base.ref === "HEAD" ? undefined : one(["merge-base", "HEAD", `refs/heads/${base.ref}`]),
+  ]);
+  // After merging the base branch in, only this branch's own work counts.
+  const from = shared ?? base.commit;
+  const [stats, status] = await Promise.all([
+    readGit(ctx, root, ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", from]),
+    readGit(ctx, root, ["status", "--porcelain", "--untracked-files=all"]),
+  ]);
+  let added = 0;
+  let removed = 0;
+  for (const line of stats) {
+    const [plus, minus] = line.split("\t");
+    added += Number(plus) || 0;
+    removed += Number(minus) || 0;
+  }
+  return {
+    branch, added, removed,
+    untracked: status.filter((line) => line.startsWith("?? ")).length,
+    merged: !status.length && head !== undefined && head === shared && head !== base.commit,
+  };
+}

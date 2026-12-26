@@ -36,7 +36,7 @@ cargo build --locked --manifest-path "$TOKAMAQ_DIR/Cargo.toml" -p server -p toka
 ./setup.sh
 export TOKAMAQ_SERVER_DIR="$TRIAL/build-data"
 export TOKAMAQ_PLUGIN_DIR="$TRIAL/builds"
-./install.sh agent-proxy basic-auth chat ai ai-profiles code claude codex antigravity mcp
+./install.sh agent-proxy chat ai ai-profiles code claude codex antigravity mcp
 proto run bun -- run check --launch
 proto run bun -- scripts/migration/build.ts
 ```

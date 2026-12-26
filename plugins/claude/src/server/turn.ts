@@ -156,7 +156,7 @@ class Turn {
     this.#pending.clear();
     this.#steerInterrupt = false;
     const run = this.#run;
-    const mcp = run.mcp && await mcpFiles.claudeMcp(run.mcp);
+    const mcp = run.mcp && await mcpFiles.claudeMcp(run.mcp, this.#ctx.proc);
     let wire;
     try {
       if (this.stopping) {

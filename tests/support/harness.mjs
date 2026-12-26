@@ -212,7 +212,7 @@ export async function post(address, path, key, body, status = 200) {
 
 /** Installs the built sign-in provider beside the other plugins. */
 export async function installBasicAuth(plugins) {
-  const original = join(workspace, "plugins/basic-auth");
+  const original = join(workspace, "tests/server/fixtures/basic-auth");
   const target = testTemp;
   await mkdir(target, { recursive: true });
   const scratch = await mkdtemp(join(target, "sign-in-source-"));

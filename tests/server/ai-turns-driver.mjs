@@ -532,6 +532,10 @@ async function sharedServer(h) {
   const asking = await begin(laptop, {
     ...pushing, folder: await laptop.action(chat.folders.resolve, { threadId: pushing.threadId }), access: "ask",
   });
+  const statusFor = async (who) =>
+    (await who.query(ai.threads.statuses, { threadIds: [pushing.threadId] }))[0];
+  const working = await statusFor(laptop);
+  assert.deepEqual([working.state, working.activity], ["running", undefined], "nothing reported yet");
   const token = replyToken();
   await laptop.mutation(ai.turns.ask, {
     turnId: asking.turnId, token, question: { id: "push", kind: "command:git push", action: "run", subject: "git push" },
@@ -539,6 +543,11 @@ async function sharedServer(h) {
   const [question] = await h
     .watch(laptop, ai.turns.questions, {})
     .until("laptop's question", (list) => list.length === 1);
+  const own = await statusFor(laptop);
+  assert.equal(own.state, "waiting");
+  assert.equal(typeof own.startedAt, "number");
+  assert.deepEqual(own.question, { action: "run", subject: "git push" });
+  for (const who of [member, desktop]) assert.equal((await statusFor(who)).question, undefined);
   for (const [who, refusal] of [
     [member, /Only the sender/],
     [desktop, /another of your devices/],
@@ -556,7 +565,10 @@ async function sharedServer(h) {
     );
   }
   assert.equal(await laptop.mutation(ai.turns.answer, { turnId: question.turnId, questionId: question.id, token }), null);
+  assert.deepEqual((await statusFor(laptop)).question, undefined);
   assert.equal(await finish(laptop, asking.turnId), "done");
+  const ended = await statusFor(laptop);
+  assert.deepEqual([ended.state, ended.startedAt, ended.activity], ["done", undefined, undefined]);
 }
 
 /** Whether the supplier is missing or empty, a member's Send remains plain chat. */

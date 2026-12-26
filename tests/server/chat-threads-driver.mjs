@@ -206,6 +206,15 @@ try {
   await a.action(api.folders.startLocal, { text: "Fix the header", path: other });
   assert.deepEqual(await chosen(), [other, project].sort());
 
+  // "Add a CSV export" is short enough to stay.
+  assert.equal(await a.query(api.threads.unnamed, { threadId: started.threadId }), false);
+  const saved = await a.query(api.messages.list, { threadId: started.threadId });
+  for (const archived of [true, false]) {
+    await a.mutation(api.threads.setArchived, { threadId: started.threadId, archived });
+    await threads.until("archive status", (list) => list.find((t) => t._id === started.threadId)?.archived === archived);
+    assert.deepEqual(await b.query(api.messages.list, { threadId: started.threadId }), saved);
+    assert.deepEqual(await chosen(), [other, project].sort());
+  }
   // Rename and delete, seen live by the other window.
   await a.mutation(api.threads.rename, { threadId: started.threadId, title: "CSV export" });
   await threads.until(
@@ -243,6 +252,7 @@ try {
     /Only the person who started this thread/,
   );
   for (const attempt of [
+    () => member.mutation(api.threads.setArchived, { threadId: mine.threadId, archived: true }),
     () => member.mutation(api.threads.rename, { threadId: mine.threadId, title: "Not mine" }),
     () => member.mutation(api.threads.remove, { threadId: mine.threadId }),
     () => member.action(api.threads.removeLocal, { threadId: mine.threadId }),

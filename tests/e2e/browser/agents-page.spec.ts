@@ -5,7 +5,6 @@ import { asDesktop } from "./desktop";
 import { out, screen, shot } from "./screen-capture";
 
 test("AI lists managed downloads and keeps personal installations separate", async ({ browser }) => {
-  test.skip(process.platform === "win32", "Windows uses personal clients");
   const base = process.env.TOKAMAQ_PLUGIN_DIR!;
   const plugins = await mkdtemp(join(dirname(base), "ai-page-"));
   await cp(base, plugins, { recursive: true });
@@ -18,25 +17,26 @@ test("AI lists managed downloads and keeps personal installations separate", asy
     const page = await context.newPage();
     await page.goto("/p/ai");
     await expect(page.getByRole("heading", { name: "Agents on this machine" })).toBeVisible();
-    for (const name of ["Claude", "Codex", "Antigravity"]) {
+    const managed = process.platform === "win32" ? ["Claude", "Codex"] : ["Claude", "Codex", "Antigravity"];
+    for (const name of managed) {
       const row = page.getByRole("region", { name });
       await expect(row.getByRole("button", { name: /^Install \d/ })).toBeVisible();
     }
     await expect(page.getByRole("button", { name: "Check for updates" })).toBeEnabled();
     if (out) await shot(page, "ai-agents");
-    const google = page.getByRole("region", { name: "Antigravity" });
-    const setup = google.getByRole("button", { name: /^(Managed|My own setup)$/ });
+    const agent = page.getByRole("region", { name: process.platform === "win32" ? "Claude" : "Antigravity" });
+    const setup = agent.getByRole("button", { name: /^(Managed|My own setup)$/ });
     await setup.click();
     const personal = page.getByRole("menuitem", { name: "Use my own setup" });
     await expect(personal).toBeVisible();
     if (out) await shot(page, "ai-setup");
     await personal.click();
     await expect(setup).toHaveText("My own setup");
-    await expect(google.getByRole("button", { name: /^Install/ })).toHaveCount(0);
+    await expect(agent.getByRole("button", { name: /^Install/ })).toHaveCount(0);
     if (out) await shot(page, "ai-personal");
     await setup.click();
     await page.getByRole("menuitem", { name: "Use managed" }).click();
-    await expect(google.getByRole("button", { name: /^Install \d/ })).toBeVisible();
+    await expect(agent.getByRole("button", { name: /^Install \d/ })).toBeVisible();
   } finally {
     await context.close();
   }

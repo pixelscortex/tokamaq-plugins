@@ -16,27 +16,39 @@ function roots(db: DatabaseReader<Local>, auth: AuthContext, threadId: Id<"threa
     q.eq("userId", auth.user.id).eq("deviceId", auth.device.id).eq("threadId", threadId)).collect();
 }
 
+function worktreesOf(db: DatabaseReader<Local>, auth: AuthContext, threadId: Id<"threads">) {
+  return db.query("worktrees").withIndex("by_caller", (q) =>
+    q.eq("userId", auth.user.id).eq("deviceId", auth.device.id).eq("threadId", threadId)).collect();
+}
+
 export const list = query({
   args: thread,
-  handler: async ({ db, auth }, { threadId }) => (await roots(db, auth, threadId))
-    .filter((row) => !row.primary)
-    .sort((a, b) => a.addedAt - b.addedAt)
-    .map(({ _id, path, name, addedAt }) => ({ _id, path, name, addedAt })),
+  handler: async ({ db, auth }, { threadId }) => [
+    ...(await worktreesOf(db, auth, threadId))
+      .filter((row) => row.extra && !row.pendingCleanup && row.state === "ready")
+      .map((row) => ({ path: joinWorktreePath(row.path, row.prefix), name: row.name ?? repoDisplayName(row.path), addedAt: row.createdAt, worktree: true })),
+    ...(await roots(db, auth, threadId))
+      .filter((row) => !row.primary)
+      .map(({ path, name, addedAt }) => ({ path, name, addedAt, worktree: false })),
+  ].sort((a, b) => a.addedAt - b.addedAt),
 });
 
 /** A single local snapshot. No Git, server lookup or branch resolution on file reads. */
 export const ownList = internalQuery({
   args: thread,
   async handler({ db, auth }, { threadId }) {
-    const worktree = await db.query("worktrees").withIndex("by_caller", (q) =>
-      q.eq("userId", auth.user.id).eq("deviceId", auth.device.id).eq("threadId", threadId)).first();
+    const worktrees = await worktreesOf(db, auth, threadId);
+    const worktree = worktrees.find((row) => !row.extra);
     const rows = await roots(db, auth, threadId);
     const primary = worktree
       ? (!worktree.pendingCleanup && worktree.state === "ready" && joinWorktreePath(worktree.path, worktree.prefix))
       : rows.find((row) => row.primary)?.path;
     if (!primary) return [];
     return [
-      { path: primary, name: repoDisplayName(primary), primary: true },
+      { path: primary, name: worktree?.name ?? repoDisplayName(primary), primary: true },
+      ...worktrees.filter((row) => row.extra && !row.pendingCleanup && row.state === "ready")
+        .sort((a, b) => a.createdAt - b.createdAt)
+        .map((row) => ({ path: joinWorktreePath(row.path, row.prefix), name: row.name ?? repoDisplayName(row.path), primary: false })),
       ...rows.filter((row) => !row.primary && row.path !== primary)
         .sort((a, b) => a.addedAt - b.addedAt)
         .map(({ path, name }) => ({ path, name, primary: false })),
@@ -68,8 +80,7 @@ export const attach = mutation({
     const rows = await roots(db, auth, threadId);
     if (rows.some((row) => row.path === path)) return;
     if (!rows.some((row) => row.primary)) {
-      const worktree = await db.query("worktrees").withIndex("by_caller", (q) =>
-        q.eq("userId", auth.user.id).eq("deviceId", auth.device.id).eq("threadId", threadId)).first();
+      const worktree = (await worktreesOf(db, auth, threadId)).find((row) => !row.extra);
       if (!worktree || worktree.pendingCleanup) throw new Error("This thread has no folder on this device.");
     }
     await db.insert("threadRepos", {

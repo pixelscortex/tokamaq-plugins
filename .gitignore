@@ -12,3 +12,5 @@ dist/
 .ci-results/
 
 /plugins/mcp/portable-client.js
+/plugins/code/portable-client.js
+/plugins/code/portable-syntax.css

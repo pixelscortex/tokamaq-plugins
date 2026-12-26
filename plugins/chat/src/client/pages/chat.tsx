@@ -237,13 +237,25 @@ function ErrorLine(props: { extra?: string }): JSX.Element {
 
 
 /** The same rename, delete, folder and plugin controls in every conversation surface. */
-export function ThreadHeader(props: { thread: Thread; parentTitle?: string; hideFolder?: boolean }) {
+export function ThreadHeader(props: {
+  thread: Thread;
+  parentTitle?: string;
+  hideFolder?: boolean;
+  surface?: string;
+  archiveLabel?: string | null;
+}) {
   const client = useClient();
   return (
     <Header
       thread={props.thread}
       hideFolder={props.hideFolder}
       parentTitle={props.parentTitle}
+      surface={props.surface}
+      archiveLabel={props.archiveLabel === null ? undefined :
+        props.archiveLabel ?? (props.thread.archived ? "Unarchive" : "Archive")}
+      onArchive={() => client.mutation(api.threads.setArchived, {
+        threadId: props.thread._id, archived: !props.thread.archived,
+      })}
       onRename={(title) =>
         client.mutation(api.threads.rename, { threadId: props.thread._id, title }).then(
           () => {},

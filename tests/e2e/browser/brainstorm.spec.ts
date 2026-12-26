@@ -2,6 +2,7 @@ import { cp, mkdtemp } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { api } from "../../../plugins/brainstorm/src/server/_generated/api";
+import { api as chat } from "../../../plugins/chat/src/server/_generated/api";
 import { asDesktop } from "./desktop";
 import { out, screen, shot } from "./screen-capture";
 
@@ -180,6 +181,11 @@ test("Brainstorm cards are written, edited, ticked, moved and undone on the boar
       dispatchEvent(new PopStateEvent("popstate"));
     });
     await expect.poll(async () => (await saved("Ask the landlord"))?.text).toBe("Ask the landlord first today, politely please");
+    await client.mutation(chat.threads.start, { text: "Ordinary chat" });
+    await page.goto("/p/chat");
+    await expect(page.getByRole("navigation", { name: "Chat threads" })).toBeVisible();
+    await expect(page.getByRole("option", { name: /Ordinary chat/ })).toBeVisible();
+    await expect(page.getByText("Plan it with me")).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

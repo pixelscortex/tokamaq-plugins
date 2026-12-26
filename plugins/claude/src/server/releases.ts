@@ -17,5 +17,6 @@ export async function resolveRelease(latest: boolean): Promise<ManagedRelease> {
   const sha256 = data.platforms?.[target]?.checksum;
   if (!response.ok || data.version !== version || !/^[a-f0-9]{64}$/i.test(sha256))
     throw new Error("Claude release checksum unavailable.");
-  return { version, address: `${root}/${version}/${target}/claude`, sha256 };
+  const binary = process.platform === "win32" ? "claude.exe" : "claude";
+  return { version, address: `${root}/${version}/${target}/${binary}`, sha256 };
 }

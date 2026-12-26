@@ -94,7 +94,9 @@ test("provider resume handles are private to the original Runner and profile", a
   const { local, rows } = fixture();
   const key = { turnId, threadId: "chat/threads:one" };
   await rememberSession.invoke({ ...key, sessionId: "local-only", sessionHome: "one" }, local);
-  await expect(session.invoke({ ...key, sessionHome: "one" }, local)).resolves.toBe("local-only");
+  await expect(session.invoke({ ...key, sessionHome: "one" }, local)).resolves.toEqual({
+    sessionId: "local-only", contextHash: null,
+  });
   await expect(session.invoke({ ...key, sessionHome: "two" }, local)).resolves.toBeNull();
   expect([...rows.keys()]).toEqual(["sessions"]);
 });

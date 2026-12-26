@@ -5,7 +5,8 @@ import { useQuery } from "@tokamaq/sdk/client";
 import { Icon, StatusIcon } from "@tokamaq/ui";
 import { api } from "../../server/_generated/api";
 import { kinds } from "../lib/kinds";
-import { clock, duration, type Step, type Turn } from "../lib/replies";
+import { clock, duration, saidOf, type Step, type Turn } from "../lib/replies";
+import type { WorkRange } from "../lib/work-range";
 
 /** A step as a row draws it: what the turn's own rows and a child's peek both carry. */
 export type StepLike = Pick<Step, "_id" | "kind" | "title" | "detail" | "state" | "startedAt" | "finishedAt">;
@@ -14,7 +15,8 @@ export type StepLike = Pick<Step, "_id" | "kind" | "title" | "detail" | "state" 
  * One tool step on the spine (Paper's step rows, 24 tall): its kind's icon,
  * the past-tense verb ("Read", "Ran"), what it touched in mono, then its
  * detail ("+6 −2", "3 hits") or its time. A running step is in ink with its
- * verb in the present ("Editing") and a running clock. New rows ease in from
+ * verb in the present ("Editing") and a running clock. A command its agent
+ * described shows that sentence in place of the verb and the program names. New rows ease in from
  * just below; with reduced motion they simply appear.
  */
 export function StepRow(props: { step: StepLike; now: number }): JSX.Element {
@@ -28,13 +30,26 @@ export function StepRow(props: { step: StepLike; now: number }): JSX.Element {
       <span class="flex w-4 shrink-0 justify-center text-ink-3">
         <StepIcon step={step()} />
       </span>
-      <span class={["w-16 shrink-0 truncate text-label", running() ? "text-ink" : "text-ink-3"]}>
-        {running() ? kinds[step().kind ?? "other"].verb : pastVerb(step())}
+      <Show
+        when={saidOf(step())}
+        fallback={
+          <>
+            <span class={["w-16 shrink-0 truncate text-label", running() ? "text-ink" : "text-ink-3"]}>
+              {running() ? kinds[step().kind ?? "other"].verb : pastVerb(step())}
+            </span>
+            <span class={["min-w-0 flex-1 truncate text-data", running() ? "text-ink" : "text-ink-2"]}>
+              {step().title}
+            </span>
+          </>
+        }
+      >
+        {(about) => (
+          <span class={["min-w-0 flex-1 truncate text-label", running() ? "text-ink" : "text-ink-2"]}>{about()}</span>
+        )}
+      </Show>
+      <span class="shrink-0 text-data text-ink-3">
+        {(saidOf(step()) ? undefined : step().detail) ?? elapsed(step(), props.now)}
       </span>
-      <span class={["min-w-0 flex-1 truncate text-data", running() ? "text-ink" : "text-ink-2"]}>
-        {step().title}
-      </span>
-      <span class="shrink-0 text-data text-ink-3">{step().detail ?? elapsed(step(), props.now)}</span>
     </li>
   );
 }
@@ -73,12 +88,21 @@ export function elapsed(step: { startedAt: number; finishedAt?: number }, now: n
 }
 
 /**
- * Every step of a turn, for an opened summary or live head. Mounted only while
+ * Every step of a turn (or of one message in a steered reply), for an opened summary or live head. Mounted only while
  * open, so the steps are read only then; the earliest drop off past the
  * answer's size and are counted instead.
  */
-export function AllSteps(props: { client: TokamaqClient; turnId: Turn["_id"]; now: number }): JSX.Element {
-  const steps = useQuery(props.client, api.turns.steps, () => ({ turnId: props.turnId }));
+export function AllSteps(props: {
+  client: TokamaqClient;
+  turnId: Turn["_id"];
+  range: WorkRange;
+  now: number;
+}): JSX.Element {
+  const steps = useQuery(props.client, api.turns.steps, () => ({
+    turnId: props.turnId,
+    ...(props.range.from && { from: props.range.from.steps }),
+    ...(props.range.to && { to: props.range.to.steps }),
+  }));
   const rows = (): StepLike[] => steps.data()?.steps ?? [];
   return (
     <ul aria-label="Actions" class="flex flex-col py-1">

@@ -176,7 +176,7 @@ function ChildDetail(props: { task: Delegated }): JSX.Element {
     >
       {(current) => (
         <>
-          <span class="shrink-0 text-label text-ink-2">{doingParts(current()).verb}</span>
+          <span class={["truncate text-label text-ink-2", doingParts(current()).detail ? "shrink-0" : "min-w-0"]}>{doingParts(current()).verb}</span>
           <span class="min-w-0 truncate text-data text-ink-3">{doingParts(current()).detail}</span>
         </>
       )}

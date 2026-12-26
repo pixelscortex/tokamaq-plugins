@@ -246,7 +246,7 @@ The native integration test builds a disposable copy with a test-only action
 and `net:127.0.0.1`, starts a workspace server on a free port, and verifies a
 server action reaches the fake using its installation `.env.local`. The
 shipped artifact has neither the action nor the loopback grant. The sign-in
-test (`tests/sign-in.test.ts`) installs chat, ai, basic-auth, agent-proxy and
+test (`tests/sign-in.test.ts`) installs chat, ai, the basic-auth fixture, agent-proxy and
 ai-profiles on a real shared server the same way and drives the Profiles
 screen's functions against the fake (`tests/chatgpt-sign-in.test.ts` does the
 same for ChatGPT), once for each server build it finds

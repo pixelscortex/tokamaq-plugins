@@ -10,6 +10,9 @@ export interface HeaderProps {
   readonly thread: Thread;
   readonly hideFolder?: boolean;
   readonly parentTitle?: string | undefined;
+  readonly surface?: string;
+  readonly archiveLabel?: string;
+  readonly onArchive?: () => Promise<unknown>;
   readonly onRename: (title: string) => Promise<void>;
   readonly onDelete: () => Promise<void>;
 }
@@ -68,7 +71,12 @@ export const Header = (props: HeaderProps) => {
         </Show>
       </div>
       <FolderChip path={props.hideFolder ? undefined : props.thread.folder?.path} />
-      <ThreadMenu onRename={() => setRenaming(true)} onDelete={() => setDeleting(true)} />
+      <Show when={failure() && !deleting()}><span role="alert" class="truncate text-label text-removed">{failure()}</span></Show>
+      <ThreadMenu archiveLabel={props.archiveLabel} onArchive={async () => {
+        setFailure(undefined);
+        try { await props.onArchive?.(); }
+        catch (cause) { setFailure(errorText(cause)); }
+      }} onRename={() => setRenaming(true)} onDelete={() => setDeleting(true)} />
       <DeleteDialog
         title={props.thread.title}
         open={deleting()}
@@ -102,16 +110,26 @@ function FolderChip(props: { path: string | undefined }): JSX.Element {
   );
 }
 
-/** `⋯`: Rename and Delete thread. */
-function ThreadMenu(props: { onRename: () => void; onDelete: () => void }): JSX.Element {
+/** `⋯`: Rename, archive and delete a thread. */
+function ThreadMenu(props: { archiveLabel?: string; onArchive: () => void; onRename: () => void; onDelete: () => void }): JSX.Element {
   return (
-    <Menu.Root onAction={(value) => (value === "rename" ? props.onRename() : props.onDelete())}>
+    <Menu.Root onAction={(value) => {
+      if (value === "rename") props.onRename();
+      if (value === "archive") props.onArchive();
+      if (value === "delete") props.onDelete();
+    }}>
       <Menu.Trigger variant="ghost" icon={glyphs.more} label="Thread actions" />
       <Menu.Content>
         <Menu.Item value="rename">
           <Icon path={glyphs.edit} class="text-ink-2" />
           Rename
         </Menu.Item>
+        <Show when={props.archiveLabel}>
+          <Menu.Item value="archive">
+            <Icon path={glyphs.archive} class="text-ink-2" />
+            {props.archiveLabel}
+          </Menu.Item>
+        </Show>
         <Menu.Separator />
         <Menu.Item value="delete" destructive>
           <Icon path={glyphs.delete} />

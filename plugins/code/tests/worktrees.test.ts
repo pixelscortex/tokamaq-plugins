@@ -176,7 +176,8 @@ test("close keeps ignored bytes, in-progress Git operations and worktrees Git re
     expect(await removeWorktree(ctx, row, [])).toBe(false);
     expect(git(row.path, "rev-parse", "HEAD")).toBe(base);
     git(repo, "worktree", "unlock", row.path);
-    expect(await removeWorktree(ctx, row, [])).toBe(true);
+    expect(await removeWorktree(ctx, row, [], "settle")).toBe(true);
+    expect(git(repo, "rev-parse", row.branch)).toBe(base);
   } finally {
     await clear(root);
   }

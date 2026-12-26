@@ -1,9 +1,13 @@
+import { mdiBookOpenBlankVariantOutline, mdiFileOutline, mdiGit, mdiLanguageCss3, mdiLanguageMarkdownOutline, mdiLockOutline } from "@mdi/js";
 import { render } from "@solidjs/web";
 import { TokamaqClient, type Id, type JsonValue } from "@tokamaq/sdk";
 import { ClientContext } from "@tokamaq/sdk/solid";
+import { createAgent } from "@ui-sdk/solid/agent";
 import { flush } from "solid-js";
 import { expect, test, vi } from "vitest";
+import * as syntax from "../src/client/lib/syntax";
 import { FilesPanel } from "../src/client/ui/files-panel";
+import { fileIcon, folderIcon } from "../src/client/lib/file-icon";
 import { selectedFile } from "../src/client/lib/files-state";
 
 const threadId = "chat/threads:a" as Id<"threads">;
@@ -26,7 +30,6 @@ function mount(read: (filePath: string) => string) {
         async action(name, args): Promise<JsonValue> {
           const filePath = (args as { filePath?: string }).filePath ?? "";
           if (name === "code/files:tree") return { repos: [{ ...repo, files }] };
-          if (name === "code/files:grammar") return null;
           if (name === "code/files:changedLines") return filePath.endsWith("styles.css") ? [2] : [];
           if (name === "code/files:read") {
             opened.push(filePath);
@@ -55,6 +58,57 @@ function mount(read: (filePath: string) => string) {
 
 const settle = (check: () => void) => vi.waitFor(() => { flush(); check(); });
 
+test("file icons recognize dotfiles, mixed-case extensions and lockfiles before language detection", () => {
+  expect(fileIcon(".gitignore")).toBe(mdiGit);
+  expect(fileIcon("guide.MDX")).toBe(mdiLanguageMarkdownOutline);
+  expect(fileIcon("Cargo.lock")).toBe(mdiLockOutline);
+  expect(fileIcon("App.tsx")).toBe(fileIcon("App.jsx"));
+  expect(fileIcon("App.tsx")).not.toBe(fileIcon("App.ts"));
+  expect(fileIcon("unknown.xyz")).toBe(mdiFileOutline);
+});
+
+test("repository and folder icons follow their expanded state", async () => {
+  const panel = mount(() => "file");
+  try {
+    await settle(() => expect(panel.opened).toHaveLength(1));
+    const path = (row: Element) => row.querySelector('svg[aria-hidden="true"] path')?.getAttribute("d");
+    const repo = panel.node.querySelector<HTMLButtonElement>('[data-part="repo-row"]')!;
+    const folder = panel.node.querySelector<HTMLButtonElement>('[data-part="folder-row"][title="src/server"]')!;
+    expect(folderIcon(true)).not.toBe(folderIcon(false));
+    expect(path(repo)).toBe(folderIcon(true));
+    expect(path(folder)).toBe(folderIcon(false));
+    folder.click();
+    await settle(() => expect(path(folder)).toBe(folderIcon(true)));
+    expect(folder.getAttribute("aria-expanded")).toBe("true");
+    folder.click();
+    await settle(() => expect(path(folder)).toBe(folderIcon(false)));
+    expect(folder.getAttribute("aria-expanded")).toBe("false");
+    repo.click();
+    await settle(() => expect(path(repo)).toBe(folderIcon(false)));
+    expect(repo.getAttribute("aria-expanded")).toBe("false");
+    repo.click();
+    await settle(() => expect(path(repo)).toBe(folderIcon(true)));
+  } finally {
+    panel.stop();
+  }
+});
+
+test("the split between the file and explorer exposes a named layout control", async () => {
+  const panel = mount(() => "file");
+  try {
+    await settle(() => expect(panel.opened).toHaveLength(1));
+    const agent = createAgent();
+    const layout = agent.snapshot().find((entry) => entry.label === "File viewer and explorer");
+    expect(layout?.component).toBe("resizable");
+    const result = await agent.act({
+      steps: [{ ref: "File viewer and explorer", action: "setLayout", args: ["60,40"] }],
+    });
+    expect(result.ok, result.error?.message).toBe(true);
+  } finally {
+    panel.stop();
+  }
+});
+
 test("the code sits before the tree, the changed file opens first and its changed line is marked", async () => {
   const panel = mount((path) => `first line of ${path}\nsecond line`);
   try {
@@ -65,6 +119,8 @@ test("the code sits before the tree, the changed file opens first and its change
     expect(code.querySelector('input[aria-label="Go to file"]')).not.toBeNull();
 
     // The folder holding the change is open, the other one is closed, and the open file is current.
+    const icons = tree.querySelectorAll('[data-part="file-row"] svg[aria-hidden="true"] path');
+    expect(Array.from(icons, (path) => path.getAttribute("d"))).toEqual([mdiLanguageCss3, mdiBookOpenBlankVariantOutline]);
     const rows = [...tree.querySelectorAll("[data-tree-row]")].map((row) => row.textContent);
     expect(rows).toEqual(["appmain1", "src", "client", "styles.cssM", "server", "README.md"]);
     expect(tree.querySelector('[aria-current="true"]')?.textContent).toBe("styles.cssM");
@@ -124,6 +180,30 @@ test("a search with no match says how much was searched, and wrap is a pressed t
     wrap.click();
     await settle(() => expect(wrap.getAttribute("aria-pressed")).toBe("false"));
   } finally {
+    panel.stop();
+  }
+});
+
+test("a delayed highlight preserves a selection until it clears", async () => {
+  const highlighter = vi.spyOn(syntax, "highlightFile").mockImplementation(() => undefined);
+  const panel = mount(() => "const name");
+  const selection = document.getSelection()!;
+  try {
+    await settle(() => expect(panel.node.textContent).toContain("const name"));
+    const line = panel.node.querySelector('[data-line="1"]')!.lastElementChild!;
+    selection.selectAllChildren(line);
+    expect(selection.toString()).toBe("const name");
+    document.dispatchEvent(new Event("selectionchange"));
+    highlighter.mock.calls.at(-1)![2]([[{ content: "const", color: "keyword" }, { content: " name", color: "plain" }]]);
+    flush();
+    expect(selection.toString()).toBe("const name");
+    expect(line.querySelector("[data-syntax]")).toBeNull();
+    selection.removeAllRanges();
+    document.dispatchEvent(new Event("selectionchange"));
+    await settle(() => expect(line.querySelector('[data-syntax="keyword"]')?.textContent).toBe("const"));
+  } finally {
+    highlighter.mockRestore();
+    selection.removeAllRanges();
     panel.stop();
   }
 });

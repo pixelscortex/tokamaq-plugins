@@ -10,7 +10,7 @@ if (!existsSync(join(repo, "node_modules/vitest/vitest.mjs"))) {
   process.exit(1);
 }
 
-let failed = false;
+let failed = spawnSync(process.execPath, ["test", "scripts/install.test.ts"], { cwd: repo, stdio: "inherit" }).status !== 0;
 for (const id of readdirSync(plugins).sort()) {
   const folder = join(plugins, id);
   const manifest = Bun.file(join(folder, "package.json"));

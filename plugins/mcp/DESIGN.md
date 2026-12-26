@@ -131,6 +131,12 @@ registration file on that device.
 
 ## Registered servers and the proxy
 
+On Windows, the Runner creates the `mcp` registration folder with an ACL that
+grants access only to the current account. On first access, it tightens older
+folders whose permissions were entirely inherited and verifies that the folder
+and its registration files are private. It refuses to use folders with explicit
+broader permissions. On Unix, registration files must have owner-only mode bits.
+
 A command you register runs as you and can read your files, including
 Tokamaq’s stored connections. A stdio server receives a minimal environment
 plus its own saved secrets. Closing the turn or editing or removing the

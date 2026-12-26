@@ -49,10 +49,15 @@ test("Code steers one live multi-repo turn, preserves the transcript after reloa
     await expect.poll(async () => (await client.query(chat.threads.list, {})).length).toBe(1);
     const [thread] = await client.query(chat.threads.list, {});
     await expect(page.locator("strong").filter({ hasText: "example" })).toBeVisible();
-    const file = page.getByText("index.ts", { exact: true }).first();
+    const file = page.locator("[data-part=file-row]").filter({ hasText: "index.ts" }).first();
     await file.click();
-    await expect(page.locator("[data-line]").first()).toContainText("greeting");
+    await expect(page.locator('[data-syntax="function"]')).toHaveText("greeting");
     await expect(page.getByRole("alert", { name: "Plugin alerts" })).toHaveCount(0);
+    await expect(page.locator("[data-part=live-head]")).toContainText("Running");
+    // A described command says what it does; another names what it runs, never its arguments.
+    await expect(page.getByRole("list", { name: "Recent actions" })).toContainText("Run the unit tests");
+    await expect(page.locator("[data-part=live-head]")).toContainText("bun run build");
+    await expect(page.getByRole("log", { name: "Conversation" })).not.toContainText("hidden");
     if (out) await shot(page, "code-running");
     await composer.fill("Check the plugins repository too.");
     await composer.press("Enter");
@@ -64,6 +69,10 @@ test("Code steers one live multi-repo turn, preserves the transcript after reloa
     expect(await page.locator("[data-speaker], [data-part=live-head]").evaluateAll(
       nodes => nodes.map(n => n.getAttribute("data-speaker") ?? "work"),
     )).toEqual(["assistant", "user", "assistant", "work"]);
+    // The steps from before the steer stay above it; the live head has only what came after.
+    await expect(sequence.first().locator("[data-part=closed-work]")).toContainText("3 actions");
+    await expect(page.locator("[data-part=live-head]")).toContainText("greeting");
+    await expect(page.getByRole("list", { name: "Recent actions" })).toHaveCount(0);
     await expect(composer).toHaveValue("");
     await expect(sequence.nth(1).getByRole("status")).toHaveText("Steer");
     if (out) await shot(page, "code-steer");
@@ -72,9 +81,14 @@ test("Code steers one live multi-repo turn, preserves the transcript after reloa
     await page.reload();
     await expect(sequence).toHaveCount(3);
     await expect(sequence.last().locator("strong")).toHaveText("plugins");
+    const closed = sequence.first().locator("[data-part=closed-work]");
+    await closed.getByRole("button", { name: /3 actions/ }).click();
+    await expect(closed.getByRole("list", { name: "Actions" }).getByRole("listitem")).toHaveCount(3);
+    await closed.getByRole("button", { name: /3 actions/ }).click();
+    await expect(page.locator("[data-part=work]")).toContainText("1 action");
     await page.getByRole("button", { name: "Files panel" }).click();
     await file.click();
-    await expect(page.locator("[data-line]").first()).toContainText("greeting");
+    await expect(page.locator('[data-syntax="function"]')).toHaveText("greeting");
     await expect(page.locator('[data-part="repo"]')).toHaveCount(2);
     if (out) await shot(page, "code-final");
     async function followUp(text: string, count: number) {

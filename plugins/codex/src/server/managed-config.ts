@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import * as path from "node:path";
+import { homedir } from "node:os";
 import { TIMED_OUT, within, type RunningProcess } from "@tokamaq/sdk";
 import type { PinnedRelease } from "plugin:ai/server";
 import type { DiscoveryLaunch } from "./agent-start";
@@ -59,6 +60,62 @@ export const PINNED_CODEX: Readonly<Record<string, PinnedRelease>> = {
       },
     },
   },
+  "win32-arm64": {
+    version: "0.175.0",
+    sha256: "15a2fb87cb40bafeb84af2f28f5baff9db0f20101666cb44d9f7d482bf60831c",
+    address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-aarch64-pc-windows-msvc.exe.tar.gz",
+    entry: "codex-aarch64-pc-windows-msvc.exe",
+    companions: {
+      "codex-code-mode-host": {
+        sha256: "206655088bf641cddbb981f9d38b419ad4098eb0464c5a700792c8b6930da221",
+        address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-code-mode-host-aarch64-pc-windows-msvc.exe.tar.gz",
+        entry: "codex-code-mode-host-aarch64-pc-windows-msvc.exe",
+      },
+      "codex-command-runner": {
+        sha256: "258f0144b9ffbb25fb995653573396b99a034f69ed7d5d924cf9a80ea6deffc0",
+        address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-command-runner-aarch64-pc-windows-msvc.exe.tar.gz",
+        entry: "codex-command-runner-aarch64-pc-windows-msvc.exe",
+      },
+      "codex-exec-server": {
+        sha256: "4ed18143702a0d724da8f6c6200e31b375801b7549913539ccdff68b624e4142",
+        address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-exec-server-aarch64-pc-windows-msvc.exe.tar.gz",
+        entry: "codex-exec-server-aarch64-pc-windows-msvc.exe",
+      },
+      "codex-windows-sandbox-setup": {
+        sha256: "537fe9f18768bf3fdda1992f980f9fc2ea7a9703c96d0209d82316eb9600e99a",
+        address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-windows-sandbox-setup-aarch64-pc-windows-msvc.exe.tar.gz",
+        entry: "codex-windows-sandbox-setup-aarch64-pc-windows-msvc.exe",
+      },
+    },
+  },
+  "win32-x64": {
+    version: "0.175.0",
+    sha256: "3f598ed819977dcb4dfa03892623519f99a4a5d8e281ab66c9ceeba933fc5d5c",
+    address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-x86_64-pc-windows-msvc.exe.tar.gz",
+    entry: "codex-x86_64-pc-windows-msvc.exe",
+    companions: {
+      "codex-code-mode-host": {
+        sha256: "1016b49af41d96fc2f45dbf4c440bdd739dcf905452d8c2e644260830825525a",
+        address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-code-mode-host-x86_64-pc-windows-msvc.exe.tar.gz",
+        entry: "codex-code-mode-host-x86_64-pc-windows-msvc.exe",
+      },
+      "codex-command-runner": {
+        sha256: "180216341a844f010c1e873b368fed35d1506f6cc8c5eeed95679aa788c7b7c2",
+        address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-command-runner-x86_64-pc-windows-msvc.exe.tar.gz",
+        entry: "codex-command-runner-x86_64-pc-windows-msvc.exe",
+      },
+      "codex-exec-server": {
+        sha256: "0e635bad26d850682fa3cc5d97eb79a23c5af3668c2d0bc486911ad3a2617256",
+        address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-exec-server-x86_64-pc-windows-msvc.exe.tar.gz",
+        entry: "codex-exec-server-x86_64-pc-windows-msvc.exe",
+      },
+      "codex-windows-sandbox-setup": {
+        sha256: "3730259ffed636fa5dfca133beb7d37aeb7deba505b3a90c8f83bdd333d920cc",
+        address: "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-windows-sandbox-setup-x86_64-pc-windows-msvc.exe.tar.gz",
+        entry: "codex-windows-sandbox-setup-x86_64-pc-windows-msvc.exe",
+      },
+    },
+  },
 };
 
 const credentialStore = 'cli_auth_credentials_store="file"';
@@ -75,7 +132,7 @@ export const excludes = [tokenEnv, grantEnv, "TOKAMAQ_*", "OPENAI_*", "CODEX_*",
   "USERPROFILE", "APPDATA", "LOCALAPPDATA"];
 
 export function shellOverrides(directory: string) {
-  const HOME = process.env.HOME;
+  const HOME = process.env.HOME ?? (process.platform === "win32" ? homedir() : undefined);
   if (!HOME || !path.isAbsolute(HOME)) throw new Error("Managed Codex requires the Runner's home directory.");
   return { HOME, CODEX_HOME: directory, ZDOTDIR: path.join(directory, "home") };
 }
@@ -146,6 +203,8 @@ function matchesShellName(name: string, pattern: unknown) {
 }
 
 const quote = (part: string) => "'" + part.replaceAll("'", "'\\''") + "'";
+const powershellQuote = (part: string) => "'" + part.replaceAll("'", "''") + "'";
+const windowsArg = (part: string) => '"' + part.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, "$&$&") + '"';
 export const loginConfigArgs = loginSettings.flatMap((setting) => ["-c", setting]);
 export const defaultDeviceAuth = true;
 export function managedLoginArgs(deviceAuth = defaultDeviceAuth) {
@@ -153,9 +212,24 @@ export function managedLoginArgs(deviceAuth = defaultDeviceAuth) {
 }
 
 export function loginCommand(launch: DiscoveryLaunch, deviceAuth: boolean) {
+  const windows = process.platform === "win32";
   const fixed = Object.entries(launch.env).filter(([name]) =>
-    name === "HOME" || name === "CODEX_HOME" || name.startsWith("XDG_"));
+    name === "HOME" || name === "CODEX_HOME" || name.startsWith("XDG_") ||
+    (windows && ["USERPROFILE", "APPDATA", "LOCALAPPDATA"].includes(name)));
   const forwarded = Object.keys(launch.env).filter((name) => !fixed.some(([key]) => key === name));
+  if (windows) {
+    return [
+      "& { $p = New-Object System.Diagnostics.ProcessStartInfo",
+      `$p.FileName = ${powershellQuote(launch.path)}`,
+      `$p.WorkingDirectory = ${powershellQuote(launch.cwd)}`,
+      `$p.Arguments = ${powershellQuote(managedLoginArgs(deviceAuth).map(windowsArg).join(" "))}`,
+      "$p.UseShellExecute = $false",
+      "$p.EnvironmentVariables.Clear()",
+      ...fixed.map(([name, value]) => `$p.EnvironmentVariables[${powershellQuote(name)}] = ${powershellQuote(value)}`),
+      `foreach ($n in @(${forwarded.map(powershellQuote).join(", ")})) { $v = [Environment]::GetEnvironmentVariable($n); if ($null -ne $v) { $p.EnvironmentVariables[$n] = $v } }`,
+      "[System.Diagnostics.Process]::Start($p).WaitForExit() }",
+    ].join("; ");
+  }
   return [
     `cd ${quote(launch.cwd)} &&`,
     "env -i",

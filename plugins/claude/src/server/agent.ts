@@ -35,7 +35,7 @@ const readClaudeInfo = createAgentInfo<ai.Info>({
     updateRequired: `Claude needs Claude Code ${minimumVersion} or later. Update Claude, then try again.`,
   },
   async discover(ctx, path, end, available, report, managed) {
-    await mcpFiles.sweep().catch(() => {});
+    await mcpFiles.sweep(ctx.proc).catch(() => {});
     if (managed) available = { ...available, signIn: managedSignInCommand(managed) };
     const ready = await signedIn(ctx, path, end, managed);
     const answer = { ...available, signedIn: Boolean(ready) };
@@ -88,7 +88,7 @@ const info = runner.action({
         ? (deadline) => managedClaude(ctx, revision, downloading ? undefined : deadline)
         : undefined,
     );
-    return process.env.TOKAMAQ_APP_DATA_DIR && process.platform !== "win32"
+    return process.env.TOKAMAQ_APP_DATA_DIR
       ? { ...answer, client: choice }
       : answer;
   },

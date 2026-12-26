@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { managedDataDirectory } from "../../../tests/runner/solo/managed-codex.mjs";
 
-test.skipIf(process.platform === "win32")("live data uses a private subfolder without changing existing permissions", async () => {
+test("live data uses a separate subfolder without changing existing permissions", async () => {
   const root = await mkdtemp(join(await realpath(tmpdir()), "managed-live-data-"));
   const base = join(root, "base");
   const subfolder = join(base, "tokamaq-solo-live");
@@ -13,12 +13,14 @@ test.skipIf(process.platform === "win32")("live data uses a private subfolder wi
   try {
     expect(await managedDataDirectory(base)).toBe(subfolder);
     expect((await stat(base)).mode).toBe(baseMode);
-    expect((await stat(subfolder)).mode & 0o777).toBe(0o700);
-    await rmdir(subfolder);
-    await mkdir(subfolder, { mode: 0o755 });
-    const subfolderMode = (await stat(subfolder)).mode;
-    await expect(managedDataDirectory(base)).rejects.toThrow("owner-only directory");
-    expect((await stat(subfolder)).mode).toBe(subfolderMode);
+    if (process.platform !== "win32") {
+      expect((await stat(subfolder)).mode & 0o777).toBe(0o700);
+      await rmdir(subfolder);
+      await mkdir(subfolder, { mode: 0o755 });
+      const subfolderMode = (await stat(subfolder)).mode;
+      await expect(managedDataDirectory(base)).rejects.toThrow("owner-only directory");
+      expect((await stat(subfolder)).mode).toBe(subfolderMode);
+    }
   } finally {
     await rmdir(subfolder).catch((error) => { if (error.code !== "ENOENT") throw error; });
     await rmdir(base);

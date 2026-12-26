@@ -1,9 +1,9 @@
 # tokamaq-plugins
 
-The plugins for [Tokamaq](https://github.com/pixelscortex/tokamaq). The app
-ships with no plugins: it loads whatever builds are in its **plugins folder**.
+The official plugins monorepo for [Tokamaq](https://github.com/pixelscortex/tokamaq).
+The app ships with no plugins: it loads whatever builds are in its **plugins folder**.
 The desktop defaults are `chat`, `ai`, `code`, `claude`, `codex`, `antigravity`
-and `mcp`. Password, Agent Proxy, AI Profiles Code Sync, and [Sandbox](workers/sandbox/README.md) are opt-in.
+and `mcp`. Agent Proxy, AI Profiles Code Sync, and [Sandbox](workers/sandbox/README.md) are opt-in.
 
 For the API v2 launch set, follow the [stopped-copy upgrade and recovery guide](scripts/migration/README.md)
 before replacing existing builds. Code Sync is outside that migration.
@@ -39,23 +39,19 @@ The [component sheet](https://app.paper.design/file/01M71V1GDSWDYPVJ0VPPF6TVNZ/P
 and the Chat, AI and Code App 1:1 screens share instances. A Paper link identifies
 the Solid export; it does not apply design edits to Git or run Solid in Paper.
 
-1. Run `proto run bun -- run check:paper`. It compares tracked source files with
-   the last review in [scripts/paper.json](scripts/paper.json). A match cannot
-   detect a Paper-only edit, a changed dependency or a per-instance override.
-2. Set `TOKAMAQ_SCREENS` to an existing empty folder and run
+1. Set `TOKAMAQ_SCREENS` to an existing empty folder and run
    `proto run bun -- run test:suite browser -- code-steering.spec.ts --project=chromium`.
    Compare the PNGs and measured trees with the App 1:1 pages. The fixture
    uses two disposable repositories and a simulated CLI.
-3. Update the linked component in place, preserving its element IDs, and review
+2. Update the linked component in place, preserving its element IDs, and review
    every affected instance. Use the app's `e2e/paper-html.ts` for the surrounding
    frame. Replace static copies of shared parts with instances. Update the plugin's
-   DESIGN.md and the reviewed digests only after comparing both sides.
+   DESIGN.md only after comparing both sides.
 
 ## Install
 
 ```sh
 ./install.sh                          # install the desktop defaults
-./install.sh basic-auth               # add Password
 ./install.sh agent-proxy ai-profiles  # add AI Profiles and its proxy
 ./install.sh --dev ai                 # only AI, into the dev build
 ```
@@ -63,7 +59,11 @@ the Solid export; it does not apply design edits to Git or run Solid in Paper.
 For each plugin it builds `plugins/<id>`, then places the build at
 `<plugins folder>/<id>`, replacing what was there. Owners are built and
 reloaded before the plugins that depend on them. If any build fails, nothing
-is copied and the installed builds keep working.
+is copied and the installed builds keep working. Changing a plugin's permissions
+requires a new version. The installer checks the installed manifest before
+replacing any folder and restores the batch on disk if a live reload fails.
+The desktop MCP build uses a separate `+desktop` version with only local tool
+permissions. Server builds retain their hosted MCP permissions.
 
 If Tokamaq is running, the script asks it to reload each plugin, so the change
 shows without a restart. Otherwise the plugins load at the next start. The
@@ -78,6 +78,29 @@ control credential) with `TOKAMAQ_SERVER_DIR`.
 
 This script is a stopgap until Tokamaq has its own installer. The app knows
 nothing about it; the plugins folder is the only thing they share.
+
+## Try a change without touching your app
+
+```sh
+./try.sh                 # the desktop defaults, in a copy named "try"
+./try.sh diff chat code  # another copy beside it, with only these plugins
+./try.sh diff code       # while "diff" is open: rebuild Code and reload it there
+./try.sh --copy real code # start from your own threads, projects, plugins and sign-ins
+./try.sh --list
+./try.sh --stop diff     # quit it and delete what it stored
+```
+
+Each copy is a clone of `/Applications/Tokamaq.app` (or `TOKAMAQ_APP`) with its own data,
+plugins, saved servers and theme. The command waits until the copy quits and then
+deletes it; `--keep` keeps its data for the next run. The installed app is only read.
+
+`--copy` clones the installed app's data while it runs; the clone takes no extra disk space.
+Agents stay signed in because the sign-in folder is shared, so signing out in the copy signs out
+your app too. MCP servers are left out. The copied threads point at your real folders: an agent
+you run there changes real files, though the copy cannot remove your app's worktrees. Turns that
+were running and messages that were queued stay with your app; the copy shows them as interrupted.
+Run `./install.sh`
+when you want the change in your own app. macOS only.
 
 ## Releases
 

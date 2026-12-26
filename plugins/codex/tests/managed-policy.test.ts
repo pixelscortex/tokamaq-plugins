@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import {
   checkManagedConfig, managedLoginArgs, managedLoginProgress, managedSignInCommand, stopManagedLogin,
 } from "../src/server/managed-config";
 
-const directory = "/managed/codex";
+const directory = resolve("/managed/codex");
+const home = process.env.HOME ?? homedir();
 const mcp = { url: "http://localhost:4821/mcp", token: "unused", grant: "unused" };
 const registration = {
   url: mcp.url, bearer_token_env_var: "TOKAMAQ_MCP_BEARER",
@@ -26,7 +28,7 @@ function config() {
       exclude: ["TOKAMAQ_MCP_BEARER", "TOKAMAQ_MCP_GRANT", "TOKAMAQ_*", "OPENAI_*", "CODEX_*",
         "ANTHROPIC_*", "CLAUDE_*", "AWS_*", "*_API_KEY", "*_TOKEN", "*_SECRET", "XDG_*",
         "USERPROFILE", "APPDATA", "LOCALAPPDATA"],
-      set: { HOME: process.env.HOME, CODEX_HOME: directory, ZDOTDIR: join(directory, "home") },
+      set: { HOME: home, CODEX_HOME: directory, ZDOTDIR: join(directory, "home") },
     },
   };
 }
@@ -40,17 +42,17 @@ function check(effective: unknown) {
   }, directory, directory, mcp);
 }
 
-test.skipIf(process.platform === "win32")("effective shell keeps managed CODEX_HOME and the real HOME", async () => {
+test("effective shell keeps managed CODEX_HOME and the real HOME", async () => {
   const effective = config();
   await expect(check(effective)).resolves.toBeUndefined();
   await expect(check({ ...effective, shell_environment_policy: {
-    ...effective.shell_environment_policy, set: { HOME: process.env.HOME, ZDOTDIR: join(directory, "home") },
+    ...effective.shell_environment_policy, set: { HOME: home, ZDOTDIR: join(directory, "home") },
   } })).rejects.toThrow("shell policy");
-  effective.shell_environment_policy.set.CODEX_HOME = join(process.env.HOME!, ".codex");
+  effective.shell_environment_policy.set.CODEX_HOME = join(home, ".codex");
   await expect(check(effective)).rejects.toThrow("shell policy");
 });
 
-test.skipIf(process.platform === "win32")("rejects a redirected ChatGPT endpoint or extra literal MCP headers", async () => {
+test("rejects a redirected ChatGPT endpoint or extra literal MCP headers", async () => {
   const effective = config();
   await expect(check({ ...effective, chatgpt_base_url: "https://elsewhere.invalid/backend-api/" }))
     .rejects.toThrow("ChatGPT endpoint");
@@ -60,7 +62,7 @@ test.skipIf(process.platform === "win32")("rejects a redirected ChatGPT endpoint
     .resolves.toBeUndefined();
 });
 
-test.skipIf(process.platform === "win32")("accepts stricter exclusion policies that preserve the shell guarantees", async () => {
+test("accepts stricter exclusion policies that preserve the shell guarantees", async () => {
   const effective = config();
   const { exclude, ...policy } = effective.shell_environment_policy;
   const filters = Object.fromEntries([...exclude, "EXTRA"].map((key) => [key, "exclude"]));

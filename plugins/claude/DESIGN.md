@@ -54,8 +54,8 @@ setup" still uses the person's installed `claude`.
 Managed Claude fetches its own pinned copy of the Claude Code CLI from
 Anthropic's release host (`downloads.claude.ai`) and never falls back to a
 `claude` on `PATH`. The standalone executable is kept at
-`<app data>/managed/bin/claude/<version>/claude`, shared by all members on the
-device. When that file is missing, general agent discovery returns a selectable
+`<app data>/managed/bin/claude/<version>/claude` (`claude.exe` on Windows),
+shared by all members on the device. When that file is missing, general agent discovery returns a selectable
 Claude row immediately without downloading so other agents are not blocked; the
 download starts when the person signs in to or targets managed Claude. The first
 time managed Claude is prepared and that file is missing, Tokamaq downloads the
@@ -71,7 +71,8 @@ device. The previous binary stays in its versioned folder.
 
 Each member still gets one persistent, owner-only folder on the Runner:
 `<app data>/managed/id-<SHA-256 of member ID>/claude`, passed via
-`CLAUDE_CONFIG_DIR`. The environment starts from the shared managed allowlist
+`CLAUDE_CONFIG_DIR`. On Windows, the Runner verifies that its account alone
+has access to that folder. The environment starts from the shared managed allowlist
 (dropping all `ANTHROPIC_*`, `CLAUDE_*`, `AWS_*`, `OPENAI_*`, `TOKAMAQ_*`,
 gateway, and token variables), drops `USER` so macOS Keychain login lookup
 agrees across every launch path, sets `DISABLE_UPDATES=1`, and restores the
@@ -88,11 +89,11 @@ project` is kept so Claude still reads the working folder's `CLAUDE.md`, project
 rules in `.claude/` are also read by Claude Code.
 
 Sign-in runs Claude Code's own `claude auth login` in the managed folder
-(`signInManaged`), or via the copyable `env -i` terminal command reported when
-signed out. Tokamaq never reads or stores the OAuth token. A signed-out managed
+(`signInManaged`), or via the copyable terminal command reported when signed
+out. The terminal command uses PowerShell on Windows and `env -i` on Unix.
+Tokamaq never reads or stores the OAuth token. A signed-out managed
 Claude never falls back to the person's own setup, and the person's own Claude
-stays signed in. Managed Claude is refused on Windows with the same message as
-Codex (`Managed clients are not available on Windows yet.`).
+stays signed in.
 
 Run `bun run test:live managed-claude --agent claude` to check a private Runner.
 Default mode verifies managed Claude is signed out and the person's own Claude

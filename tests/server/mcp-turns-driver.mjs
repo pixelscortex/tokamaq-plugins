@@ -34,7 +34,7 @@ const getThread = ({ threadId }) => app.client.query(chat.threads.get, { threadI
 
 async function configure(window) {
   for (const server of fixture.definitions) await window.action(mcp.servers.set, server);
-  for (const name of ["chat/threads:rename", "chat/threads:get", "chat/messages:list", "mcp-probe/identity:record"])
+  for (const name of ["chat/threads:rename", "chat/threads:name", "chat/threads:get", "chat/messages:list", "mcp-probe/identity:record"])
     await window.mutation(mcp.settings.setTool, { scope: "function", name, enabled: true });
 }
 
@@ -94,7 +94,7 @@ try {
   console.log("ok     registration views omit both types of secrets");
 
   const secondWindow = await app.window();
-  const a = await begin(owner, "First active session");
+  const a = await begin(owner, "First active session that nobody has named");
   const b = await begin(secondWindow, "Second active session");
   for (const name of ["ai/choices:get", "ai/choices:creator"]) {
     const tool = catalog.functions.find((fn) => fn.name === name);
@@ -108,6 +108,19 @@ try {
   await refused({ ...a.capture, grant: b.capture.grant });
   await refused({ ...b.capture, grant: a.capture.grant });
   await refused({ ...a.capture, grant: "" });
+
+  // The agent's name replaces Chat's automatic title once, without moving the thread up the list.
+  const before = await getThread(a.thread);
+  assert.equal(await owner.query(chat.threads.unnamed, { threadId: a.thread.threadId }), true);
+  const naming = async (title) => JSON.parse((await call(a.capture, "chat__threads__name", { title })).result.content[0].text);
+  assert.ok(!list.result.tools.some(({ name }) => name === "chat__threads__unnamed"));
+  assert.deepEqual(await naming("  Session\n grants "), { named: true });
+  assert.deepEqual(await naming("Something else"), { named: false });
+  const named = await getThread(a.thread);
+  assert.equal(named.title, "Session grants");
+  assert.equal(await owner.query(chat.threads.unnamed, { threadId: a.thread.threadId }), false);
+  assert.equal(named.updatedAt, before.updatedAt);
+  await assert.rejects(owner.mutation(chat.threads.name, { title: "No turn" }));
 
   const args = { threadId: a.thread.threadId };
   const read = await call(a.capture, "chat__threads__get", {});
