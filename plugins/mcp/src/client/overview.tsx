@@ -9,7 +9,7 @@ export function Overview(props: { ctl: Controller; onReview(server: string): voi
   const [only, setOnly] = createSignal<"all" | "failed">("all");
   const reach = () => ctl.reaching();
   const needs = createMemo(() => (ctl.servers() ?? []).flatMap((server) => {
-    const items: { key: string; title: string; detail: string; action: string; run(): void }[] = [];
+    const items: { key: string; title: string; detail: string; action: string; run(): void; review?(): void }[] = [];
     const http = oauthOf(server);
     if (http && signedOut(server) && !server.off) items.push({
       key: `${server.name}:signin`, title: `${server.name} is signed out`,
@@ -22,11 +22,14 @@ export function Overview(props: { ctl: Controller; onReview(server: string): voi
     });
     if (server.tools.changed && !server.off) items.push({
       key: `${server.name}:changed`, title: `${plural(server.tools.changed, `${server.name} tool`)} changed`,
-      detail: "They stay on. Review the new definitions, or turn them off from the tool list.",
-      action: "Review", run: () => props.onReview(server.name),
+      detail: "Still on. Nothing to do unless you want to look.",
+      action: "Acknowledge", run: () => void ctl.actions.acknowledge([server.name]),
+      review: () => props.onReview(server.name),
     });
     return items;
   }));
+  const changed = createMemo(() => (ctl.servers() ?? []).filter((server) => server.tools.changed && !server.off)
+    .map((server) => server.name));
   const calls = createMemo(() => (ctl.recent.data() ?? []).filter((call) => only() === "all" || !call.ok));
   const failed = () => (ctl.recent.data() ?? []).filter((call) => !call.ok).length;
 
@@ -44,7 +47,13 @@ export function Overview(props: { ctl: Controller; onReview(server: string): voi
       </section>
       <Show when={needs().length}>
         <section class="flex flex-col gap-2">
-          <h3 class="text-label text-ink-3">Needs you</h3>
+          <div class="flex min-h-8 items-center justify-between gap-3">
+            <h3 class="text-label text-ink-3">Needs you</h3>
+            <Show when={changed().length > 1}>
+              <Button variant="ghost" disabled={ctl.busy()}
+                onClick={() => void ctl.actions.acknowledge(changed())}>Acknowledge all</Button>
+            </Show>
+          </div>
           <For each={needs()} keyed={(item) => item.key}>
             {(item) => <div class="flex min-h-12 items-center gap-3">
               <Icon path={glyphs.warn} class="text-warn" />
@@ -52,6 +61,9 @@ export function Overview(props: { ctl: Controller; onReview(server: string): voi
                 <p class="truncate text-row text-ink">{item().title}</p>
                 <p class="truncate text-label font-normal text-ink-2">{item().detail}</p>
               </div>
+              <Show when={item().review}>
+                {(review) => <Button variant="ghost" onClick={() => review()()}>Review</Button>}
+              </Show>
               <Button disabled={ctl.busy()} onClick={() => item().run()}>{item().action}</Button>
             </div>}
           </For>

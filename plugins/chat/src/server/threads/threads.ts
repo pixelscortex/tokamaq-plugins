@@ -142,7 +142,6 @@ export const unnamed = query({
  * as activity, so the thread keeps its place in the list.
  */
 export const name = mutation({
-  description: "Give this thread a short name for the sidebar: 2 to 5 words that say what the work is. Only replaces the automatic title.",
   args: { title: v.string() },
   handler: async ({ db, auth, call }, { title }) => {
     if (!call.threadId) throw new Error("Only an agent's turn can name its thread");

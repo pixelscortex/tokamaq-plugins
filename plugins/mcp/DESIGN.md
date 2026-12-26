@@ -19,18 +19,21 @@ master–detail screen in the shell's main region.
 - Detail card (`surface-tray`, radius 8, 32 sides):
   - **Overview** when nothing is selected: "N tools reach agents" and where
     they come from, **Needs you** (signed-out servers, servers with an error,
-    changed tools) with one action each, and **Recent calls** with an
-    All / Failed filter.
+    changed tools) with one main action each, and **Recent calls** with an
+    All / Failed filter. A changed-tools row has **Acknowledge** as its action
+    and a ghost **Review** beside it; with more than one such server the
+    heading carries **Acknowledge all**. Reviewing is always optional.
   - **Server tools** (`server-detail.tsx`): name, connection state, address
     and transport; Refresh, Edit, a ⋯ menu with Disconnect and Remove, and
     the "All N tools on" switch for the whole server. Below, a find field and
     All / On / Off / Changed with counts, then 40 px single-line tool rows:
     name (mono, 200), the description on one truncated line, "N inputs" and
     the tool's switch. Changed tools sort first with an amber mark, a
-    "Changed since you reviewed it. Still on." line and **Review**. Opening a
+    "Its definition changed. Still on." line and **Acknowledge**, and
+    **Acknowledge all** sits at the end of the filter row. Opening a
     row shows the description, a readable inputs table (name, type,
     required, note) on `surface-card`, **View JSON schema · size** and, for a
-    changed tool, **Mark reviewed**.
+    changed tool, **Acknowledge**.
   - **JSON schema** (`schema-dialog.tsx`): a Dialog with the pretty-printed
     input schema, line numbers and Copy. Raw schemas never appear in the list.
   - **Plugin tools** (`plugin-detail.tsx`): plugin name, the bulk switch,
@@ -84,7 +87,8 @@ shows the original floating proposal. The trigger now uses the shell footer.
 Tools start on. A registered server's tools are on as soon as Tokamaq lists
 them (right after saving the server, on Refresh, or when a turn connects); a
 tool whose definition changes stays on and is flagged as changed until the
-person reviews it or turns it off. A tool the person turns off stays off, and
+person acknowledges it or turns it off. Acknowledging changes no switch, and
+agents cannot do it. A tool the person turns off stays off, and
 a server switched off gives agents none of its tools. Plugin sharing stays
 unavailable until the Runner can identify a calling plugin. Delegation
 requires all three AI task switches on; child threads do not get those tools.

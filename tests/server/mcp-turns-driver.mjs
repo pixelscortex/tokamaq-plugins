@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { cp, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { toCatalog } from "../../plugins/mcp/src/server/catalog.ts";
-import { excludedFunction } from "../../plugins/mcp/src/server/excluded-functions.ts";
 import { signedIn } from "./signed-in.mjs";
 import { begin as beginTurn, finish } from "./turn-functions.mjs";
 import { until } from "./code-sync-support.mjs";
@@ -34,7 +32,7 @@ const getThread = ({ threadId }) => app.client.query(chat.threads.get, { threadI
 
 async function configure(window) {
   for (const server of fixture.definitions) await window.action(mcp.servers.set, server);
-  for (const name of ["chat/threads:rename", "chat/threads:name", "chat/threads:get", "chat/messages:list", "mcp-probe/identity:record"])
+  for (const name of ["chat/threads:rename", "chat/threads:name", "chat/threads:get", "chat/messages:list", "code/files:tree", "mcp-probe/identity:record"])
     await window.mutation(mcp.settings.setTool, { scope: "function", name, enabled: true });
 }
 
@@ -104,6 +102,14 @@ try {
   assert.equal(list.status, 200);
   assert.equal(await grantStatus(a.capture), 204);
   assert.ok(list.result?.tools.some(({ name }) => name === "chat__threads__rename"));
+  const names = list.result.tools.map(({ name }) => name);
+  assert.ok(!names.includes("code__files__tree"), "A hook can hide a tool");
+  assert.ok(!names.includes("chat__messages__post"), "A hook cannot add a member operation");
+  assert.ok(!names.includes("code__files__read"), "A hook cannot enable a disabled tool");
+  assert.ok(!names.includes("mcp-probe__identity__record"));
+  assert.equal(list.result.tools.find(({ name }) => name === "mcp-probe__actor")?.description, "Return the current caller.");
+  assert.equal((await call(a.capture, "mcp-probe__identity__record", {})).error?.code, -32602);
+  assert.equal((await call(a.capture, "code__files__tree", {})).error?.code, -32602);
   assert.equal((await rpc(endpoint(), "ping", {}, a.capture, { Origin: "https://example.invalid" })).status, 403);
   await refused({ ...a.capture, grant: b.capture.grant });
   await refused({ ...b.capture, grant: a.capture.grant });
@@ -133,16 +139,16 @@ try {
   }
   assert.notEqual((await getThread(b.thread)).title, "wrong thread");
   assert.equal(JSON.parse(read.result.content[0].text)._id, a.thread.threadId);
-  const mutation = await call(a.capture, "mcp-probe__identity__record", args);
+  const mutation = await call(a.capture, "mcp-probe__actor", args);
   const actor = JSON.parse(mutation.result.content[0].text);
   assert.equal(actor.thread, a.thread.threadId);
   assert.equal(actor.member, (await owner.query(chat.threads.creator, args)).id);
-  const memberMutation = await call(b.capture, "mcp-probe__identity__record", { threadId: b.thread.threadId });
+  const memberMutation = await call(b.capture, "mcp-probe__actor", { threadId: b.thread.threadId });
   const member = JSON.parse(memberMutation.result.content[0].text);
   assert.equal(member.thread, b.thread.threadId);
   assert.ok(member.member && member.member === actor.member);
   assert.ok(member.device && member.device === actor.device);
-  assert.equal((await secondWindow.query(mcp.activity.recent, {})).find(({ tool, turnId }) => tool === "mcp-probe__identity__record" && turnId === b.turn.turnId)?.turnId, b.turn.turnId);
+  assert.equal((await secondWindow.query(mcp.activity.recent, {})).find(({ tool, turnId }) => tool === "mcp-probe__actor" && turnId === b.turn.turnId)?.turnId, b.turn.turnId);
   console.log("ok     session authenticates the turn's member, device and thread; foreign grants rejected");
 
   for (const difference of ["member", "device"]) {
@@ -161,10 +167,9 @@ try {
 
   const disabled = await call(a.capture, "chat__messages__post", { ...args, text: "disabled" });
   assert.equal(disabled.error?.code, -32602);
-  const excluded = catalog.functions?.filter(({ name, kind }) => {
-    const [plugin, module] = name.split(/[/|:]/);
-    return excludedFunction(plugin, module, name, kind);
-  }) ?? [];
+  const excluded = catalog.functions.filter(({ name }) => !offered.some((tool) => tool.functionName === name));
+  for (const hidden of ["chat/folders:startLocal", "chat/threads:acknowledgeCleanup", "chat/messages:post"])
+    assert.ok(excluded.some(({ name }) => name === hidden), hidden);
   assert.ok(excluded.length > 10, "Excluded functions are in the core catalog");
   for (const { name } of excluded) {
     const formatted = name.replaceAll(/[/|:]/g, "__");
@@ -172,7 +177,7 @@ try {
   }
   for (let i = excluded.length; i < 50; i++)
     assert.equal((await call(a.capture, "chat__messages__post", {})).error?.code, -32602);
-  assert.ok(toCatalog(catalog.functions ?? []).every(({ functionName }) => !excluded.some(({ name }) => functionName === name)));
+  assert.equal((await call(a.capture, "mcp-probe__steal", {})).error?.code, -32602, "A plugin cannot offer another plugin's function");
   console.log("ok     disabled mutation and excluded installed functions are refused");
 
   await owner.mutation(ai.turns.stop, { turnId: a.turn.turnId });

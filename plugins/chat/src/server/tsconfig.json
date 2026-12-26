@@ -1,5 +1,9 @@
 {
   "extends": "@tokamaq/sdk/tsconfig.server.json",
-  "compilerOptions": { "types": [], "skipLibCheck": true },
+  "compilerOptions": {
+    "types": [],
+    "skipLibCheck": true,
+    "paths": { "plugin:*/contracts": ["../../.tokamaq/types/*/contracts.d.ts"] }
+  },
   "include": ["**/*.ts"]
 }

@@ -5,7 +5,7 @@ import { internal } from "./_generated/internal";
 import { recoverClosed } from "./recovery";
 import { newToken } from "./token";
 import { registrations, type Registration } from "./registration-store";
-import { editServer, inspectServer, reserved, reservedNames } from "./registered-tools";
+import { acknowledged, editServer, inspectServer, reserved, reservedNames } from "./registered-tools";
 import { destination } from "../destinations";
 import { disconnectClients } from "./hub";
 import { toolDescription, toolFingerprint } from "./tool-definition";
@@ -45,7 +45,6 @@ function checkName(name: string) {
 }
 
 export const list = runner.action({
-  description: "List external MCP servers registered in Tokamaq on this device.",
   args: {},
   handler: async (ctx) => {
     await recoverClosed(ctx, internal.sessions);
@@ -54,7 +53,6 @@ export const list = runner.action({
 });
 
 export const set = runner.action({
-  description: "Register or update an external HTTP or stdio MCP server in Tokamaq on this device.",
   args: { name: v.string(), server: serverInput },
   handler: async (ctx, { name, server }) => {
     await recoverClosed(ctx, internal.sessions);
@@ -119,7 +117,6 @@ async function discover(ctx: CallerActionContext, name: string) {
 }
 
 export const remove = runner.action({
-  description: "Remove a registered external MCP server from Tokamaq on this device.",
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
     checkName(name);
@@ -135,7 +132,6 @@ export const remove = runner.action({
 });
 
 export const tools = runner.action({
-  description: "Connect to a registered MCP server and list its tools with fingerprints and enabled status.",
   args: { name: v.string() },
   async handler(ctx, { name }) {
     const store = registrations(ctx);
@@ -172,16 +168,24 @@ async function switchServer(ctx: CallerActionContext, name: string, enabled: boo
 }
 
 export const setServer = runner.action({
-  description: "Turn every tool on a registered MCP server on or off at once.",
   args: { name: v.string(), enabled: v.boolean() },
   handler: (ctx, { name, enabled }) => switchServer(ctx, name, enabled),
+});
+
+/** For the person's window only. It is not a registered tool, so an agent cannot clear a mark. */
+export const acknowledge = runner.action({
+  args: { name: v.string(), tool: v.optional(v.string()) },
+  async handler(ctx, { name, tool }) {
+    const store = registrations(ctx);
+    const server = (await store.list()).find((row) => row.name === name);
+    if (!server) throw new Error("That server is unavailable.");
+    await editServer(store, server, (row) => acknowledged(row, tool));
+  },
 });
 
 const reviewedTool = v.object({ name: v.string(), fingerprint: v.string() });
 
 export const setTool = runner.action({
-  description: "Turn tools on a registered MCP server on or off. Tools start on. Leave out tool to switch the whole server. " +
-    "Turning a tool on also marks a changed definition as reviewed; pass reviewed [{ name, fingerprint }] from mcp__servers__tools to require the definition you saw.",
   args: {
     name: v.string(), tool: v.optional(v.string()), enabled: v.boolean(),
     reviewed: v.optional(v.array(reviewedTool)),

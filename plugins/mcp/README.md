@@ -26,6 +26,68 @@ Tokamaq's tools require an embedded Runner. On a Runner connected to a hosted
 Server, a turn continues without an MCP session and shows an availability
 notice. This build requires [Tokamaq core #380](https://github.com/pixelscortex/tokamaq/pull/380).
 
+## Register plugin functions
+
+Everything about a tool lives in `mcp.register`: the name agents see, the
+description and the function to run. The functions themselves stay ordinary
+queries, mutations and actions and know nothing about MCP.
+
+```ts
+import { mcp } from "plugin:mcp/contracts";
+import { api } from "./_generated/api";
+
+export const tools = mcp.register({
+  items__read: {
+    description: "Read an item by its ID.",
+    run: api.items.read,
+  },
+});
+```
+
+List `mcp` under `optional` in `plugin.ts`, so the plugin still works without
+it. Export one registration per plugin, from any server module; no file name or
+folder is special. `run` must be one of the plugin's own public functions.
+Anything not registered stays hidden from agents.
+
+Agents see the plugin id and `__` before each key. The switches use the
+function's path, so changing a key preserves the member's choice.
+
+This plugin owns the contract in `src/contracts.ts`. Plugins that register tools
+carry a copy in `contracts/mcp.ts`, so they build on their own. After changing the
+contract, update the copies and rebuild those plugins. A replacement MCP plugin uses the
+id `mcp` and ships the same `src/contracts.ts`. The `mcpSource` contract and
+outside servers continue to use their own approvals.
+
+## Customize a turn's tools
+
+A plugin that depends on MCP can hook the final list of registered functions
+after the member, thread and session filters. Return a subset to hide tools.
+Keep `functionName` intact and preserve the plugin prefix on each name.
+For example, a plugin can rename a tool and explain what it reads.
+
+```ts
+import { hook } from "@tokamaq/sdk";
+import { internal } from "plugin:mcp/server";
+
+export const labels = hook(internal.presentation.customize.points.tools, {
+  before(_ctx, { tools }) {
+    return {
+      tools: tools.map((tool) =>
+        tool.functionName === "notes/items:read"
+          ? { ...tool, name: "notes__read", description: "Read one saved note." }
+          : tool),
+    };
+  },
+});
+```
+
+The session records the resulting names for CLI approval, listing and calls.
+MCP ignores entries outside the allowed list and checks the current
+registration again on each request. Hook output cannot supply a handler,
+change a schema or override thread binding.
+
+## Checks
+
 The disposable checks are `bun run test:suite mcp-turns` and
 `bun run test:live plugin-reload`. The external proxy checks are
 `bun run test:suite mcp-proxy` and `bun run test:live mcp-proxy`.

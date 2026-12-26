@@ -43,7 +43,6 @@ async function waitForTask(ctx: CallerActionContext, taskId: Id<"tasks">, waitMs
 }
 
 export const capabilities = runner.action({
-  description: "List the agents, models and effort levels available to delegate to in this thread right now, plus any currently running delegated tasks.",
   args: {},
   async handler(ctx) {
     const parent = await ctx.runQuery(internal["task-data"].readParent, {});
@@ -81,7 +80,6 @@ export const capabilities = runner.action({
 });
 
 export const delegate = runner.action({
-  description: "Start a child agent on a task. Optional effort must match one of the selected model's efforts from ai/tasks:capabilities. Wait for needed results before ending your turn. Unfinished children stop when your turn ends.",
   args: {
     agent: v.string(), model: v.optional(v.string()), effort: v.optional(v.string()), prompt: v.string(),
     workspace: v.optional(taskWorkspace), wait: v.optional(v.boolean()),
@@ -168,13 +166,11 @@ export const delegate = runner.action({
 });
 
 export const status = runner.action({
-  description: "Read child reports and results. Pass the number of reports already seen as seenReports to wait for a new report or completion, up to four minutes.",
   args: { taskId: v.id("tasks"), waitMs: v.optional(v.number()), seenReports: v.optional(v.number()) },
   handler: (ctx, { taskId, waitMs = 0, seenReports = 0 }) => waitForTask(ctx, taskId, taskWait(waitMs), seenReports),
 });
 
 export const cancel = runner.action({
-  description: "Stop a child task started by your turn. Its thread and files are kept.",
   args: { taskId: v.id("tasks") },
   async handler(ctx, { taskId }) {
     const current = await ctx.runMutation(internal["task-data"].cancelOwned, { taskId });

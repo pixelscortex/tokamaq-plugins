@@ -103,8 +103,19 @@ export function createController() {
       });
       if (isFailure(result)) throw new Error();
       await loadTools(name);
-      if (result.changed.length) setError("This tool changed again. Review the current definition.");
+      if (result.changed.length) setError("This tool changed again. Refresh to see its current definition.");
     }, "Could not change this tool."),
+    acknowledge: (names: readonly string[], tool?: string) => save(async () => {
+      for (const name of names)
+        if (isFailure(await client.action(api.servers.acknowledge, { name, ...(tool !== undefined && { tool }) })))
+          throw new Error();
+      setServerTools((current) => ({
+        ...current,
+        ...Object.fromEntries(names.flatMap((name) => current[name] ? [[name, current[name].map((item) =>
+          tool === undefined || item.name === tool ? { ...item, changed: false } : item)]] : [])),
+      }));
+      await refresh();
+    }, "Could not acknowledge this change."),
     setPlugin: (group: PluginGroup, enabled: boolean) => save(async () => {
       if (group.functions.length &&
           isFailure(await client.mutation(api.settings.setPlugin, { plugin: group.plugin, enabled }))) throw new Error();

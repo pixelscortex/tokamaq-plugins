@@ -1,7 +1,7 @@
 import { runner, v, type CallerActionContext, type JsonObject, type JsonValue } from "@tokamaq/sdk";
 import { mcpSource, type McpSource } from "../contracts";
 import { internal } from "./_generated/internal";
-import { excludedFunction } from "./excluded-functions";
+import { excludedPlugin } from "./excluded-functions";
 import { safeReply, toolName } from "./upstream";
 import { schemaHash } from "./tool-definition";
 import type { McpTool } from "./protocol";
@@ -13,7 +13,7 @@ export async function providers(ctx: CallerActionContext): Promise<Source[]> {
   const callerOptions = { onUnavailable: () => {} };
   const listed = await mcpSource.list(ctx, callerOptions).catch(() => []);
   const plugins = [...new Set(listed.map(({ plugin }) => plugin))].filter((id) =>
-    typeof id === "string" && /^[a-z][a-z0-9_-]*$/.test(id) && !excludedFunction(id, "", ""));
+    typeof id === "string" && /^[a-z][a-z0-9_-]*$/.test(id) && !excludedPlugin(id) && id !== "mcp");
   const checked = await Promise.all(plugins.map(async (plugin) => {
     const implementation = await Promise.resolve(mcpSource.get(plugin, ctx, callerOptions)).catch(() => undefined);
     // The registry uses the installed plugin ID when the provider declares no custom ID.

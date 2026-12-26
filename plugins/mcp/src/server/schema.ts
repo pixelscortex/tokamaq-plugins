@@ -3,6 +3,8 @@ import { schema, table, v } from "@tokamaq/sdk";
 export const tool = v.object({
   name: v.string(),
   functionName: v.string(),
+  originalName: v.optional(v.string()),
+  description: v.optional(v.string()),
   kind: v.union(v.literal("query"), v.literal("mutation"), v.literal("action")),
 });
 

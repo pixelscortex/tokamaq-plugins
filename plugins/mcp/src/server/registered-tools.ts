@@ -1,4 +1,4 @@
-import { excludedFunction } from "./excluded-functions";
+import { excludedPlugin } from "./excluded-functions";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import { registrations, type Registration, type RegistrationStore } from "./registration-store";
 import { authorization } from "./oauth-client";
@@ -11,7 +11,7 @@ export function reservedNames(entries: Awaited<ReturnType<CallerActionContext["f
 }
 
 export function reserved(name: string, names: ReadonlySet<string | undefined>) {
-  return names.has(name) || excludedFunction(name, "", "");
+  return names.has(name) || excludedPlugin(name) || name === "mcp";
 }
 
 export async function editServer<T extends Registration = Registration>(
@@ -54,6 +54,12 @@ export function reconciled<T extends Registration>(row: T, tools: readonly McpTo
     Object.entries(grants).every(([name, hash]) => row.grants?.[name] === hash) &&
     changed.size === (row.changed?.length ?? 0) && [...changed].every((name) => row.changed?.includes(name));
   return same ? null : { ...row, grants, changed: [...changed] };
+}
+
+/** Clears the changed mark from one tool, or from every tool of the server. Nothing is turned on or off. */
+export function acknowledged<T extends Registration>(row: T, tool?: string): T | null {
+  const changed = tool === undefined ? [] : (row.changed ?? []).filter((name) => name !== tool);
+  return changed.length === (row.changed?.length ?? 0) ? null : { ...row, changed };
 }
 
 export async function reconcile(store: RegistrationStore, server: Registration, tools: readonly McpTool[]) {

@@ -13,8 +13,6 @@ async function workspace(ctx: CallerActionContext, threadId: Id<"threads">) {
 }
 
 export const open = runner.action({
-  description:
-    "Copy a board image to this thread's folder for inspection with your image viewer, or read a short inert HTML source excerpt. Requires a card ID from outline.",
   args: { threadId: v.id("threads"), id: v.id("cards") },
   async handler(ctx, { threadId, id }) {
     const found = await ctx.runQuery(internal.tools.asset, { threadId, id });
@@ -45,8 +43,6 @@ export const open = runner.action({
 });
 
 export const proposeImage = runner.action({
-  description:
-    "Add an image card. Save a PNG, JPEG or WebP in the current board thread folder first. Provide its plain filename only, with no directories. It appears at once; the member can undo it.",
   args: {
     threadId: v.id("threads"),
     filename: v.string(),

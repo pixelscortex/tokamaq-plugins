@@ -108,6 +108,12 @@ export function ServerDetail(props: { ctl: Controller; server: Server; filter?: 
             { value: "off", label: "Off", count: counts().off },
             { value: "changed", label: "Changed", count: counts().changed },
           ]} />
+          <Show when={counts().changed}>
+            <Button class="ms-auto" disabled={ctl.busy()} onClick={() => {
+              if (filter() === "changed") setFilter("all");
+              void ctl.actions.acknowledge([name()]);
+            }}>Acknowledge all</Button>
+          </Show>
         </div>
         <div class="flex min-h-0 flex-col" data-part="server-tools">
           <Show when={tools() === undefined || ctl.loadingTools() === name() && !tools()?.length}>
@@ -147,12 +153,13 @@ function ToolRow(props: { ctl: Controller; server: string; tool: ServerTool; ope
           {props.tool.name}
         </button>
         <span class="min-w-0 flex-1 truncate text-row text-ink-2">
-          {props.tool.changed ? "Changed since you reviewed it. Still on." : props.tool.description}
+          {props.tool.changed ? "Its definition changed. Still on." : props.tool.description}
         </span>
         <Show when={props.tool.changed && !props.open} fallback={
           <span class="relative w-[72px] shrink-0 text-end text-data text-ink-3">{plural(inputs().length, "input")}</span>
         }>
-          <Button class="relative" onClick={() => props.onToggle()}>Review</Button>
+          <Button class="relative" disabled={props.ctl.busy()}
+            onClick={() => void props.ctl.actions.acknowledge([props.server], props.tool.name)}>Acknowledge</Button>
         </Show>
         <Switch class="relative" aria-label={`Allow ${props.server}: ${props.tool.name}`} checked={props.tool.enabled}
           disabled={props.ctl.busy()} onCheckedChange={(on) => void props.ctl.actions.setServerTool(props.server, props.tool, on)} />
@@ -180,7 +187,7 @@ function ToolRow(props: { ctl: Controller; server: string; tool: ServerTool; ope
             <SchemaButton schema={props.tool.inputSchema} onOpen={() => props.onSchema()} />
             <Show when={props.tool.changed}>
               <Button variant="ghost" disabled={props.ctl.busy()}
-                onClick={() => void props.ctl.actions.setServerTool(props.server, props.tool, true)}>Mark reviewed</Button>
+                onClick={() => void props.ctl.actions.acknowledge([props.server], props.tool.name)}>Acknowledge</Button>
             </Show>
           </div>
         </div>

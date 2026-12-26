@@ -241,8 +241,6 @@ export const setup = runner.action({
 const workspaceEnv = (row: Row) => ({ TOKAMAQ_WORKSPACE: row.workspace ?? row.path, TOKAMAQ_ORIGINAL: row.repoRoot });
 
 export const nameBranch = runner.action({
-  description: "Name the Git branch of the thread this turn runs in, in every one of its repositories. " +
-    "Call it once, before the first push. A pushed branch keeps its name.",
   args: { branch: v.string() },
   async handler(ctx, { branch }) {
     const threadId = ctx.call.threadId as Id<"threads"> | undefined;

@@ -1,7 +1,6 @@
 import { httpAction, isFailure } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
-import { toCatalog } from "./catalog";
-import { callPublic, publicFunctions } from "./core";
+import { callPublic } from "./core";
 import { dispatchMcp } from "./protocol";
 import { bindThreadArguments } from "./thread-arguments";
 import { isTaskTool } from "./task-tools";
@@ -39,15 +38,16 @@ export const turn = httpAction({
     };
     const cloud = session.turnId.startsWith("sandbox:");
     const available = async (enabled: typeof session) => {
-      const current = toCatalog(await publicFunctions(ctx));
-      const snapshot = new Map(enabled.tools.map((tool) => [tool.name, tool]));
+      const current = await ctx.runQuery(internal.catalog.list, {});
+      const snapshot = new Map(enabled.tools.map((tool) => [tool.originalName ?? tool.name, tool]));
       const tasks =
         enabled.tools.some(({ functionName }) => isTaskTool(functionName)) &&
         (await ctx.runQuery(internal.sessions.taskSessionEnabled, { turnId: enabled.turnId }));
-      return current.filter(({ name, functionName, kind }) => {
-        if (!tasks && isTaskTool(functionName)) return false;
-        const tool = snapshot.get(name);
-        return tool?.functionName === functionName && tool.kind === kind;
+      return current.flatMap((tool) => {
+        if (!tasks && isTaskTool(tool.functionName)) return [];
+        const saved = snapshot.get(tool.name);
+        if (saved?.functionName !== tool.functionName || saved.kind !== tool.kind) return [];
+        return [{ ...tool, name: saved.name, description: saved.description ?? tool.description }];
       });
     };
     return dispatchMcp(request, {
