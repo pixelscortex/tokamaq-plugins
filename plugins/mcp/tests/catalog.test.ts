@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { projectTools } from "../src/server/presentation";
 import { enabledTools, toCatalog } from "../src/server/catalog";
 import { bindThreadArguments } from "../src/server/thread-arguments";
 import type { PublicFunction } from "../src/server/core";
@@ -64,7 +65,6 @@ test("settings can enable writes but never reintroduce exclusions", () => {
     fn("basic-auth/accounts:read"),
     fn("agent-proxy/sets:turnKey", "action"),
     fn("ai-profiles/profiles:list"),
-
   ]);
   expect(list.map(({ name }) => name)).toEqual(["chat__threads__get", "chat__threads__rename"]);
   expect(enabledTools(list, new Map()).map(({ name }) => name)).toEqual(["chat__threads__get", "chat__threads__rename"]);
@@ -106,4 +106,18 @@ test.each(["threadId", "thread"])("binds a top-level string argument named %s", 
   const args = { nested: { [key]: "ordinary text" } };
   expect(bindThreadArguments(shape, args, thread)).toEqual({ ...args, [key]: thread });
   expect(() => bindThreadArguments(shape, { ...args, [key]: "chat/threads:other" }, thread)).toThrow("another thread");
+});
+
+test("a hook can edit presentation only within the allowed catalog", () => {
+  const allowed = toCatalog([fn("notes/items:read"), fn("notes/items:save", "mutation")]);
+  const edit = { functionName: "notes/items:read", name: "notes__fetch", description: "Load a note" };
+  expect(projectTools(allowed, [
+    { ...edit, functionName: "notes/items:delete" },
+    { ...edit, name: "chat__fetch" },
+    { ...edit, name: "notes__items__save" },
+    { ...edit, description: " " },
+    edit,
+    { ...edit, name: "notes__duplicate" },
+    { ...edit, functionName: "notes/items:save" },
+  ])).toEqual([{ ...edit, originalName: "notes__items__read", kind: "query" }]);
 });

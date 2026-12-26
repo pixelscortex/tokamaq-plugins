@@ -9,6 +9,7 @@ const nameParts = /^([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+):([a-zA-Z0-9_-]+)$/;
 export const maxToolName = 64 - "mcp__tokamaq__".length;
 
 export interface CatalogTool extends McpTool {
+  readonly description: string;
   readonly plugin: string;
   readonly functionName: string;
   readonly kind: PublicFunction["kind"];

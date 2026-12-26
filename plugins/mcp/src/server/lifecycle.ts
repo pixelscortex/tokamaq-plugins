@@ -1,3 +1,4 @@
+import { sessionTools } from "./presentation";
 import { runner, createApi, pluginOnly, v, type FunctionReference } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
 import { enabledTools, toCatalog } from "./catalog";
@@ -37,11 +38,11 @@ export const openTurn = pluginOnly(runner.action({
       ]);
       const enabled = filterPluginTools(enabledTools(catalog, new Map(rules)), overrides);
       const canDelegate = !child && hasTaskTools(enabled);
-      const tools = enabled
+      const allowed = enabled
         .filter(({ functionName }) => functionName.startsWith("ai/child:")
           ? child
-          : canDelegate || !isTaskTool(functionName))
-        .map(({ name, functionName, kind }) => ({ name, functionName, kind }));
+          : canDelegate || !isTaskTool(functionName));
+      const tools = await sessionTools(ctx, internal.presentation.customize, allowed);
       reserved = await ctx.runMutation(internal.sessions.reserve, {
         id, hash, tools, threadId, turnId, expiresAt, ticketHash: tokenHash(ticket),
       });
