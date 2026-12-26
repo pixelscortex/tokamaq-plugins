@@ -28,8 +28,9 @@ notice. This build requires [Tokamaq core #380](https://github.com/pixelscortex/
 
 ## Register plugin functions
 
-In the plugin's `src/server/mcp.ts`, export a registration of public functions
-that have descriptions. Each key follows the plugin id and `__` in the name
+Export `mcp.register` from any of the plugin's server modules, naming public
+functions that have descriptions. It can sit beside the functions or in a file
+of its own; no file name or folder is special. Each key follows the plugin id and `__` in the name
 sent to the agent. The switches still use the qualified function path, so
 changing a key preserves the member's choice.
 
