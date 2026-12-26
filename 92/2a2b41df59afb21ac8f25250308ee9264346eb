@@ -1,0 +1,66 @@
+README.md
+  h_51b7a781d7f2c3 6,9
+plugins/ai/DESIGN.md
+  h_51b7a781d7f2c3 130,132-133
+plugins/ai/README.md
+  h_51b7a781d7f2c3 163-164
+plugins/ai/src/client/lib/queue.ts
+  h_51b7a781d7f2c3 4,17-39,49,77,82,88,101-103
+plugins/ai/src/server/_functions.ts
+  h_51b7a781d7f2c3 61-77
+plugins/ai/src/server/liveness.ts
+  h_51b7a781d7f2c3 11,202-204,219
+plugins/ai/src/server/schema.ts
+  h_51b7a781d7f2c3 298
+plugins/ai/src/shared/turn-timing.ts
+  h_51b7a781d7f2c3 14-19
+plugins/ai/tests/agent-row.test.tsx
+  h_51b7a781d7f2c3 4,27,30-31,58-60,85-88,119,235-236,524-571
+plugins/ai/tests/chat-refs.ts
+  h_51b7a781d7f2c3 5-6,8
+plugins/ai/tests/stranded-queue.test.ts
+  h_51b7a781d7f2c3 1-77
+plugins/code/DESIGN.md
+  h_51b7a781d7f2c3 91,94-95,116-118,225
+plugins/code/README.md
+  h_51b7a781d7f2c3 48-49,52-54
+plugins/code/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 12-21,141-148,155-157,163-172,174-177,186-188,194-199,201-202,208-209,212-214,223-224,232,249,259-260,267-281,307-325
+plugins/code/src/client/lib/changes.ts
+  h_51b7a781d7f2c3 183
+plugins/code/src/client/ui/review-panel.tsx
+  h_51b7a781d7f2c3 6,8,24-25,40-42,44,71,79,81-83,89,97
+plugins/code/src/client/ui/thread-header.tsx
+  h_51b7a781d7f2c3 13,142-143,167,176-177,189-196
+plugins/code/tests/review-panel.test.tsx
+  h_51b7a781d7f2c3 1-7,9-15,17-40,42-54,56-58,60
+plugins/mcp/src/server/excluded-functions.ts
+  h_51b7a781d7f2c3 72
+scripts/migration/README.md
+  h_51b7a781d7f2c3 20
+scripts/migration/upgrade.ts
+  h_51b7a781d7f2c3 64
+tests/e2e/browser.ts
+  h_51b7a781d7f2c3 78
+tests/e2e/browser/code.spec.ts
+  h_51b7a781d7f2c3 257,321-322,324-338,340
+tests/server/ai-tasks-driver.mjs
+  h_51b7a781d7f2c3 9
+tests/server/driver-helpers.mjs
+  h_51b7a781d7f2c3 4-6
+tests/server/mcp-turns-driver.mjs
+  h_51b7a781d7f2c3 8
+workers/sandbox/README.md
+  h_51b7a781d7f2c3 42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "922a2b41df59afb21ac8f25250308ee9264346eb",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
