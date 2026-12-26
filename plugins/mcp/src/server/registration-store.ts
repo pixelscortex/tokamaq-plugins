@@ -44,7 +44,8 @@ export interface RegistrationStore {
 }
 
 const storeLimit = 1024 * 1024;
-const windows = process.platform === "win32";
+// Read when called: the app inspects this bundle where `process` does not exist.
+const onWindows = () => process.platform === "win32";
 
 function pathFor(ctx: { auth: AuthContext }) {
   const root = process.env.TOKAMAQ_APP_DATA_DIR;
@@ -53,14 +54,14 @@ function pathFor(ctx: { auth: AuthContext }) {
 }
 
 async function read(path: string, proc: LocalProcess): Promise<Registration[]> {
-  if (windows && !await privateWindowsFolder(proc, dirname(path))) return [];
+  if (onWindows() && !await privateWindowsFolder(proc, dirname(path))) return [];
   const stat = await lstat(path).catch((cause: NodeJS.ErrnoException) => {
     if (cause.code === "ENOENT") return null;
     throw cause;
   });
   if (!stat) return [];
   if (!stat.isFile() || stat.size > storeLimit) throw new Error("Invalid MCP registration store.");
-  if (!windows && (stat.mode & 0o077) !== 0) throw new Error("Invalid MCP registration permissions.");
+  if (!onWindows() && (stat.mode & 0o077) !== 0) throw new Error("Invalid MCP registration permissions.");
   const entries = JSON.parse(await readFile(path, "utf8")) as Registration[];
   if (!Array.isArray(entries)) throw new Error("Invalid MCP registration store.");
   return entries.map((entry) => ({
@@ -75,7 +76,7 @@ async function save(path: string, proc: LocalProcess, servers: Registration[]) {
   const value = JSON.stringify(servers);
   if (new TextEncoder().encode(value).length > storeLimit)
     throw new Error("The MCP registration store is full.");
-  if (windows) await privateWindowsFolder(proc, dirname(path), true);
+  if (onWindows()) await privateWindowsFolder(proc, dirname(path), true);
   else await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temp = path + "." + crypto.randomUUID();
   await writeFile(temp, value, { mode: 0o600, flag: "wx" });

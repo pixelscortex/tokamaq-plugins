@@ -10,7 +10,8 @@ const tokamaqHeaders = (session: Session) => ({
 
 const folderPattern = /^turn-(\d+)-[A-Za-z0-9]+$/;
 const configName = "claude.json";
-const windows = process.platform === "win32";
+// Read when called: the app inspects this bundle where `process` does not exist.
+const onWindows = () => process.platform === "win32";
 const aclEntry = /^\s*(.+?):((?:\([^)]+\))+)\s*$/;
 
 async function clear(folder: string) {
@@ -107,7 +108,7 @@ async function privateParent(proc: LocalProcess, root: string | undefined, accou
 
 export async function sweep(proc: LocalProcess, root = process.env.TOKAMAQ_APP_DATA_DIR) {
   if (!root) return;
-  const account = windows ? await windowsAccount(proc) : undefined;
+  const account = onWindows() ? await windowsAccount(proc) : undefined;
   await sweepParent(await privateParent(proc, root, account));
 }
 
@@ -121,7 +122,7 @@ async function sweepParent(parent: string) {
 }
 
 export async function claudeMcp(session: Session, proc: LocalProcess, root = process.env.TOKAMAQ_APP_DATA_DIR) {
-  const account = windows ? await windowsAccount(proc) : undefined;
+  const account = onWindows() ? await windowsAccount(proc) : undefined;
   const parent = await privateParent(proc, root, account);
   await sweepParent(parent);
   const folder = await mkdtemp(join(parent, `turn-${process.pid}-`));
