@@ -1,0 +1,76 @@
+plugins/code/DESIGN.md
+  h_51b7a781d7f2c3 171-173,179-194
+plugins/code/README.md
+  h_51b7a781d7f2c3 34-38
+plugins/code/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 16-21,27-33,41-44,54-58,64-65,72-73,80-83,88-89,98,100-101,104-106,109-111,120,125-132,139-141,147-156,158-161,166,170-172,178-190,192-257,261-262,264-294
+plugins/code/src/client/api.tsx
+  h_51b7a781d7f2c3 214
+plugins/code/src/client/lib/repositories.ts
+  h_51b7a781d7f2c3 1-30
+plugins/code/src/client/pages/code.tsx
+  h_51b7a781d7f2c3 22-24,56,111-113,116-117,120-134,175,193,203-207,211-212,269-270,286
+plugins/code/src/client/ui/add-repository-dialog.tsx
+  h_51b7a781d7f2c3 1-60
+plugins/code/src/client/ui/new-project-dialog.tsx
+  h_51b7a781d7f2c3 4-7,11-12,27-34,37,43-49,53,59,71,86,88,94,102,113-116
+plugins/code/src/client/ui/new-thread.tsx
+  h_51b7a781d7f2c3 6-7,28,34-37,69-70,77-81,112-114,139-140
+plugins/code/src/client/ui/project-settings.tsx
+  h_51b7a781d7f2c3 5,7,9,11,22-24,28,30-35,45-47,65-74,90,101-118,137,142-154
+plugins/code/src/client/ui/repository-field.tsx
+  h_51b7a781d7f2c3 1-35
+plugins/code/src/local/changes.ts
+  h_51b7a781d7f2c3 1,334
+plugins/code/src/local/clones.ts
+  h_51b7a781d7f2c3 1-55
+plugins/code/src/local/git.ts
+  h_51b7a781d7f2c3 4,99-146
+plugins/code/src/local/serial.ts
+  h_51b7a781d7f2c3 1-12
+plugins/code/src/local/worktrees.ts
+  h_51b7a781d7f2c3 6-7,53-80,127-133,136
+plugins/code/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 35,39,79,83,99
+plugins/code/src/server/projects.ts
+  h_51b7a781d7f2c3 40,42,47-48,58,71-74,107-111,114
+plugins/code/src/server/schema.ts
+  h_51b7a781d7f2c3 69-72
+plugins/code/src/server/worktrees.ts
+  h_51b7a781d7f2c3 11,14,16-17,49-55,62-83,88,150-159,174-175
+plugins/code/src/shared/base-branch.ts
+  h_51b7a781d7f2c3 1-18
+plugins/code/src/shared/project-groups.ts
+  h_51b7a781d7f2c3 5,89-93
+plugins/code/src/shared/remote.ts
+  h_51b7a781d7f2c3 1-68
+plugins/code/tests/projects.test.ts
+  h_51b7a781d7f2c3 30-35
+plugins/code/tests/remote.test.ts
+  h_51b7a781d7f2c3 1-37
+plugins/mcp/src/server/excluded-functions.ts
+  h_51b7a781d7f2c3 42-43
+plugins/settings/DESIGN.md
+  h_51b7a781d7f2c3 9-12
+plugins/settings/README.md
+  h_51b7a781d7f2c3 5-6
+plugins/settings/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 24,35
+plugins/settings/src/client/page.tsx
+  h_51b7a781d7f2c3 1,4-6,17,22-28,51-52,54,57-59
+tests/e2e/browser/code-projects.spec.ts
+  h_51b7a781d7f2c3 130-183
+tests/server/code-projects-driver.mjs
+  h_51b7a781d7f2c3 5,13-15,28-29,100-168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a02dcec312041f2cc6348ad10fd8a0904695342d",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
