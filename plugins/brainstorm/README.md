@@ -21,4 +21,4 @@ Storage links grant read access. Never publish them through outline or put them 
 
 ## Testing
 
-Run the repository's brainstorm suite with Bun. It uses a disposable Runner and the AI test bridge, opens a real turn, checks the MCP catalog and thread scope and exercises storage, stale edits and Undo. It does not call a paid model. `brainstorm.spec.ts` in the browser suite covers writing, editing, ticking, dragging, pasting and Undo. Use the updated Chat and MCP builds alongside Brainstorm. The window uses Chat's stageImage helper and MCP excludes the member-only board module.
+Run the repository's brainstorm suite with Bun. It uses a disposable Runner and the AI test bridge, opens a real turn, checks the MCP catalog and thread scope and exercises storage, stale edits and Undo. It does not call a paid model. `brainstorm.spec.ts` in the browser suite covers writing, editing, ticking, dragging, pasting and Undo. Use the updated Chat and MCP builds alongside Brainstorm. The window uses Chat's stageImage helper and Brainstorm registers only its thread tools and image actions in `src/server/mcp.ts`.

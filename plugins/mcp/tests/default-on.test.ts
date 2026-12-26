@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { approvedNames, reconciled } from "../src/server/registered-tools";
+import { sourceCatalog, sourceName } from "../src/server/sources";
+import { approvedNames, reconciled, reserved, reservedNames } from "../src/server/registered-tools";
 import type { Registration } from "../src/server/registration-store";
 import { toolFingerprint } from "../src/server/tool-definition";
 
@@ -36,4 +37,24 @@ test("turned-off tools and switched-off servers stay off", () => {
 test("tools the server stopped listing are forgotten", () => {
   const row = reconciled(reconciled(base, [echo, sum])!, [echo])!;
   expect(Object.keys(row.grants!)).toEqual(["echo"]);
+});
+
+test("mcpSource tools retain their own saved rule names independently of function registration", async () => {
+  const implementation = {
+    plugin: "notes",
+    listTools: async () => [echo],
+    callTool: async () => null,
+  };
+  const [tool] = await sourceCatalog([{ plugin: "notes", implementation }]);
+  expect(tool?.name).toBe("notes__echo");
+  expect(tool?.rule).toStartWith("mcp-source:notes:echo:");
+  expect(sourceName(tool!.rule)).toBe(tool!.name);
+});
+
+test("an outside server cannot claim a reserved credential or installed plugin name", () => {
+  const names = reservedNames([{
+    name: "notes/items:read", visibility: "public", kind: "query", args: { kind: "object", fields: {} },
+  }]);
+  for (const name of ["auth", "codex", "basic-auth", "mcp", "notes"]) expect(reserved(name, names)).toBe(true);
+  expect(reserved("fixture", names)).toBe(false);
 });

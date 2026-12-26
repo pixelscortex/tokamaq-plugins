@@ -26,6 +26,54 @@ Tokamaq's tools require an embedded Runner. On a Runner connected to a hosted
 Server, a turn continues without an MCP session and shows an availability
 notice. This build requires [Tokamaq core #380](https://github.com/pixelscortex/tokamaq/pull/380).
 
+## Register plugin functions
+
+In the plugin's `src/server/mcp.ts`, export a registration of public functions
+that have descriptions. Each key follows the plugin id and `__` in the name
+sent to the agent. The switches still use the qualified function path, so
+changing a key preserves the member's choice.
+
+```ts
+import { mcp } from "@tokamaq/sdk";
+import { api } from "./_generated/api";
+
+export const tools = mcp.register({ items__read: api.items.read });
+```
+
+Build the host and plugins with the SDK that supports registration. An older
+plugin without marks contributes no function tools. The `mcpSource` contract
+and outside servers continue to use their own approvals.
+
+## Customize a turn's tools
+
+A plugin that depends on MCP can hook the final list of registered functions
+after the member, thread and session filters. Return a subset to hide tools.
+Keep `functionName` intact and preserve the plugin prefix on each name.
+For example, a plugin can rename a tool and explain what it reads.
+
+```ts
+import { hook } from "@tokamaq/sdk";
+import { internal } from "plugin:mcp/server";
+
+export const labels = hook(internal.presentation.customize.points.tools, {
+  before(_ctx, { tools }) {
+    return {
+      tools: tools.map((tool) =>
+        tool.functionName === "notes/items:read"
+          ? { ...tool, name: "notes__read", description: "Read one saved note." }
+          : tool),
+    };
+  },
+});
+```
+
+The session records the resulting names for CLI approval, listing and calls.
+MCP ignores entries outside the allowed list and checks the current
+registration again on each request. Hook output cannot supply a handler,
+change a schema or override thread binding.
+
+## Checks
+
 The disposable checks are `bun run test:suite mcp-turns` and
 `bun run test:live plugin-reload`. The external proxy checks are
 `bun run test:suite mcp-proxy` and `bun run test:live mcp-proxy`.
