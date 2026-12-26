@@ -56,6 +56,12 @@ export function reconciled<T extends Registration>(row: T, tools: readonly McpTo
   return same ? null : { ...row, grants, changed: [...changed] };
 }
 
+/** Clears the changed mark from one tool, or from every tool of the server. Nothing is turned on or off. */
+export function acknowledged<T extends Registration>(row: T, tool?: string): T | null {
+  const changed = tool === undefined ? [] : (row.changed ?? []).filter((name) => name !== tool);
+  return changed.length === (row.changed?.length ?? 0) ? null : { ...row, changed };
+}
+
 export async function reconcile(store: RegistrationStore, server: Registration, tools: readonly McpTool[]) {
   if (!reconciled(server, tools)) return;
   await editServer(store, server, (row) => reconciled(row, tools));

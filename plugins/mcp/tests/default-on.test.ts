@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { sourceCatalog, sourceName } from "../src/server/sources";
-import { approvedNames, reconciled, reserved, reservedNames } from "../src/server/registered-tools";
+import { acknowledged, approvedNames, reconciled, reserved, reservedNames } from "../src/server/registered-tools";
 import type { Registration } from "../src/server/registration-store";
 import { toolFingerprint } from "../src/server/tool-definition";
 
@@ -24,6 +24,17 @@ test("a changed definition stays on under its new fingerprint and is flagged", (
   expect(row.grants).toEqual({ echo: toolFingerprint(moved) });
   expect(row.changed).toEqual(["echo"]);
   expect(reconciled(row, [moved])).toBeNull();
+});
+
+test("acknowledging clears the mark without changing what is on, and a later change is flagged again", () => {
+  const seen = reconciled(base, [echo, sum])!;
+  const moved = [{ ...echo, description: "Echo text, loudly." }, { ...sum, description: "Add." }];
+  const row = reconciled(seen, moved)!;
+  expect(acknowledged(row, "echo")).toEqual({ ...row, changed: ["sum"] });
+  const cleared = acknowledged(row)!;
+  expect(cleared).toEqual({ ...row, changed: [] });
+  expect(acknowledged(cleared)).toBeNull();
+  expect(reconciled(cleared, [echo, moved[1]!])!.changed).toEqual(["echo"]);
 });
 
 test("turned-off tools and switched-off servers stay off", () => {

@@ -5,7 +5,7 @@ import { internal } from "./_generated/internal";
 import { recoverClosed } from "./recovery";
 import { newToken } from "./token";
 import { registrations, type Registration } from "./registration-store";
-import { editServer, inspectServer, reserved, reservedNames } from "./registered-tools";
+import { acknowledged, editServer, inspectServer, reserved, reservedNames } from "./registered-tools";
 import { destination } from "../destinations";
 import { disconnectClients } from "./hub";
 import { toolDescription, toolFingerprint } from "./tool-definition";
@@ -170,6 +170,17 @@ async function switchServer(ctx: CallerActionContext, name: string, enabled: boo
 export const setServer = runner.action({
   args: { name: v.string(), enabled: v.boolean() },
   handler: (ctx, { name, enabled }) => switchServer(ctx, name, enabled),
+});
+
+/** For the person's window only. It is not a registered tool, so an agent cannot clear a mark. */
+export const acknowledge = runner.action({
+  args: { name: v.string(), tool: v.optional(v.string()) },
+  async handler(ctx, { name, tool }) {
+    const store = registrations(ctx);
+    const server = (await store.list()).find((row) => row.name === name);
+    if (!server) throw new Error("That server is unavailable.");
+    await editServer(store, server, (row) => acknowledged(row, tool));
+  },
 });
 
 const reviewedTool = v.object({ name: v.string(), fingerprint: v.string() });

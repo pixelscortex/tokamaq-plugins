@@ -78,11 +78,31 @@ test("MCP settings reviews tools, warns about local commands, and accepts a past
     if (out) await shot(page, "mcp-settings");
     description = "Find a document by its unique title.";
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
-    await expect(page.getByText("Changed since you reviewed it. Still on.")).toBeVisible();
+    const flagged = page.getByText("Its definition changed. Still on.");
+    await expect(flagged).toBeVisible();
     await expect(allow).toBeChecked();
-    await page.getByRole("button", { name: "Mark reviewed" }).click();
-    await expect(page.getByText("Changed since you reviewed it. Still on.")).toHaveCount(0);
-    // The reviewed row can render before the server list finishes refreshing.
+    // The row is open, so its own button and the one for every tool are both here.
+    if (out) await shot(page, "mcp-settings-changed");
+    await page.getByRole("button", { name: "Acknowledge", exact: true }).click();
+    await expect(flagged).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Acknowledge all" })).toHaveCount(0);
+    await expect(allow).toBeChecked();
+    description = "Find a document by its title or number.";
+    await expect(allow).toBeEnabled();
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(flagged).toBeVisible();
+    // One click on the overview is enough. Opening the tool is optional.
+    await page.goto("/p/mcp");
+    await expect(page.getByText("1 references tool changed")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Review", exact: true })).toBeVisible();
+    if (out) await shot(page, "mcp-overview-changed");
+    await page.getByRole("button", { name: "Acknowledge", exact: true }).click();
+    await expect(page.getByText("1 references tool changed")).toHaveCount(0);
+    await page.getByRole("navigation", { name: "MCP sources" })
+      .getByRole("button", { name: "references", exact: true }).click();
+    await expect(page.getByRole("switch", { name: "Allow references: find_document" })).toBeVisible();
+    await expect(flagged).toHaveCount(0);
+    // The row can render before the server list finishes refreshing.
     // Keyboard presses, unlike clicks, don't wait for an enabled control.
     await expect(allow).toBeEnabled();
     await allow.press("Space");
