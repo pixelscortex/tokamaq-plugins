@@ -1,0 +1,34 @@
+plugins/mcp/src/server/_generated/internal.ts
+  h_51b7a781d7f2c3 30-32,69,87
+plugins/mcp/src/server/catalog.ts
+  h_51b7a781d7f2c3 12
+plugins/mcp/src/server/cloud.ts
+  h_51b7a781d7f2c3 1,30,34-35
+plugins/mcp/src/server/endpoint.ts
+  h_51b7a781d7f2c3 43,47-51
+plugins/mcp/src/server/lifecycle.ts
+  h_51b7a781d7f2c3 1,41,44-45
+plugins/mcp/src/server/presentation.ts
+  h_51b7a781d7f2c3 1-47
+plugins/mcp/src/server/schema.ts
+  h_51b7a781d7f2c3 6-7
+plugins/mcp/tests/catalog.test.ts
+  h_51b7a781d7f2c3 2,110-123
+tests/server/fixtures/mcp-probe/plugin.ts
+  h_51b7a781d7f2c3 2
+tests/server/fixtures/mcp-probe/src/server/customize.ts
+  h_51b7a781d7f2c3 1-17
+tests/server/mcp-turns-driver.mjs
+  h_51b7a781d7f2c3 37,107-114,144,148,153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dfd92c1d7ce70bafcfa423f65adb8da1cfa2db17",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
