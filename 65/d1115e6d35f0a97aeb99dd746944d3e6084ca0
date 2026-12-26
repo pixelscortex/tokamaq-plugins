@@ -1,0 +1,19 @@
+plugins/chat/tsconfig.json
+  s_d717a4bf14ca77::t_77db1a6fbe9465 3-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "65d1115e6d35f0a97aeb99dd746944d3e6084ca0",
+  "prompts": {},
+  "sessions": {
+    "s_d717a4bf14ca77": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1e9-c637-7bc0-bf69-7796292c7b99",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
