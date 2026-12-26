@@ -2,7 +2,7 @@
 import { arch } from "node:os";
 import { runner, TIMED_OUT, v, within } from "@tokamaq/sdk";
 import { agent } from "../contracts";
-import { managedClient, newer, requireManagedPlatform } from "./managed";
+import { managedClient, newer } from "./managed";
 
 export const release = runner.action({
   args: {
@@ -10,7 +10,6 @@ export const release = runner.action({
     check: v.boolean(), install: v.optional(v.string()),
   },
   handler: async (ctx, { agentId, check, install }) => {
-    requireManagedPlatform();
     const provider = await agent.get(agentId, ctx);
     if (!provider?.managedRelease) return null;
     const base = await provider.managedRelease({ latest: false });

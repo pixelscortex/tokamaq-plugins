@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { CallerActionContext } from "@tokamaq/sdk";
+import { systemProc } from "../../../tests/support/local-process";
 import { managedClient, managedEnvironment } from "../src/server/managed";
 import { TOKAMAQ_PLUGIN_SKILL, TOKAMAQ_PLUGIN_SKILL_DIR } from "../src/server/tokamaq-skill";
 
 const caller = (id: string, device = "desk") =>
-  ({ auth: { user: { id }, device: { id: device } } }) as CallerActionContext;
+  ({ auth: { user: { id }, device: { id: device } }, proc: systemProc }) as CallerActionContext;
 
 async function emptyDir(dir: string) {
   for (const entry of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
@@ -34,7 +35,6 @@ describe("ai managed client API", () => {
   });
 
   it("installs the global develop-tokamaq-plugin skill into managed homes when skillsSubpath is set", async () => {
-    if (process.platform === "win32") return;
     const root = await fs.mkdtemp(path.join(tmpdir(), "ai-managed-skill-"));
     const previous = process.env.TOKAMAQ_APP_DATA_DIR;
     process.env.TOKAMAQ_APP_DATA_DIR = root;
@@ -65,7 +65,7 @@ describe("ai managed client API", () => {
   });
 });
 
-it.skipIf(process.platform === "win32")("activates only a complete verified release and remembers it across launches", async () => {
+it("activates only a complete verified release and remembers it across launches", async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), "ai-update-"));
   const previous = process.env.TOKAMAQ_APP_DATA_DIR;
   process.env.TOKAMAQ_APP_DATA_DIR = root;
@@ -88,7 +88,8 @@ it.skipIf(process.platform === "win32")("activates only a complete verified rele
     await expect(client.activate(ctx, { ...next, sha512: "0".repeat(128) })).rejects.toThrow("SHA-512");
     expect((await make().prepare(ctx)).path).toBe(original.path);
     await client.activate(ctx, next);
-    expect((await make().prepare(ctx)).path).toBe(path.join(root, "managed/bin/demo/1.0.1/demo"));
+    expect((await make().prepare(ctx)).path).toBe(path.join(root, "managed", "bin", "demo", "1.0.1",
+      process.platform === "win32" ? "demo.exe" : "demo"));
     expect((await make().prepare(caller("alice", "other"))).path).toBe(original.path);
     expect(await fs.readFile(original.path, "utf8")).toBe("test download");
   } finally {

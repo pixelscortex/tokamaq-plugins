@@ -13,7 +13,7 @@ const ai = createApi<{ "task-data": { isChild: FunctionReference<"query", Record
 
 export const openTurn = pluginOnly(runner.action({
   args: { threadId: v.string(), turnId: v.string(), ticket: v.string(), agentId: v.string() },
-  async handler(ctx, { ticket, agentId, threadId, turnId }) {
+  async handler(ctx, { ticket, threadId, turnId }) {
     await recoverClosed(ctx, internal.sessions);
     const id = newToken();
     const token = newToken();
@@ -26,8 +26,6 @@ export const openTurn = pluginOnly(runner.action({
         return { notice: "MCP unavailable: the turn has no caller thread." };
       if (!/^[a-f0-9]{64}$/.test(ticket))
         return { notice: "MCP unavailable: the turn did not authorize a session." };
-      if (process.platform === "win32" && agentId === "claude")
-        return { notice: "MCP unavailable: Claude requires private turn files, which are not supported on Windows." };
       if (!await ctx.runQuery(internal.settings.isEnabled, {})) return {};
       const url = await ctx.runAction(internal.sessions.endpoint, {});
       if (!url) return { notice: "MCP unavailable: this Runner is connected to a hosted Server." };

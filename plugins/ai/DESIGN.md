@@ -90,8 +90,9 @@ and account state. Check for updates asks each managed provider for its stable
 release. Install and Update apply only to the selected managed copy. Each download
 locks its own row and shows Installing… or Updating…; other agents can download
 at the same time. Check for updates waits until the downloads finish. A personal
-CLI is never updated here. Windows has personal setups only. The setup switch
-and sign-in controls share the picker's state.
+CLI is never updated here. Windows x64 and arm64 offer managed Claude and Codex
+alongside personal setups. The setup switch and sign-in controls share the
+picker's state.
 
 The other screens are chat screens with ai's parts in them. The client draws them
 when the caller has a Runner. Caller actions discover agents, run turns and handle controls.

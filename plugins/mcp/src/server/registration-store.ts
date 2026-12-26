@@ -1,8 +1,9 @@
 /// <reference types="node" />
 import { lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
-import type { AuthContext } from "@tokamaq/sdk";
+import type { AuthContext, LocalProcess } from "@tokamaq/sdk";
 import type { StoredOAuthClientInformation, OAuthDiscoveryState, StoredOAuthTokens } from "../../portable-client.js";
+import { privateWindowsFolder } from "./registration-acl";
 import { tokenHash } from "./token";
 
 export type OAuth = {
@@ -43,6 +44,7 @@ export interface RegistrationStore {
 }
 
 const storeLimit = 1024 * 1024;
+const windows = process.platform === "win32";
 
 function pathFor(ctx: { auth: AuthContext }) {
   const root = process.env.TOKAMAQ_APP_DATA_DIR;
@@ -50,14 +52,15 @@ function pathFor(ctx: { auth: AuthContext }) {
   return join(root, "mcp", tokenHash(JSON.stringify([ctx.auth.user.id, ctx.auth.device.id])) + ".json");
 }
 
-async function read(path: string): Promise<Registration[]> {
+async function read(path: string, proc: LocalProcess): Promise<Registration[]> {
+  if (windows && !await privateWindowsFolder(proc, dirname(path))) return [];
   const stat = await lstat(path).catch((cause: NodeJS.ErrnoException) => {
     if (cause.code === "ENOENT") return null;
     throw cause;
   });
   if (!stat) return [];
   if (!stat.isFile() || stat.size > storeLimit) throw new Error("Invalid MCP registration store.");
-  if ((stat.mode & 0o077) !== 0) throw new Error("Invalid MCP registration permissions.");
+  if (!windows && (stat.mode & 0o077) !== 0) throw new Error("Invalid MCP registration permissions.");
   const entries = JSON.parse(await readFile(path, "utf8")) as Registration[];
   if (!Array.isArray(entries)) throw new Error("Invalid MCP registration store.");
   return entries.map((entry) => ({
@@ -68,11 +71,12 @@ async function read(path: string): Promise<Registration[]> {
   }));
 }
 
-async function save(path: string, servers: Registration[]) {
+async function save(path: string, proc: LocalProcess, servers: Registration[]) {
   const value = JSON.stringify(servers);
   if (new TextEncoder().encode(value).length > storeLimit)
     throw new Error("The MCP registration store is full.");
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  if (windows) await privateWindowsFolder(proc, dirname(path), true);
+  else await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temp = path + "." + crypto.randomUUID();
   await writeFile(temp, value, { mode: 0o600, flag: "wx" });
   try {
@@ -84,13 +88,13 @@ async function save(path: string, servers: Registration[]) {
 
 const writes = new Map<string, Promise<unknown>>();
 
-function update(path: string, edit: (servers: Registration[]) => Registration[]) {
+function update(path: string, proc: LocalProcess, edit: (servers: Registration[]) => Registration[]) {
   const next = (writes.get(path) ?? Promise.resolve()).catch(() => {}).then(async () => {
-    const servers = await read(path).catch(() => { throw new Error("Could not read the MCP registrations on this device."); });
+    const servers = await read(path, proc).catch(() => { throw new Error("Could not read the MCP registrations on this device."); });
     const updated = edit(servers);
     if (updated.length === servers.length && updated.every((server, index) => server === servers[index])) return;
     try {
-      await save(path, updated);
+      await save(path, proc, updated);
     } catch {
       throw new Error("Could not save the MCP registrations on this device.");
     }
@@ -101,11 +105,11 @@ function update(path: string, edit: (servers: Registration[]) => Registration[])
   });
 }
 
-export function registrations(ctx: { auth: AuthContext }): RegistrationStore {
+export function registrations(ctx: { auth: AuthContext; proc: LocalProcess }): RegistrationStore {
   const path = pathFor(ctx);
   return {
     key: path,
-    list: () => read(path).catch(() => { throw new Error("Could not read the MCP registrations on this device."); }),
-    update: (edit) => update(path, edit),
+    list: () => read(path, ctx.proc).catch(() => { throw new Error("Could not read the MCP registrations on this device."); }),
+    update: (edit) => update(path, ctx.proc, edit),
   };
 }

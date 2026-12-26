@@ -55,7 +55,9 @@ path. "My own setup" still uses the person's installed `codex`.
 Managed Codex fetches its own pinned copy of the Codex CLI from OpenAI's
 GitHub releases (`openai/codex`) and never falls back to a `codex` on `PATH`.
 The binary and its companion `codex-code-mode-host` are kept at
-`<app data>/managed/bin/codex/<version>/`, shared by all members on the device. When that file is missing, general agent discovery
+`<app data>/managed/bin/codex/<version>/`, shared by all members on the device.
+On Windows, that folder holds `codex.exe`, the code mode host, the exec server,
+and the command runner and sandbox setup helpers. When the CLI is missing, general agent discovery
 returns a selectable Codex row immediately without downloading so other agents
 are not blocked; the download starts when the person signs in to or targets
 managed Codex. The first time managed Codex is prepared and
@@ -71,7 +73,8 @@ A newer selected version takes precedence over the bundled default on this
 device. The previous binary stays in its versioned folder.
 
 Each member still gets one persistent, owner-only directory on the Runner:
-`<app data>/managed/id-<SHA-256 of member ID>/codex`. Version, account and
+`<app data>/managed/id-<SHA-256 of member ID>/codex`. On Windows, the Runner
+verifies that its account alone has access to that folder. Version, account and
 model discovery run there. A signed-out managed client stays signed out,
 even while the personal client is signed in.
 
@@ -104,11 +107,10 @@ credentials to connect to Tokamaq.
 
 Sign-in runs the vendor's `codex login --device-auth` in the same home. The
 caller can poll for the vendor address and device code while login waits.
-The copyable terminal command also uses device authorization. An explicit
+The copyable terminal command also uses device authorization and runs in
+PowerShell on Windows. An explicit
 browser sign-in interrupts any other Codex sign-in in progress on this
-computer. Tokamaq does not handle the subscription token. Managed clients
-are not available on Windows yet: Unix permissions do not enforce an
-owner-only Windows ACL.
+computer. Tokamaq does not handle the subscription token.
 
 Run
 `bun run test:live managed-codex --agent codex` to check a private Runner.
