@@ -21,7 +21,7 @@ type P4 = Extract<NonNullable<{} & { readonly $row: { readonly item: () => Liste
 type P5 = Extract<NonNullable<{ readonly section: Local1 }>, object>;
 type P6 = Extract<NonNullable<P5 & { readonly $row: { readonly item: () => import("../../contracts").Field; readonly index: () => number } }>, object>;
 export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
-  "div": [["FieldRow", P1], ["FieldRow" | "div", P1], ["FieldRow" | "div", P1], ["Control", P2], ["PluginSettings", {}], ["PluginSettings" | "div", {}]];
+  "div": [["FieldRow", P1], ["FieldRow" | "div", P1], ["FieldRow" | "div", P1], ["Control", P2], ["PluginSettings", {}], ["PluginSettings" | "div", {}], ["PluginSettings" | "div", {}]];
   "span": [["FieldRow" | "div", P1], ["FieldRow" | "div", P1]];
   "Control": P1;
   "p": [["FieldRow" | "div", P1, {"role":"alert"}], ["PluginSettings" | "div", {}, {"role":"alert"}], ["PluginSettings" | "div", {}]];
@@ -32,7 +32,7 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "Select.Content": P2;
   "Select.Item": P3;
   "Input": P2;
-  "Button": P2;
+  "Button": [["Control" | "div", P2], ["PluginSettings" | "div", {}]];
   "SectionFields": P4;
   "section": P5;
   "h2": P5;

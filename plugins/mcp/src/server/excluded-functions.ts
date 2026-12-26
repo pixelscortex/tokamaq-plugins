@@ -39,6 +39,8 @@ const excludedFunctions: ReadonlySet<string> = new Set([
   "code/projects:remove", // Only the person removes a project.
   "code/worktrees:start", // Creates a worktree from a caller-selected path.
   "code/worktrees:startProject", // Starts another thread and posts as the member.
+  "code/worktrees:cloneRemote", // Downloads a repository with the person's Git sign-in.
+  "code/worktrees:place", // Shows where the person keeps worktrees.
   "code/worktrees:cleanSettled", // Removes the worktrees of a settled thread.
   "code/worktrees:setup", // Runs the project's setup commands.
   "code/worktrees:branches", // Reads Git metadata from a caller-selected path.

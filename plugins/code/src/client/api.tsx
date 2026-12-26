@@ -211,7 +211,7 @@ export const ProjectThreads = attach(chat.find("ThreadList"), () => {
   onCleanup(chat.registerThreadSurface("code", (thread) => {
     if (thread.folder?.kind !== "chosen" || thread.localFolder === "worktree") return false;
     const path = normalizePath(thread.folderOrigin ?? thread.folder.path);
-    return projects()?.some((project) => project.repos.some((repo) => {
+    return projects()?.some((project) => [...project.repos, ...(project.repoOptions ?? []).flatMap((item) => item.localFolder ?? [])].some((repo) => {
       const root = normalizePath(repo);
       return path === root || path.startsWith(root + "/") || path.startsWith(root + "\\");
     })) ?? false;

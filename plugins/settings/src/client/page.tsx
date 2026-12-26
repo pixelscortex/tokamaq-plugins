@@ -1,7 +1,9 @@
-import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
+import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { isFailure } from "@tokamaq/sdk";
-import { useClient, useQuery, view } from "@tokamaq/sdk/client";
+import { useClient, usePageTitle, useQuery, view } from "@tokamaq/sdk/client";
+import { useRouter } from "@tokamaq/runtime/router";
+import { Button } from "@tokamaq/ui";
 import { api } from "../server/_generated/api";
 import type { Field, Section, Value } from "../contracts";
 import { FieldRow } from "./field";
@@ -12,11 +14,18 @@ const ICON =
 
 type Listed = Pick<Section, "id" | "name" | "fields">;
 
-/** Every loaded plugin's declared settings, drawn the same way. */
+/** Every loaded plugin's declared settings, drawn the same way. `?plugin=code` shows one plugin's. */
 export const PluginSettings = view({ route: "/", title: "Plugin settings", icon: ICON, placement: "settings" }, () => {
   const client = useClient();
   const [sections, setSections] = createSignal<readonly Listed[] | undefined>(undefined, { ownedWrite: true });
   const [problem, setProblem] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+  const router = useRouter();
+  const only = createMemo<string | undefined>((before) => {
+    const { pathname, search } = router.location();
+    return pathname === "/p/settings" ? new URLSearchParams(search).get("plugin") ?? undefined : before;
+  });
+  const shown = () => sections()?.filter((section) => !only() || section.id === only());
+  usePageTitle(() => only() && shown()?.[0] ? `${shown()![0]!.name} settings` : undefined);
   let active = true;
   async function load() {
     try {
@@ -39,12 +48,15 @@ export const PluginSettings = view({ route: "/", title: "Plugin settings", icon:
     <div class="h-full overflow-y-auto">
       <div class="mx-auto flex w-full max-w-settings flex-col gap-10 px-6 py-12">
         <Show when={problem()}>{(message) => <p role="alert" class="text-row text-ink-2">{message()}</p>}</Show>
-        <Show when={sections()?.length === 0}>
-          <p class="text-row text-ink-2">No loaded plugin has settings.</p>
+        <Show when={shown()?.length === 0}>
+          <p class="text-row text-ink-2">{only() ? "This plugin has no settings." : "No loaded plugin has settings."}</p>
         </Show>
-        <For each={sections() ?? []} keyed={(section) => section.id}>
+        <For each={shown() ?? []} keyed={(section) => section.id}>
           {(section) => <SectionFields section={section()} />}
         </For>
+        <Show when={only()}>
+          <div><Button variant="ghost" class="-ms-3" onClick={() => router.navigate("/p/settings")}>All plugin settings</Button></div>
+        </Show>
       </div>
     </div>
   );

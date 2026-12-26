@@ -3,8 +3,8 @@ import type { JSX } from "@solidjs/web";
 import { isFailure } from "@tokamaq/sdk";
 import { useClient } from "@tokamaq/sdk/client";
 import { Icon, Row, icons } from "@tokamaq/ui";
-import { problemText } from "../lib/problem";
-import { Composer, projectFolderPicker, type Thread } from "plugin:chat/client";
+import { remoteOf } from "../lib/repositories";
+import { Composer, type Thread } from "plugin:chat/client";
 import { api } from "../../server/_generated/api";
 import { basenameOf, normalizePath, type ProjectGroup, type SavedProject } from "../../shared/project-groups";
 import { checkedIcon, uncheckedIcon } from "../lib/icons";
@@ -25,17 +25,19 @@ export function NewThread(props: {
   readonly error: string | undefined;
   readonly onDraft: (text: string) => void;
   readonly onSend: (choice: { workspace: Workspace; repos: RepoChoice[] }) => void;
-  readonly onAddRepository: (path: string) => Promise<void>;
+  readonly onAddRepository: () => void;
 }): JSX.Element {
   const client = useClient();
   const repos = () => props.project?.repos.map(normalizePath) ?? props.group.repos;
   const [chosen, setChosen] = createSignal<readonly string[]>(
     props.project ? initialRepos(props.project).map(normalizePath) : [...props.group.repos]);
-  const [workspace, setWorkspace] = createSignal<Workspace>(props.project?.workspace ?? "worktrees");
+  const [picked, setWorkspace] = createSignal<Workspace>(props.project?.workspace ?? "worktrees");
+  // Nobody works in Tokamaq's own copies, so a thread with one gets worktrees.
+  const isolated = () => chosen().some((path) => remoteOf(props.project, path));
+  const workspace = (): Workspace => isolated() ? "worktrees" : picked();
   const [bases, setBases] = createSignal<Readonly<Record<string, string>>>({});
   const [inspected, setInspected] = createSignal<Readonly<Record<string, Inspected>>>({}, { ownedWrite: true });
   const [problem, setProblem] = createSignal<string>();
-  const picker = projectFolderPicker();
   const busy = () => props.step !== undefined;
 
   createEffect(
@@ -64,24 +66,19 @@ export function NewThread(props: {
     const found = inspected()[path];
     if (!found) return "";
     if (!found.git) return "No Git repository, so it is used where it is";
+    const remote = remoteOf(props.project, path);
+    if (remote) return remote.label;
     if (workspace() === "original") return `Works on ${found.branch} in your folder`;
     return found.dirty ? `${found.dirty} uncommitted ${found.dirty === 1 ? "change stays" : "changes stay"} in your folder` : "";
   };
   const toggle = (path: string) => setChosen((list) =>
     list.includes(path) ? list.filter((other) => other !== path) : repos().filter((other) => other === path || list.includes(other)));
 
-  async function addRepository() {
-    setProblem(undefined);
-    try {
-      const picked = await picker?.();
-      if (!picked) return;
-      const path = normalizePath(picked);
-      await props.onAddRepository(path);
-      setChosen((list) => list.includes(path) ? list : [...list, path]);
-    } catch (cause) {
-      setProblem(problemText(cause, "Could not add the repository."));
-    }
-  }
+  // A repository added while this form is open is meant for this thread.
+  createEffect(repos, (list, before) => {
+    const added = before ? list.filter((path) => !before.includes(path)) : [];
+    if (added.length) setChosen((all) => [...all.filter((path) => list.includes(path)), ...added.filter((path) => !all.includes(path))]);
+  });
 
   function send() {
     if (busy() || !props.draft.trim()) return;
@@ -112,7 +109,9 @@ export function NewThread(props: {
         <section aria-label="Repositories" class={["flex flex-col gap-2 ps-3", busy() && "opacity-50"]} inert={busy()}>
           <div class="flex items-center justify-between gap-4 ps-2">
             <h3 class="text-label font-normal text-ink-3">Repositories</h3>
-            <Segments label="Where this thread works" value={workspace()} options={workspaceOptions} onChange={setWorkspace} />
+            <Show when={!isolated()}>
+              <Segments label="Where this thread works" value={workspace()} options={workspaceOptions} onChange={setWorkspace} />
+            </Show>
           </div>
           <ul class="flex flex-col">
             <For each={repos()}>
@@ -137,8 +136,8 @@ export function NewThread(props: {
               )}
             </For>
           </ul>
-          <Show when={picker && props.project}>
-            <Row as="button" lead={<Icon path={icons.add} />} onClick={() => void addRepository()}>Add repository…</Row>
+          <Show when={props.project}>
+            <Row as="button" lead={<Icon path={icons.add} />} onClick={props.onAddRepository}>Add repository…</Row>
           </Show>
         </section>
       </div>

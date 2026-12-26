@@ -8,10 +8,13 @@ import { deleteSnapshots, folderPath, repository } from "../local/git";
 import { isFullLocalPath, join, samePath } from "../local/paths";
 import {
   addWorktree, baseCommit, branchProblem, branchPushed, branchTaken, canRemoveWorktree, defaultBranch, ignoredFolders, isSettled,
-  localBranches, renameBranches, checkRepository, checkWorktreeLocation, ensureThreadFolder, existingPath, inspectFolder,
+  baseBranches, isManaged, originUrl, startingBranch, renameBranches, checkRepository, checkWorktreeLocation, ensureThreadFolder, existingPath, inspectFolder,
   locateWorktree, matchesWorktree, MISSING_WORKTREE, removeWorktree, repairWorktree, repositoryDigest, restoreWorktree,
 } from "../local/worktrees";
+import { ensureClone, restoreClone } from "../local/clones";
 import { runCommand } from "../local/commands";
+import { serial } from "../local/serial";
+import { parseRemote } from "../shared/remote";
 import { repositoryNames } from "../shared/worktree-path";
 import { worktreeFolder } from "./settings";
 import { api } from "./_generated/api";
@@ -38,27 +41,43 @@ async function checkLocation(ctx: CallerActionContext, row: Pick<Row, "path" | "
 
 type State = "provisioning" | "ready" | "missing";
 
-const pending = new Map<string, Promise<unknown>>();
-
-async function serial<T>(threadId: string, operation: () => Promise<T>): Promise<T> {
-  const turn = (pending.get(threadId) ?? Promise.resolve()).catch(() => {}).then(operation);
-  pending.set(threadId, turn);
-  try {
-    return await turn;
-  } finally {
-    if (pending.get(threadId) === turn) pending.delete(threadId);
-  }
-}
-
 export const inspect = runner.action({
   args: { folder: v.string() },
   async handler(ctx, { folder }) {
     try {
       const found = await inspectFolder(ctx, folder);
-      return found && { ...found, defaultRef: await defaultBranch(ctx, found.repoRoot) ?? found.baseRef };
+      if (!found) return found;
+      const [defaultRef, managed, url] = await Promise.all([
+        startingBranch(ctx, found.repoRoot), isManaged(ctx, found.repoRoot), originUrl(ctx, found.repoRoot),
+      ]);
+      // Only an address without a password leaves this function.
+      const remote = managed || !url || !parseRemote(url) ? undefined : url;
+      return { ...found, defaultRef: defaultRef ?? found.baseRef, ...(remote && { remote }) };
     } catch (cause) {
       return fail("GitInspectionFailed", { reason: errorText(cause) });
     }
+  },
+});
+
+/** Gets Tokamaq's own copy of a remote repository, for a project to use. */
+export const cloneRemote = runner.action({
+  args: { remote: v.string() },
+  async handler(ctx, { remote }) {
+    if (ctx.call.threadId) throw new Error("Only a person can add a repository.");
+    const parsed = parseRemote(remote);
+    if (!parsed) throw new Error("Enter owner/repo or a Git address.");
+    const { dataRoot, worktreeRoot } = await locations(ctx);
+    const path = await ensureClone(ctx, join(worktreeRoot ?? dataRoot, "repos"), parsed);
+    // The address that answered is the one to use again.
+    return { path, remote: await originUrl(ctx, path) ?? remote };
+  },
+});
+
+/** Where new worktrees and copies of remote repositories go. */
+export const place = runner.action({
+  async handler(ctx) {
+    const { dataRoot, worktreeRoot } = await locations(ctx);
+    return { folder: worktreeRoot ?? dataRoot, chosen: worktreeRoot !== undefined };
   },
 });
 
@@ -66,7 +85,7 @@ export const branches = runner.action({
   args: { folder: v.string() },
   async handler(ctx, { folder }) {
     const found = await inspectFolder(ctx, folder);
-    return found ? localBranches(ctx, found.repoRoot) : [];
+    return found ? baseBranches(ctx, found.repoRoot) : [];
   },
 });
 
@@ -128,7 +147,16 @@ export const startProject = runner.action({
     if (ctx.call.threadId) throw new Error("Only a person can start a project thread.");
     const project = projectId && (await ctx.runQuery(api.projects.list, {})).find((row) => row._id === projectId);
     if (projectId && !project) throw new Error("This project no longer exists.");
-    const found = await Promise.all(repos.map(async (repo) => ({ ...repo, git: await inspectFolder(ctx, repo.path) })));
+    const optionsOf = (path: string) => project?.repoOptions?.find((item) => samePath(item.path, path));
+    const found = await Promise.all(repos.map(async (repo) => {
+      const remote = parseRemote(optionsOf(repo.path)?.remote ?? "");
+      if (remote && !await existingPath(repo.path)) {
+        // Fails while the drive that holds the copies is away, instead of making another one.
+        await locations(ctx);
+        await restoreClone(ctx, repo.path, remote);
+      }
+      return { ...repo, git: await inspectFolder(ctx, repo.path) };
+    }));
     const seeds: (Omit<ProjectSeed, "name"> & { folder: string })[] = [];
     const attached: string[] = [];
     /** A second folder of a repository that already has a worktree in this thread. */
@@ -143,8 +171,8 @@ export const startProject = runner.action({
         if (seeds[same]!.prefix !== git.prefix) inside.push({ index: same, prefix: git.prefix });
         continue;
       }
-      const options = project?.repoOptions?.find((item) => samePath(item.path, path));
-      const ref = baseRef?.trim() || options?.baseRef || await defaultBranch(ctx, git.repoRoot) || git.baseRef;
+      const options = optionsOf(path);
+      const ref = baseRef?.trim() || options?.baseRef || await startingBranch(ctx, git.repoRoot) || git.baseRef;
       seeds.push({
         folder: folderPath(path), repoRoot: git.repoRoot, gitCommonDir: git.gitCommonDir, digest: repositoryDigest(git.repoRoot),
         prefix: git.prefix, baseRef: ref, baseCommit: ref === "HEAD" ? git.head : await baseCommit(ctx, git.repoRoot, ref),

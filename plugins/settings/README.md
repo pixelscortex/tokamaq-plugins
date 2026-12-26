@@ -2,6 +2,8 @@
 
 One page, **Settings → Plugin settings**, for the settings plugins declare. A plugin
 lists its fields; this plugin draws the form, checks and stores the values.
+`/p/settings?plugin=code` shows one plugin's settings; the **Settings** button on the Plugins
+page opens that.
 
 ## Declare settings
 

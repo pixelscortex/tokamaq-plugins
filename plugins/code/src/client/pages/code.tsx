@@ -9,7 +9,6 @@ import {
   showNotice,
   announceSent,
   onShowThread,
-  projectFolderPicker,
   runnerFailureMessage,
   useThreadList,
   type Thread,
@@ -20,6 +19,9 @@ import { useAgentStatuses } from "../lib/agent-status";
 import { startProjectThread, type RepoChoice, type Workspace } from "../lib/project-thread";
 import { openReview } from "../lib/changes";
 import { problemText } from "../lib/problem";
+import { openRepository } from "../lib/repositories";
+import { parseBase } from "../../shared/base-branch";
+import { AddRepositoryDialog } from "../ui/add-repository-dialog";
 import { CodeSidebar } from "../ui/code-sidebar";
 import { NewThread } from "../ui/new-thread";
 import { ProjectSettings, type ProjectPatch } from "../ui/project-settings";
@@ -51,6 +53,7 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
   const sending = () => step() !== undefined;
   const [settingsFor, setSettingsFor] = createSignal<string>();
   const [removing, setRemoving] = createSignal<string>();
+  const [addingTo, setAddingTo] = createSignal<string>();
   const saved = (id: string | undefined): SavedProject | undefined => projects()?.find((project) => project._id === id);
   const [newProject, setNewProject] = createSignal<ProjectGroup<Thread> | undefined>(undefined);
   const [sendError, setSendError] = createSignal<string>();
@@ -105,22 +108,30 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
     if (isFailure(result)) throw new Error(runnerFailureMessage(result.kind, "Code", "The Runner couldn’t save this project."));
   }
 
-  async function addRepository(projectId: string, path: string) {
+  async function addRepository(projectId: string, repository: string) {
+    const { path, remote } = await openRepository(client, repository);
+    // Getting a copy can take a while; read the project after it.
     const project = saved(projectId);
     if (!project) throw new Error("This project no longer exists.");
-    if (!project.repos.map(normalizePath).includes(normalizePath(path))) await updateProject(projectId, { repos: [...project.repos, path] });
+    if (project.repos.map(normalizePath).includes(path)) return;
+    await updateProject(projectId, { repos: [...project.repos, path], ...(remote && { repo: { path, remote } }) });
   }
 
-  async function pickRepository(projectId: string) {
-    const picker = projectFolderPicker();
-    // Without the desktop's folder dialog, the settings page has a field for the path.
-    if (!picker) return openSettings(projectId);
-    try {
-      const picked = await picker();
-      if (picked) await addRepository(projectId, picked);
-    } catch (cause) {
-      showNotice(problemText(cause, "Could not add the repository."));
-    }
+  async function useRemote(projectId: string, folder: string, address: string) {
+    const { path, remote } = await openRepository(client, address);
+    const project = saved(projectId);
+    if (!project?.repos.includes(folder)) throw new Error("This repository is no longer in the project.");
+    const options = project.repoOptions?.find((item) => item.path === folder);
+    const swap = (list: readonly string[]) => list.map((repo) => repo === folder ? path : repo);
+    await updateProject(projectId, {
+      repos: swap(project.repos),
+      ...(project.lastRepos && { lastRepos: swap(project.lastRepos) }),
+      repo: {
+        path, localFolder: folder, ...(remote && { remote }), ...(options?.setup && { setup: options.setup }),
+        // A branch that is only in the folder is not in the copy.
+        ...(options?.baseRef && parseBase(options.baseRef).origin && { baseRef: options.baseRef }),
+      },
+    });
   }
 
   async function settle(threadId: Id<"threads">, archived: boolean) {
@@ -161,7 +172,7 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
         first: true,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Could not start code thread.";
+      const message = problemText(err, "Could not start code thread.");
       if (newProject()) setSendError(message);
       else showNotice(message);
     } finally {
@@ -179,7 +190,7 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
           currentThreadId={activeCodeThread()}
           onSelectThread={open}
           onSettle={(threadId, archived) => void settle(threadId, archived)}
-          onAddRepository={(projectId) => void pickRepository(projectId)}
+          onAddRepository={setAddingTo}
           onProjectSettings={openSettings}
           onRemoveProject={setRemoving}
           onNewThreadInProject={(group) => {
@@ -189,10 +200,16 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
             setNewProject(group);
           }}
           onCreateProject={async (input) => {
-            const res = await createProject(input);
+            const opened = await Promise.all(input.repositories.map((repository) => openRepository(client, repository)));
+            const res = await createProject({
+              name: input.name, repos: opened.map(({ path }) => path),
+              remotes: opened.flatMap(({ path, remote }) => remote ? [{ path, remote }] : []),
+            });
             if (isFailure(res)) throw new Error("Could not create project.");
           }}
         />
+        <AddRepositoryDialog project={saved(addingTo())?.name} onClose={() => setAddingTo(undefined)}
+          onAdd={(repository) => addRepository(addingTo()!, repository)} />
         <RemoveProjectDialog project={saved(removing())} onClose={() => setRemoving(undefined)} onRemove={async (project) => {
           await removeProject({ projectId: project._id as Id<"projects"> });
           if (settingsFor() === project._id) setSettingsFor(undefined);
@@ -249,6 +266,8 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
                 }>
                   {(project) => (
                     <ProjectSettings project={saved(project._id) ?? project} onRemove={() => setRemoving(project._id)}
+                      onAddRepository={() => setAddingTo(project._id)}
+                      onUseRemote={(path, remote) => useRemote(project._id, path, remote)}
                       onUpdate={(patch) => updateProject(project._id, patch)} />
                   )}
                 </Show>
@@ -264,7 +283,7 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
                     error={sendError()}
                     onDraft={(value) => setDraft(proj().id, value)}
                     onSend={(choice) => void startInProject(draft(), choice)}
-                    onAddRepository={(path) => addRepository(proj().savedId!, path)}
+                    onAddRepository={() => setAddingTo(proj().savedId)}
                   />
                 </Show>
               )}

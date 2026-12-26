@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdir, readFile, readdir, realpath, unlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, realpath, rename as move, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { createApi } from "@tokamaq/sdk";
 import { signedIn } from "./signed-in.mjs";
@@ -10,9 +10,9 @@ import { adaptBuilds } from "../../scripts/try-plugins.ts";
 import { api as code } from "../../plugins/code/src/server/_generated/api.ts";
 import { api as settings } from "../../plugins/settings/src/server/_generated/api.ts";
 
-const inTurn = createApi("code", ["in-turn:nameBranch", "in-turn:startProject", "in-turn:updateProject", "in-turn:startTask"],
-  Object.fromEntries(["nameBranch", "startProject", "updateProject", "startTask"].map((name) => ["in-turn:" + name, "action"])), {},
-  Object.fromEntries(["nameBranch", "startProject", "updateProject", "startTask"].map((name) => ["in-turn:" + name, "runner"])))["in-turn"];
+const inTurn = createApi("code", ["in-turn:nameBranch", "in-turn:startProject", "in-turn:updateProject", "in-turn:startTask", "in-turn:cloneRemote"],
+  Object.fromEntries(["nameBranch", "startProject", "updateProject", "startTask", "cloneRemote"].map((name) => ["in-turn:" + name, "action"])), {},
+  Object.fromEntries(["nameBranch", "startProject", "updateProject", "startTask", "cloneRemote"].map((name) => ["in-turn:" + name, "runner"])))["in-turn"];
 
 // An agent's calls carry its thread. A typed thread argument sets it here the same way.
 const IN_TURN = `import { runner, v } from "@tokamaq/sdk";
@@ -25,6 +25,8 @@ export const startProject = runner.action({ args: { ...thread, path: v.string() 
   handler: (ctx, { path }): Promise<unknown> => ctx.runAction(api.worktrees.startProject, { text: "x", repos: [{ path }] }) });
 export const updateProject = runner.action({ args: { ...thread, projectId: v.id("projects") },
   handler: (ctx, { projectId }): Promise<unknown> => ctx.runAction(api["project-settings"].update, { projectId, cleanup: "touch /tmp/never" }) });
+export const cloneRemote = runner.action({ args: thread,
+  handler: (ctx): Promise<unknown> => ctx.runAction(api.worktrees.cloneRemote, { remote: "a/b" }) });
 export const startTask = runner.action({ args: { ...thread, text: v.string() },
   handler: (ctx, { text }): Promise<unknown> => ctx.runAction(plugin.worktrees.startTask, { text }) });
 `;
@@ -94,6 +96,75 @@ try {
   assert.deepEqual(thread.scope, { surface: "code", projectId });
   assert.ok(!JSON.stringify(thread).includes(app.path), "paths stay on this computer");
   console.log("projects: one worktree per repository, side by side, from main, with the originals untouched");
+
+  // The same branch on origin, which someone else has moved on since this computer last looked.
+  const remote = join(h.home, "remote.git");
+  git(h.home, "clone", "-q", "--bare", extra.path, remote);
+  git(extra.path, "remote", "add", "origin", remote);
+  git(extra.path, "fetch", "-q", "origin");
+  const colleague = await h.folder("colleague");
+  git(colleague, "clone", "-q", remote, ".");
+  await writeFile(join(colleague, "file.txt"), "newer\n");
+  const newest = commit(colleague, "Newer on origin");
+  git(colleague, "push", "-q", "origin", "main");
+  assert.deepEqual((await desk.action(code.worktrees.branches, { folder: extra.path })).slice(0, 2), ["main", "main (origin)"]);
+  await update({ repo: { path: extra.path, baseRef: "main (origin)" } });
+  const latest = await start("From origin", [extra.path]);
+  assert.equal(git(latest.folder, "rev-parse", "HEAD"), newest, "the project's choice fetches first");
+  assert.equal(git(extra.path, "rev-parse", "main"), extra.main, "the branch on this computer does not move");
+  assert.deepEqual((await summary(latest.threadId))[0].changes, { added: 0, removed: 0, untracked: 0, merged: false });
+  const local = await desk.action(code.worktrees.startProject, { text: "From here", projectId, repos: [{ path: extra.path, baseRef: "main" }] });
+  assert.equal(git(local.folder, "rev-parse", "HEAD"), extra.main, "one thread can still choose the local branch");
+  const count = (await desk.query(chat.threads.list, {})).length;
+  git(extra.path, "remote", "set-url", "origin", join(h.home, "gone.git"));
+  await assert.rejects(desk.action(code.worktrees.startProject, { text: "Offline", projectId, repos: [{ path: extra.path }] }), /Couldn’t get the latest main from origin.*start from main/s);
+  assert.equal((await desk.query(chat.threads.list, {})).length, count, "nothing is left behind");
+  git(extra.path, "remote", "remove", "origin");
+  await update({ repo: { path: extra.path, baseRef: "" } });
+  for (const { threadId } of [latest, local]) assert.equal(await desk.action(chat.threads.removeLocal, { threadId }), null);
+  console.log("projects: main (origin) fetches first, leaves the local branch alone and says so when it cannot");
+
+  // A project that names the remote: Tokamaq keeps the copy, whatever happens to anyone's folder.
+  const address = `file://${remote}`;
+  const clone = (url = address) => desk.action(code.worktrees.cloneRemote, { remote: url });
+  const [cloned, again] = await Promise.all([clone(), clone()]);
+  assert.deepEqual(cloned, again, "two requests at once share one copy");
+  assert.equal(cloned.remote, address);
+  assert.ok(cloned.path.startsWith(join(await realpath(appData), "repos") + "/") && cloned.path.endsWith("/remote"), cloned.path);
+  assert.deepEqual(await readdir(dirname(cloned.path)), ["remote"], "no partial copy is left");
+  const offered = await desk.action(code.worktrees.branches, { folder: cloned.path });
+  assert.equal(offered[0], "main (origin)");
+  assert.ok(!offered.includes("main"), "the copy's own old branch is not offered");
+  const seen = await desk.action(code.worktrees.inspect, { folder: cloned.path });
+  assert.equal(seen.defaultRef, "main (origin)");
+  assert.equal(seen.remote, undefined);
+  const remoteProject = await desk.mutation(code.projects.create, { name: "Remote", repos: [cloned.path], remotes: [cloned] });
+  const saved = async () => (await desk.query(code.projects.list, {})).find((row) => row._id === remoteProject);
+  await desk.action(code["project-settings"].update, { projectId: remoteProject, repo: { path: cloned.path, setup: "true" } });
+  await desk.action(code["project-settings"].update, { projectId: remoteProject, repo: { path: cloned.path, setup: "" } });
+  assert.deepEqual((await saved()).repoOptions, [cloned], "clearing an option keeps the address");
+  await writeFile(join(colleague, "file.txt"), "newest\n");
+  const pushed = commit(colleague, "Newest on origin");
+  git(colleague, "push", "-q", "origin", "main");
+  const startRemote = async (text) => {
+    const thread = await desk.action(code.worktrees.startProject, { text, projectId: remoteProject, repos: [{ path: cloned.path }] });
+    assert.ok(thread?.threadId && !thread.warning, JSON.stringify(thread));
+    assert.equal(basename(thread.folder), "remote");
+    assert.equal(git(thread.folder, "rev-parse", "HEAD"), pushed);
+    return thread;
+  };
+  const fromRemote = await startRemote("From the server");
+  assert.equal(git(fromRemote.folder, "remote", "get-url", "origin"), address, "an agent pushes to the same place");
+  assert.equal(await desk.action(chat.threads.removeLocal, { threadId: fromRemote.threadId }), null);
+  await move(cloned.path, `${cloned.path}.gone`);
+  const restored = await startRemote("After the copy was deleted");
+  assert.equal(await desk.action(chat.threads.removeLocal, { threadId: restored.threadId }), null);
+  await assert.rejects(clone(`file://${join(h.home, "nothing.git")}`), /Couldn’t get .*nothing.*git clone/s);
+  await assert.rejects(clone("https://me:secret@example.com/a/b"), /owner\/repo or a Git address/);
+  await assert.rejects(desk.action(inTurn.cloneRemote, { threadId: first.threadId }), /Only a person/);
+  await desk.mutation(code.projects.remove, { projectId: remoteProject });
+  assert.ok(existsSync(cloned.path));
+  console.log("projects: a remote is copied once, always starts from origin and comes back when its folder is deleted");
 
   const setup = await desk.action(code.worktrees.setup, args);
   assert.deepEqual(setup.map(({ name, ok }) => [name, ok]), [["app", true], ["plugins", false]]);

@@ -66,6 +66,10 @@ export default schema({
       path: v.string(),
       baseRef: v.optional(v.string()),
       setup: v.optional(v.string()),
+      /** The address of a repository whose folder is Tokamaq's own copy. */
+      remote: v.optional(v.string()),
+      /** The person's folder the project used before it used the remote. Its older threads stay in the project. */
+      localFolder: v.optional(v.string()),
     }))),
     workspace: v.optional(projectWorkspace),
     cleanup: v.optional(v.string()),

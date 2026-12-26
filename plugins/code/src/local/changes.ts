@@ -1,3 +1,4 @@
+import { baseRefName } from "../shared/base-branch";
 import type { CallerActionContext, Id } from "@tokamaq/sdk";
 import { readGit, readGitUntil, threadRefs, turnRefs, type Repository } from "./git";
 
@@ -330,7 +331,7 @@ export async function repoSummary(
   const [branch, head, shared] = await Promise.all([
     currentBranch(ctx, repo),
     one(["rev-parse", "HEAD"]),
-    base.ref === "HEAD" ? undefined : one(["merge-base", "HEAD", `refs/heads/${base.ref}`]),
+    base.ref === "HEAD" ? undefined : one(["merge-base", "HEAD", baseRefName(base.ref)]),
   ]);
   // After merging the base branch in, only this branch's own work counts.
   const from = shared ?? base.commit;

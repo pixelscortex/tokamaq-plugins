@@ -37,12 +37,15 @@ export const create = mutation({
     badge: v.optional(v.string()),
     color: v.optional(v.string()),
     repos: v.array(v.string()),
+    remotes: v.optional(v.array(v.object({ path: v.string(), remote: v.string() }))),
   },
-  handler: async (ctx, { name, badge, color, repos }) => {
+  handler: async (ctx, { name, badge, color, repos, remotes }) => {
     const trimmed = name.trim();
     if (!trimmed) throw new Error("Project name is required.");
     const cleanedRepos = cleanPaths(repos);
     if (!cleanedRepos.length) throw new Error("Add at least one repository folder.");
+    const copies = (remotes ?? []).map(({ path, remote }) => ({ path: cleanPath(path), remote }))
+      .filter(({ path }) => cleanedRepos.includes(path));
     const normalizedBadge = (badge?.trim() || deriveBadge(trimmed)).slice(0, 2).toUpperCase();
     const normalizedColor = color && (PROJECT_COLORS as readonly string[]).includes(color) ? color : "purple";
     return ctx.db.insert("projects", {
@@ -52,6 +55,7 @@ export const create = mutation({
       badge: normalizedBadge,
       color: normalizedColor,
       repos: cleanedRepos,
+      ...(copies.length > 0 && { repoOptions: copies }),
       createdAt: Date.now(),
     });
   },
@@ -64,7 +68,10 @@ export const updateArgs = {
   color: v.optional(v.string()),
   repos: v.optional(v.array(v.string())),
   /** One repository's options; an empty value goes back to the default. */
-  repo: v.optional(v.object({ path: v.string(), baseRef: v.optional(v.string()), setup: v.optional(v.string()) })),
+  repo: v.optional(v.object({
+    path: v.string(), baseRef: v.optional(v.string()), setup: v.optional(v.string()),
+    remote: v.optional(v.string()), localFolder: v.optional(v.string()),
+  })),
   workspace: v.optional(projectWorkspace),
   cleanup: v.optional(v.string()),
   branchNames: v.optional(v.string()),
@@ -97,9 +104,14 @@ export const update = internalMutation({
       const known = options.find((item) => item.path === path);
       const baseRef = (repo.baseRef ?? known?.baseRef ?? "").trim();
       const setup = (repo.setup ?? known?.setup ?? "").trim();
+      const remote = repo.remote ?? known?.remote;
+      const localFolder = repo.localFolder ?? known?.localFolder;
+      const saved = {
+        ...(baseRef && { baseRef }), ...(setup && { setup }), ...(remote && { remote }), ...(localFolder && { localFolder }),
+      };
       patch.repoOptions = [
         ...options.filter((item) => item.path !== path),
-        ...(baseRef || setup ? [{ path, ...(baseRef && { baseRef }), ...(setup && { setup }) }] : []),
+        ...(Object.keys(saved).length ? [{ path, ...saved }] : []),
       ];
     }
     if (workspace !== undefined) patch.workspace = workspace;

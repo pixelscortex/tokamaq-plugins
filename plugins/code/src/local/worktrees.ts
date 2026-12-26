@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, realpath, rename, rmdir, unlink } from "node:fs/promises";
 import { basename, dirname, relative, sep } from "node:path";
 import type { CallerActionContext } from "@tokamaq/sdk";
-import { deleteBranchAt, folderPath, inspectHead, inspectRepository, readGit, readGitUntil, renameBranch, repository, writeWorktree } from "./git";
+import { baseRefName, onOrigin, parseBase } from "../shared/base-branch";
+import { deleteBranchAt, fetchOrigin, folderPath, inspectHead, inspectRepository, readGit, readGitUntil, renameBranch, repository, writeWorktree } from "./git";
 import { ancestors, isFullLocalPath, join, pathKey, resolveGitPath, samePath } from "./paths";
 
 type Registration = { path: string; gitDir: string };
@@ -49,9 +50,34 @@ export async function defaultBranch(ctx: CallerActionContext, repoRoot: string) 
   return [remote?.replace("refs/remotes/origin/", ""), "main", "master"].find((name) => name && heads.has(name));
 }
 
-/** Local branches, the most recently used first. */
-export function localBranches(ctx: CallerActionContext, repoRoot: string) {
-  return readGit(ctx, repoRoot, ["for-each-ref", "--format=%(refname:lstrip=2)", "--sort=-committerdate", "--count=200", "refs/heads"]);
+/** Whether this is the copy Tokamaq made of a remote, which nobody works in. */
+export async function isManaged(ctx: CallerActionContext, repoRoot: string) {
+  const [mark] = await readGit(ctx, repoRoot, ["config", "--local", "--get", "tokamaq.managed"]).catch(() => []);
+  return mark === "true";
+}
+
+/** The base nobody has to choose. A copy's own branches only get older, so it starts from origin. */
+export async function startingBranch(ctx: CallerActionContext, repoRoot: string) {
+  const [branch, managed] = await Promise.all([defaultBranch(ctx, repoRoot), isManaged(ctx, repoRoot)]);
+  return branch && managed ? onOrigin(branch) : branch;
+}
+
+export async function originUrl(ctx: CallerActionContext, repoRoot: string) {
+  const [url] = await readGit(ctx, repoRoot, ["config", "--local", "--get", "remote.origin.url"]).catch(() => []);
+  return url;
+}
+
+/** What new work can start from: the default branch first, then the most recently used. Each is followed by its copy on origin. */
+export async function baseBranches(ctx: CallerActionContext, repoRoot: string) {
+  const list = (refs: string, strip: number) =>
+    readGit(ctx, repoRoot, ["for-each-ref", `--format=%(refname:lstrip=${strip})`, "--sort=-committerdate", "--count=200", refs]);
+  const [heads, remote, first, managed] = await Promise.all([
+    list("refs/heads", 2), list("refs/remotes/origin", 3), defaultBranch(ctx, repoRoot), isManaged(ctx, repoRoot),
+  ]);
+  const local = managed ? heads.filter((name) => name !== first) : heads;
+  const shared = new Set(remote.filter((name) => name !== "HEAD"));
+  return [...new Set([...(first ? [first] : []), ...local, ...shared])]
+    .flatMap((name) => [...(local.includes(name) ? [name] : []), ...(shared.has(name) ? [onOrigin(name)] : [])]);
 }
 
 type Renamed = { repoRoot: string; path: string; branch: string };
@@ -98,12 +124,16 @@ export function repositoryDigest(repoRoot: string) {
 }
 
 export async function baseCommit(ctx: CallerActionContext, repoRoot: string, ref: string, detached = false) {
-  const full = detached ? "HEAD" : `refs/heads/${ref}`;
-  if (!detached) await readGit(ctx, repoRoot, ["check-ref-format", full]).catch(() => {
-    throw new Error(`No local branch named “${ref}”.`);
+  const { branch, origin } = parseBase(ref);
+  const missing = () => new Error(origin ? `No branch named “${branch}” on origin.` : `No local branch named “${ref}”.`);
+  const full = detached ? "HEAD" : baseRefName(ref);
+  if (!detached) await readGit(ctx, repoRoot, ["check-ref-format", full]).catch(() => { throw missing(); });
+  // Never fall back to an older copy: whoever picked origin asked for its latest commit.
+  if (!detached && origin) await fetchOrigin(ctx, repoRoot, branch).catch((cause: Error) => {
+    throw new Error(`Couldn’t get the latest ${branch} from origin: ${cause.message} To use the copy on this computer, start from ${branch}.`);
   });
   const [commit] = await readGit(ctx, repoRoot, ["rev-parse", "--verify", "--end-of-options", `${full}^{commit}`]).catch(() => []);
-  if (!commit) throw new Error(`No local branch named “${ref}”.`);
+  if (!commit) throw missing();
   return commit;
 }
 
