@@ -1,0 +1,18 @@
+plugins/brainstorm/README.md
+  h_51b7a781d7f2c3 24
+plugins/mcp/README.md
+  h_51b7a781d7f2c3 29-76
+plugins/mcp/tests/default-on.test.ts
+  h_51b7a781d7f2c3 2-3,41-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "30b4298b1eee0887dde43cafe6cd02d65bf66f70",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
