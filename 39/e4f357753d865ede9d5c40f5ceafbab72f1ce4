@@ -1,0 +1,14 @@
+plugins/ai/src/server/relay.ts
+  h_51b7a781d7f2c3 60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "39e4f357753d865ede9d5c40f5ceafbab72f1ce4",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
