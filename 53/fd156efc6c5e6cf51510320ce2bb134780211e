@@ -1,0 +1,32 @@
+plugins/ai/src/server/mcp.ts
+  h_51b7a781d7f2c3 1-14
+plugins/brainstorm/src/server/mcp.ts
+  h_51b7a781d7f2c3 1-11
+plugins/chat/src/server/mcp.ts
+  h_51b7a781d7f2c3 1-9
+plugins/chat/src/server/messages/messages.ts
+  h_51b7a781d7f2c3 14
+plugins/chat/src/server/threads/threads.ts
+  h_51b7a781d7f2c3 23,118
+plugins/code/src/server/changes.ts
+  h_51b7a781d7f2c3 54
+plugins/code/src/server/files.ts
+  h_51b7a781d7f2c3 126,149
+plugins/code/src/server/mcp.ts
+  h_51b7a781d7f2c3 1-10
+plugins/code/src/server/repos.ts
+  h_51b7a781d7f2c3 56
+plugins/mcp/src/server/mcp.ts
+  h_51b7a781d7f2c3 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "53fd156efc6c5e6cf51510320ce2bb134780211e",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
