@@ -1,0 +1,16 @@
+plugins/claude/src/server/mcp-files.ts
+  h_51b7a781d7f2c3 13-14,111,125
+plugins/mcp/src/server/registration-store.ts
+  h_51b7a781d7f2c3 47-48,57,64,79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e019db4ac64cc1d8b4ac810e0c2d1ce615e1e00a",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
