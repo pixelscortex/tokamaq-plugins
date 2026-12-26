@@ -5,13 +5,17 @@ import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import type { CallerActionContext } from "@tokamaq/sdk";
+import { systemProc } from "../../../tests/support/local-process";
 import { managedClient, managedEnvironment } from "../../ai/src/server/managed";
 import { managedClaudeArgs, managedClaudeEnv, managedSignInCommand, PINNED_CLAUDE } from "../src/server/managed-config";
 import { launchArgs } from "../src/server/turn";
 import { parseVersion } from "../src/server/wire";
 
 const caller = (id: string, device = "desk") =>
-  ({ auth: { user: { id }, device: { id: device } } }) as CallerActionContext;
+  ({ auth: { user: { id }, device: { id: device } }, proc: systemProc }) as CallerActionContext;
+
+const binary = process.platform === "win32" ? "claude.exe" : "claude";
+const realHome = path.resolve("/Users/person");
 
 test("managed Claude environment keeps real HOME, isolates CLAUDE_CONFIG_DIR, and drops vendor/XDG variables", () => {
   const dir = "/data/managed/id-abc/claude";
@@ -36,16 +40,19 @@ test("managed Claude environment keeps real HOME, isolates CLAUDE_CONFIG_DIR, an
     TOKAMAQ_MCP_GRANT: "discard",
   };
   const prepared = managedEnvironment("CLAUDE_CONFIG_DIR", dir, path.join, parent);
-  const env = managedClaudeEnv(prepared, "/Users/person");
+  const env = managedClaudeEnv(prepared, realHome);
   expect(env).toEqual({
     PATH: parent.PATH,
-    HOME: "/Users/person",
+    HOME: realHome,
     SHELL: parent.SHELL,
     SSH_AUTH_SOCK: parent.SSH_AUTH_SOCK,
     LC_CTYPE: parent.LC_CTYPE,
     https_proxy: parent.https_proxy,
     CLAUDE_CONFIG_DIR: dir,
     DISABLE_UPDATES: "1",
+    ...(process.platform === "win32" && {
+      USERPROFILE: path.join(dir, "home"), APPDATA: path.join(dir, "home"), LOCALAPPDATA: path.join(dir, "home"),
+    }),
   });
   expect(() => managedClaudeEnv(prepared, "")).toThrow("Runner's home directory");
   expect(() => managedClaudeEnv(prepared, "relative/home")).toThrow("Runner's home directory");
@@ -93,7 +100,7 @@ test("managed sign-in command clears the environment, sets CLAUDE_CONFIG_DIR and
       DISABLE_UPDATES: "1",
       https_proxy: "http://secret:pass@proxy.internal:3128",
     },
-  });
+  }, "linux");
   expect(cmd).toContain("env -i");
   expect(cmd).toContain("'HOME=/Users/person'");
   expect(cmd).toContain("'CLAUDE_CONFIG_DIR=/data/managed/id-abc/claude'");
@@ -105,43 +112,37 @@ test("managed sign-in command clears the environment, sets CLAUDE_CONFIG_DIR and
   expect(cmd).toEndWith("'/opt/homebrew/bin/claude' auth login");
 });
 
-test("Windows refuses managed Claude with the same message as Codex", async () => {
-  const previous = process.env.TOKAMAQ_APP_DATA_DIR;
-  process.env.TOKAMAQ_APP_DATA_DIR = path.resolve(tmpdir(), "no-managed-claude-windows");
-  const client = managedClient({ agentId: "claude", displayName: "Claude", configEnvVar: "CLAUDE_CONFIG_DIR" }, {
-    ...fs,
-    mkdir: async () => { throw new Error("Windows directory was touched"); },
-  }, path, crypto, "win32");
-  try {
-    expect((await client.choice(caller("member"))).choice).toBe("own");
-    await expect(client.setChoice(caller("member"), "managed"))
-      .rejects.toThrow("Managed clients are not available on Windows yet.");
-    await expect(client.prepare(caller("member")))
-      .rejects.toThrow("Managed clients are not available on Windows yet.");
-  } finally {
-    if (previous === undefined) delete process.env.TOKAMAQ_APP_DATA_DIR;
-    else process.env.TOKAMAQ_APP_DATA_DIR = previous;
-  }
+test("the Windows sign-in command isolates the child and quotes paths for PowerShell", () => {
+  const command = managedSignInCommand({
+    cwd: "C:\\User's Files\\claude",
+    path: "C:\\User's Files\\bin\\claude.exe",
+    env: { CLAUDE_CONFIG_DIR: "C:\\User's Files\\claude", USERPROFILE: "C:\\managed\\home", HTTPS_PROXY: "secret:pass" },
+  }, "win32");
+  expect(command).toContain("$p.EnvironmentVariables.Clear()");
+  expect(command).toContain("$p.FileName = 'C:\\User''s Files\\bin\\claude.exe'");
+  expect(command).toContain("$p.EnvironmentVariables['USERPROFILE'] = 'C:\\managed\\home'");
+  expect(command).toContain("GetEnvironmentVariable($n)");
+  expect(command).not.toContain("secret:pass");
 });
 
 test("PINNED_CLAUDE pins standalone releases from Anthropic's release host at or above minimumVersion", () => {
-  for (const target of ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"]) {
+  for (const target of ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "win32-arm64", "win32-x64"]) {
     const release = PINNED_CLAUDE[target];
     expect(release).toBeDefined();
     expect(release!.entry).toBeUndefined();
     expect(release!.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(release!.address).toBe(
-      `https://downloads.claude.ai/claude-code-releases/${release!.version}/${target}/claude`,
+      `https://downloads.claude.ai/claude-code-releases/${release!.version}/${target}/${target.startsWith("win32-") ? "claude.exe" : "claude"}`,
     );
     expect(parseVersion(`${release!.version} (Claude Code)`)).toBe("ready");
   }
 });
 
-test.skipIf(process.platform === "win32")("pinned Claude fetches into managed/bin/claude/<version>/claude, never falls back to PATH, and reuses without network", async () => {
+test("pinned Claude fetches into managed/bin/claude/<version>, never falls back to PATH, and reuses without network", async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), "managed-claude-pinned-"));
   const pathDir = path.join(root, "on-path");
   await fs.mkdir(pathDir, { mode: 0o700 });
-  await fs.writeFile(path.join(pathDir, "claude"), "personal-claude", { mode: 0o755 });
+  await fs.writeFile(path.join(pathDir, binary), "personal-claude", { mode: 0o755 });
   const previousData = process.env.TOKAMAQ_APP_DATA_DIR;
   const previousPath = process.env.PATH;
   process.env.TOKAMAQ_APP_DATA_DIR = root;
@@ -161,7 +162,7 @@ test.skipIf(process.platform === "win32")("pinned Claude fetches into managed/bi
       [key]: {
         version,
         sha256: digest,
-        address: `https://downloads.claude.ai/claude-code-releases/${version}/${key}/claude`,
+        address: `https://downloads.claude.ai/claude-code-releases/${version}/${key}/${binary}`,
       },
     },
     fetch: (async () => {
@@ -182,12 +183,12 @@ test.skipIf(process.platform === "win32")("pinned Claude fetches into managed/bi
   try {
     expect(await client.needsDownload()).toBe(true);
     const first = await client.prepare(caller("alice"));
-    const expected = path.join(root, "managed", "bin", "claude", version, "claude");
+    const expected = path.join(root, "managed", "bin", "claude", version, binary);
     expect(first.path).toBe(expected);
     expect(fetches).toBe(1);
     expect(await client.needsDownload()).toBe(false);
     expect(await fs.readFile(expected, "utf8")).toBe("pinned-claude-binary\n");
-    expect((await fs.stat(expected)).mode & 0o111).not.toBe(0);
+    if (process.platform !== "win32") expect((await fs.stat(expected)).mode & 0o111).not.toBe(0);
 
     const second = await client.prepare(caller("bob"));
     expect(second.path).toBe(expected);

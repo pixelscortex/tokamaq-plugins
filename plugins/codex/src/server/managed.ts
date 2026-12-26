@@ -102,7 +102,6 @@ export const managedSignInStatus = runner.action({
 });
 
 export async function startCodexSignIn(ctx: CallerActionContext, deviceAuth = defaultDeviceAuth): Promise<LoginState> {
-  if (process.platform === "win32") throw new Error("Managed clients are not available on Windows yet.");
   const { choice, revision } = await codexChoice(ctx);
   if (choice !== "managed") throw new Error("Select managed Codex before signing in.");
   const launch = await managedCodex(ctx, revision);
@@ -155,7 +154,6 @@ export const signInManaged = runner.action({
 });
 
 export async function signOutCodexManaged(ctx: CallerActionContext): Promise<void> {
-  if (process.platform === "win32") return;
   const { choice, revision } = await codexChoice(ctx);
   if (choice !== "managed") return;
   const launch = await managedCodex(ctx, revision);

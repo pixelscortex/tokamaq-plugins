@@ -41,9 +41,9 @@ test("desktop MCP gets a distinct local-only grant without changing the hosted b
 test("offline permission conflicts leave the installation intact; a refused live reload rolls back", async () => {
   const data = await mkdtemp(join(tmpdir(), "desktop-install-"));
   const plugins = join(data, "plugins");
-  const old = join(plugins, "basic-auth");
+  const old = join(plugins, "settings");
   const manifest = join(old, "manifest.json");
-  const descriptor = (await import("../plugins/basic-auth/plugin.ts")).default;
+  const descriptor = (await import("../plugins/settings/plugin.ts")).default;
   const server = Bun.serve({
     hostname: "127.0.0.1", port: 0,
     fetch(request) {
@@ -53,23 +53,23 @@ test("offline permission conflicts leave the installation intact; a refused live
     },
   });
   try {
-    await prepare(data, ["basic-auth"]);
+    await prepare(data, ["settings"]);
     await mkdir(old, { recursive: true });
     await writeFile(join(old, "marker"), "working build");
     await writeFile(manifest, JSON.stringify({ plugin: { ...descriptor, permissions: ["net:example.com"] } }));
-    const conflict = await install(data, "basic-auth");
+    const conflict = await install(data, "settings");
     expect(conflict.status).not.toBe(0);
-    expect(conflict.error).toContain("Permissions changed for basic-auth@");
+    expect(conflict.error).toContain("Permissions changed for settings@");
     expect(await readFile(join(old, "marker"), "utf8")).toBe("working build");
 
     await writeFile(manifest, JSON.stringify({ plugin: descriptor }));
     await writeFile(join(data, "runner.json"), JSON.stringify({ url: `ws://127.0.0.1:${server.port}/ws` }));
     await writeFile(join(data, "runner.control"), "test-control");
-    const refused = await install(data, "basic-auth");
+    const refused = await install(data, "settings");
     expect(refused.status).not.toBe(0);
     expect(refused.error).toContain("reload refused");
     expect(await readFile(join(old, "marker"), "utf8")).toBe("working build");
-    expect(await readdir(plugins)).toEqual(["basic-auth"]);
+    expect(await readdir(plugins)).toEqual(["settings"]);
 
     // A previous Runner can leave its discovery file behind on exit.
     const exited = Bun.spawn([process.execPath, "-e", "process.exit(0)"]);
@@ -77,7 +77,7 @@ test("offline permission conflicts leave the installation intact; a refused live
     await writeFile(join(data, "runner.json"), JSON.stringify({
       pid: exited.pid, url: `ws://127.0.0.1:${server.port}/ws`,
     }));
-    const offline = await install(data, "basic-auth");
+    const offline = await install(data, "settings");
     expect(offline.status, offline.error).toBe(0);
     expect(await readdir(old)).not.toContain("marker");
   } finally {

@@ -10,7 +10,8 @@ Tokamaq gives Claude Code and Codex only its embedded Runner endpoint for
 the turn. Register a Streamable HTTP or stdio server on this device; its
 tools reach agents unless you turn them off. HTTP supports no authentication, a
 static bearer or OAuth. Registration secrets are write-only. Claude uses
-a private per-turn configuration file on POSIX. Codex receives the turn's
+a private per-turn configuration file. On Windows its folder is limited to the
+current account with `icacls` and checked before use. Codex receives the turn's
 bearer and caller grant through environment variables.
 
 On the local Runner, each tool list waits up to 2.5 seconds for external

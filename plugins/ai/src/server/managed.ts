@@ -95,10 +95,6 @@ function isNoSpace(error: unknown) {
   return (error as { code?: string } | null)?.code === "ENOSPC";
 }
 
-export function requireManagedPlatform(platform = process.platform) {
-  if (platform === "win32") throw new Error("Managed clients are not available on Windows yet.");
-}
-
 function validateAgentId(agentId: string) {
   if (!/^[a-z0-9][a-z0-9_-]*$/i.test(agentId)) {
     throw new Error(`Invalid managed agent id: ${agentId}`);
@@ -109,6 +105,41 @@ async function drain(stream: AsyncIterable<string>) {
   let first: string | undefined;
   for await (const line of stream) if (line.trim()) first ??= line.trim();
   return first;
+}
+
+function windowsSystemProgram(name: string) {
+  return path.join(process.env.SYSTEMROOT || process.env.SystemRoot || "C:\\Windows", "System32", name);
+}
+
+async function windowsAclCommand(ctx: CallerActionContext, program: string, ...args: string[]) {
+  const child = ctx.proc([windowsSystemProgram(program), ...args]);
+  child.closeInput();
+  const stdout = (async () => {
+    const lines: string[] = [];
+    for await (const line of child.stdout) lines.push(line);
+    return lines.join("\n");
+  })();
+  const [code, output] = await Promise.all([child.exited, stdout, drain(child.stderr)]);
+  if (code !== 0) throw new Error("The managed client folder is not a private directory.");
+  return output;
+}
+
+async function windowsAccount(ctx: CallerActionContext) {
+  const stdout = await windowsAclCommand(ctx, "whoami.exe", "/user", "/fo", "csv", "/nh");
+  const match = /^"([^"]+)","(S-\d+(?:-\d+)+)"$/i.exec(stdout.trim());
+  if (!match) throw new Error("Could not identify the Windows account for managed client storage.");
+  return { name: match[1]!.toLowerCase(), sid: match[2]! };
+}
+
+async function hasPrivateWindowsAcl(ctx: CallerActionContext, directory: string, accountName: string) {
+  const stdout = await windowsAclCommand(ctx, "icacls.exe", directory);
+  const listing = stdout.toLowerCase().startsWith(directory.toLowerCase() + " ") ? stdout.slice(directory.length) : stdout;
+  const entries = listing.split(/\r?\n/).flatMap((line) => {
+    const match = /^\s*(.+?):((?:\([^)]+\))+)\s*$/.exec(line);
+    return match ? [{ principal: match[1]!.toLowerCase(), rights: match[2] }] : [];
+  });
+  const [only] = entries;
+  return entries.length === 1 && only?.principal === accountName && only.rights === "(OI)(CI)(F)";
 }
 
 function makeFailure(
@@ -157,7 +188,9 @@ async function locateOnPath(
   const end = deadline === undefined ? Date.now() + FIND_PROGRAM_MS : Math.min(deadline, Date.now() + FIND_PROGRAM_MS);
   for (const dir of dirs) {
     if (Date.now() >= end) return undefined;
-    const candidate = `${dir}${platform === "win32" ? "\\" : "/"}${executableName}`;
+    const candidate = platform === "win32"
+      ? path.join(dir.replace(/^"(.*)"$/, "$1"), executableName)
+      : `${dir}/${executableName}`;
     const entry = await within(statFn(candidate).catch(() => undefined), Math.max(1, end - Date.now()));
     if (entry === TIMED_OUT) return undefined;
     if (entry?.isFile() && (platform === "win32" || (entry.mode & 0o111) !== 0)) return candidate;
@@ -187,6 +220,8 @@ export function managedClient(
   const { agentId, displayName, binaryName, configEnvVar, skillsSubpath } = spec;
   validateAgentId(agentId);
   const arch = spec.arch ?? os.arch();
+  const windows = platform === "win32";
+  const executableName = (name: string) => windows && !/\.exe$/i.test(name) ? name + ".exe" : name;
   const pinned = spec.pinned;
   const fetchImpl = spec.fetch ?? globalThis.fetch;
   const downloadStallMs = spec.downloadStallMs ?? DOWNLOAD_STALL_MS;
@@ -202,14 +237,22 @@ export function managedClient(
     return join(dataFolder(), "managed", "id-" + idKey(ctx.auth.user.id));
   }
 
-  async function privateDir(dirPath: string) {
-    await mkdir(dirPath, { mode: 0o700 }).catch((error: { code?: string }) => {
+  let account: Awaited<ReturnType<typeof windowsAccount>> | undefined;
+
+  async function privateDir(ctx: CallerActionContext, dirPath: string) {
+    const created = await mkdir(dirPath, { mode: 0o700 }).then(() => true, (error: { code?: string }) => {
       if (error.code !== "EEXIST") throw error;
+      return false;
     });
     const entry = await lstat(dirPath);
     if (!entry.isDirectory())
       throw new Error("The managed client folder is not a private directory.");
-    await chmod(dirPath, 0o700);
+    if (!windows) return chmod(dirPath, 0o700);
+    const user = account ??= await windowsAccount(ctx);
+    if (!created && await hasPrivateWindowsAcl(ctx, dirPath, user.name)) return;
+    await windowsAclCommand(ctx, "icacls.exe", dirPath, "/inheritance:r", "/grant:r", `*${user.sid}:(OI)(CI)F`);
+    if (!await hasPrivateWindowsAcl(ctx, dirPath, user.name))
+      throw new Error("The managed client folder is not a private directory.");
   }
 
   function settingPath(ctx: CallerActionContext) {
@@ -219,7 +262,7 @@ export function managedClient(
   const home = (ctx: CallerActionContext) => join(memberFolder(ctx), agentId);
 
   async function choice(ctx: CallerActionContext): Promise<{ choice: Choice; revision: string; remembered: boolean; home?: string }> {
-    if (!process.env.TOKAMAQ_APP_DATA_DIR || platform === "win32")
+    if (!process.env.TOKAMAQ_APP_DATA_DIR)
       return { choice: "own", revision: "", remembered: false };
     const managedHome = home(ctx);
     return readFile(settingPath(ctx), "utf8").then((text) => {
@@ -235,15 +278,14 @@ export function managedClient(
 
   async function privateMember(ctx: CallerActionContext) {
     const member = memberFolder(ctx);
-    await privateDir(join(member, ".."));
-    await privateDir(member);
+    await privateDir(ctx, join(member, ".."));
+    await privateDir(ctx, member);
     return member;
   }
 
   async function setChoice(ctx: CallerActionContext, selection: Choice, onlyIfMissing = false) {
-    if (onlyIfMissing && (!process.env.TOKAMAQ_APP_DATA_DIR || platform === "win32")) return;
+    if (onlyIfMissing && !process.env.TOKAMAQ_APP_DATA_DIR) return;
     const target = settingPath(ctx);
-    if (selection === "managed") requireManagedPlatform(platform);
     const current = await choice(ctx);
     if (current.remembered && (onlyIfMissing || current.choice === selection)) return;
     await privateMember(ctx);
@@ -258,15 +300,15 @@ export function managedClient(
     }
   }
 
-  async function installGlobalSkills(directory: string) {
+  async function installGlobalSkills(ctx: CallerActionContext, directory: string) {
     if (!skillsSubpath) return;
     let skillsRoot = directory;
     for (const part of skillsSubpath.split("/").filter(Boolean)) {
       skillsRoot = join(skillsRoot, part);
-      await privateDir(skillsRoot);
+      await privateDir(ctx, skillsRoot);
     }
     const skillDir = join(skillsRoot, TOKAMAQ_PLUGIN_SKILL_DIR);
-    await privateDir(skillDir);
+    await privateDir(ctx, skillDir);
     const target = join(skillDir, "SKILL.md");
     const existing = await readFile(target, "utf8").catch(() => undefined);
     if (existing === TOKAMAQ_PLUGIN_SKILL) return;
@@ -285,7 +327,7 @@ export function managedClient(
 
   async function isExecutable(candidate: string) {
     const entry = await stat(candidate).catch(() => undefined);
-    return Boolean(entry?.isFile() && (entry.mode & 0o111) !== 0);
+    return Boolean(entry?.isFile() && (windows || (entry.mode & 0o111) !== 0));
   }
 
   async function downloadPinned(
@@ -298,10 +340,10 @@ export function managedClient(
     const managed = join(dataFolder(), "managed");
     const bin = join(managed, "bin");
     const cliDir = join(bin, agentId);
-    await privateDir(managed);
-    await privateDir(bin);
-    await privateDir(cliDir);
-    await privateDir(versionDir);
+    await privateDir(ctx, managed);
+    await privateDir(ctx, bin);
+    await privateDir(ctx, cliDir);
+    await privateDir(ctx, versionDir);
     if (await isExecutable(target)) return target;
 
     const token = randomUUID();
@@ -383,7 +425,8 @@ export function managedClient(
 
       if (extractDir && release.entry) {
         await mkdir(extractDir, { mode: 0o700 });
-        const child = ctx.proc(["tar", "-xzf", archive, "-C", extractDir, release.entry], { cwd: versionDir });
+        const tar = windows ? windowsSystemProgram("tar.exe") : "tar";
+        const child = ctx.proc([tar, "-xzf", archive, "-C", extractDir, release.entry], { cwd: versionDir });
         child.closeInput();
         const unpacked = await within(
           Promise.all([child.exited, drain(child.stdout), drain(child.stderr)]),
@@ -398,10 +441,10 @@ export function managedClient(
           throw new ManagedError(makeFailure(displayName, target, started, "AgentStartFailed", `Could not unpack managed ${displayName}`));
         }
         const staged = join(extractDir, release.entry);
-        await chmod(staged, 0o755);
+        if (!windows) await chmod(staged, 0o755);
         await rename(staged, target);
       } else {
-        await chmod(archive, 0o755);
+        if (!windows) await chmod(archive, 0o755);
         await rename(archive, target);
       }
       return target;
@@ -417,8 +460,8 @@ export function managedClient(
 
   function releaseTargets(versionDir: string, release: PinnedRelease): [string, PinnedAsset][] {
     return [
-      [join(versionDir, agentId), release],
-      ...Object.entries(release.companions ?? {}).map(([bin, asset]): [string, PinnedAsset] => [join(versionDir, bin), asset]),
+      [join(versionDir, executableName(agentId)), release],
+      ...Object.entries(release.companions ?? {}).map(([bin, asset]): [string, PinnedAsset] => [join(versionDir, executableName(bin)), asset]),
     ];
   }
 
@@ -495,12 +538,11 @@ export function managedClient(
   }
 
   async function prepare(ctx: CallerActionContext, deadline?: number) {
-    requireManagedPlatform(platform);
     const member = await privateMember(ctx);
     const directory = join(member, agentId);
-    await privateDir(directory);
-    await privateDir(join(directory, "home"));
-    await installGlobalSkills(directory);
+    await privateDir(ctx, directory);
+    await privateDir(ctx, join(directory, "home"));
+    await installGlobalSkills(ctx, directory);
     const env = managedEnvironment(configEnvVar, directory, join);
     if (pinned) {
       const binPath = await ensurePinned(ctx, deadline);
@@ -509,15 +551,15 @@ export function managedClient(
     const search = JSON.stringify([env.PATH, env.Path, env.PATHEXT]);
     const remembered = executable?.search === search ? executable.path : undefined;
     const entry = remembered ? await within(stat(remembered).catch(() => undefined), FIND_PROGRAM_MS) : undefined;
-    const binPath = entry !== TIMED_OUT && entry?.isFile() && (entry.mode & 0o111) !== 0
-      ? remembered : await locateOnPath(binaryName ?? agentId, stat, env, deadline, platform);
+    const binPath = entry !== TIMED_OUT && entry?.isFile() && (windows || (entry.mode & 0o111) !== 0)
+      ? remembered : await locateOnPath(executableName(binaryName ?? agentId), stat, env, deadline, platform);
     if (!binPath) throw new ManagedError(makeFailure(displayName, undefined, Date.now(), "NotInstalled"));
     executable = { search, path: binPath };
     return { directory, env, path: binPath };
   }
 
   async function needsDownload(ctx?: CallerActionContext): Promise<boolean> {
-    if (!pinned || !process.env.TOKAMAQ_APP_DATA_DIR || platform === "win32") return false;
+    if (!pinned || !process.env.TOKAMAQ_APP_DATA_DIR) return false;
     const release = await selected(ctx);
     if (!release) return false;
     const versionDir = join(dataFolder(), "managed", "bin", agentId, release.version);

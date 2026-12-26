@@ -3,7 +3,7 @@
 The official plugins monorepo for [Tokamaq](https://github.com/pixelscortex/tokamaq).
 The app ships with no plugins: it loads whatever builds are in its **plugins folder**.
 The desktop defaults are `chat`, `ai`, `code`, `claude`, `codex`, `antigravity`
-and `mcp`. Password, Agent Proxy, AI Profiles Code Sync, and [Sandbox](workers/sandbox/README.md) are opt-in.
+and `mcp`. Agent Proxy, AI Profiles Code Sync, and [Sandbox](workers/sandbox/README.md) are opt-in.
 
 For the API v2 launch set, follow the [stopped-copy upgrade and recovery guide](scripts/migration/README.md)
 before replacing existing builds. Code Sync is outside that migration.
@@ -52,7 +52,6 @@ the Solid export; it does not apply design edits to Git or run Solid in Paper.
 
 ```sh
 ./install.sh                          # install the desktop defaults
-./install.sh basic-auth               # add Password
 ./install.sh agent-proxy ai-profiles  # add AI Profiles and its proxy
 ./install.sh --dev ai                 # only AI, into the dev build
 ```

@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rmdir, unlink } from "node:fs/promises";
+import { mkdir, mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { AuthContext, HostBridge, Id } from "@tokamaq/sdk";
+import { systemProc } from "../../../tests/support/local-process";
 import { awaitCall, CallQueue } from "../src/server/call-queue";
 import { activate, activeHubCount, callTool, hold, listTools, ready } from "../src/server/hub";
 import { closeTurn } from "../src/server/lifecycle";
@@ -14,6 +15,76 @@ const auth: AuthContext = {
   device: { id: "fixture-device", name: "Fixture" },
 };
 const call = { ...auth, threadId: "chat/threads:fixture" as Id<"threads">, depth: 0 };
+
+function windowsOutput(program: string, ...args: string[]) {
+  const command = join(process.env.SystemRoot || "C:\\Windows", "System32", program);
+  const result = Bun.spawnSync([command, ...args]);
+  expect(result.exitCode).toBe(0);
+  return result.stdout.toString();
+}
+
+test.skipIf(process.platform !== "win32")("Windows makes a legacy MCP registration private on list", async () => {
+  const root = await mkdtemp(join(tmpdir(), "mcp-store-legacy-"));
+  const old = process.env.TOKAMAQ_APP_DATA_DIR;
+  process.env.TOKAMAQ_APP_DATA_DIR = root;
+  const store = registrations({ auth, proc: systemProc });
+  const second = registrations({ auth: { ...auth, device: { ...auth.device, id: "other-device" } }, proc: systemProc });
+  const folder = dirname(store.key);
+  const legacy = { name: "legacy", type: "http", url: "http://localhost:3000" };
+  try {
+    windowsOutput("icacls.exe", root, "/grant:r", "*S-1-1-0:(OI)(CI)RX");
+    await mkdir(folder);
+    await writeFile(store.key, JSON.stringify([legacy]), { mode: 0o600 });
+    await writeFile(second.key, "[]", { mode: 0o600 });
+    windowsOutput("icacls.exe", second.key, "/grant:r", "*S-1-1-0:RX");
+
+    await expect(store.list()).resolves.toEqual([
+      { ...legacy, auth: "none", scope: "personal", revision: expect.any(String) },
+    ]);
+
+    const account = windowsOutput("whoami.exe", "/user", "/fo", "csv", "/nh").trim().split('"')[1];
+    function expectPrivate(path: string, permissions: RegExp) {
+      const [first, ...rest] = windowsOutput("icacls.exe", path).split(/\r?\n/);
+      const prefix = `${path} ${account}:`;
+      expect(first?.slice(0, prefix.length).toLowerCase()).toBe(prefix.toLowerCase());
+      expect(first?.slice(prefix.length)).toMatch(permissions);
+      expect(rest.filter((line) => /^\s+\S/.test(line))).toEqual([]);
+    }
+    expectPrivate(folder, /^\(OI\)\(CI\)\(F\)$/);
+    expectPrivate(store.key, /^\(I\)\(F\)$/);
+    expectPrivate(second.key, /^\(I\)(?:\(OI\)\(CI\))?\(F\)$/);
+    await expect(second.list()).resolves.toEqual([]);
+  } finally {
+    if (old === undefined) delete process.env.TOKAMAQ_APP_DATA_DIR;
+    else process.env.TOKAMAQ_APP_DATA_DIR = old;
+    await unlink(second.key).catch(() => {});
+    await unlink(store.key).catch(() => {});
+    await rmdir(folder).catch(() => {});
+    await rmdir(root);
+  }
+});
+
+test.skipIf(process.platform !== "win32")("Windows rejects an MCP registration folder that other accounts can read", async () => {
+  const root = await mkdtemp(join(tmpdir(), "mcp-store-acl-"));
+  const old = process.env.TOKAMAQ_APP_DATA_DIR;
+  process.env.TOKAMAQ_APP_DATA_DIR = root;
+  const context = { auth, proc: systemProc };
+  const store = registrations(context);
+  const folder = dirname(store.key);
+  await mkdir(folder);
+  try {
+    const icacls = join(process.env.SystemRoot || "C:\\Windows", "System32", "icacls.exe");
+    const grant = systemProc([icacls, folder, "/grant:r", "*S-1-1-0:(OI)(CI)RX"]);
+    grant.closeInput();
+    expect(await grant.exited).toBe(0);
+    await expect(store.list()).rejects.toThrow("Could not read the MCP registrations on this device.");
+  } finally {
+    if (old === undefined) delete process.env.TOKAMAQ_APP_DATA_DIR;
+    else process.env.TOKAMAQ_APP_DATA_DIR = old;
+    await rmdir(folder);
+    await rmdir(root);
+  }
+});
 
 test("closing while the hub is checking authorization cancels startup", async () => {
   const authorized = Promise.withResolvers<boolean>();
@@ -75,9 +146,10 @@ test("a call can time out waiting for a shared connection without cancelling its
 function authorizedHost(signal: AbortSignal): HostBridge {
   const host: HostBridge = {
     signal,
+    proc: systemProc,
     op(operation, payload) {
       if (operation === "functions.list") return [];
-      if (operation === "action.runQuery")
+      if (operation === "plugin.call")
         return (payload as { name: string }).name.endsWith(":hubAuthorized") ? true : [];
       throw new Error("Unexpected host operation");
     },
@@ -109,7 +181,7 @@ test("one stalled tools/list does not block healthy servers or cancel a shared c
   const root = await mkdtemp(join(tmpdir(), "mcp-list-"));
   const old = process.env.TOKAMAQ_APP_DATA_DIR;
   process.env.TOKAMAQ_APP_DATA_DIR = root;
-  const store = registrations({ auth });
+  const store = registrations({ auth, proc: systemProc });
   const controller = new AbortController();
   const host = authorizedHost(controller.signal);
   const id = "partial-list";
@@ -173,7 +245,7 @@ test("a failed initialize opens once per request and the next request uses the r
   const root = await mkdtemp(join(tmpdir(), "mcp-hub-"));
   const old = process.env.TOKAMAQ_APP_DATA_DIR;
   process.env.TOKAMAQ_APP_DATA_DIR = root;
-  const store = registrations({ auth });
+  const store = registrations({ auth, proc: systemProc });
   const controller = new AbortController();
   const host = authorizedHost(controller.signal);
   const id = "oauth-reconnect";

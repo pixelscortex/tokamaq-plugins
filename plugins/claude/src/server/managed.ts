@@ -95,7 +95,6 @@ export const setClient = runner.action({
 });
 
 export async function startClaudeSignIn(ctx: CallerActionContext): Promise<LoginResult> {
-  if (process.platform === "win32") throw new Error("Managed clients are not available on Windows yet.");
   const { choice, revision } = await claudeChoice(ctx);
   if (choice !== "managed") throw new Error("Select managed Claude before signing in.");
   const launch = await managedClaude(ctx, revision);
@@ -134,7 +133,6 @@ export const signInManaged = runner.action({
 });
 
 export async function signOutClaudeManaged(ctx: CallerActionContext): Promise<void> {
-  if (process.platform === "win32") return;
   const { choice, revision } = await claudeChoice(ctx);
   if (choice !== "managed") return;
   const launch = await managedClaude(ctx, revision);

@@ -11,4 +11,4 @@ export const desktopDefaults = [
 ];
 
 // The v2 migration and integration fixtures also exercise the optional plugins.
-export const launch = ["agent-proxy", "basic-auth", ...desktopDefaults, "ai-profiles"];
+export const launch = ["agent-proxy", ...desktopDefaults, "ai-profiles"];

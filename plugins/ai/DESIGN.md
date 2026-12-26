@@ -90,8 +90,9 @@ and account state. Check for updates asks each managed provider for its stable
 release. Install and Update apply only to the selected managed copy. Each download
 locks its own row and shows Installing… or Updating…; other agents can download
 at the same time. Check for updates waits until the downloads finish. A personal
-CLI is never updated here. Windows has personal setups only. The setup switch
-and sign-in controls share the picker's state.
+CLI is never updated here. Windows x64 and arm64 offer managed Claude and Codex
+alongside personal setups. The setup switch and sign-in controls share the
+picker's state.
 
 The other screens are chat screens with ai's parts in them. The client draws them
 when the caller has a Runner. Caller actions discover agents, run turns and handle controls.
@@ -424,7 +425,8 @@ the program path with the home prefix and email components obscured.
   surfaces. Check selection while the last block streams and Copy when
   the fence closes. Keep its author line (18 px avatar, `text-label text-ink-3`, `h-5`)
   aligned with Chat. Messages sit 40 px apart (`gap-10`); each header sits
-  8 px above its text. A user's steer keeps literal whitespace and punctuation.
+  8 px above its text. A user's steer keeps literal whitespace and punctuation,
+  in Chat's `.tokamaq-prose` reading style.
 - `ReplyCards` relies on chat's `Message` gap (8) plus its own `pt-2` for the
   16 px between text and card; changing either changes the other.
 - Status icon size (16) and the detail line: chat's `ThreadRow` lead lane
