@@ -334,10 +334,11 @@ function ThreadRow(props: {
         </Row>
       )}
     />
-    {/* Takes the time's place while the row is pointed at or focused. */}
+    {/* Takes the time's place while the row is pointed at or focused: same end edge, no fill and
+        no fade, so nothing on the row seems to move. */}
     <Show when={canSettle()}>
-      <Button variant="ghost" size="sm" icon={archiveIcon} label={`${thread().archived ? "Reopen" : "Settle"} ${thread().title}`}
-        class="absolute end-1 top-1 opacity-0 group-focus-within/thread:opacity-100 group-hover/thread:opacity-100"
+      <Button variant="bare" size="sm" icon={archiveIcon} label={`${thread().archived ? "Reopen" : "Settle"} ${thread().title}`}
+        class="absolute end-2 top-1 justify-end opacity-0 group-focus-within/thread:opacity-100 group-hover/thread:opacity-100"
         onClick={() => props.onSettle(thread()._id, !thread().archived)} />
     </Show>
     </div>
