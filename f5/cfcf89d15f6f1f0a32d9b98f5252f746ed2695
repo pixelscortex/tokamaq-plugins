@@ -1,0 +1,40 @@
+plugins/code/DESIGN.md
+  h_51b7a781d7f2c3 160-162
+plugins/code/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 33,143,155,167,176,182-183
+plugins/code/src/client/lib/icons.ts
+  h_51b7a781d7f2c3 22-25
+plugins/code/src/client/lib/problem.ts
+  h_51b7a781d7f2c3 1-5
+plugins/code/src/client/pages/code.tsx
+  h_51b7a781d7f2c3 2,22,34-37,122-130,181
+plugins/code/src/client/ui/code-sidebar.tsx
+  h_51b7a781d7f2c3 16,40-41,125,187,217,263,290-292,294,315,337-343
+plugins/code/src/client/ui/new-thread.tsx
+  h_51b7a781d7f2c3 6,82
+plugins/code/src/client/ui/project-settings.tsx
+  h_51b7a781d7f2c3 6,48
+plugins/code/src/client/ui/remove-project-dialog.tsx
+  h_51b7a781d7f2c3 5,24
+plugins/code/src/server/projects.ts
+  h_51b7a781d7f2c3 90-91
+plugins/code/tests/code-sidebar.test.tsx
+  h_51b7a781d7f2c3 8,12-13,21,40,58,86,331-354
+tests/e2e/browser/code-projects.spec.ts
+  h_51b7a781d7f2c3 48-51,95-105
+tests/e2e/browser/code-sidebar.spec.ts
+  h_51b7a781d7f2c3 41
+tests/server/code-projects-driver.mjs
+  h_51b7a781d7f2c3 63-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f5cfcf89d15f6f1f0a32d9b98f5252f746ed2695",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
