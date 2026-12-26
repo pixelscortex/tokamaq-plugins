@@ -57,7 +57,7 @@ export const route = internalMutation({
     const toParent = !!here.parentThreadId;
     if (toParent ? task.childThreadId !== id || here.parentThreadId !== task.parentThreadId : task.parentThreadId !== id) return denied;
     const target = await owned(ctx, toParent ? task.parentThreadId : task.childThreadId);
-    if (!target || (!toParent && target.parentThreadId !== id)) return denied;
+    if (!target || (!toParent && (target.parentThreadId as string | undefined) !== id)) return denied;
     if (/^\[Image: [a-f0-9-]{36}\.(?:png|jpg)\]$/m.test(message.trim())) return { error: "Send text without image markers." };
     if (!message.trim() || new TextEncoder().encode(message).length > 8192)
       return { error: "Send a nonempty message up to 8 KiB." };
