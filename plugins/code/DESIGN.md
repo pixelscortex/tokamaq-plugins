@@ -160,19 +160,42 @@ longer than five words (`chat/threads:name`), so rows stay short.
 Point at a thread’s row and press the archive button that takes the place of its age, or
 choose **Settle** from the open thread’s actions, to move it to **Settled**
 below the projects. A working thread has no button on its row. **Reopen** returns it to its project. Delegated conversations
-stay with their parent. A pending question stays in Needs you. On the originating
-device, a settled managed worktree offers **Clean up worktree** with a separate
-confirmation. The branch, commits and conversation remain available for Restore.
+stay with their parent. A pending question stays in Needs you. Settling also
+runs the project's cleanup command and removes the thread's worktrees, with those of its
+delegated tasks, when everything is committed. Otherwise they stay and a notice says why.
+Installed packages and build output that Git ignores do not count; other ignored files, such
+as `.env`, do. **Reopen** brings the worktrees back and runs the setup command again. With
+**Clean up when settled** off in Code's settings, and for kept worktrees, the header of a
+settled thread offers **Clean up worktree** with a separate confirmation. The branch, commits
+and conversation always stay.
 
 ### Worktrees in a project
 
 A new thread offers the repositories of the last one. Each chosen repository gets its own
 worktree, side by side in one folder and on one branch name, from the branch chosen here,
-else the project's, else the repository's main branch. **Original folders** works in
+else the project's, else the repository's main branch. The branch menu lists `main` (this
+computer's) and `main (origin)`, which is fetched first; when that fails the thread does not
+start and the reason shows above the repositories. **Original folders** works in
 place. Uncommitted changes stay where they are, and the row says so. A folder without Git
 or without a commit is used where it is. The project's setup command runs before the agent
 starts; when it fails the thread starts anyway and the agent is told. The agent names the branch
 (`worktrees:nameBranch`) before its first push, following the project's rule.
+
+### Remote repositories
+
+A project names its repositories by `owner/repo`, a Git address or a folder. For the first two
+Tokamaq keeps its own copy under `repos/` in the worktree folder (else its data folder), shared
+by every project, and starts threads from `main (origin)`. Rows show `owner/repo`; the copy's
+path is in the tooltip. A thread that uses one always gets worktrees, so the
+worktrees/original choice is hidden. A deleted copy is made again when a thread starts.
+
+- **New project** and **Add repository…** (project menu, new-thread form, project settings)
+  share one field, "owner/repo or a Git address", with **Local folder…** beside it on the
+  desktop. A full path can be typed too. "Getting owner/repo…" shows while the dialog waits;
+  a failure stays in the dialog in red.
+- Project settings: a folder whose origin is known has **Use remote**, which replaces it with
+  the copy and keeps its setup command and older threads. The folder is not touched.
+- **Stored in** shows where worktrees and copies go; **Change folder…** opens Code's settings.
 
 ## If you change X, check Y
 

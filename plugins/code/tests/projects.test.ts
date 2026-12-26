@@ -27,6 +27,12 @@ describe("code project grouping", () => {
     expect(groups[0]!.threads[0]!.children.map((c) => c._id)).toEqual(["t2"]);
   });
 
+  test("older threads stay in a project that switched from a folder to its remote", () => {
+    const project = { _id: "p", name: "A", repos: ["/copies/a"], repoOptions: [{ path: "/copies/a", remote: "acme/a", localFolder: "/work/a" }] };
+    const groups = groupCodeThreads([project], [{ _id: "t", title: "Old", updatedAt: 1, folder: { kind: "chosen", path: "/work/a" } }]);
+    expect(groups.map((group) => [group.savedId, group.repos, group.threads.length])).toEqual([["p", ["/copies/a"], 1]]);
+  });
+
   test("explicit membership wins before folder lookup and survives project removal", () => {
     const project = { _id: "p", name: "A", repos: ["/shared"] };
     const threads: ThreadLike[] = [

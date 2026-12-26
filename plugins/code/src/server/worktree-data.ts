@@ -216,7 +216,8 @@ export const finishRecovery = internalMutation({
   handler: async ({ db, auth }, { threadId, previousPath }) => {
     const row = await activeRow(db, auth, threadId, previousPath);
     if (!row.recovery) throw new Error("The worktree has no recovery registration.");
-    await db.patch(row._id, { gitDir: row.recovery.gitDir, recovery: null, state: "ready" });
+    // The folder is new, so what its setup command made is gone.
+    await db.patch(row._id, { gitDir: row.recovery.gitDir, recovery: null, state: "ready", ...(row.setup && { setupState: "pending" as const }) });
     return null;
   },
 });

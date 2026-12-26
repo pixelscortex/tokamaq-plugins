@@ -2,7 +2,7 @@ export type SavedProject = {
   readonly _id: string;
   readonly name: string;
   readonly repos: readonly string[];
-  readonly repoOptions?: readonly { readonly path: string; readonly baseRef?: string; readonly setup?: string }[];
+  readonly repoOptions?: readonly { readonly path: string; readonly baseRef?: string; readonly setup?: string; readonly remote?: string; readonly localFolder?: string }[];
   readonly workspace?: "worktrees" | "original";
   readonly cleanup?: string;
   readonly branchNames?: string;
@@ -85,6 +85,11 @@ export function groupCodeThreads<T extends ThreadLike>(
       threads: [],
     });
     for (const r of repos) repoToGroupId.set(r, id);
+  }
+  // Threads from before a project switched to the remote ran in the person's folder.
+  for (const proj of savedProjects) for (const { localFolder } of proj.repoOptions ?? []) {
+    const folder = localFolder && normalizePath(localFolder);
+    if (folder && !repoToGroupId.has(folder)) repoToGroupId.set(folder, `saved:${proj._id}`);
   }
 
   for (const t of threads) {

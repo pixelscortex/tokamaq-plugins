@@ -2,11 +2,13 @@ import { For, Show, createEffect, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { isFailure, type ArgsOf } from "@tokamaq/sdk";
 import { useClient } from "@tokamaq/sdk/client";
+import { useRouter } from "@tokamaq/runtime/router";
 import { Button, Icon, Input, Row, icons } from "@tokamaq/ui";
+import { parseRemote } from "../../shared/remote";
 import { problemText } from "../lib/problem";
-import { projectFolderPicker } from "plugin:chat/client";
+import { remoteOf } from "../lib/repositories";
 import { api } from "../../server/_generated/api";
-import { basenameOf, normalizePath, type SavedProject } from "../../shared/project-groups";
+import { basenameOf, type SavedProject } from "../../shared/project-groups";
 import { onRunner } from "../lib/runner";
 import { BranchSelect } from "./branch-select";
 import { Segments, workspaceOptions } from "./segments";
@@ -17,13 +19,21 @@ export type ProjectPatch = Omit<ArgsOf<(typeof api)["project-settings"]["update"
 export function ProjectSettings(props: {
   readonly project: SavedProject;
   readonly onUpdate: (patch: ProjectPatch) => Promise<void>;
+  readonly onAddRepository: () => void;
+  /** Replaces the person's folder with Tokamaq's copy of its remote. */
+  readonly onUseRemote: (path: string, remote: string) => Promise<void>;
   readonly onRemove: () => void;
 }): JSX.Element {
   const client = useClient();
+  const router = useRouter();
   const [problem, setProblem] = createSignal<string>();
-  const [path, setPath] = createSignal("");
+  const [remotes, setRemotes] = createSignal<Readonly<Record<string, string | undefined>>>({}, { ownedWrite: true });
+  const [switching, setSwitching] = createSignal<string>();
+  const [place, setPlace] = createSignal<string>();
+  void onRunner(client, () => client.action(api.worktrees.place, {})).then((found) => {
+    if (!isFailure(found)) setPlace(found.folder);
+  }, () => {});
   const [defaults, setDefaults] = createSignal<Readonly<Record<string, string | null>>>({}, { ownedWrite: true });
-  const picker = projectFolderPicker();
   const options = (repo: string) => props.project.repoOptions?.find((item) => item.path === repo);
 
   createEffect(
@@ -32,7 +42,9 @@ export function ProjectSettings(props: {
       let active = true;
       for (const repo of key.split("\n")) {
         void onRunner(client, () => client.action(api.worktrees.inspect, { folder: repo })).then((found) => {
-          if (active && !isFailure(found)) setDefaults((all) => ({ ...all, [repo]: found?.defaultRef ?? null }));
+          if (!active || isFailure(found)) return;
+          setDefaults((all) => ({ ...all, [repo]: found?.defaultRef ?? null }));
+          setRemotes((all) => ({ ...all, [repo]: found?.remote }));
         }, () => {});
       }
       return () => { active = false; };
@@ -50,10 +62,16 @@ export function ProjectSettings(props: {
     }
   }
 
-  async function addRepository(raw: string) {
-    const folder = normalizePath(raw);
-    if (!folder || props.project.repos.includes(folder)) return void setPath("");
-    if (await save({ repos: [...props.project.repos, folder] })) setPath("");
+  async function useRemote(repo: string, remote: string) {
+    setProblem(undefined);
+    setSwitching(repo);
+    try {
+      await props.onUseRemote(repo, remote);
+    } catch (cause) {
+      setProblem(problemText(cause, "Could not switch to the remote."));
+    } finally {
+      setSwitching(undefined);
+    }
   }
 
   return (
@@ -69,7 +87,7 @@ export function ProjectSettings(props: {
         <section aria-label="Repositories" class="flex flex-col gap-3">
           <h2 class="text-read font-semibold text-ink">Repositories</h2>
           <div aria-hidden="true" class="flex gap-4 text-label text-ink-3">
-            <span class="flex-1">Folder</span>
+            <span class="flex-1">Repository</span>
             <span class="w-command ps-3">Run after creating a worktree</span>
             <span class="w-base-branch ps-3">Start from</span>
             <span class="w-8" />
@@ -80,7 +98,24 @@ export function ProjectSettings(props: {
                 <li class="flex h-16 items-center gap-4">
                   <div class="flex min-w-0 flex-1 flex-col">
                     <span class="truncate text-row text-ink">{basenameOf(repo)}</span>
-                    <span title={repo} class="truncate font-mono text-data text-ink-3">{repo}</span>
+                    <Show when={remoteOf(props.project, repo)} fallback={
+                      <span class="flex min-w-0 items-center gap-2">
+                        <span title={repo} class="min-w-0 truncate font-mono text-data text-ink-3">{repo}</span>
+                        <Show when={remotes()[repo]}>
+                          {(remote) => (
+                            <Button variant="ghost" size="sm" disabled={switching() !== undefined}
+                              onClick={() => void useRemote(repo, remote())}>
+                              <span aria-hidden="true">{switching() === repo ? "Getting it…" : "Use remote"}</span>
+                              <span class="sr-only">{`Use remote ${parseRemote(remote())?.label ?? ""} instead of this folder`}</span>
+                            </Button>
+                          )}
+                        </Show>
+                      </span>
+                    }>
+                      {(remote) => (
+                        <span title={`${remote().url}\nTokamaq’s copy: ${repo}`} class="truncate font-mono text-data text-ink-3">{remote().label}</span>
+                      )}
+                    </Show>
                   </div>
                   <Show when={defaults()[repo] !== null} fallback={
                     <span class="flex-1 text-label text-ink-3">No Git repository, so threads use this folder</span>
@@ -99,28 +134,24 @@ export function ProjectSettings(props: {
               )}
             </For>
           </ul>
-          <Show when={picker} fallback={
-            <form class="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void addRepository(path()); }}>
-              <Input mono class="flex-1" aria-label="Repository folder" placeholder="Paste a folder path" value={path()}
-                onInput={(event) => setPath(event.currentTarget.value)} />
-              <Button type="submit" disabled={!path().trim()}>Add repository</Button>
-            </form>
-          }>
-            {(pick) => (
-              <Row as="button" class="-ms-2" lead={<Icon path={icons.add} />}
-                onClick={() => void pick()().then((picked) => picked ? addRepository(picked) : undefined)}>
-                Add repository…
-              </Row>
-            )}
-          </Show>
+          <Row as="button" class="-ms-2" lead={<Icon path={icons.add} />} onClick={props.onAddRepository}>Add repository…</Row>
         </section>
 
         <section aria-label="Threads" class="flex flex-col gap-3">
           <h2 class="text-read font-semibold text-ink">Threads</h2>
-          <Setting title="New threads work in" note="You can still change this for each thread">
-            <Segments label="New threads work in" value={props.project.workspace ?? "worktrees"} options={workspaceOptions}
-              onChange={(workspace) => void save({ workspace })} />
-          </Setting>
+          <Show when={props.project.repos.some((repo) => !remoteOf(props.project, repo))}>
+            <Setting title="New threads work in" note="You can still change this for each thread">
+              <Segments label="New threads work in" value={props.project.workspace ?? "worktrees"} options={workspaceOptions}
+                onChange={(workspace) => void save({ workspace })} />
+            </Setting>
+          </Show>
+          <Show when={place()}>
+            {(folder) => (
+              <Setting title="Stored in" note={folder()}>
+                <Button onClick={() => router.navigate("/p/settings?plugin=code")}>Change folder…</Button>
+              </Setting>
+            )}
+          </Show>
           <Setting title="Branch names" note="A rule for the agent that names the branch">
             <SavedInput label="Branch name rule" class="w-command" placeholder="fix/short-name" value={props.project.branchNames ?? ""}
               onSave={(branchNames) => save({ branchNames })} />

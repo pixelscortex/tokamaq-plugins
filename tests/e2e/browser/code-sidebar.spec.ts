@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test, expect } from "@playwright/test";
@@ -140,14 +141,19 @@ test("settling a managed worktree offers cleanup and keeps its chat", async ({ b
     await page.goto("/p/code");
     await page.getByRole("button", { name: "Thread actions" }).click();
     await page.getByRole("menuitem", { name: "Settle", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Restore", exact: true })).toBeVisible();
+    expect(existsSync(thread.folder)).toBe(false);
+    await expect(page.getByRole("log", { name: "Conversation" })).toContainText(title);
+    await page.getByRole("button", { name: "Restore", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Restore" }).click();
     await page.getByRole("button", { name: "Clean up worktree" }).click();
     await page.getByRole("button", { name: "Remove worktree" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Restore", exact: true })).toBeVisible();
-    await expect(page.getByRole("log", { name: "Conversation" })).toContainText(title);
-    await page.getByRole("button", { name: "Restore", exact: true }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Restore" }).click();
-    await expect(page.getByRole("button", { name: "Clean up worktree" })).toBeVisible();
+    await page.getByRole("button", { name: "Thread actions" }).click();
+    await page.getByRole("menuitem", { name: "Reopen", exact: true }).click();
+    await expect.poll(() => existsSync(thread.folder)).toBe(true);
+    await expect(page.getByRole("button", { name: "Restore", exact: true })).toHaveCount(0);
   } finally {
     await context.close();
   }

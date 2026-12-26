@@ -1,3 +1,4 @@
+import { browserPorts } from "./ports";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,7 +13,7 @@ try {
       "--data",
       `${directory}/store`,
       "--listen",
-      "127.0.0.1:43123",
+      `127.0.0.1:${browserPorts.local}`,
       "--plugins",
       process.env.TOKAMAQ_PLUGIN_DIR!,
     ],

@@ -31,11 +31,15 @@ gets no snapshots, even if the agent runs `git init` during that turn.
   for threads deleted elsewhere. A plain browser cannot change local refs.
   The cleanup attaches to Chat's `Composer` and prunes once per connection.
 
-A project groups repositories. Its threads get a worktree of each repository they use, in the
-folder set under Settings → Plugin settings → Code, else in Tokamaq's data folder. A project's
+A project groups repositories, each named by its remote (`owner/repo` or a Git address) or by a
+folder on this computer. Tokamaq keeps one copy of each remote and starts threads from its latest
+code. It signs in the way Git does in a terminal and never asks for a password. Starting from
+`main (origin)` fetches first; `main` uses the branch as it is here. A project's threads get a worktree of each repository they use, in the
+folder set in Code's settings (Settings → Plugins → Code → **Settings**), else in Tokamaq's data folder. A project's
 settings hold a setup command and starting branch per repository, a cleanup command and a rule
-for branch names. **Settle** archives a thread; **Clean up worktree** then removes all its
-worktrees, or none when one holds uncommitted work. **Restore** brings them back.
+for branch names. **Settle** archives a thread, runs the cleanup command and removes all its
+worktrees, or none when one holds uncommitted work; **Reopen** brings them back. Code's setting
+**Clean up when settled** turns the removal off.
 
 In a window connected to a Runner:
 

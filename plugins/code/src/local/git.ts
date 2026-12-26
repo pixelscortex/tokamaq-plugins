@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { cp, lstat, mkdtemp, realpath, rm, unlink } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { sep } from "node:path";
+import { dirname, sep } from "node:path";
 import { ancestors, gitRelativePath, isFullLocalPath, join, nativePath, readWorktree, resolveGitPath } from "./paths";
 import type { CallerActionContext, Id } from "@tokamaq/sdk";
 
@@ -94,6 +94,54 @@ function gitAt(
 /** Runs a read-only Git command in `root` and resolves its output lines; fails on a non-zero exit. */
 export async function readGit(ctx: CallerActionContext, root: string, args: string[]): Promise<string[]> {
   return checked(gitAt(ctx, root), args);
+}
+
+const FETCH_MS = 60_000;
+
+const CLONE_MS = 15 * 60_000;
+
+class TimedOut extends Error {}
+
+/** Talks to a Git server. It never asks for a password, and gives up on a dead connection. */
+async function overNetwork(ctx: CallerActionContext, cwd: string, args: string[], limit: number): Promise<void> {
+  const program = startGit(ctx, cwd, args, { GIT_TERMINAL_PROMPT: "0" });
+  let late = false;
+  const stop = () => program.stop("SIGTERM");
+  const timer = setTimeout(() => { late = true; stop(); }, limit);
+  ctx.signal.addEventListener("abort", stop, { once: true });
+  try {
+    program.closeInput();
+    const [, err, code] = await Promise.all([lines(program.stdout), lines(program.stderr), program.exited]);
+    if (late) throw new TimedOut(`The Git server took longer than ${limit === FETCH_MS ? "a minute" : `${limit / 60_000} minutes`}.`);
+    if (code !== 0) {
+      // A server's own answer ("ERROR: Repository not found.") says more than Git's general one.
+      const line = err.find((text) => text.startsWith("ERROR:")) ?? err.find((text) => text.startsWith("fatal:")) ?? err.at(-1);
+      throw new Error(line?.replace(/^(?:ERROR|fatal):\s*/, "").trim().replace(/([^.!?])$/, "$1.") ?? `Git stopped with ${code}.`);
+    }
+  } finally {
+    clearTimeout(timer);
+    ctx.signal.removeEventListener("abort", stop);
+  }
+}
+
+/** Updates one branch of `origin`. */
+export function fetchOrigin(ctx: CallerActionContext, root: string, branch: string): Promise<void> {
+  return overNetwork(ctx, root,
+    ["fetch", "--quiet", "--no-tags", "--end-of-options", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`], FETCH_MS);
+}
+
+/** Clones the first address that answers, marked as Tokamaq's own copy. Fails with the first address's reason. */
+export async function cloneRepository(ctx: CallerActionContext, urls: readonly string[], path: string): Promise<void> {
+  let first: unknown;
+  for (const url of urls) {
+    try {
+      return await overNetwork(ctx, dirname(path), ["clone", "--quiet", "-c", "tokamaq.managed=true", "--", url, path], CLONE_MS);
+    } catch (cause) {
+      first ??= cause;
+      if (cause instanceof TimedOut || ctx.signal.aborted) break;
+    }
+  }
+  throw first;
 }
 
 /** Completes a worktree operation even if the caller disconnects during it. */

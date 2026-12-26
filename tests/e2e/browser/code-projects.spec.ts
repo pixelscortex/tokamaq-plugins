@@ -98,6 +98,8 @@ test("a project thread gets its own worktree in every repository it uses", async
     if (out) await shot(page, "code-settle");
     await sidebar.getByRole("button", { name: /^Settle / }).click();
     await expect.poll(async () => (await client.query(chat.threads.list, {}))[0]!.archived).toBe(true);
+    await expect(page.getByText(/^Settled\. Worktree kept: .*not committed/)).toBeVisible();
+    if (out) await shot(page, "code-settle-kept");
     await sidebar.getByRole("button", { name: "Settled (1)" }).click();
     await row.hover();
     await sidebar.getByRole("button", { name: /^Reopen / }).click();
@@ -126,6 +128,60 @@ test("a project thread gets its own worktree in every repository it uses", async
     await folder.fill("~/trees");
     await folder.press("Enter");
     await expect(folder).toHaveValue(join(desk.home, "trees"));
+
+    // A project of remote repositories: Tokamaq keeps the copy in the chosen folder.
+    const bare = join(desk.home, "tools.git");
+    execFileSync("git", ["clone", "-q", "--bare", web, bare]);
+    execFileSync("git", ["-C", docs, "remote", "add", "origin", `file://${bare}`]);
+    await page.goto("/p/code");
+    await sidebar.getByRole("button", { name: "New project" }).click();
+    const dialog = page.getByRole("dialog");
+    const field = dialog.getByRole("textbox", { name: "Repository" });
+    await field.fill("tools");
+    await field.press("Enter");
+    await expect(dialog.getByRole("alert")).toContainText("Enter owner/repo");
+    await field.fill(`file://${bare}`);
+    await field.press("Enter");
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("tools");
+    if (out) await shot(page, "code-new-project");
+    await dialog.getByRole("button", { name: "Create project" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(sidebar.getByRole("region", { name: "tools" })).toBeVisible();
+    await sidebar.getByRole("button", { name: "New thread in tools" }).click();
+    await expect(page.getByRole("button", { name: /^tools starts from/ })).toContainText("main (origin)");
+    await expect(page.getByRole("group", { name: "Where this thread works" })).toHaveCount(0);
+    // Another one, added from the form, is chosen for this thread.
+    await page.getByRole("button", { name: "Add repository…" }).click();
+    await dialog.getByRole("textbox", { name: "Repository" }).fill(server);
+    await dialog.getByRole("button", { name: "Add repository" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("checkbox", { name: /^server/ })).toHaveAttribute("aria-checked", "true");
+    if (out) await shot(page, "code-new-thread-remote");
+    const tools = (await client.query(code.projects.list, {})).find((row) => row.name === "tools")!;
+    expect(tools.repos[0]).toContain("/trees/repos/");
+
+    // An older project's folder can be swapped for its remote.
+    await sidebar.getByRole("region", { name: "Shop" }).hover();
+    await sidebar.getByRole("button", { name: "Shop actions" }).click();
+    await page.getByRole("menuitem", { name: "Project settings" }).click();
+    if (out) await shot(page, "code-project-settings-remote");
+    await page.getByRole("button", { name: /^Use remote .*tools instead of this folder/ }).click();
+    await expect.poll(async () => (await client.query(code.projects.list, {})).find((row) => row.name === "Shop")!.repos)
+      .toEqual([web, server, tools.repos[0]]);
+    await page.getByRole("button", { name: "Change folder…" }).click();
+    await expect(page.getByRole("region", { name: "Code" }).getByRole("textbox")).toHaveValue(join(desk.home, "trees"));
+
+    // The Plugins page leads to one plugin's settings.
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Plugins", exact: true }).click();
+    const installed = page.getByRole("list", { name: "Installed plugins" });
+    await expect(installed.getByRole("button", { name: "Code settings" })).toBeVisible();
+    await expect(installed.getByRole("button", { name: "Chat settings" })).toHaveCount(0);
+    if (out) await shot(page, "plugins-settings-button");
+    await installed.getByRole("button", { name: "Code settings" }).click();
+    await expect(page.getByRole("region", { name: "Code" }).getByRole("textbox")).toHaveValue(join(desk.home, "trees"));
+    await expect(page.getByRole("button", { name: "All plugin settings" })).toBeVisible();
+    if (out) await shot(page, "plugin-settings-one");
 
     // Removing the project keeps the thread and its worktrees.
     await page.goto("/p/code");

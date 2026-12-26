@@ -38,7 +38,7 @@ export default schema({
     /** The agent chose the branch, or it can no longer change. */
     branchNamed: v.optional(v.boolean()),
     setup: v.optional(v.string()),
-    setupState: v.optional(v.union(v.literal("running"), v.literal("done"), v.literal("failed"))),
+    setupState: v.optional(v.union(v.literal("pending"), v.literal("running"), v.literal("done"), v.literal("failed"))),
     /** Ignored folders the setup command made; removing the worktree may delete them. */
     setupFolders: v.optional(v.array(v.string())),
     cleanup: v.optional(v.string()),
@@ -66,6 +66,10 @@ export default schema({
       path: v.string(),
       baseRef: v.optional(v.string()),
       setup: v.optional(v.string()),
+      /** The address of a repository whose folder is Tokamaq's own copy. */
+      remote: v.optional(v.string()),
+      /** The person's folder the project used before it used the remote. Its older threads stay in the project. */
+      localFolder: v.optional(v.string()),
     }))),
     workspace: v.optional(projectWorkspace),
     cleanup: v.optional(v.string()),

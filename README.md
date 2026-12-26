@@ -197,7 +197,8 @@ proto run bun -- run test:suite browser -- chat.spec.ts --project=chromium
 
 On Linux add `--with-deps` to the Playwright install command. The default runs
 both Chromium and WebKit with one worker. Ports 1420, 1421, 43123 and 43124 must
-be free; set `TOKAMAQ_E2E_PORT` to override 1420. Set `TOKAMAQ_SCREENS` to an
+be free. When another checkout is testing, set `TOKAMAQ_E2E_PORT=45200` to use that port and
+the three after it instead. Set `TOKAMAQ_SCREENS` to an
 output directory to enable the screenshot specs. Failure traces and the HTML
 report are under `.ci-results/playwright*`.
 
