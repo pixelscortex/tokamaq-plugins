@@ -45,7 +45,7 @@ test("Code starts an agent on the first message in a project", async ({ browser 
     const [thread] = await client.query(chat.threads.list, {});
     await expect.poll(async () => (await client.query(ai.turns.list, { threadId: thread._id })).map(t => t.state)).toEqual(["done"]);
     // A finished thread is one quiet line without an icon.
-    const row = page.getByRole("navigation", { name: "Code projects" }).getByRole("button", { name: /Hello/ });
+    const row = page.getByRole("navigation", { name: "Code projects" }).locator("[data-part=code-thread]", { hasText: "Hello" });
     await expect(row).toBeVisible();
     await expect(row.getByRole("img")).toHaveCount(0);
     await expect(page.getByText("ready with MCP", { exact: true })).toBeVisible();
@@ -62,7 +62,7 @@ test("Code starts an agent on the first message in a project", async ({ browser 
 
     // A saved message alone can still be followed up.
     await client.action(chat.folders.startLocal, { text: "No turn yet", path: repo });
-    const unanswered = page.getByRole("button", { name: /No turn yet/ });
+    const unanswered = page.locator("[data-part=code-thread]", { hasText: "No turn yet" });
     await expect(unanswered).toBeVisible();
     await unanswered.click();
     await composer.fill("Try again");
