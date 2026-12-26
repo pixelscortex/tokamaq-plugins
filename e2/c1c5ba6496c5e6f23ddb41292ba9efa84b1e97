@@ -1,0 +1,18 @@
+plugins/mcp/src/server/catalog.ts
+  h_51b7a781d7f2c3 3,68-71
+plugins/mcp/src/server/excluded-functions.ts
+  h_51b7a781d7f2c3 28-40
+plugins/mcp/tests/catalog.test.ts
+  h_51b7a781d7f2c3 65-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e2c1c5ba6496c5e6f23ddb41292ba9efa84b1e97",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
