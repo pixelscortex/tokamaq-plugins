@@ -120,6 +120,11 @@ test("the live head says the question first, then the step, then children, then 
       detail: "Writing the brief",
     },
   );
+  // A step from before a steer is what the steer waits for, by its sentence when it has one.
+  const build = { type: "tool", kind: "command", title: "pnpm build", startedAt: 0 } as const;
+  expect(liveHead(turnWith({ current: build }), true)).toMatchObject({ verb: "Waiting for", detail: "pnpm build", mono: true });
+  expect(liveHead(turnWith({ current: { ...build, detail: "Build the app" } }), true))
+    .toMatchObject({ verb: "Waiting for", detail: "Build the app", mono: false });
   expect(liveHead(turnWith({ lastOutput: "text" })).verb).toBe("Writing");
   expect(liveHead(turnWith({})).verb).toBe("Working");
 });

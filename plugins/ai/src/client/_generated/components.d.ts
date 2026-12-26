@@ -267,13 +267,13 @@ export declare const find: import("@tokamaq/sdk/client").ScreenFind<{
   "section": [["Agents" | "div" | "ScrollArea", P27], ["TasksCard", P42, {"aria":{"label":"Tasks"}}], ["PlanCard", P45, {"aria":{"label":"Plan"}}], ["SteeredBody" | "messages", P71], ["Steer", P72, {"role":"group"}]];
   "h3": P27;
   "delegated": [["DelegatedGroup", P28, {"aria":{"label":"Delegated tasks"}}, "section"], ["DelegatedResults", P28, {"aria":{"label":"Delegated tasks"}}, "ul"]];
-  "ul": [["DelegatedGroup" | "delegated", P28], ["ChildCard" | "delegated-task" | "div", P30, {"aria":{"label":"Latest steps"}}], ["TasksCard" | "section", P42], ["LiveWork" | "div", P48, {"aria":{"label":"Recent actions"}}], ["ClosedWork" | "closed-work", P56, {"aria":{"label":"Still running"}}], ["AllSteps", P65, {"aria":{"label":"Actions"}}], ["ThreadHelpers", P67, {"aria":{"label":"Helpers"}}]];
+  "ul": [["DelegatedGroup" | "delegated", P28], ["ChildCard" | "delegated-task" | "div", P30, {"aria":{"label":"Latest steps"}}], ["TasksCard" | "section", P42], ["LiveWork" | "div", P48, {"aria":{"label":"Recent actions"}}], ["AllSteps", P65, {"aria":{"label":"Actions"}}], ["ThreadHelpers", P67, {"aria":{"label":"Helpers"}}]];
   "ChildCard": P29;
   "delegated-task": [["ChildCard", P30], ["DelegatedResults" | "delegated", P34]];
   "ChildStatus": P30;
   "ChildDetail": P30;
   "OpenChild": [["ChildCard" | "delegated-task" | "div", P30], ["DelegatedResults" | "delegated" | "delegated-task", P34]];
-  "StepRow": [["ChildCard" | "delegated-task" | "div" | "ul", P31], ["LiveWork" | "div" | "ul", P49], ["ClosedWork" | "closed-work" | "ul", P56], ["AllSteps" | "ul", P66]];
+  "StepRow": [["ChildCard" | "delegated-task" | "div" | "ul", P31], ["LiveWork" | "div" | "ul", P49], ["AllSteps" | "ul", P66]];
   "StatusIcon": [["ChildStatus" | "span", P32], ["DelegatedResults" | "delegated" | "delegated-task" | "span", P34], ["TaskRow" | "li" | "span", P44], ["LiveHead" | "live-head" | "span", P50], ["HelperRow" | "div" | "Collapsible.Root" | "Collapsible.Trigger", P60], ["Spinning" | "span", P62], ["StepIcon", P64], ["ThreadStatusIcon", P67], ["ThreadHelpers" | "ul" | "li" | "span", P69]];
   "CollapsiblePanel": P9;
   "needs-you": [["PermissionCard", P23, {"role":"group","aria":{"label":"Permission question"}}]];

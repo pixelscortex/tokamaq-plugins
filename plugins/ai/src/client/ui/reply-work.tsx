@@ -16,7 +16,6 @@ import {
   useClock,
   useTurn,
   type Helper,
-  type Step,
   type Turn,
 } from "../lib/replies";
 import { openRange, workIn, type WorkRange } from "../lib/work-range";
@@ -88,8 +87,12 @@ export function LiveWork(props: { client: TokamaqClient; turn: Accessor<Turn> })
   /** Whether any row hangs above the live head; just after a steer none does, and the spine has nothing to join. */
   const above = () =>
     open() || delegating() || earlier() > 0 || recent().length > 0 || turn().helpers.length > 0;
-  // Children started before a steer are still what the turn waits on; a step from before it is drawn there.
-  const head = () => liveHead({ ...props.turn(), current: turn().current });
+  // Children and a step started before a steer are still what the turn waits on, so the head names them.
+  const head = () => {
+    const whole = props.turn();
+    const carried = !turn().current && whole.current?.type === "tool";
+    return liveHead({ ...whole, current: carried ? whole.current : turn().current }, carried);
+  };
   return (
     <div class="flex flex-col">
       <div class="relative flex flex-col">
@@ -301,8 +304,9 @@ function OpenSettledWork(props: { client: TokamaqClient; turn: Accessor<Turn> })
 
 /**
  * The work an assistant message had done when a steer closed it, kept above
- * the steer. It is settled like a finished turn's; a step or child it began
- * that still runs stays here too instead of moving below the person's message.
+ * the steer. It is settled like a finished turn's; a child it began that still
+ * runs stays here too. A step that still runs is named by the live head below
+ * the steer instead, so one spinner shows it.
  */
 export function ClosedWork(props: {
   client: TokamaqClient;
@@ -310,18 +314,9 @@ export function ClosedWork(props: {
   range: WorkRange;
 }): JSX.Element {
   const turn = createMemo(() => workIn(props.turn(), props.range));
-  const step = () => (live(turn()) && turn().current?.type === "tool" ? turn().current : undefined);
-  const now = useClock(() => step() !== undefined);
   return (
     <div data-part="closed-work" class="flex w-full flex-col">
       <SettledWork client={props.client} turn={turn} range={props.range} />
-      <Show when={step()}>
-        {(current) => (
-          <ul aria-label="Still running" class="flex flex-col">
-            <StepRow step={{ ...current(), _id: "current" as Step["_id"], state: "running" }} now={now()} />
-          </ul>
-        )}
-      </Show>
     </div>
   );
 }
