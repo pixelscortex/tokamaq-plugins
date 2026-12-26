@@ -1,0 +1,29 @@
+plugins/ai/DESIGN.md
+  s_d717a4bf14ca77::t_e3e4da2929eab3 168-171
+plugins/ai/src/client/_generated/components.d.ts
+  s_d717a4bf14ca77::t_22f388cac2b978 270,276
+plugins/ai/src/client/lib/replies.ts
+  s_d717a4bf14ca77::t_ef446d62d54300 170-171,173,191,203,213-218
+plugins/ai/src/client/ui/reply-work.tsx
+  s_d717a4bf14ca77::t_47c7fd45417937 90-95,307-309
+plugins/ai/tests/steers.test.tsx
+  s_d717a4bf14ca77::t_c742c9a74af02c 216,226-230
+plugins/ai/tests/turn-work.test.tsx
+  s_d717a4bf14ca77::t_81c70b695ecc97 123-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a4e12062144d35d78ea802d1dc749a6762ce1613",
+  "prompts": {},
+  "sessions": {
+    "s_d717a4bf14ca77": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1e9-c637-7bc0-bf69-7796292c7b99",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
