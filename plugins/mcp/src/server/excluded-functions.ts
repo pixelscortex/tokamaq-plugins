@@ -25,3 +25,16 @@ export const crossThreadQueries: ReadonlySet<string> = new Set([
 export function excludedPlugin(plugin: string): boolean {
   return excludedPlugins.has(plugin);
 }
+
+// AI and MCP also contain member-only sign-in flows alongside agent tools.
+const credentialModules = new Set([
+  "ai/agents",
+  "ai/managed",
+  "mcp/hosted-login",
+  "mcp/oauth",
+  "mcp/oauth-pending",
+]);
+
+export function excludedFunction(plugin: string, module: string): boolean {
+  return excludedPlugin(plugin) || credentialModules.has(`${plugin}/${module}`);
+}

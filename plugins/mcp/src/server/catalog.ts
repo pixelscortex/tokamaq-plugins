@@ -1,6 +1,6 @@
 import type { JsonObject } from "@tokamaq/sdk";
 import type { PublicFunction, ValidatorDescription } from "./core";
-import { crossThreadQueries, excludedPlugin } from "./excluded-functions";
+import { crossThreadQueries, excludedFunction } from "./excluded-functions";
 import { isThreadId, threadArgument } from "./thread-arguments";
 import type { McpTool } from "./protocol";
 
@@ -65,9 +65,10 @@ export function toCatalog(functions: readonly PublicFunction[]): CatalogTool[] {
   for (const fn of functions) {
     const parts = nameParts.exec(fn.name);
     if (!parts || fn.visibility !== "public") continue;
-    const plugin = parts[1];
-    if (!plugin || excludedPlugin(plugin) || !fn.description?.trim()) continue;
-    if (!fn.tool || !/^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(fn.tool)) continue;
+    const [, plugin, module] = parts;
+    if (!plugin || !module || excludedFunction(plugin, module)) continue;
+    if (typeof fn.description !== "string" || !fn.description.trim()) continue;
+    if (typeof fn.tool !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(fn.tool)) continue;
     const name = `${plugin}__${fn.tool}`;
     if (name.length > maxToolName || fn.args.kind !== "object") continue;
     const inputSchema = schemaFor(fn.args, true);
