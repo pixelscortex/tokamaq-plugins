@@ -24,10 +24,6 @@
       "name": "antigravity",
       "version": "0.1.0",
     },
-    "plugins/basic-auth": {
-      "name": "basic-auth",
-      "version": "0.1.0",
-    },
     "plugins/brainstorm": {
       "name": "brainstorm",
       "version": "0.1.0",
@@ -181,8 +177,6 @@
     "ai-profiles": ["ai-profiles@workspace:plugins/ai-profiles"],
 
     "antigravity": ["antigravity@workspace:plugins/antigravity"],
-
-    "basic-auth": ["basic-auth@workspace:plugins/basic-auth"],
 
     "brainstorm": ["brainstorm@workspace:plugins/brainstorm"],
 

@@ -36,7 +36,6 @@ try {
   const catalog = await list.json();
   assert.deepEqual(catalog.plugins.map((item) => item.plugin.id).sort(), [
     "ai",
-    "basic-auth",
     "chat",
     "claude",
     "code",
@@ -52,7 +51,7 @@ try {
   const [message] = await browser.query(api.chat.messages.list, { threadId: first.threadId });
   assert.equal(message.parts[0].text, "Fresh install");
   console.log(
-    "Starter install: all six plugins loaded, local device authenticated, Chat stored a message.",
+    "Starter install: all five plugins loaded, local device authenticated, Chat stored a message.",
   );
 } finally {
   for (const stop of cleanup.reverse()) await stop();

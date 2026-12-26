@@ -4,7 +4,7 @@ import { cp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { createServer } from "node:net";
 import { basename, join, resolve } from "node:path";
-import { buildPlugin, copyPluginSources } from "../support/build-plugins";
+import { buildPlugin, copyPluginSources, pluginSource } from "../support/build-plugins";
 import { installHookClient, installOutputClient } from "../server/turn-functions.mjs";
 import { tokamaqDir, workspace } from "../support/paths.mjs";
 import { browserPorts } from "./ports";
@@ -78,7 +78,7 @@ for (const [directory, ids] of [
   [env.TOKAMAQ_E2E_EXTRA_PLUGINS, ["claude", "codex", "antigravity", "code-sync", "mcp", "settings", "agent-proxy", "ai-profiles", "sandbox", "brainstorm", "essentials"]],
 ] as const) {
   for (const id of ids) {
-    const source = join(workspace, "plugins", id);
+    const source = pluginSource(id);
     buildPlugin(source);
     await cp(join(source, "dist"), join(directory, id, "dist"), { recursive: true });
   }
