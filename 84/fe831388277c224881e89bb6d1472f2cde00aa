@@ -1,0 +1,18 @@
+plugins/code/DESIGN.md
+  h_51b7a781d7f2c3 160-161
+plugins/code/src/client/ui/code-sidebar.tsx
+  h_51b7a781d7f2c3 337-338,340-341
+tests/e2e/browser/code-projects.spec.ts
+  h_51b7a781d7f2c3 99-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "84fe831388277c224881e89bb6d1472f2cde00aa",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
