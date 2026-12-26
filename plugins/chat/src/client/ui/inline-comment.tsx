@@ -169,13 +169,13 @@ export function QuoteCommentCard(props: { readonly entry: QuoteComment; readonly
           </Show>
           <div
             data-part="quote-comment-snippet"
-            class="line-clamp-3 rounded-sm border-b border-[#7C7CFF]/60 bg-[#5B5BD6]/20 px-2 py-1 text-read text-ink"
+            class="line-clamp-3 rounded-sm border-b border-[#7C7CFF]/60 bg-[#5B5BD6]/20 px-2 py-1 tokamaq-prose"
           >
             {props.entry.quote}
           </div>
           <div class="flex items-start gap-2 border-l-2 border-[#7C7CFF] pl-3">
             <Avatar name={props.authorName ?? "You"} size={18} />
-            <span class="min-w-0 flex-1 whitespace-pre-wrap text-read text-ink">{props.entry.comment}</span>
+            <span class="min-w-0 flex-1 whitespace-pre-wrap tokamaq-prose">{props.entry.comment}</span>
           </div>
         </div>
       </Show>
