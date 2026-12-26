@@ -11,6 +11,7 @@ const TRANSCRIPT_BYTES = 768 * 1024;
 const HISTORY_BUDGET = TRANSCRIPT_BYTES - 256;
 
 export const list = query({
+  description: "Read recent messages in this thread in conversation order.",
   args: { threadId: v.id("threads") },
   handler: async (ctx, { threadId }) => {
     const rows = [];

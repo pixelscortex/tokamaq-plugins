@@ -20,6 +20,7 @@ export const list = query({
 
 /** One thread, for the creator's Runner to find its folder. */
 export const get = query({
+  description: "Read the current thread and its title.",
   args: { threadId: v.id("threads") },
   handler: ({ db }, { threadId }) => db.get(threadId),
 });
@@ -114,6 +115,7 @@ function titleFrom(text: string) {
 }
 
 export const rename = mutation({
+  description: "Replace this thread’s title when the member asks for a new one.",
   args: { threadId: v.id("threads"), title: v.string() },
   handler: async (ctx, { threadId, title }) => {
     const { db } = ctx;
