@@ -38,7 +38,7 @@ test("Code's sidebar stays quiet until a thread works or needs its person", asyn
     const page = await context.newPage();
     await page.goto("/p/code");
     const sidebar = page.getByRole("navigation", { name: "Code projects" });
-    const running = sidebar.getByRole("button", { name: /Improve the Code plugin/ });
+    const running = sidebar.locator('[data-part="code-thread"]').filter({ hasText: "Improve the Code plugin" });
     await expect(running).toContainText("Running a command · 1 agent");
     await expect(running).toContainText(/\d:\d\d/);
     const mark = running.locator('[data-part="agent-mark"] svg');

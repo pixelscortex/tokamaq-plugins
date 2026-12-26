@@ -157,8 +157,9 @@ every listed thread and its children; without ai every row is a quiet one.
 Code's turn hook asks the agent to name a thread whose automatic title is
 longer than five words (`chat/threads:name`), so rows stay short.
 
-Choose **Settle** from a project thread’s actions to move it to **Settled**
-below the projects. **Reopen** returns it to its project. Delegated conversations
+Point at a thread’s row and press the archive button that takes the place of its age, or
+choose **Settle** from the open thread’s actions, to move it to **Settled**
+below the projects. A working thread has no button on its row. **Reopen** returns it to its project. Delegated conversations
 stay with their parent. A pending question stays in Needs you. On the originating
 device, a settled managed worktree offers **Clean up worktree** with a separate
 confirmation. The branch, commits and conversation remain available for Restore.

@@ -45,6 +45,10 @@ test("a project thread gets its own worktree in every repository it uses", async
     await sidebar.getByRole("button", { name: "Shop actions" }).click();
     if (out) await shot(page, "code-project-menu");
     await page.getByRole("menuitem", { name: "Project settings" }).click();
+    // Removing and adding back a repository before any of them has options.
+    await page.getByRole("button", { name: /^Remove docs/ }).click();
+    await expect.poll(async () => (await client.query(code.projects.list, {}))[0]!.repos).toEqual([web, server]);
+    await client.action(code["project-settings"].update, { projectId: (await client.query(code.projects.list, {}))[0]!._id, repos: [web, server, docs] });
     const setup = page.getByRole("textbox", { name: "Setup command for web" });
     await setup.fill("cp index.ts ready.txt");
     await setup.press("Enter");
@@ -87,6 +91,17 @@ test("a project thread gets its own worktree in every repository it uses", async
     await expect(list).toContainText("No changes");
     await expect(list).toContainText(repos[0]!.branch!);
     if (out) await shot(page, "code-thread-card");
+    await page.mouse.move(1200, 900);
+
+    // Settling and reopening, from the row itself.
+    await row.hover();
+    if (out) await shot(page, "code-settle");
+    await sidebar.getByRole("button", { name: /^Settle / }).click();
+    await expect.poll(async () => (await client.query(chat.threads.list, {}))[0]!.archived).toBe(true);
+    await sidebar.getByRole("button", { name: "Settled (1)" }).click();
+    await row.hover();
+    await sidebar.getByRole("button", { name: /^Reopen / }).click();
+    await expect.poll(async () => (await client.query(chat.threads.list, {}))[0]!.archived).toBe(false);
     await page.mouse.move(1200, 900);
 
     // The header names both repositories; a worktree belongs to the thread, so it cannot be detached.

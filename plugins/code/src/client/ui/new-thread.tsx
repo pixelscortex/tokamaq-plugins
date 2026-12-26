@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { isFailure } from "@tokamaq/sdk";
 import { useClient } from "@tokamaq/sdk/client";
 import { Icon, Row, icons } from "@tokamaq/ui";
+import { problemText } from "../lib/problem";
 import { Composer, projectFolderPicker, type Thread } from "plugin:chat/client";
 import { api } from "../../server/_generated/api";
 import { basenameOf, normalizePath, type ProjectGroup, type SavedProject } from "../../shared/project-groups";
@@ -78,7 +79,7 @@ export function NewThread(props: {
       await props.onAddRepository(path);
       setChosen((list) => list.includes(path) ? list : [...list, path]);
     } catch (cause) {
-      setProblem(cause instanceof Error ? cause.message : "Could not add the repository.");
+      setProblem(problemText(cause, "Could not add the repository."));
     }
   }
 

@@ -2,6 +2,7 @@ import { Show, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Button, Dialog } from "@tokamaq/ui";
 import type { SavedProject } from "../../shared/project-groups";
+import { problemText } from "../lib/problem";
 
 /** Confirms removing a project; nothing on disk and no conversation goes with it. */
 export function RemoveProjectDialog(props: {
@@ -20,7 +21,7 @@ export function RemoveProjectDialog(props: {
       await props.onRemove(project);
       props.onClose();
     } catch (cause) {
-      setProblem(cause instanceof Error ? cause.message : "Could not remove the project.");
+      setProblem(problemText(cause, "Could not remove the project."));
     } finally {
       setBusy(false);
     }

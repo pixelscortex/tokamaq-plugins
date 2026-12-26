@@ -60,6 +60,9 @@ try {
 
   const projectId = await desk.mutation(code.projects.create, { name: "Demo", repos: [app.path, plugins.path, extra.path, notes] });
   const update = (patch) => desk.action(code["project-settings"].update, { projectId, ...patch });
+  // Before any repository has options.
+  await update({ repos: [app.path, plugins.path] });
+  await update({ repos: [app.path, plugins.path, extra.path, notes] });
   await update({ repo: { path: app.path, setup: 'mkdir node_modules && echo "$TOKAMAQ_ORIGINAL" > node_modules/made' } });
   await update({ repo: { path: plugins.path, setup: "test -f ../app/file.txt && echo nope >&2 && exit 3" } });
   await update({ cleanup: 'test ! -f "$TOKAMAQ_WORKSPACE/app/busy"', branchNames: "feat/<name>" });

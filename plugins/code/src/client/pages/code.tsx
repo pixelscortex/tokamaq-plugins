@@ -1,5 +1,5 @@
 import { Show, createEffect, createMemo, createSignal } from "solid-js";
-import { authCaller, isFailure, type Id } from "@tokamaq/sdk";
+import { authCaller, createApi, isFailure, type FunctionReference, type Id } from "@tokamaq/sdk";
 import { Region, state, useClient, usePageTitle, useQuery, useMutation, view } from "@tokamaq/sdk/client";
 import { Icon } from "@tokamaq/ui";
 import {
@@ -19,6 +19,7 @@ import { groupCodeThreads, normalizePath, type ProjectGroup, type SavedProject }
 import { useAgentStatuses } from "../lib/agent-status";
 import { startProjectThread, type RepoChoice, type Workspace } from "../lib/project-thread";
 import { openReview } from "../lib/changes";
+import { problemText } from "../lib/problem";
 import { CodeSidebar } from "../ui/code-sidebar";
 import { NewThread } from "../ui/new-thread";
 import { ProjectSettings, type ProjectPatch } from "../ui/project-settings";
@@ -29,6 +30,10 @@ const CODE_TAB_ICON =
 
 const ARROW_LEFT =
   "M7.82843 10.9999H20V12.9999H7.82843L13.1924 18.3638L11.7782 19.778L4 11.9999L11.7782 4.22168L13.1924 5.63589L7.82843 10.9999Z";
+
+const chat = createApi<{
+  threads: { setArchived: FunctionReference<"mutation", { threadId: Id<"threads">; archived: boolean }, null> };
+}>("chat", ["threads:setArchived"]);
 
 const activeCodeThread = state<Id<"threads"> | undefined>(undefined);
 
@@ -114,7 +119,15 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
       const picked = await picker();
       if (picked) await addRepository(projectId, picked);
     } catch (cause) {
-      showNotice(cause instanceof Error ? cause.message : "Could not add the repository.");
+      showNotice(problemText(cause, "Could not add the repository."));
+    }
+  }
+
+  async function settle(threadId: Id<"threads">, archived: boolean) {
+    try {
+      await client.mutation(chat.threads.setArchived, { threadId, archived });
+    } catch (cause) {
+      showNotice(problemText(cause, archived ? "Could not settle this thread." : "Could not reopen this thread."));
     }
   }
 
@@ -165,6 +178,7 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
           statuses={statuses()}
           currentThreadId={activeCodeThread()}
           onSelectThread={open}
+          onSettle={(threadId, archived) => void settle(threadId, archived)}
           onAddRepository={(projectId) => void pickRepository(projectId)}
           onProjectSettings={openSettings}
           onRemoveProject={setRemoving}

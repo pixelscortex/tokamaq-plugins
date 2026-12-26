@@ -5,9 +5,12 @@ import { createSignal, flush } from "solid-js";
 import { expect, test, vi } from "vitest";
 import type { Thread } from "plugin:chat/client";
 import type { AgentStatus } from "../src/client/lib/agent-status";
+import { problemText } from "../src/client/lib/problem";
 import { CodeSidebar } from "../src/client/ui/code-sidebar";
 import type { ProjectGroup, SavedProject } from "../src/shared/project-groups";
 
+/** One clock reading, so threads made together keep their order. */
+const NOW = Date.now();
 const id = (name: string) => `chat/threads:${name}` as Id<"threads">;
 
 function thread(name: string, title: string, extra: Partial<Thread> = {}): Thread {
@@ -15,7 +18,7 @@ function thread(name: string, title: string, extra: Partial<Thread> = {}): Threa
     _id: id(name),
     title,
     // Half a minute inside the "5m" step, so the row's age does not depend on when the test starts.
-    updatedAt: Date.now() - 5.5 * 60_000,
+    updatedAt: NOW - 5.5 * 60_000,
     folder: { kind: "chosen", path: "/dev/tokamaq" },
     ...extra,
   } as Thread;
@@ -34,6 +37,7 @@ function mount(threads: Thread[], options: { current?: Id<"threads">; statuses?:
   const [open, setOpen] = createSignal(options.current);
   const [statuses, setStatuses] = createSignal(new Map((options.statuses ?? []).map((row) => [row.threadId, row])));
   const onSelectThread = vi.fn((threadId: Id<"threads">) => setOpen(threadId));
+  const onSettle = vi.fn((_threadId: Id<"threads">, _settled: boolean) => {});
   const onNewThreadInProject = vi.fn((_group: ProjectGroup<Thread>) => {});
   const onAddRepository = vi.fn((_projectId: string) => {});
   const onProjectSettings = vi.fn((_projectId: string) => {});
@@ -51,6 +55,7 @@ function mount(threads: Thread[], options: { current?: Id<"threads">; statuses?:
           statuses={statuses()}
           currentThreadId={open()}
           onSelectThread={onSelectThread}
+          onSettle={onSettle}
           onNewThreadInProject={onNewThreadInProject}
           onCreateProject={async () => {}}
           onAddRepository={onAddRepository}
@@ -78,6 +83,7 @@ function mount(threads: Thread[], options: { current?: Id<"threads">; statuses?:
       flush();
     },
     onSelectThread,
+    onSettle,
     onNewThreadInProject,
     onAddRepository,
     onProjectSettings,
@@ -321,4 +327,28 @@ test("a saved project's menu adds a repository, opens its settings and removes i
   } finally {
     ui.stop();
   }
+});
+
+test("a quiet thread settles from its row and a settled one reopens; a working one offers neither", () => {
+  const sidebar = mount([thread("a", "Stale"), thread("b", "Busy"), thread("c", "Old", { archived: true })],
+    { statuses: [status("b", "running", { startedAt: Date.now() })] });
+  try {
+    sidebar.button("Settle Stale")!.click();
+    expect(sidebar.onSettle).toHaveBeenLastCalledWith(id("a"), true);
+    expect(sidebar.button("Settle Busy")).toBeUndefined();
+    // The window remembers whether this list is open, also from an earlier test.
+    const list = sidebar.button("Settled (1)")!;
+    if (list.getAttribute("aria-expanded") === "false") list.click();
+    flush();
+    sidebar.button("Reopen Old")!.click();
+    expect(sidebar.onSettle).toHaveBeenLastCalledWith(id("c"), false);
+    expect(sidebar.onSelectThread).not.toHaveBeenCalled();
+  } finally {
+    sidebar.stop();
+  }
+});
+
+test("a problem shows its message without the plugin's stack", () => {
+  expect(problemText(new Error("Add one repository.\n    at assertJson (tokamaq-bundle.js:24:24)\n    at patch (x.js:1:1)"), "?")).toBe("Add one repository.");
+  expect(problemText("odd", "Could not save.")).toBe("Could not save.");
 });

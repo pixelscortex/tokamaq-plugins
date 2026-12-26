@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { isFailure, type ArgsOf } from "@tokamaq/sdk";
 import { useClient } from "@tokamaq/sdk/client";
 import { Button, Icon, Input, Row, icons } from "@tokamaq/ui";
+import { problemText } from "../lib/problem";
 import { projectFolderPicker } from "plugin:chat/client";
 import { api } from "../../server/_generated/api";
 import { basenameOf, normalizePath, type SavedProject } from "../../shared/project-groups";
@@ -44,7 +45,7 @@ export function ProjectSettings(props: {
       await props.onUpdate(patch);
       return true;
     } catch (cause) {
-      setProblem(cause instanceof Error ? cause.message : "Could not save the project.");
+      setProblem(problemText(cause, "Could not save the project."));
       return false;
     }
   }

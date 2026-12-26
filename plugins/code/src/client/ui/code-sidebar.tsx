@@ -13,7 +13,7 @@ import {
   type SavedProject,
 } from "../../shared/project-groups";
 import { age, elapsed, isWorking, modelOf, workLine, type AgentStatuses } from "../lib/agent-status";
-import { folderIcon } from "../lib/icons";
+import { archiveIcon, folderIcon } from "../lib/icons";
 import { outcomeOf, readRepos, reposOf } from "../lib/repo-summary";
 import { rememberClient } from "../lib/runner";
 import { Counts } from "./counts";
@@ -37,6 +37,8 @@ export interface CodeSidebarProps {
   readonly statuses: AgentStatuses;
   readonly currentThreadId: Id<"threads"> | undefined;
   readonly onSelectThread: (threadId: Id<"threads">) => void;
+  /** Settles a thread, or reopens a settled one. */
+  readonly onSettle: (threadId: Id<"threads">, settled: boolean) => void;
   readonly onNewThreadInProject: (group: ProjectGroup<Thread>) => void;
   readonly onCreateProject: (input: NewProject) => Promise<void>;
   readonly onAddRepository: (projectId: string) => void;
@@ -120,7 +122,7 @@ export function CodeSidebar(props: CodeSidebarProps): JSX.Element {
                       statuses={props.statuses}
                       selected={entry().thread._id === props.currentThreadId}
                       now={now()}
-                      onSelect={props.onSelectThread}
+                      onSelect={props.onSelectThread} onSettle={props.onSettle}
                     />
                   )}
                 </For>
@@ -182,7 +184,7 @@ export function CodeSidebar(props: CodeSidebarProps): JSX.Element {
                             holdsCurrent(entry()) && !(props.currentThreadId && isAsking(props.currentThreadId))
                           }
                           now={now()}
-                          onSelect={props.onSelectThread}
+                          onSelect={props.onSelectThread} onSettle={props.onSettle}
                         />
                       )}
                     </For>
@@ -212,7 +214,7 @@ export function CodeSidebar(props: CodeSidebarProps): JSX.Element {
                 <Show when={expanded()}>
                   <For each={settled()} keyed={(entry) => entry.thread._id}>
                     {(entry) => <ThreadRow entry={entry()} statuses={props.statuses}
-                      selected={holdsCurrent(entry())} now={now()} onSelect={props.onSelectThread} />}
+                      selected={holdsCurrent(entry())} now={now()} onSelect={props.onSelectThread} onSettle={props.onSettle} />}
                   </For>
                 </Show>
               </section>
@@ -258,6 +260,7 @@ function ThreadRow(props: {
   readonly selected: boolean;
   readonly now: number;
   readonly onSelect: (threadId: Id<"threads">) => void;
+  readonly onSettle: (threadId: Id<"threads">, settled: boolean) => void;
 }): JSX.Element {
   const client = useClient();
   rememberClient(client);
@@ -284,7 +287,11 @@ function ThreadRow(props: {
       : age(thread().updatedAt, props.now);
   };
 
+  // A thread an agent started settles with its parent, and a working one is not done.
+  const canSettle = () => !thread().parentThreadId && !isWorking(status());
+
   return (
+    <div class="group/thread relative flex flex-col">
     <HoverCardTrigger
       payload={thread()._id}
       onClick={() => props.onSelect(thread()._id)}
@@ -305,7 +312,7 @@ function ThreadRow(props: {
               )}
             </Show>
           }
-          trail={time()}
+          trail={<span class={canSettle() ? "group-focus-within/thread:invisible group-hover/thread:invisible" : undefined}>{time()}</span>}
           detail={
             <>
               <Show when={status()}>{(run) => <AgentMarkSlot agentId={run().agent.id} size={12} />}</Show>
@@ -327,5 +334,12 @@ function ThreadRow(props: {
         </Row>
       )}
     />
+    {/* Takes the time's place while the row is pointed at or focused. */}
+    <Show when={canSettle()}>
+      <Button variant="ghost" size="sm" icon={archiveIcon} label={`${thread().archived ? "Reopen" : "Settle"} ${thread().title}`}
+        class="absolute end-1 top-1 opacity-0 group-focus-within/thread:opacity-100 group-hover/thread:opacity-100"
+        onClick={() => props.onSettle(thread()._id, !thread().archived)} />
+    </Show>
+    </div>
   );
 }

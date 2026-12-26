@@ -87,7 +87,8 @@ export const update = internalMutation({
     if (repos !== undefined) {
       patch.repos = cleanPaths(repos);
       if (!patch.repos.length) throw new Error("A project needs at least one repository.");
-      patch.repoOptions = row.repoOptions?.filter((item) => patch.repos!.includes(item.path));
+      // A project without options has no such field, and a patch cannot write undefined.
+      if (row.repoOptions) patch.repoOptions = row.repoOptions.filter((item) => patch.repos!.includes(item.path));
     }
     if (repo) {
       const path = cleanPath(repo.path);
