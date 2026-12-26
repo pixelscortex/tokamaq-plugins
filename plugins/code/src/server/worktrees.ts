@@ -8,7 +8,7 @@ import { deleteSnapshots, folderPath, repository } from "../local/git";
 import { isFullLocalPath, join, samePath } from "../local/paths";
 import {
   addWorktree, baseCommit, branchProblem, branchPushed, branchTaken, canRemoveWorktree, defaultBranch, ignoredFolders, isSettled,
-  baseBranches, isManaged, originUrl, startingBranch, renameBranches, checkRepository, checkWorktreeLocation, ensureThreadFolder, existingPath, inspectFolder,
+  baseBranches, holdsFiles, isManaged, originUrl, startingBranch, renameBranches, checkRepository, checkWorktreeLocation, ensureThreadFolder, existingPath, inspectFolder,
   locateWorktree, matchesWorktree, MISSING_WORKTREE, removeWorktree, repairWorktree, repositoryDigest, restoreWorktree,
 } from "../local/worktrees";
 import { ensureClone, restoreClone } from "../local/clones";
@@ -16,7 +16,7 @@ import { runCommand } from "../local/commands";
 import { serial } from "../local/serial";
 import { parseRemote } from "../shared/remote";
 import { repositoryNames } from "../shared/worktree-path";
-import { worktreeFolder } from "./settings";
+import { cleansWhenSettled, worktreeFolder } from "./settings";
 import { api } from "./_generated/api";
 import { internal } from "./_generated/internal";
 
@@ -379,24 +379,63 @@ export const status = runner.action({
   }),
 });
 
+/** Removes the worktrees of a settled thread. Says why they were kept, or that there was nothing to remove. */
+async function removeSettled(ctx: CallerActionContext, threadId: Id<"threads">): Promise<{ removed: boolean; kept?: string }> {
+  const row = await callerWorktree(ctx, threadId);
+  const rows = (await allWorktrees(ctx, threadId)).filter((item) => !item.pendingCleanup);
+  const thread = await ctx.runQuery(chat.getThread, { threadId });
+  // A delegated task is settled with the thread that started it.
+  const archived = thread?.archived ||
+    (thread?.parentThreadId && (await ctx.runQuery(chat.getThread, { threadId: thread.parentThreadId }))?.archived);
+  if (!row || !thread || !archived || thread.localFolder !== "worktree" || thread.createdBy !== ctx.auth.user.id ||
+      thread.folderDevice !== ctx.auth.device.id || rows.every((item) => item.state !== "ready")) return { removed: false };
+  const messages = await ctx.runQuery(chat.listMessages, { threadId });
+  if (messages.some((message) => message.status === "streaming" || message.status === "queued"))
+    return { removed: false, kept: "Wait until the thread has finished working." };
+  const ready = rows.filter((item) => item.state === "ready");
+  const { kept, reason } = await removeAll(ctx, row, ready, "settle", (item) => mark(ctx, item, "missing"));
+  if (!kept.length) return { removed: true };
+  if (reason) return { removed: false, kept: reason };
+  const holding: string[] = [];
+  for (const item of kept) if (await holdsFiles(ctx, item).catch(() => false)) holding.push(item.name ?? "it");
+  return {
+    removed: false,
+    kept: holding.length
+      ? `Worktree kept: ${holding.join(", ")} ${holding.length === 1 ? "has" : "have"} files that are not committed.`
+      : "Worktree kept. Check for a moved folder, a different branch or an unfinished Git operation.",
+  };
+}
+
 export const cleanSettled = runner.action({
   args: threadArgs,
   handler: (ctx, { threadId }) => serial(threadId, async () => {
-    const row = await requireWorktree(ctx, threadId);
-    const rows = (await allWorktrees(ctx, threadId)).filter((item) => !item.pendingCleanup);
-    const thread = await ctx.runQuery(chat.getThread, { threadId });
-    if (!thread?.archived || thread.localFolder !== "worktree" || thread.createdBy !== ctx.auth.user.id ||
-        thread.folderDevice !== ctx.auth.device.id || rows.every((item) => item.state !== "ready"))
-      throw new Error("Only the creator can clean up a settled worktree on its original device.");
-    const messages = await ctx.runQuery(chat.listMessages, { threadId });
-    if (messages.some((message) => message.status === "streaming" || message.status === "queued"))
-      throw new Error("Wait until the thread has finished working.");
-    const { kept, reason } = await removeAll(ctx, row, rows.filter((item) => item.state === "ready"), "settle",
-      (item) => mark(ctx, item, "missing"));
-    if (kept.length)
-      throw new Error(reason ?? "Worktree kept. Check for local files, a moved folder, a different branch or an unfinished Git operation.");
+    const { removed, kept } = await removeSettled(ctx, threadId);
+    if (!removed) throw new Error(kept ?? "Only the creator can clean up a settled worktree on its original device.");
     return null;
   }),
+});
+
+/** What settling a thread does to its worktrees, unless the person turned it off. Returns why any were kept. */
+export const settled = runner.action({
+  args: threadArgs,
+  async handler(ctx, { threadId }) {
+    if (!await cleansWhenSettled(ctx)) return null;
+    return serial(threadId, async () => (await removeSettled(ctx, threadId)).kept ?? null);
+  },
+});
+
+/** Brings back the worktrees that settling removed. Returns whether a setup command has to run in them. */
+export const reopened = runner.action({
+  args: threadArgs,
+  async handler(ctx, { threadId }) {
+    return serial(threadId, async () => {
+      const rows = (await allWorktrees(ctx, threadId)).filter((row) => !row.pendingCleanup);
+      const missing = rows.filter((row) => row.state === "missing");
+      if (!missing.length || (await ctx.runQuery(chat.getThread, { threadId }))?.archived) return null;
+      for (const row of rows) await restoreOne(ctx, row);
+      return { setup: missing.some((row) => row.setup) };
+    });
+  },
 });
 
 export const restore = runner.action({

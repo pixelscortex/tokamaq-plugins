@@ -19,6 +19,7 @@ import { useAgentStatuses } from "../lib/agent-status";
 import { startProjectThread, type RepoChoice, type Workspace } from "../lib/project-thread";
 import { openReview } from "../lib/changes";
 import { problemText } from "../lib/problem";
+import { followSettling } from "../lib/settling";
 import { openRepository } from "../lib/repositories";
 import { parseBase } from "../../shared/base-branch";
 import { AddRepositoryDialog } from "../ui/add-repository-dialog";
@@ -69,6 +70,7 @@ export const Code = view({ route: "/", title: "Code", icon: CODE_TAB_ICON }, () 
     }
     return map;
   });
+  followSettling(client, members);
   const statuses = useAgentStatuses(client, () => [...members().keys()]);
   const currentThread = createMemo(() => members().get(activeCodeThread() ?? ""));
   // Bindings can arrive after the project list without changing the number of groups.

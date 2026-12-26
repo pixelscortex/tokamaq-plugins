@@ -38,7 +38,7 @@ export default schema({
     /** The agent chose the branch, or it can no longer change. */
     branchNamed: v.optional(v.boolean()),
     setup: v.optional(v.string()),
-    setupState: v.optional(v.union(v.literal("running"), v.literal("done"), v.literal("failed"))),
+    setupState: v.optional(v.union(v.literal("pending"), v.literal("running"), v.literal("done"), v.literal("failed"))),
     /** Ignored folders the setup command made; removing the worktree may delete them. */
     setupFolders: v.optional(v.array(v.string())),
     cleanup: v.optional(v.string()),

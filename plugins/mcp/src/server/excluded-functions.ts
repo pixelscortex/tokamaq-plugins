@@ -42,6 +42,8 @@ const excludedFunctions: ReadonlySet<string> = new Set([
   "code/worktrees:cloneRemote", // Downloads a repository with the person's Git sign-in.
   "code/worktrees:place", // Shows where the person keeps worktrees.
   "code/worktrees:cleanSettled", // Removes the worktrees of a settled thread.
+  "code/worktrees:settled", // Removes the worktrees of a settled thread.
+  "code/worktrees:reopened", // Recreates the worktrees of a reopened thread.
   "code/worktrees:setup", // Runs the project's setup commands.
   "code/worktrees:branches", // Reads Git metadata from a caller-selected path.
   "code/worktrees:locate", // Adopts a worktree at a caller-selected path.

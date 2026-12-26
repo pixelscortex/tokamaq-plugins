@@ -217,10 +217,29 @@ try {
   await writeFile(join(first.folder, ".env"), "SECRET=1\n");
   await assert.rejects(desk.action(code.worktrees.cleanSettled, args), /Worktree kept/, "an ignored file nobody can remake is kept");
   await unlink(join(first.folder, ".env"));
-  await desk.action(code.worktrees.cleanSettled, args);
+  assert.equal(await desk.action(code.worktrees.settled, args), null);
   assert.ok(!existsSync(workspace), "folders the setup command made do not block removal");
   assert.equal(git(plugins.path, "log", "-1", "--format=%s", "feat/safe-reload"), "Keep the new file");
   assert.equal((await summary(first.threadId))[0].kind, "removed");
+  assert.equal(await desk.action(code.worktrees.settled, args), null, "a second window finds nothing left to do");
+  assert.equal(await desk.action(code.worktrees.reopened, args), null, "a thread that is still settled stays clean");
+  await desk.mutation(chat.threads.setArchived, { ...args, archived: false });
+  assert.deepEqual(await desk.action(code.worktrees.reopened, args), { setup: true });
+  assert.deepEqual((await readdir(workspace)).sort(), ["app", "app-2", "plugins"]);
+  assert.ok((await desk.action(code.worktrees.setup, args)).some(({ name, ok }) => name === "app" && ok), "setup runs again in the new folder");
+  await mkdir(join(workspace, "app-2", "node_modules", "pkg"), { recursive: true });
+  await writeFile(join(workspace, "app-2", "node_modules", "pkg", "index.js"), "");
+  await desk.mutation(chat.threads.setArchived, { ...args, archived: true });
+  await writeFile(join(first.folder, ".env"), "SECRET=1\n");
+  assert.match(await desk.action(code.worktrees.settled, args), /Worktree kept: app has files/);
+  assert.equal(await readFile(join(first.folder, ".env"), "utf8"), "SECRET=1\n");
+  await unlink(join(first.folder, ".env"));
+  await desk.action(settings.sections.save, { plugin: "code", key: "cleanWhenSettled", value: false });
+  assert.equal(await desk.action(code.worktrees.settled, args), null);
+  assert.ok(existsSync(workspace), "turned off, settling removes nothing");
+  await desk.action(settings.sections.save, { plugin: "code", key: "cleanWhenSettled" });
+  assert.equal(await desk.action(code.worktrees.settled, args), null);
+  assert.ok(!existsSync(workspace), "packages an agent installed do not block removal");
   await desk.action(code.worktrees.restore, args);
   assert.deepEqual((await readdir(workspace)).sort(), ["app", "app-2", "plugins"]);
   assert.equal(await readFile(join(workspace, "plugins/new.txt"), "utf8"), "new\n");
@@ -235,7 +254,7 @@ try {
 
   // Plugin settings: the worktree folder.
   const [section] = await desk.action(settings.sections.list, {});
-  assert.deepEqual([section.id, section.fields.map((field) => field.key)], ["code", ["worktreeFolder"]]);
+  assert.deepEqual([section.id, section.fields.map((field) => field.key)], ["code", ["worktreeFolder", "cleanWhenSettled"]]);
   const save = (value) => desk.action(settings.sections.save, { plugin: "code", key: "worktreeFolder", ...(value !== undefined && { value }) });
   await assert.rejects(save("relative/path"), /full path/);
   await assert.rejects(save(join(h.home, "absent")), /no folder/);

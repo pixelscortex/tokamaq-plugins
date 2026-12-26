@@ -98,6 +98,8 @@ test("a project thread gets its own worktree in every repository it uses", async
     if (out) await shot(page, "code-settle");
     await sidebar.getByRole("button", { name: /^Settle / }).click();
     await expect.poll(async () => (await client.query(chat.threads.list, {}))[0]!.archived).toBe(true);
+    await expect(page.getByText(/^Settled\. Worktree kept: .*not committed/)).toBeVisible();
+    if (out) await shot(page, "code-settle-kept");
     await sidebar.getByRole("button", { name: "Settled (1)" }).click();
     await row.hover();
     await sidebar.getByRole("button", { name: /^Reopen / }).click();

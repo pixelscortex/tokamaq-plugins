@@ -143,8 +143,8 @@ export async function branchTaken(ctx: CallerActionContext, { repoRoot, branch }
   return refs.some((ref) => ref === desc || ref.startsWith(desc + "/") || desc.startsWith(ref + "/"));
 }
 
-async function dirtyFiles(ctx: CallerActionContext, path: string, ignored = false) {
-  return (await readGit(ctx, path, ["status", "--porcelain", "--untracked-files=all", ...(ignored ? ["--ignored"] : [])])).length;
+async function dirtyFiles(ctx: CallerActionContext, path: string) {
+  return (await readGit(ctx, path, ["status", "--porcelain", "--untracked-files=all"])).length;
 }
 
 /** Ignored folders, as Git lists them. A name Git has to quote is left out, so it is never removed for the person. */
@@ -153,12 +153,14 @@ export async function ignoredFolders(ctx: CallerActionContext, path: string) {
   return lines.flatMap((line) => /^!! ([^"].*\/)$/.exec(line)?.[1] ?? []);
 }
 
-/** Whether removing the worktree would lose a file. Folders its setup command made can be made again. */
-async function holdsFiles(ctx: CallerActionContext, { path, setupFolders }: Worktree) {
-  if (!setupFolders?.length) return await dirtyFiles(ctx, path, true) > 0;
+// Installed packages and build output. Git ignores them, and the tool that made them makes them again.
+const REBUILT = /^!! (?:.*\/)?(?:node_modules\/?|(?:target|dist|build|\.next|\.nuxt|\.turbo|\.vite|coverage|\.venv|__pycache__|\.pytest_cache)\/|\.DS_Store)$/;
+
+/** Whether removing the worktree would lose a file that nothing can make again. */
+export async function holdsFiles(ctx: CallerActionContext, { path, setupFolders = [] }: Pick<Worktree, "path" | "setupFolders">) {
   if (await dirtyFiles(ctx, path)) return true;
   const ignored = await readGit(ctx, path, ["status", "--porcelain", "--ignored", "--untracked-files=normal"]);
-  return ignored.some((line) => !setupFolders.some((folder) => line.startsWith(`!! ${folder}`)));
+  return ignored.some((line) => !REBUILT.test(line) && !setupFolders.some((folder) => line.startsWith(`!! ${folder}`)));
 }
 
 /** Whether a cleanup command may run here: nothing uncommitted, and no Git operation under way. */

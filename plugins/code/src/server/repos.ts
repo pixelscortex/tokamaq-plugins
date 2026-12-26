@@ -48,7 +48,7 @@ export type RepoState = {
   /** A copy for this thread, a folder others use too, or a worktree that is gone from this computer. */
   readonly kind: "worktree" | "original" | "removed";
   readonly changes: Omit<RepoSummary, "branch"> | null;
-  readonly setup: "running" | "done" | "failed" | null;
+  readonly setup: "pending" | "running" | "done" | "failed" | null;
 };
 
 /** Every repository of the thread with its branch and, in its own worktrees, what changed. */
