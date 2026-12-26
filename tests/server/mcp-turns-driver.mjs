@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cp, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { toCatalog } from "../../plugins/mcp/src/server/catalog.ts";
-import { excludedFunction } from "../../plugins/mcp/src/server/excluded-functions.ts";
+import { excludedPlugin } from "../../plugins/mcp/src/server/excluded-functions.ts";
 import { signedIn } from "./signed-in.mjs";
 import { begin as beginTurn, finish } from "./turn-functions.mjs";
 import { until } from "./code-sync-support.mjs";
@@ -161,10 +161,9 @@ try {
 
   const disabled = await call(a.capture, "chat__messages__post", { ...args, text: "disabled" });
   assert.equal(disabled.error?.code, -32602);
-  const excluded = catalog.functions?.filter(({ name, kind }) => {
-    const [plugin, module] = name.split(/[/|:]/);
-    return excludedFunction(plugin, module, name, kind);
-  }) ?? [];
+  const excluded = catalog.functions.filter(({ name, tool }) => !tool || excludedPlugin(name.split("/")[0]));
+  for (const hidden of ["chat/folders:startLocal", "chat/threads:acknowledgeCleanup", "chat/messages:post"])
+    assert.ok(excluded.some(({ name }) => name === hidden), hidden);
   assert.ok(excluded.length > 10, "Excluded functions are in the core catalog");
   for (const { name } of excluded) {
     const formatted = name.replaceAll(/[/|:]/g, "__");

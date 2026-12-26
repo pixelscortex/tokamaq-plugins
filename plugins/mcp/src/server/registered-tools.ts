@@ -1,4 +1,4 @@
-import { excludedFunction } from "./excluded-functions";
+import { excludedPlugin } from "./excluded-functions";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import { registrations, type Registration, type RegistrationStore } from "./registration-store";
 import { authorization } from "./oauth-client";
@@ -11,7 +11,7 @@ export function reservedNames(entries: Awaited<ReturnType<CallerActionContext["f
 }
 
 export function reserved(name: string, names: ReadonlySet<string | undefined>) {
-  return names.has(name) || excludedFunction(name, "", "");
+  return names.has(name) || excludedPlugin(name) || name === "mcp";
 }
 
 export async function editServer<T extends Registration = Registration>(

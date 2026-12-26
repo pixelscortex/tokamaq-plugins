@@ -1,12 +1,12 @@
 import type { JsonObject } from "@tokamaq/sdk";
 import type { PublicFunction, ValidatorDescription } from "./core";
-import { crossThreadQueries, excludedFunction } from "./excluded-functions";
+import { crossThreadQueries, excludedPlugin } from "./excluded-functions";
 import { isThreadId, threadArgument } from "./thread-arguments";
 import type { McpTool } from "./protocol";
 
 const nameParts = /^([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+):([a-zA-Z0-9_-]+)$/;
 // Claude prefixes catalog names with mcp__tokamaq__. Leave room for it within 64 characters.
-const maxToolName = 64 - "mcp__tokamaq__".length;
+export const maxToolName = 64 - "mcp__tokamaq__".length;
 
 export interface CatalogTool extends McpTool {
   readonly plugin: string;
@@ -64,9 +64,10 @@ export function toCatalog(functions: readonly PublicFunction[]): CatalogTool[] {
   for (const fn of functions) {
     const parts = nameParts.exec(fn.name);
     if (!parts || fn.visibility !== "public") continue;
-    const [, plugin, module, method] = parts;
-    if (!plugin || !module || !method || excludedFunction(plugin, module, fn.name, fn.kind)) continue;
-    const name = `${plugin}__${module}__${method}`;
+    const plugin = parts[1];
+    if (!plugin || excludedPlugin(plugin) || !fn.description?.trim()) continue;
+    if (!fn.tool || !/^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(fn.tool)) continue;
+    const name = `${plugin}__${fn.tool}`;
     if (name.length > maxToolName || fn.args.kind !== "object") continue;
     const inputSchema = schemaFor(fn.args, true);
     if (!inputSchema) continue;
@@ -79,7 +80,7 @@ export function toCatalog(functions: readonly PublicFunction[]): CatalogTool[] {
             plugin,
             functionName: fn.name,
             kind: fn.kind,
-            description: fn.description ?? `${fn.kind} ${fn.name}`,
+            description: fn.description,
             inputSchema,
             validator: fn.args,
             crossThread: fn.kind === "query" && crossThreadQueries.has(fn.name),

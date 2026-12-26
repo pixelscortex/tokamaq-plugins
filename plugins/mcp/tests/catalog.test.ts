@@ -8,7 +8,7 @@ function fn(
   kind: PublicFunction["kind"] = "query",
   fields: Extract<PublicFunction["args"], { kind: "object" }>["fields"] = {},
 ): PublicFunction {
-  return { name, kind, args: { kind: "object", fields }, visibility: "public" };
+  return { name, kind, tool: name.split("/")[1]?.replace(":", "__"), description: `${kind} ${name}`, args: { kind: "object", fields }, visibility: "public" };
 }
 
 test("argument schemas preserve closed objects, optional fields, literals and unions", () => {
@@ -37,6 +37,10 @@ test("argument schemas preserve closed objects, optional fields, literals and un
     .toBe("Rename a thread.");
 });
 
+test("registration chooses the local tool name independently of the module", () => {
+  expect(toCatalog([{ ...fn("notes/items:get"), tool: "read" }])[0]?.name).toBe("notes__read");
+});
+
 test("omit unsupported schemas, overlong names, and every candidate in a collision", () => {
   expect(toCatalog([
     fn("notes/read:files", "query", { files: { kind: "array", item: { kind: "file", maxSize: 1, accept: [] } } }),
@@ -51,37 +55,16 @@ test("settings can enable writes but never reintroduce exclusions", () => {
   const list = toCatalog([
     fn("chat/threads:get"),
     fn("chat/threads:rename", "mutation"),
-    fn("chat/folders:check", "action"),
-    fn("chat/images:save", "action"),
-    fn("chat/folders:resolve", "action"),
-    fn("chat/threads:setFolder", "mutation"),
-    fn("chat/threads:start", "mutation"),
-    fn("chat/threads:remove", "mutation"),
-    fn("chat/threads:removeLocal", "action"),
-    fn("code/worktrees:start", "action"),
-    fn("code/worktrees:locate", "action"),
-    fn("code/worktrees:restore", "action"),
-    fn("code/worktrees:status", "action"),
-    fn("code/worktrees:cleanupPending", "action"),
-    fn("code/worktrees:inspect", "action"),
-    fn("code/worktree-data:begin", "mutation"),
-    fn("code/worktree-data:update", "mutation"),
-    fn("code/worktree-data:retry", "mutation"),
-    fn("code/worktree-data:reserveRecovery", "mutation"),
-    fn("code/worktree-data:finishRecovery", "mutation"),
-    fn("code/worktree-data:forget", "mutation"),
-    fn("code/hooks:prune", "action"),
-    fn("code-sync/bases:get"),
-    fn("code-sync/versions:recover", "action"),
-    fn("ai/choices:set", "mutation"),
-    fn("ai/run:turn", "action"),
-    fn("ai/turns:finish", "mutation"),
-    fn("ai/liveness:beat", "mutation"),
-    fn("ai/working:stopAll", "action"),
+    { ...fn("chat/folders:startLocal", "action"), tool: undefined },
+    { ...fn("chat/threads:remove", "mutation"), tool: undefined },
+    { ...fn("chat/messages:post", "mutation"), description: "   " },
+    { ...fn("chat/threads:creator"), description: undefined },
+    fn("auth/user:get"),
+    fn("codex/setup:signIn"),
     fn("basic-auth/accounts:read"),
     fn("agent-proxy/sets:turnKey", "action"),
     fn("ai-profiles/profiles:list"),
-    fn("mcp/settings:addServer", "mutation"),
+
   ]);
   expect(list.map(({ name }) => name)).toEqual(["chat__threads__get", "chat__threads__rename"]);
   expect(enabledTools(list, new Map()).map(({ name }) => name)).toEqual(["chat__threads__get", "chat__threads__rename"]);
