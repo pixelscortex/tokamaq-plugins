@@ -1,0 +1,494 @@
+.gitignore
+  h_51b7a781d7f2c3 15-16
+README.md
+  h_51b7a781d7f2c3 3-4,6,42,46,49,62-66,82-104
+bun.lock
+  h_51b7a781d7f2c3 54-72,82-88,91,105-108,111-162,195-196,211-212,235-238,243-244,250-251
+plugins/agent-proxy/README.md
+  h_51b7a781d7f2c3 249
+plugins/agent-proxy/tests/workspace.ts
+  h_51b7a781d7f2c3 24
+plugins/ai/DESIGN.md
+  h_51b7a781d7f2c3 93-95,120,166-181,345,354-355,379-388,423-426,428-429
+plugins/ai/README.md
+  h_51b7a781d7f2c3 217-231,242-262
+plugins/ai/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 123,128,150-151,163,167-198,205,210,218,224,227-228,234,267,270,276-277,287,289-290,294,297-303,310-318,320,373-386,389-390
+plugins/ai/src/client/api.tsx
+  h_51b7a781d7f2c3 16,98-99
+plugins/ai/src/client/lib/replies.ts
+  h_51b7a781d7f2c3 119-123,127,131-132
+plugins/ai/src/client/lib/steers.ts
+  h_51b7a781d7f2c3 2,6-7,11,19-27,36-39
+plugins/ai/src/client/lib/work-range.ts
+  h_51b7a781d7f2c3 1-39
+plugins/ai/src/client/ui/agent-row.tsx
+  h_51b7a781d7f2c3 136,255
+plugins/ai/src/client/ui/delegated.tsx
+  h_51b7a781d7f2c3 179
+plugins/ai/src/client/ui/reply-cards.tsx
+  h_51b7a781d7f2c3 9,28-30,128-130
+plugins/ai/src/client/ui/reply-work.tsx
+  h_51b7a781d7f2c3 1,19,22,40-42,53,79-80,88-92,96-98,123,138,155-156,170,184,263,270,273,280-289,297-328,334,350,356-358
+plugins/ai/src/client/ui/steps.tsx
+  h_51b7a781d7f2c3 8-9,18-19,33-51,91,95-105
+plugins/ai/src/client/ui/turn-steers.tsx
+  h_51b7a781d7f2c3 9,16-24,31,33-40,48,64-67,81
+plugins/ai/src/server/_functions.ts
+  h_51b7a781d7f2c3 1,3,21-22,79,82-84
+plugins/ai/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 15,35-38,110,123-124,173
+plugins/ai/src/server/_generated/internal.ts
+  h_51b7a781d7f2c3 19-21,47,61
+plugins/ai/src/server/_steps.ts
+  h_51b7a781d7f2c3 4,37-51,69,71
+plugins/ai/src/server/agent-turn.ts
+  h_51b7a781d7f2c3 21-22,198,211-213
+plugins/ai/src/server/child.ts
+  h_51b7a781d7f2c3 1-2,37-65
+plugins/ai/src/server/command-label.ts
+  h_51b7a781d7f2c3 1-113
+plugins/ai/src/server/controls.ts
+  h_51b7a781d7f2c3 16-19
+plugins/ai/src/server/managed.ts
+  h_51b7a781d7f2c3 110-144,191-193,223-224,240-243,245,250-255,265,281-282,287,303,308,311,330,343-346,428-429,444,447,463-464,543-545,554-555,562
+plugins/ai/src/server/relay.ts
+  h_51b7a781d7f2c3 1-108
+plugins/ai/src/server/reply-rows.ts
+  h_51b7a781d7f2c3 71,76,80
+plugins/ai/src/server/run.ts
+  h_51b7a781d7f2c3 722-736,786,801,873
+plugins/ai/src/server/schema.ts
+  h_51b7a781d7f2c3 86-87,89-101,103,184,209-210,244-245
+plugins/ai/src/server/task-limits.ts
+  h_51b7a781d7f2c3 82,84
+plugins/ai/src/server/threads.ts
+  h_51b7a781d7f2c3 2-3,10-17,24-26,30,61-62,69-73
+plugins/ai/src/server/turns.ts
+  h_51b7a781d7f2c3 18,191-193,203-206,208-209,213,227,229-231,649-655
+plugins/ai/src/server/updates.ts
+  h_51b7a781d7f2c3 5
+plugins/ai/tests/agent-turn.test.ts
+  h_51b7a781d7f2c3 382,391-394,399-400
+plugins/ai/tests/command-label.test.ts
+  h_51b7a781d7f2c3 1-26
+plugins/ai/tests/managed-client.test.ts
+  h_51b7a781d7f2c3 8,13,68,91-92
+plugins/ai/tests/publication.test.ts
+  h_51b7a781d7f2c3 97-99
+plugins/ai/tests/steers.test.tsx
+  h_51b7a781d7f2c3 70,80-83,184-244
+plugins/ai/tests/turn-work.test.tsx
+  h_51b7a781d7f2c3 102-107,336-341
+plugins/antigravity/src/server/agent.ts
+  h_51b7a781d7f2c3 236-242
+plugins/brainstorm/DESIGN.md
+  h_51b7a781d7f2c3 33-36
+plugins/brainstorm/plugin.ts
+  h_51b7a781d7f2c3 5
+plugins/brainstorm/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 40
+plugins/brainstorm/src/client/api.tsx
+  h_51b7a781d7f2c3 3,24-28
+plugins/chat/DESIGN.md
+  h_51b7a781d7f2c3 38,41,94-95,125-128,130-136,147-174,178-186,190-191
+plugins/chat/plugin.ts
+  h_51b7a781d7f2c3 4
+plugins/chat/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 10-16,25-41,49-52,58-66,73-80,89,96-97,99-183,190-211
+plugins/chat/src/client/api.ts
+  h_51b7a781d7f2c3 12,49
+plugins/chat/src/client/lib/icons.ts
+  h_51b7a781d7f2c3 8
+plugins/chat/src/client/lib/images.ts
+  h_51b7a781d7f2c3 1,7,33-36,52-58,67-68,78-80,84-85,87,89,95-97,107
+plugins/chat/src/client/pages/chat.tsx
+  h_51b7a781d7f2c3 240-246,253-258
+plugins/chat/src/client/styles.css
+  h_51b7a781d7f2c3 6-7,10,12-13,16-20,23-26,29-31,34-50,53-59,63,66-68,71-73,76-77,80-82,85-87,90-96,99-103,107-109,113,116-119,126-131,136-145,162,166-167,178-213
+plugins/chat/src/client/ui/agent-mark-slot.tsx
+  h_51b7a781d7f2c3 1-9
+plugins/chat/src/client/ui/composer.tsx
+  h_51b7a781d7f2c3 36-40,71
+plugins/chat/src/client/ui/image-strip.tsx
+  h_51b7a781d7f2c3 7,19-20,22-34,53-56,58-59
+plugins/chat/src/client/ui/inline-comment.tsx
+  h_51b7a781d7f2c3 172,178
+plugins/chat/src/client/ui/markdown.tsx
+  h_51b7a781d7f2c3 1-5,22-56,58-97,99-190,192-210
+plugins/chat/src/client/ui/message.tsx
+  h_51b7a781d7f2c3 110
+plugins/chat/src/client/ui/thread-header.tsx
+  h_51b7a781d7f2c3 13-15,74-79,113-114,116-120,127-132
+plugins/chat/src/client/ui/thread-list.tsx
+  h_51b7a781d7f2c3 2,59-61,73,80,86-102
+plugins/chat/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 28,33,35,58,63,65,67
+plugins/chat/src/server/api.ts
+  h_51b7a781d7f2c3 8
+plugins/chat/src/server/images.ts
+  h_51b7a781d7f2c3 8,41,43-45,49-50,55-62,64-66,68-69,72,77,81
+plugins/chat/src/server/schema.ts
+  h_51b7a781d7f2c3 35
+plugins/chat/src/server/threads/threads.ts
+  h_51b7a781d7f2c3 2,7-15,125-170,278
+plugins/chat/src/shared/media.ts
+  h_51b7a781d7f2c3 1-2
+plugins/chat/tests/markdown.test.tsx
+  h_51b7a781d7f2c3 1-3,5,29-86
+plugins/claude/DESIGN.md
+  h_51b7a781d7f2c3 57-58,74-75,92-94,96
+plugins/claude/src/server/agent.ts
+  h_51b7a781d7f2c3 38,91
+plugins/claude/src/server/events.ts
+  h_51b7a781d7f2c3 35-40,158-159,174-177
+plugins/claude/src/server/managed-config.ts
+  h_51b7a781d7f2c3 3,28-37,44,62,64-65,67-68,70-82
+plugins/claude/src/server/mcp-files.ts
+  h_51b7a781d7f2c3 2,13-15,33-95,98,100-103,105,109-112,124-126,131-134
+plugins/claude/src/server/releases.ts
+  h_51b7a781d7f2c3 20-21
+plugins/claude/src/server/turn.ts
+  h_51b7a781d7f2c3 159
+plugins/claude/tests/managed.test.ts
+  h_51b7a781d7f2c3 8,15-18,43,46,53-55,103,115-125,129,135,141,145,165,186,191
+plugins/claude/tests/parser.test.ts
+  h_51b7a781d7f2c3 215-243
+plugins/code/DESIGN.md
+  h_51b7a781d7f2c3 43-78,85-86,89-90,112,124-175,179-188,205-206,219
+plugins/code/README.md
+  h_51b7a781d7f2c3 34-39
+plugins/code/bundle-client.ts
+  h_51b7a781d7f2c3 1-70
+plugins/code/contracts/settings.ts
+  h_51b7a781d7f2c3 1-47
+plugins/code/package.json
+  h_51b7a781d7f2c3 7,9-27
+plugins/code/plugin.ts
+  h_51b7a781d7f2c3 5,9
+plugins/code/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 3,12,15-27,29-30,33,35-38,48-52,58-59,66-67,74-140,142-146,150,152-155,158-159,161-164,166-239,243,245-274
+plugins/code/src/client/api.tsx
+  h_51b7a781d7f2c3 3,10,174-185
+plugins/code/src/client/lib/agent-status.ts
+  h_51b7a781d7f2c3 1-100
+plugins/code/src/client/lib/file-icon.ts
+  h_51b7a781d7f2c3 1-67
+plugins/code/src/client/lib/highlight.ts
+  h_51b7a781d7f2c3 1-34
+plugins/code/src/client/lib/icons.ts
+  h_51b7a781d7f2c3 14-25
+plugins/code/src/client/lib/problem.ts
+  h_51b7a781d7f2c3 1-5
+plugins/code/src/client/lib/project-thread.ts
+  h_51b7a781d7f2c3 1-61
+plugins/code/src/client/lib/repo-summary.ts
+  h_51b7a781d7f2c3 1-59
+plugins/code/src/client/lib/syntax-theme.ts
+  h_51b7a781d7f2c3 1-9
+plugins/code/src/client/lib/syntax.ts
+  h_51b7a781d7f2c3 1-3,5-8,10-13,16-20,22,24-36,40-46,48-51
+plugins/code/src/client/lib/syntax.worker.ts
+  h_51b7a781d7f2c3 1-58
+plugins/code/src/client/pages/code.tsx
+  h_51b7a781d7f2c3 2,12-13,18-20,22,24-26,34-37,46,50-54,63,69,73,76,90,94-101,103-140,144,147-148,151-152,154-155,160,168,178,180-184,186,196-200,204-206,222-228,241,249-254,258-269
+plugins/code/src/client/styles.css
+  h_51b7a781d7f2c3 4,7-12,19-27,35-36
+plugins/code/src/client/ui/branch-select.tsx
+  h_51b7a781d7f2c3 1-49
+plugins/code/src/client/ui/code-sidebar.tsx
+  h_51b7a781d7f2c3 1,4-7,15-21,23-24,26,28,30-31,36-37,40-41,43-46,50-53,58-67,70-96,100-101,107,112-125,127-130,132-180,182-185,187,191-218,221-223,226-231,233-249,256-257,259-260,263,265-266,268-291,294-298,300,302-310,314-328,330-343
+plugins/code/src/client/ui/files-panel.tsx
+  h_51b7a781d7f2c3 5,20,237-255,257-277,279-289,291-299,301-318,320-335,337-354,356-406
+plugins/code/src/client/ui/files/code-view.tsx
+  h_51b7a781d7f2c3 1,4,31,37-74,94-99,125,128-147
+plugins/code/src/client/ui/files/file-tree.tsx
+  h_51b7a781d7f2c3 5,23,61,79,182,211-212
+plugins/code/src/client/ui/new-project-dialog.tsx
+  h_51b7a781d7f2c3 1-57,60-137
+plugins/code/src/client/ui/new-thread.tsx
+  h_51b7a781d7f2c3 1-147
+plugins/code/src/client/ui/project-settings.tsx
+  h_51b7a781d7f2c3 1-182
+plugins/code/src/client/ui/remove-project-dialog.tsx
+  h_51b7a781d7f2c3 1-45
+plugins/code/src/client/ui/segments.tsx
+  h_51b7a781d7f2c3 1-27
+plugins/code/src/client/ui/syntax-snippets.tsx
+  h_51b7a781d7f2c3 1-141
+plugins/code/src/client/ui/thread-card.tsx
+  h_51b7a781d7f2c3 1-194
+plugins/code/src/client/ui/thread-header.tsx
+  h_51b7a781d7f2c3 37-38,95-96,111
+plugins/code/src/client/ui/worktree-recovery.tsx
+  h_51b7a781d7f2c3 1,9,11,13,16-17,31,56-57,62-63,76-78,96,99-101,112,118,123-124
+plugins/code/src/local/changes.ts
+  h_51b7a781d7f2c3 313-353
+plugins/code/src/local/commands.ts
+  h_51b7a781d7f2c3 1-42
+plugins/code/src/local/git.ts
+  h_51b7a781d7f2c3 75,107-111
+plugins/code/src/local/worktrees.ts
+  h_51b7a781d7f2c3 6,13,45-95,120-139,252-261,353-355,358,362-368,381
+plugins/code/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 21-23,26,32-33,37,39,41,55,70,72,74-75,79,81,83,91,95
+plugins/code/src/server/_generated/internal.ts
+  h_51b7a781d7f2c3 5-7,14,18-19,27,31,35-36,41
+plugins/code/src/server/hooks.ts
+  h_51b7a781d7f2c3 17-33,67-87
+plugins/code/src/server/project-settings.ts
+  h_51b7a781d7f2c3 1-16
+plugins/code/src/server/projects.ts
+  h_51b7a781d7f2c3 2,4,21-23,44,60-78,83,88-103,105-108
+plugins/code/src/server/repo-data.ts
+  h_51b7a781d7f2c3 19-23,26-33,40-41,48-51,83
+plugins/code/src/server/repos.ts
+  h_51b7a781d7f2c3 2,4,6,43-72
+plugins/code/src/server/schema.ts
+  h_51b7a781d7f2c3 19-21,31-44,65-73
+plugins/code/src/server/settings.ts
+  h_51b7a781d7f2c3 1-51
+plugins/code/src/server/worktree-data.ts
+  h_51b7a781d7f2c3 2,10,12-17,29-35,37-41,43-46,49-52,60-62,70,80-82,88-95,110-145,147-148,166-169,175-196,203-207,224,226-227,229,259-260,270,277-278
+plugins/code/src/server/worktrees.ts
+  h_51b7a781d7f2c3 2,10-11,14-16,27-28,31-36,57-58,65-72,84-85,90-243,251,256,286-288,290,343-344,346-348,354,358-384,400-428,450-456,458,473-480,482-484
+plugins/code/src/shared/project-groups.ts
+  h_51b7a781d7f2c3 5-9,47-48,53,95,104,137
+plugins/code/src/shared/worktree-path.ts
+  h_51b7a781d7f2c3 30,33,38-61
+plugins/code/syntax-licenses.txt
+  h_51b7a781d7f2c3 1-33
+plugins/code/tests/code-sidebar.test.tsx
+  h_51b7a781d7f2c3 2-3,7-8,12-13,21,27-30,32-33,36-38,40,42-47,51-65,70-71,77-84,86,88-90,98,100-101,106-112,114,121-200,202,216-217,221-222,225,231-241,243-253,255-271,282,288-354
+plugins/code/tests/files-viewer.test.tsx
+  h_51b7a781d7f2c3 1,5,8,10,61-111,122-123,187-210
+plugins/code/tests/files.test.ts
+  h_51b7a781d7f2c3 3-13,40-71
+plugins/code/tests/projects.test.ts
+  h_51b7a781d7f2c3 2,21-24,31,37-40
+plugins/code/tests/syntax-snippets.test.tsx
+  h_51b7a781d7f2c3 1-108
+plugins/code/tests/worktrees.test.ts
+  h_51b7a781d7f2c3 179-180
+plugins/codex/DESIGN.md
+  h_51b7a781d7f2c3 58-60,76-77,110-111,113
+plugins/codex/src/server/agent.ts
+  h_51b7a781d7f2c3 57
+plugins/codex/src/server/managed-config.ts
+  h_51b7a781d7f2c3 3,63-118,135,206-207,215,217-218,220-232
+plugins/codex/src/server/releases.ts
+  h_51b7a781d7f2c3 4,18-19,26,28
+plugins/codex/src/server/reports.ts
+  h_51b7a781d7f2c3 164-181,189
+plugins/codex/tests/managed-client.test.ts
+  h_51b7a781d7f2c3 7-8,27-29,63,117-118,120-123,125-130,133,137,146,181,186,212-213,217-218,221,231,262,265,268,275,279,324,332,338,350,371,374,381,445
+plugins/codex/tests/managed-live-options.test.ts
+  h_51b7a781d7f2c3 7,16-23
+plugins/codex/tests/managed-policy.test.ts
+  h_51b7a781d7f2c3 2-3,8-9,31,45,49,51,55,65
+plugins/codex/tests/parser.test.ts
+  h_51b7a781d7f2c3 92-95
+plugins/essentials/DESIGN.md
+  h_51b7a781d7f2c3 1-38
+plugins/essentials/README.md
+  h_51b7a781d7f2c3 1-26
+plugins/essentials/package.json
+  h_51b7a781d7f2c3 1-8
+plugins/essentials/plugin.ts
+  h_51b7a781d7f2c3 1-10
+plugins/essentials/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 1-33
+plugins/essentials/src/client/api.tsx
+  h_51b7a781d7f2c3 1-142
+plugins/essentials/src/client/frame.ts
+  h_51b7a781d7f2c3 1-24
+plugins/essentials/src/client/pdf.tsx
+  h_51b7a781d7f2c3 1-49
+plugins/essentials/src/client/styles.css
+  h_51b7a781d7f2c3 1-7
+plugins/essentials/src/client/tsconfig.json
+  h_51b7a781d7f2c3 1-11
+plugins/essentials/src/local/read.ts
+  h_51b7a781d7f2c3 1-38
+plugins/essentials/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 1-11
+plugins/essentials/src/server/_generated/internal.ts
+  h_51b7a781d7f2c3 1-5
+plugins/essentials/src/server/preview.ts
+  h_51b7a781d7f2c3 1-15
+plugins/essentials/src/server/schema.ts
+  h_51b7a781d7f2c3 1-2
+plugins/essentials/src/server/tsconfig.json
+  h_51b7a781d7f2c3 1-12
+plugins/essentials/src/shared/paths.ts
+  h_51b7a781d7f2c3 1-21
+plugins/essentials/tests/preview.test.ts
+  h_51b7a781d7f2c3 1-50
+plugins/mcp/DESIGN.md
+  h_51b7a781d7f2c3 134-139
+plugins/mcp/README.md
+  h_51b7a781d7f2c3 13-14
+plugins/mcp/package.json
+  h_51b7a781d7f2c3 3
+plugins/mcp/plugin.ts
+  h_51b7a781d7f2c3 5
+plugins/mcp/src/server/excluded-functions.ts
+  h_51b7a781d7f2c3 6-7,17,33,37-39,41-44
+plugins/mcp/src/server/lifecycle.ts
+  h_51b7a781d7f2c3 16
+plugins/mcp/src/server/registration-acl.ts
+  h_51b7a781d7f2c3 1-112
+plugins/mcp/src/server/registration-store.ts
+  h_51b7a781d7f2c3 4,6,47-48,56-57,64,75,79-80,92,94,98,109,113-114
+plugins/mcp/src/server/tool-definition.ts
+  h_51b7a781d7f2c3 6,9,35
+plugins/mcp/src/server/upstream.ts
+  h_51b7a781d7f2c3 237-238,253-256,258-263,278
+plugins/mcp/tests/hub.test.ts
+  h_51b7a781d7f2c3 2,6,19-88,149,152,184,248
+plugins/mcp/tests/launch.test.ts
+  h_51b7a781d7f2c3 5-6,11-26,34,37,41-47,54,64-115
+plugins/mcp/tests/upstream.test.ts
+  h_51b7a781d7f2c3 1,117-137,142
+plugins/settings/DESIGN.md
+  h_51b7a781d7f2c3 1-25
+plugins/settings/README.md
+  h_51b7a781d7f2c3 1-38
+plugins/settings/package.json
+  h_51b7a781d7f2c3 1-9
+plugins/settings/plugin.ts
+  h_51b7a781d7f2c3 1-10
+plugins/settings/src/client/_generated/components.d.ts
+  h_51b7a781d7f2c3 1-45
+plugins/settings/src/client/api.tsx
+  h_51b7a781d7f2c3 1-2
+plugins/settings/src/client/field.tsx
+  h_51b7a781d7f2c3 1-97
+plugins/settings/src/client/page.tsx
+  h_51b7a781d7f2c3 1-78
+plugins/settings/src/client/styles.css
+  h_51b7a781d7f2c3 1-10
+plugins/settings/src/client/tsconfig.json
+  h_51b7a781d7f2c3 1-11
+plugins/settings/src/contracts.ts
+  h_51b7a781d7f2c3 1-47
+plugins/settings/src/server/_generated/api.ts
+  h_51b7a781d7f2c3 1-25
+plugins/settings/src/server/_generated/internal.ts
+  h_51b7a781d7f2c3 1-15
+plugins/settings/src/server/api.ts
+  h_51b7a781d7f2c3 1
+plugins/settings/src/server/computer.ts
+  h_51b7a781d7f2c3 1-28
+plugins/settings/src/server/read.ts
+  h_51b7a781d7f2c3 1-17
+plugins/settings/src/server/schema.ts
+  h_51b7a781d7f2c3 1-12
+plugins/settings/src/server/sections.ts
+  h_51b7a781d7f2c3 1-44
+plugins/settings/src/server/shared.ts
+  h_51b7a781d7f2c3 1-34
+plugins/settings/src/server/tsconfig.json
+  h_51b7a781d7f2c3 1-12
+plugins/settings/src/shared/fields.ts
+  h_51b7a781d7f2c3 1-38
+plugins/settings/tests/fields.test.tsx
+  h_51b7a781d7f2c3 1-73
+plugins/settings/tests/tsconfig.json
+  h_51b7a781d7f2c3 1-5
+plugins/settings/tests/vitest.config.ts
+  h_51b7a781d7f2c3 2-3,5
+plugins/settings/tests/window-state.ts
+  h_51b7a781d7f2c3 1-5
+plugins/settings/tsconfig.json
+  h_51b7a781d7f2c3 1-5
+scripts/install.test.ts
+  h_51b7a781d7f2c3 1-87
+scripts/install.ts
+  h_51b7a781d7f2c3 15-17,23,25,63-66,87-113,129,141,143,157-162,168-175,190-196,211-212,219-220,224-231,264,271-273,297-299,309-313,317,327-328
+scripts/launch.ts
+  h_51b7a781d7f2c3 6,14
+scripts/migration/README.md
+  h_51b7a781d7f2c3 39
+scripts/suites.ts
+  h_51b7a781d7f2c3 16,29
+scripts/test.ts
+  h_51b7a781d7f2c3 13
+scripts/try-plugins.ts
+  h_51b7a781d7f2c3 1-45
+scripts/try.ts
+  h_51b7a781d7f2c3 1-212
+tests/e2e/browser.ts
+  h_51b7a781d7f2c3 7,78,81
+tests/e2e/browser/agents-page.spec.ts
+  h_51b7a781d7f2c3 20-21,27-28,35,39
+tests/e2e/browser/brainstorm.spec.ts
+  h_51b7a781d7f2c3 5,184-188
+tests/e2e/browser/chat.spec.ts
+  h_51b7a781d7f2c3 33-54,112-119,264-289
+tests/e2e/browser/code-agent.spec.ts
+  h_51b7a781d7f2c3 47-50,63,65
+tests/e2e/browser/code-projects.spec.ts
+  h_51b7a781d7f2c3 1-141
+tests/e2e/browser/code-sidebar.spec.ts
+  h_51b7a781d7f2c3 1-154
+tests/e2e/browser/code-steering.spec.ts
+  h_51b7a781d7f2c3 52,54,56-60,72-75,84-88,91
+tests/e2e/browser/code.spec.ts
+  h_51b7a781d7f2c3 9,51-178,326-340,365-373
+tests/e2e/browser/essentials.spec.ts
+  h_51b7a781d7f2c3 1-84
+tests/e2e/browser/message-width.spec.ts
+  h_51b7a781d7f2c3 1-43
+tests/runner/ai-publication-edits.mjs
+  h_51b7a781d7f2c3 68-76
+tests/runner/fixtures/claude-launch.mjs
+  h_51b7a781d7f2c3 40-42,66-71,78-79
+tests/server/ai-tasks-driver.mjs
+  h_51b7a781d7f2c3 168,173-193,217,312-321,324-360,362-364
+tests/server/ai-turns-driver.mjs
+  h_51b7a781d7f2c3 535-538,546-550,568,570-571
+tests/server/chat-threads-driver.mjs
+  h_51b7a781d7f2c3 209-217,255
+tests/server/code-projects-driver.mjs
+  h_51b7a781d7f2c3 1-215
+tests/server/code-sync-driver.mjs
+  h_51b7a781d7f2c3 13
+tests/server/code-sync-support.mjs
+  h_51b7a781d7f2c3 49
+tests/server/code-worktrees-driver.mjs
+  h_51b7a781d7f2c3 437-457
+tests/server/fixtures/ai-mcp-client.ts
+  h_51b7a781d7f2c3 1,113-121
+tests/server/fixtures/chat-task-state.ts
+  h_51b7a781d7f2c3 22-26
+tests/server/mcp-turns-driver.mjs
+  h_51b7a781d7f2c3 37,97,112-124
+tests/server/signed-in.mjs
+  h_51b7a781d7f2c3 8,34
+tests/starter.mjs
+  h_51b7a781d7f2c3 54
+tests/support/build-plugins.ts
+  h_51b7a781d7f2c3 8-13,20
+tests/support/harness.mjs
+  h_51b7a781d7f2c3 215
+tests/support/local-process.ts
+  h_51b7a781d7f2c3 1-18
+tests/support/starter-plugins.ts
+  h_51b7a781d7f2c3 6
+try.sh
+  h_51b7a781d7f2c3 1-18
+workers/sandbox/README.md
+  h_51b7a781d7f2c3 42,87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c8b5dc2e4f92be93ee4a03cc9a5272eecae64db1",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
