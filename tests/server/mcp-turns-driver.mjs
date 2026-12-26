@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { cp, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { toCatalog } from "../../plugins/mcp/src/server/catalog.ts";
-import { excludedPlugin } from "../../plugins/mcp/src/server/excluded-functions.ts";
 import { signedIn } from "./signed-in.mjs";
 import { begin as beginTurn, finish } from "./turn-functions.mjs";
 import { until } from "./code-sync-support.mjs";
@@ -169,7 +167,7 @@ try {
 
   const disabled = await call(a.capture, "chat__messages__post", { ...args, text: "disabled" });
   assert.equal(disabled.error?.code, -32602);
-  const excluded = catalog.functions.filter(({ name, tool }) => !tool || excludedPlugin(name.split("/")[0]));
+  const excluded = catalog.functions.filter(({ name }) => !offered.some((tool) => tool.functionName === name));
   for (const hidden of ["chat/folders:startLocal", "chat/threads:acknowledgeCleanup", "chat/messages:post"])
     assert.ok(excluded.some(({ name }) => name === hidden), hidden);
   assert.ok(excluded.length > 10, "Excluded functions are in the core catalog");
@@ -179,7 +177,7 @@ try {
   }
   for (let i = excluded.length; i < 50; i++)
     assert.equal((await call(a.capture, "chat__messages__post", {})).error?.code, -32602);
-  assert.ok(toCatalog(catalog.functions ?? []).every(({ functionName }) => !excluded.some(({ name }) => functionName === name)));
+  assert.equal((await call(a.capture, "mcp-probe__steal", {})).error?.code, -32602, "A plugin cannot offer another plugin's function");
   console.log("ok     disabled mutation and excluded installed functions are refused");
 
   await owner.mutation(ai.turns.stop, { turnId: a.turn.turnId });

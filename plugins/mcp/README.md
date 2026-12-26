@@ -28,22 +28,35 @@ notice. This build requires [Tokamaq core #380](https://github.com/pixelscortex/
 
 ## Register plugin functions
 
-Export `mcp.register` from any of the plugin's server modules, naming public
-functions that have descriptions. It can sit beside the functions or in a file
-of its own; no file name or folder is special. Each key follows the plugin id and `__` in the name
-sent to the agent. The switches still use the qualified function path, so
-changing a key preserves the member's choice.
+Everything about a tool lives in `mcp.register`: the name agents see, the
+description and the function to run. The functions themselves stay ordinary
+queries, mutations and actions and know nothing about MCP.
 
 ```ts
-import { mcp } from "@tokamaq/sdk";
+import { mcp } from "plugin:mcp/contracts";
 import { api } from "./_generated/api";
 
-export const tools = mcp.register({ items__read: api.items.read });
+export const tools = mcp.register({
+  items__read: {
+    description: "Read an item by its ID.",
+    run: api.items.read,
+  },
+});
 ```
 
-Build the host and plugins with the SDK that supports registration. An older
-plugin without marks contributes no function tools. The `mcpSource` contract
-and outside servers continue to use their own approvals.
+List `mcp` under `optional` in `plugin.ts`, so the plugin still works without
+it. Export one registration per plugin, from any server module; no file name or
+folder is special. `run` must be one of the plugin's own public functions.
+Anything not registered stays hidden from agents.
+
+Agents see the plugin id and `__` before each key. The switches use the
+function's path, so changing a key preserves the member's choice.
+
+This plugin owns the contract in `src/contracts.ts`. Plugins that register tools
+carry a copy in `contracts/mcp.ts`, so they build on their own. After changing the
+contract, update the copies and rebuild those plugins. A replacement MCP plugin uses the
+id `mcp` and ships the same `src/contracts.ts`. The `mcpSource` contract and
+outside servers continue to use their own approvals.
 
 ## Customize a turn's tools
 

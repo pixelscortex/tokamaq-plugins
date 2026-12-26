@@ -2,7 +2,7 @@ import { sessionTools } from "./presentation";
 import { pluginOnly, v } from "@tokamaq/sdk";
 import { action, internalMutation } from "./functions";
 import { internal } from "./_generated/internal";
-import { enabledTools, toCatalog } from "./catalog";
+import { enabledTools } from "./catalog";
 import { turnEndpoint } from "./core";
 import { filterPluginTools } from "./thread-overrides";
 import { newToken, tokenHash } from "./token";
@@ -28,7 +28,7 @@ export const openCloud = pluginOnly(
       const overrides = await ctx.runQuery(internal.settings.ownThreadOverrides, { threadId });
       // A remote process cannot exercise desktop actions or launch other jobs.
       const allowed = filterPluginTools(
-        enabledTools(toCatalog(await ctx.functions.list()), new Map(rules)),
+        enabledTools(await ctx.runQuery(internal.catalog.list, {}), new Map(rules)),
         overrides,
       )
         .filter((t) => t.kind === "query" && !t.crossThread);

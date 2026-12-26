@@ -6,6 +6,6 @@ export default definePlugin({
   name: "Code",
   description: "Saves the code before and after a turn in the thread's Git repository.",
   depends: ["chat"],
-  optional: ["ai", "settings"],
+  optional: ["ai", "mcp", "settings"],
   permissions: ["env:TOKAMAQ_SYNC_MAX_FILE_BYTES"],
 });

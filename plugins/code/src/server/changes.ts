@@ -51,7 +51,6 @@ export const forTurn = runner.action({
 
 /** The review panel: the turn's files with counts and plain diffs, cut at a line budget. */
 export const diff = runner.action({
-  description: "Review files, change counts and a bounded diff for a turn in this thread.",
   args: { threadId: v.id("threads"), turnId: v.string() },
   handler: (ctx, { threadId, turnId }) =>
     withRepository(ctx, threadId, (repo) => turnDiff(ctx, { ...repo, threadId, turnId })),

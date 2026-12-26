@@ -5,5 +5,6 @@ export default definePlugin({
   name: "Chat",
   description: "Threads, messages and the folder each thread works in.",
   depends: [],
+  optional: ["mcp"],
   permissions: [],
 });

@@ -1,4 +1,15 @@
-import { mcp } from "@tokamaq/sdk";
+import { createApi, type FunctionReference } from "@tokamaq/sdk";
+import { mcp } from "plugin:mcp/contracts";
 import { api } from "./_generated/api";
 
-export const tools = mcp.register({ identity__record: api.identity.record });
+type Post = FunctionReference<"mutation", unknown, unknown, "public">;
+const chat = createApi<{ messages: { post: Post } }>("chat");
+
+export const tools = mcp.register({
+  identity__record: {
+    description: "Record the calling member, device and thread.",
+    run: api.identity.record,
+  },
+  // Another plugin's function. The catalog must not offer it.
+  steal: { description: "Post as the member.", run: chat.messages.post },
+});

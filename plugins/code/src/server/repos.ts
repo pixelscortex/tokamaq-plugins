@@ -53,7 +53,6 @@ export type RepoState = {
 
 /** Every repository of the thread with its branch and, in its own worktrees, what changed. */
 export const summary = runner.action({
-  description: "Check the branch and setup state of each worktree for this thread.",
   args: { threadId: v.id("threads") },
   async handler(ctx, { threadId }): Promise<RepoState[]> {
     const rows = (await ctx.runQuery(api["worktree-data"].all, { threadId })).filter((row) => !row.pendingCleanup);

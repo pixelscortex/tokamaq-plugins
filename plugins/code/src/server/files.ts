@@ -123,7 +123,6 @@ async function listRepoFiles(
 }
 
 export const tree = runner.action({
-  description: "List files and modified paths in the repositories attached to this thread.",
   args: { threadId: v.id("threads") },
   async handler(ctx, { threadId }): Promise<{ repos: RepoTree[] }> {
     const attached = await resolveThreadRepos(ctx, threadId);
@@ -146,7 +145,6 @@ async function attachedRoot(ctx: CallerActionContext, { threadId, repoPath }: { 
 }
 
 export const read = runner.action({
-  description: "Read a file by relative path in a repository attached to this thread. Use files__tree to find its repoPath.",
   args: fileArgs,
   async handler(ctx, input): Promise<ReadFileResult> {
     const repo = await attachedRoot(ctx, input);

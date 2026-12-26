@@ -1,7 +1,6 @@
 import { httpAction, isFailure } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
-import { toCatalog } from "./catalog";
-import { callPublic, publicFunctions } from "./core";
+import { callPublic } from "./core";
 import { dispatchMcp } from "./protocol";
 import { bindThreadArguments } from "./thread-arguments";
 import { isTaskTool } from "./task-tools";
@@ -39,7 +38,7 @@ export const turn = httpAction({
     };
     const cloud = session.turnId.startsWith("sandbox:");
     const available = async (enabled: typeof session) => {
-      const current = toCatalog(await publicFunctions(ctx));
+      const current = await ctx.runQuery(internal.catalog.list, {});
       const snapshot = new Map(enabled.tools.map((tool) => [tool.originalName ?? tool.name, tool]));
       const tasks =
         enabled.tools.some(({ functionName }) => isTaskTool(functionName)) &&

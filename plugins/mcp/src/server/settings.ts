@@ -1,6 +1,5 @@
 import { v, type MutationContext, type QueryContext, type ModelForPlacement } from "@tokamaq/sdk";
-import { enabledTools, toCatalog } from "./catalog";
-import { publicFunctions } from "./core";
+import { enabledTools, readCatalog } from "./catalog";
 import { internalMutation, internalQuery, mutation, query } from "./functions";
 import type schema from "./schema";
 
@@ -46,7 +45,7 @@ export const ownRules = internalQuery({ handler: rules });
 
 export const tools = query({
   handler: async (ctx) => {
-    const catalog = toCatalog(await publicFunctions(ctx));
+    const catalog = await readCatalog(ctx);
     const enabled = new Set(enabledTools(catalog, new Map(await rules(ctx))).map(({ name }) => name));
     return catalog.map(({ plugin, functionName, kind, name, description, crossThread }) => ({
       plugin, functionName, kind, description, crossThread, enabled: enabled.has(name),
@@ -68,7 +67,7 @@ async function saveRule(ctx: MutationContext<Model>, name: string, enabled: bool
 export const setTool = mutation({
   args: { scope: v.literal("function"), name: v.string(), enabled: v.boolean() },
   handler: async (ctx, { name, enabled }) => {
-    const catalog = toCatalog(await publicFunctions(ctx));
+    const catalog = await readCatalog(ctx);
     if (!catalog.some((tool) => tool.functionName === name)) throw new Error("That tool is unavailable.");
     await saveRule(ctx, name, enabled);
   },
@@ -77,7 +76,7 @@ export const setTool = mutation({
 export const enableQueries = mutation({
   args: { plugin: v.string() },
   handler: async (ctx, { plugin }) => {
-    const catalog = toCatalog(await publicFunctions(ctx));
+    const catalog = await readCatalog(ctx);
     for (const { functionName } of catalog.filter((tool) => tool.plugin === plugin && tool.kind === "query"))
       await saveRule(ctx, functionName, true);
   },
@@ -86,7 +85,7 @@ export const enableQueries = mutation({
 export const setPlugin = mutation({
   args: { plugin: v.string(), enabled: v.boolean() },
   handler: async (ctx, { plugin, enabled }) => {
-    const tools = toCatalog(await publicFunctions(ctx)).filter((tool) => tool.plugin === plugin);
+    const tools = (await readCatalog(ctx)).filter((tool) => tool.plugin === plugin);
     if (!tools.length) throw new Error("That plugin has no tools.");
     for (const { functionName } of tools) await saveRule(ctx, functionName, enabled);
   },

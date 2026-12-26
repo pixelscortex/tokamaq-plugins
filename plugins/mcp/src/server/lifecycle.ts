@@ -1,8 +1,8 @@
 import { sessionTools } from "./presentation";
 import { runner, createApi, pluginOnly, v, type FunctionReference } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
-import { enabledTools, toCatalog } from "./catalog";
-import { grantLifetime, publicFunctions, unavailable } from "./core";
+import { enabledTools } from "./catalog";
+import { grantLifetime, unavailable } from "./core";
 import { recoverClosed } from "./recovery";
 import { newToken, tokenHash } from "./token";
 import { stopHub } from "./hub";
@@ -30,7 +30,7 @@ export const openTurn = pluginOnly(runner.action({
       if (!await ctx.runQuery(internal.settings.isEnabled, {})) return {};
       const url = await ctx.runAction(internal.sessions.endpoint, {});
       if (!url) return { notice: "MCP unavailable: this Runner is connected to a hosted Server." };
-      const catalog = toCatalog(await publicFunctions(ctx));
+      const catalog = await ctx.runQuery(internal.catalog.list, {});
       const [rules, overrides, child] = await Promise.all([
         ctx.runQuery(internal.settings.ownRules, {}),
         ctx.runQuery(internal.settings.ownThreadOverrides, { threadId: threadId }),

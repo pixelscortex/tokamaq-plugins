@@ -20,7 +20,6 @@ async function current(ctx: Pick<QueryContext<Model>, "db" | "auth" | "call">) {
 const unavailable = { error: "This turn has no active parent task." };
 
 export const context = query({
-  description: "Recover your delegated task, parent agent, thread and workspace after context loss.",
   async handler(ctx) {
     const active = await current(ctx);
     if (!active) return unavailable;
@@ -35,7 +34,6 @@ export const context = query({
 });
 
 export const parentMessages = query({
-  description: "Read your direct parent thread’s sent text, including during follow-ups after the delegated task ends. Returns up to eight recent messages or numbered message parts in chronological order. Pass nextOffset as offset for older messages.",
   args: { offset: v.optional(v.number()) },
   async handler(ctx, { offset = 0 }) {
     const denied = { error: "This thread has no accessible parent." };
@@ -64,7 +62,6 @@ export const parentMessages = query({
 });
 
 export const report = mutation({
-  description: "Send a short progress update or blocker to your parent agent through task status. This does not end the task.",
   args: { message: v.string() },
   async handler(ctx, { message }) {
     const active = await current(ctx);
