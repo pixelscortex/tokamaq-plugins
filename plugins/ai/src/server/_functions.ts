@@ -58,6 +58,23 @@ export async function lastEndedTurnOf(db: DatabaseReader<Model>, threadId: strin
   return last;
 }
 
+/**
+ * When `threadId` last became free, 0 if no turn of it ended. Not the end of
+ * `lastEndedTurnOf`: a queued message that never ran can end after it.
+ */
+export async function lastEndOf(db: DatabaseReader<Model>, threadId: string): Promise<number> {
+  let last = 0;
+  for (const state of ENDED) {
+    const turn = await db
+      .query("turns")
+      .withIndex("by_threadId_state_finishedAt", (q) => q.eq("threadId", threadId).eq("state", state))
+      .order("desc")
+      .first();
+    last = Math.max(last, turn?.finishedAt ?? 0);
+  }
+  return last;
+}
+
 export function view({
   replyToken: _reply,
   questionToken: _question,

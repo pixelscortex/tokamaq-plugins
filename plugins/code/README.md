@@ -45,13 +45,13 @@ In a window connected to a Runner:
 
 - A change card under the last reply of a turn that changed files: "4 files +86 −21 · open in
   review". The first turn after a turn that ran without Git says "Started tracking · 12 files".
+  It opens that turn's changes in the panel: "Turn 3 · 4 files +86 −21", the files with their
+  counts, then plain diffs. The review loads at most 3,000 hunk lines and marks the file it cut.
 - The branch as a chip after the thread title, read again every 3 seconds while the window is
   visible, and when it is shown or focused.
-- A layout control before the thread menu that opens the review panel: "Turn 3 · 4 files +86 −21",
-  the files with their counts, then plain diffs. The panel loads at most 3,000 hunk lines and
-  marks the file it cut. The panel attaches to Chat's `Header` and renders
-  in the shell's panel region for as long as that thread's header is mounted
-  and review is open.
+- A layout control before the thread menu that opens the Files panel. The panel attaches to
+  Chat's `Header` and renders in the shell's panel region for as long as that thread's
+  header is mounted and the panel is open.
 - On another computer (a second desktop of the same person, or a teammate's), the thread's
   folder path may not exist or may point at an unrelated repository with no snapshot refs, so
   nothing shows there. How code travels between computers is milestone 2.

@@ -160,7 +160,8 @@ turn in a thread. Changing device, agent or profile starts a fresh session.
   session, so each mutation checks the sender and device (`begin` also checks
   the original message's sender).
 - `turns:enqueue` stages the message and settings; `turns:failQueued` marks a head
-  that could not launch. `turns:ready` is the live list of eligible heads for the
+  that could not launch. A window whose Runner can't take a head retries when the Runner
+  answers again, and after 30 seconds fails it with the Runner's reason. `turns:ready` is the live list of eligible heads for the
   caller's device. `turns:next` reads one thread's eligible head and
   `turns:queuedForMessage` reads a specific snapshot before selecting the provider.
 - `turns:list` and `turns:active` read a thread's turns; `turns:pending` includes

@@ -8,7 +8,7 @@ import {
   activeTurnOf,
   internalMutation,
   isActive,
-  lastEndedTurnOf,
+  lastEndOf,
   mutation,
   type Model,
   type Turn,
@@ -199,8 +199,9 @@ async function interrupt(ctx: MutationContext<Model>, turn: Turn, now: number, r
 
 /**
  * The first queued message of a free thread begins within moments while its
- * app is open. If the thread has been free for the whole limit and it still
- * waits, its app is gone: settle every message that device queued in the thread.
+ * app is open. If it has been first in a free thread for the whole limit and
+ * still waits, its app is gone: settle every message that device queued in the
+ * thread. The next device's message then gets the whole limit too.
  */
 async function settleStrandedQueue(
   ctx: MutationContext<Model>,
@@ -215,8 +216,7 @@ async function settleStrandedQueue(
     .collect();
   const head = queue[0];
   if (!head) return;
-  const lastEnded = (await lastEndedTurnOf(ctx.db, threadId))?.finishedAt ?? 0;
-  if (Math.max(head.startedAt, lastEnded) > cutoff) return;
+  if (Math.max(head.startedAt, await lastEndOf(ctx.db, threadId)) > cutoff) return;
   for (const turn of queue) {
     if (!sameSender(turn, head)) continue;
     await ctx.use(chat).deliverMessage({
