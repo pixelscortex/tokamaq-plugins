@@ -71,10 +71,6 @@
         "@mdi/js": "7.4.47",
       },
     },
-    "plugins/code-sync": {
-      "name": "code-sync",
-      "version": "0.1.2",
-    },
     "plugins/codex": {
       "name": "codex",
       "version": "0.1.0",
@@ -185,8 +181,6 @@
     "claude": ["claude@workspace:plugins/claude"],
 
     "code": ["code@workspace:plugins/code"],
-
-    "code-sync": ["code-sync@workspace:plugins/code-sync"],
 
     "codex": ["codex@workspace:plugins/codex"],
 

@@ -17,7 +17,7 @@ this whole release directory in a shared bucket: it includes private data.
 | Short lived data | Reply capabilities, previous agent session handles, task directories, MCP sessions/returns, unfinished proxy sign-ins and turn keys | Retire on the staged copy. Start a new session or repeat incomplete sign-in. Existing server account secrets stay on the same machine |
 | Publications | No v1 outbox; possible v2 retries | Refuse pending records or unsent bytes. Drain on the original build. Historical rejections produce a warning and remain fenced against retries |
 
-The ten builds below are the supported set. Code Sync and extra builds are
+The ten builds below are the supported set. Extra builds are
 **outside** this procedure; an unexpected set fails rather than dropping a plugin.
 Keep the original complete and stopped. Do not mix v1 and v2 artifacts or copy
 a v2 store back to a v1 executable. An old window must update before it can

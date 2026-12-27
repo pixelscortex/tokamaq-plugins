@@ -221,19 +221,13 @@ worktrees/original choice is hidden. A deleted copy is made again when a thread 
   header (`gap-2`, the title truncates, the folder chip only appears in Chat).
   Chat's own folder chip uses the same `Chip mono` look; keep them alike.
   With a switched branch or detached HEAD, check that the chip still leaves room
-  for the title. In the missing state check space for Restore and Locate alongside
-  [Code Sync](../code-sync/DESIGN.md)’s version chip.
+  for the title. In the missing state check space for Restore and Locate.
 - The Files panel: keep the root transparent so the shell’s inset hairline
   stays visible around the panel. Keep search level with the tree heading.
   When the tree hides, keep the close button beside search. Check that icons
   leave the filename and M aligned in deeply nested rows.
 - Diff colours (`added`, `removed`, `diff-added`, `diff-removed`) and
   `text-code`: tokens in `packages/ui/src/theme.css`; light theme values too.
-- The skipped-files list in `SnapshotNotice` (its unnamed `div`): [Code
-  sync](../code-sync/DESIGN.md) hides it with `hide(code.find("div", { in:
-  "SnapshotNotice" }))` when the turn's version lists skipped files, and
-  shows its own list on every side instead. Naming or moving the div breaks
-  that search at build time.
 - The panel's default width (600) and minimum (320) belong to the shell
   (`app/src/shell/frame.tsx`); below 1280 px wide an open panel hides the sidebar.
 

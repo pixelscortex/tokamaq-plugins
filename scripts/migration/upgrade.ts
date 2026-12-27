@@ -61,7 +61,7 @@ export async function inspect(plugins: string, version: 1 | 2) {
   const entries = (await readdir(plugins)).sort();
   requireThat(
     isDeepStrictEqual(entries, [...launch].sort()),
-    "Expected exactly the ten launch builds, without Code Sync",
+    "Expected exactly the ten launch builds",
   );
   for (const id of launch) {
     const folder = join(plugins, id);

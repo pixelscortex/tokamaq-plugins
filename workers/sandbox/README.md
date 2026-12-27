@@ -39,7 +39,7 @@ runtime=$(git -C ../tokamaq rev-parse --short=12 HEAD)
 plugins=$(git rev-parse --short=12 HEAD)
 export TOKAMAQ_SERVER_DIR="$(mktemp -d)"
 export TOKAMAQ_PLUGIN_DIR="$TOKAMAQ_SERVER_DIR/plugins"
-./install.sh chat ai claude codex agent-proxy ai-profiles mcp sandbox code code-sync
+./install.sh chat ai claude codex agent-proxy ai-profiles mcp sandbox code
 docker build -t "tokamaq-base:$runtime" ../tokamaq
 docker build --build-arg "BASE=tokamaq-base:$runtime" -t "tokamaq-dev:$runtime-$plugins" -f - "$TOKAMAQ_PLUGIN_DIR" <<'DOCKERFILE'
 ARG BASE

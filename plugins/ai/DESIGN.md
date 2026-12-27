@@ -127,11 +127,10 @@ permission questions also show the reason when the Runner cannot act.
 | The stopped reply ending "Stopped · by Ari"; a cancelled queued message keeps "Stopped" | chat's `ui/message.tsx` (the ending line), with the reason ai stores | `AI · stopped by another member` |
 
 Not drawn yet: the thread list after several turns (its status icons show on the other artboards), the agent row's lines ("Codex isn't installed.", signed out,
-"Only Sam can run the agent here", drawn on `App 1:1 · Code sync plugin` as
-`Code sync · no code`), the picker over an open thread or with a second agent, a
+"Only Sam can run the agent here"), the picker over an open thread or with a second agent, a
 pending steer, the expired question line, and "Force stop". The two-member
-artboards come from `tests/e2e/browser/code-sync.spec.ts` ("two members'
-turn states, for Paper"), with code and code-sync on.
+artboards were captured with Code Sync, since removed. A second member can run
+the agent again when a plugin provides Chat's `memberFolders`.
 
 ### The turn's work
 

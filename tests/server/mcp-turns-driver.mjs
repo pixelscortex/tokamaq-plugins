@@ -3,7 +3,7 @@ import { cp, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { signedIn } from "./signed-in.mjs";
 import { begin as beginTurn, finish } from "./turn-functions.mjs";
-import { until } from "./code-sync-support.mjs";
+import { until } from "./driver-helpers.mjs";
 import { redact } from "../runner/solo/tool-activity.mjs";
 import { fixtures, rpc } from "../support/mcp-fixtures.mjs";
 
