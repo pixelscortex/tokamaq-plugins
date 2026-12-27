@@ -71,9 +71,11 @@ export default schema({
   calls: table({
     member: v.string(),
     sequence: v.optional(v.number()),
+    threadId: v.optional(v.string()),
     turnId: v.string(),
     tool: v.string(),
     ok: v.boolean(),
+    reason: v.optional(v.string()),
   })
     .index("by_member_sequence", (f) => [f.member, f.sequence])
     .server(),

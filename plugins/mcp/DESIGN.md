@@ -20,7 +20,8 @@ master–detail screen in the shell's main region.
   - **Overview** when nothing is selected: "N tools reach agents" and where
     they come from, **Needs you** (signed-out servers, servers with an error,
     changed tools) with one main action each, and **Recent calls** with an
-    All / Failed filter. A changed-tools row has **Acknowledge** as its action
+    All / Failed filter. A failed call shows why in place of its turn, on one
+    truncated line in `text-ink-2`. A changed-tools row has **Acknowledge** as its action
     and a ghost **Review** beside it; with more than one such server the
     heading carries **Acknowledge all**. Reviewing is always optional.
   - **Server tools** (`server-detail.tsx`): name, connection state, address
