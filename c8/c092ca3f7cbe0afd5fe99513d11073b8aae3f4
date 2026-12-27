@@ -1,0 +1,32 @@
+.github/workflows/ci.yml
+  h_51b7a781d7f2c3 1-56
+AGENTS.md
+  h_51b7a781d7f2c3 36-39
+README.md
+  h_51b7a781d7f2c3 140-157,169
+package.json
+  h_51b7a781d7f2c3 10
+plugins/code/package.json
+  h_51b7a781d7f2c3 7
+plugins/mcp/package.json
+  h_51b7a781d7f2c3 12
+scripts/check.ts
+  h_51b7a781d7f2c3 5,7,23,32,35-45
+scripts/ci.sh
+  h_51b7a781d7f2c3 1-27
+scripts/suites.ts
+  h_51b7a781d7f2c3 8,14,139-141
+tests/together/code-chat.test.ts
+  h_51b7a781d7f2c3 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c8c092ca3f7cbe0afd5fe99513d11073b8aae3f4",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
