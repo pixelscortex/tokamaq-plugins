@@ -1,0 +1,32 @@
+README.md
+  h_51b7a781d7f2c3 6,9
+plugins/ai/DESIGN.md
+  h_51b7a781d7f2c3 130,132-133
+plugins/code/DESIGN.md
+  h_51b7a781d7f2c3 224
+scripts/migration/README.md
+  h_51b7a781d7f2c3 20
+scripts/migration/upgrade.ts
+  h_51b7a781d7f2c3 64
+tests/e2e/browser.ts
+  h_51b7a781d7f2c3 78
+tests/server/ai-tasks-driver.mjs
+  h_51b7a781d7f2c3 9
+tests/server/driver-helpers.mjs
+  h_51b7a781d7f2c3 4-6
+tests/server/mcp-turns-driver.mjs
+  h_51b7a781d7f2c3 6
+workers/sandbox/README.md
+  h_51b7a781d7f2c3 42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ace9bf046fa1229659cc1733380b49d622e9f39c",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
