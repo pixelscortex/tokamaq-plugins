@@ -5,12 +5,13 @@ import { accessSync, constants, mkdirSync, mkdtempSync, readdirSync, realpathSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-type Suite = { kind: "server" | "unit" | "browser"; script: string; mode?: "run" | "runner" | "vitest"; optIn?: boolean; linuxOnly?: boolean; files?: string[] };
+type Suite = { kind: "server" | "unit" | "browser"; script: string; mode?: "run" | "runner" | "vitest" | "test"; optIn?: boolean; linuxOnly?: boolean; files?: string[] };
 const suites: Record<string, Suite> = {
   unit: { kind: "unit", script: "scripts/test.ts" },
   browser: { kind: "browser", script: "tests/e2e/browser.ts" },
   "agent-proxy-server": { kind: "server", script: "node_modules/vitest/vitest.mjs", mode: "vitest", files: proxyFiles },
   "ai-profiles-server": { kind: "server", script: "node_modules/vitest/vitest.mjs", mode: "vitest", files: ["plugins/ai-profiles/tests/profiles-server.test.ts"] },
+  together: { kind: "server", script: "test", mode: "test", files: ["tests/together"] },
   "chat-threads": { kind: "server", script: "tests/server/chat-threads-driver.mjs", mode: "run" },
   sandbox: { kind:"server",script:"tests/server/sandbox-driver.mjs",mode:"run" },
   brainstorm: { kind: "server", script: "tests/server/brainstorm-driver.mjs", mode: "runner" },
@@ -139,6 +140,9 @@ async function run(name: string, suite: Suite, extra: string[]) {
           });
           await buildPluginsIn(sources, ["chat", "ai", "basic-auth", "agent-proxy", "ai-profiles"]);
           args.push("run", "--config", "tests/support/server-vitest.config.ts", ...suite.files!);
+        } else if (suite.mode === "test") {
+          Object.assign(env, { TOKAMAQ_RUNNER_BIN: runner, TOKAMAQ_PLUGIN_HOST_BIN: host });
+          args.push(...suite.files!);
         } else {
           args.push(suite.mode === "run" ? server : runner);
         }

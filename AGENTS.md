@@ -33,4 +33,7 @@ app's plugins folder. See `README.md` for setup and install.
   the types for imports between plugins. Then run `bun run check` and
   `bun run test:all` with the pinned Bun. Use `bun run test:suite <name>`
   to run a single suite against the setup checkout.
-  There is no CI here for now; put what you ran and its result in the PR.
+  CI runs only `scripts/ci.sh` (lint, builds, types, unit tests). The server
+  and browser suites run locally; put what you ran and its result in the PR.
+  A change that also needs Tokamaq uses the same branch name in both
+  repositories, and CI builds against that branch.

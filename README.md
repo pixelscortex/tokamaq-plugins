@@ -137,6 +137,24 @@ proto run bun -- run test:server             # server-backed suites and replay p
 proto run bun -- run test:suite chat-threads # one suite by name
 ```
 
+CI runs `scripts/ci.sh` on every pull request: lint, a build of every plugin,
+generated files, types and unit tests. Everything that starts a real Tokamaq
+runs locally.
+
+### Some plugins, isolated
+
+Check that plugins still build and start together, with nothing else installed:
+
+```sh
+bun node_modules/@tokamaq/build/src/plugin.ts check plugins/code --with chat
+```
+
+It uses the installed app's Runner on temporary data, and builds copies, so
+neither the app nor this checkout changes. To test what they do together, write
+a test with `startTokamaq`, as `tests/together/code-chat.test.ts` does for Code
+and Chat, and run it with `bun test tests/together`. The API and its limits are
+in Tokamaq's `packages/build/README.md`.
+
 `bun run test` still runs just the plugin unit tests. Set `TOKAMAQ_DIR` for
 both setup and tests if the checkout is somewhere other than `../tokamaq`.
 The runner prints the checkout commit and builds missing debug binaries there.
@@ -148,6 +166,7 @@ The server and browser suites seed turns through the plugins' own production fun
 the system temp directory for data, plugins and CLI configuration. The
 runner removes it on success and prints its path on failure.
 
+- `together`: chosen plugins alone on a Runner, starting with Code and Chat.
 - `agent-routing`: Runner host isolation, incompatible providers, reloads and crash recovery with no CLI.
 - `agent-proxy-server`: sign-in, company management and proxy requests against the Runner and cloud server builds.
 - `ai-profiles-server`: profile management and persistence against both server builds.
