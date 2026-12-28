@@ -96,6 +96,11 @@ test("a project thread gets its own worktree in every repository it uses", async
     // Settling and reopening, from the row itself.
     await row.hover();
     if (out) await shot(page, "code-settle");
+    // The button takes the age's exact place: same end edge, shown at once.
+    const settle = sidebar.getByRole("button", { name: /^Settle / });
+    const endOf = async (part: typeof row) => { const box = (await part.boundingBox())!; return box.x + box.width; };
+    expect(await endOf(settle.locator("svg"))).toBeCloseTo(await endOf(row.locator('[data-slot="row-trail"]')), 1);
+    expect(await settle.evaluate((button) => getComputedStyle(button).transitionProperty)).toBe("none");
     await sidebar.getByRole("button", { name: /^Settle / }).click();
     await expect.poll(async () => (await client.query(chat.threads.list, {}))[0]!.archived).toBe(true);
     await expect(page.getByText(/^Settled\. Worktree kept: .*not committed/)).toBeVisible();
