@@ -42,6 +42,7 @@ export interface ToolRequest {
 export interface Frame {
   type: string;
   subtype?: string;
+  origin?: { kind?: string };
   uuid?: string;
   session_id?: string;
   parent_tool_use_id?: string | null;
