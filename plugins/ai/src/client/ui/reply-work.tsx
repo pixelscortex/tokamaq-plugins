@@ -198,9 +198,10 @@ function LiveHead(props: {
 
 /**
  * The end of the agent's thinking while it thinks: two lines under the live
- * head, the newest words still faint, the oldest dissolving at the top as new
- * text pushes them up. It eases open when thinking starts and closed when the
- * agent moves on; with reduced motion it just appears and goes.
+ * head, both fully visible, the newest words still faint. Text fills from the
+ * top; once it is longer, whole lines leave as new ones arrive. It eases open
+ * when thinking starts and closed when the agent moves on; with reduced motion
+ * it just appears and goes.
  */
 function ThoughtPreview(props: { text: string | undefined; shown: boolean }): JSX.Element {
   const parts = () => {
@@ -218,8 +219,8 @@ function ThoughtPreview(props: { text: string | undefined; shown: boolean }): JS
         props.shown ? "h-10 opacity-100" : "h-0 opacity-0",
       ]}
     >
-      <p class="flex h-10 flex-col justify-end text-row text-ink-3 mask-t-from-70%">
-        <span class="break-words">
+      <p class="flex h-10 flex-col justify-end text-row text-ink-3">
+        <span class="block min-h-10 shrink-0 break-words">
           {parts().settled} <span class="text-ink-3/60">{parts().fresh}</span>
           <span class="text-ink"> ▍</span>
         </span>
