@@ -86,10 +86,21 @@ MCP ignores entries outside the allowed list and checks the current
 registration again on each request. Hook output cannot supply a handler,
 change a schema or override thread binding.
 
+## When a call fails
+
+The agent gets the reason with the failed result: the tool is not available in
+this thread, the arguments do not match, the tool answered with a failure and
+its kind, or the tool stopped with an error. The same reason is in **Recent
+calls** in the MCP settings.
+
+`mcp__activity__thread` lists the recent calls of the agent's own thread with
+those reasons. The error's own text is never stored or sent, since it may hold
+arguments or credentials. For the stack, run Tokamaq with its local analytics.
+
 ## Checks
 
 The disposable checks are `bun run test:suite mcp-turns` and
-`bun run test:live plugin-reload`. The external proxy checks are
-`bun run test:suite mcp-proxy` and `bun run test:live mcp-proxy`.
+`bun run test:live plugin-reload`. The external proxy check is
+`bun run test:live mcp-proxy`.
 Add `--ask` to check Ask first, and `--real claude`,
 `--real codex` or `--real both` to check the signed-in CLIs.

@@ -10,6 +10,7 @@ export const tools = mcp.register({
     description: "Record the calling member, device and thread.",
     run: api.identity.record,
   },
+  identity__broken: { description: "Always fail.", run: api.identity.broken },
   // Another plugin's function. The catalog must not offer it.
   steal: { description: "Post as the member.", run: chat.messages.post },
 });

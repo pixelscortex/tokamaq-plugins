@@ -2,6 +2,11 @@ import { mcp } from "../contracts";
 import { api } from "./_generated/api";
 
 export const tools = mcp.register({
+  activity__thread: {
+    description: "List this thread's recent Tokamaq tool calls, newest first, and why the failed ones failed. " +
+      "Use it when a tool call fails or a tool is missing.",
+    run: api.activity.thread,
+  },
   servers__list: {
     description: "List external MCP servers registered in Tokamaq on this device.",
     run: api.servers.list,

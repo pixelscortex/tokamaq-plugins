@@ -2,6 +2,7 @@ import { httpAction, isFailure } from "@tokamaq/sdk";
 import { internal } from "./_generated/internal";
 import { callPublic } from "./core";
 import { dispatchMcp } from "./protocol";
+import { reasons, refused } from "./failures";
 import { bindThreadArguments } from "./thread-arguments";
 import { isTaskTool } from "./task-tools";
 import { hostedTools } from "./hosted-tools";
@@ -70,8 +71,14 @@ export const turn = httpAction({
         const current = await read();
         if (!current) return { ok: false, error: "disabled" };
         const target = (await available(current)).find((tool) => tool.name === name);
-        const record = (tool: string, ok: boolean) =>
-          ctx.runMutation(internal.activity.record, { hash, tool, ok }).catch(() => {});
+        const record = (tool: string, reason?: string) =>
+          ctx.runMutation(internal.activity.record, {
+            hash, tool, ok: reason === undefined, ...(reason !== undefined && { reason }),
+          }).catch(() => {});
+        const failed = async (reason: string) => {
+          await record(name, reason);
+          return { ok: false, error: "failed", reason } as const;
+        };
         if (!target) {
           const routed = cloud
             ? await (await hosted()).call(name, args)
@@ -79,29 +86,31 @@ export const turn = httpAction({
                 .runAction(internal.hub.callTool, { id: current.id, name, args })
                 .catch(() => ({ ok: false, error: "disabled" }) as const);
           const result = isFailure(routed) ? ({ ok: false, error: "disabled" } as const) : routed;
-          await record(
-            result.ok || result.error !== "disabled" ? name : "Unavailable tool",
-            result.ok,
-          );
+          if (result.ok) await record(name);
+          else if (result.error === "disabled") await record("Unavailable tool", reasons.disabled);
+          else return failed(result.reason ?? reasons.failed);
           return result;
         }
+        let bound;
         try {
-          const bound = bindThreadArguments(target.validator, args, current.threadId);
+          bound = bindThreadArguments(target.validator, args, current.threadId);
+        } catch {
+          return failed(reasons.arguments);
+        }
+        try {
           const invocation = { name: target.functionName, args: bound };
           const value = await (target.kind === "query"
             ? ctx.runQuery(internal.invoke.read, invocation)
             : target.kind === "mutation"
               ? ctx.runMutation(internal.invoke.write, invocation)
               : callPublic(ctx, target.functionName, bound));
-          if (!isFailure(value)) {
-            await record(name, true);
-            return { ok: true, value };
-          }
+          if (isFailure(value)) return failed(refused(value.kind));
+          await record(name);
+          return { ok: true, value };
         } catch {
           // Other plugins may include arguments or credentials in their errors.
+          return failed(reasons.failed);
         }
-        await record(name, false);
-        return { ok: false, error: "failed" };
       },
     });
   },

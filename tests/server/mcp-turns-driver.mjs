@@ -32,7 +32,7 @@ const getThread = ({ threadId }) => app.client.query(chat.threads.get, { threadI
 
 async function configure(window) {
   for (const server of fixture.definitions) await window.action(mcp.servers.set, server);
-  for (const name of ["chat/threads:rename", "chat/threads:name", "chat/threads:get", "chat/messages:list", "code/files:tree", "mcp-probe/identity:record"])
+  for (const name of ["chat/threads:rename", "chat/threads:name", "chat/threads:get", "chat/messages:list", "code/files:tree", "mcp-probe/identity:record", "mcp-probe/identity:broken", "mcp/activity:thread"])
     await window.mutation(mcp.settings.setTool, { scope: "function", name, enabled: true });
 }
 
@@ -149,6 +149,22 @@ try {
   assert.ok(member.member && member.member === actor.member);
   assert.ok(member.device && member.device === actor.device);
   assert.equal((await secondWindow.query(mcp.activity.recent, {})).find(({ tool, turnId }) => tool === "mcp-probe__actor" && turnId === b.turn.turnId)?.turnId, b.turn.turnId);
+
+  const broken = await call(a.capture, "mcp-probe__identity__broken", {});
+  assert.deepEqual(broken.result, { isError: true, content: [{ type: "text", text: "The tool stopped with an error." }] });
+  const wrong = await call(a.capture, "chat__threads__rename", { title: 4 });
+  assert.equal(wrong.result.content[0].text, "The arguments do not match what this tool accepts.");
+  const seen = async (capture) =>
+    JSON.parse((await call(capture, "mcp__activity__thread", {})).result.content[0].text);
+  const own = await seen(a.capture);
+  assert.deepEqual(own.slice(0, 2).map(({ tool, ok, reason }) => ({ tool, ok, reason })), [
+    { tool: "chat__threads__rename", ok: false, reason: "The arguments do not match what this tool accepts." },
+    { tool: "mcp-probe__identity__broken", ok: false, reason: "The tool stopped with an error." },
+  ]);
+  assert.ok(own.some(({ reason }) => reason === "This tool is not available in this thread."));
+  assert.ok(!(await seen(b.capture)).some(({ tool }) => tool === "mcp-probe__identity__broken"), "Another thread's calls stay hidden");
+  assert.ok(!JSON.stringify([broken, own, await owner.query(mcp.activity.recent, {})]).includes("fixture-secret"));
+  console.log("ok     a failed call says why, only in its own thread and without the error's text");
   console.log("ok     session authenticates the turn's member, device and thread; foreign grants rejected");
 
   for (const difference of ["member", "device"]) {

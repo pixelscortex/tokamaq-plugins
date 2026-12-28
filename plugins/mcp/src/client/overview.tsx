@@ -88,7 +88,11 @@ export function Overview(props: { ctl: Controller; onReview(server: string): voi
                 label={call.ok ? "Succeeded" : "Failed"} />
               <span class="w-[240px] shrink-0 truncate text-data text-ink">{rest.length ? rest.join(".") : call.tool}</span>
               <span class="w-[120px] shrink-0 truncate text-row text-ink-2">{rest.length ? source : ""}</span>
-              <span class="min-w-0 flex-1 truncate text-data text-ink-3" title="Turn">{call.turnId}</span>
+              <Show when={call.reason} fallback={
+                <span class="min-w-0 flex-1 truncate text-data text-ink-3" title="Turn">{call.turnId}</span>
+              }>
+                {(reason) => <span class="min-w-0 flex-1 truncate text-row text-ink-2" title={reason()}>{reason()}</span>}
+              </Show>
               <time class="shrink-0 text-data text-ink-3" datetime={new Date(call.at).toISOString()}>
                 {new Date(call.at).toLocaleTimeString()}
               </time>
