@@ -1,0 +1,22 @@
+plugins/code/package.json
+  h_51b7a781d7f2c3 3
+plugins/code/plugin.ts
+  h_51b7a781d7f2c3 5
+plugins/code/src/local/changes.ts
+  h_51b7a781d7f2c3 1,331,334,336-337
+plugins/code/src/shared/base-branch.ts
+  h_51b7a781d7f2c3 19-27
+plugins/code/tests/worktrees.test.ts
+  h_51b7a781d7f2c3 8,198-231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b6c3cb839a0eeda6e5327fca8718208556924cf9",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
