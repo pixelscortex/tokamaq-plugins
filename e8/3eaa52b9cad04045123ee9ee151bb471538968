@@ -1,0 +1,16 @@
+plugins/ai/DESIGN.md
+  h_51b7a781d7f2c3 156-160
+plugins/ai/src/client/ui/reply-work.tsx
+  h_51b7a781d7f2c3 201-204,222-223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e83eaa52b9cad04045123ee9ee151bb471538968",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
