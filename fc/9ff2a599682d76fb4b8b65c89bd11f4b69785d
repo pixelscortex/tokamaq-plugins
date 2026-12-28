@@ -1,0 +1,76 @@
+.github/workflows/release.yml
+  h_51b7a781d7f2c3 25-26,37-41
+README.md
+  h_51b7a781d7f2c3 115-119
+bun.lock
+  h_51b7a781d7f2c3 10,17,21,25,29,42,49,53,76,80,87,96,103
+plugins/agent-proxy/package.json
+  h_51b7a781d7f2c3 3
+plugins/agent-proxy/plugin.ts
+  h_51b7a781d7f2c3 5
+plugins/ai-profiles/package.json
+  h_51b7a781d7f2c3 3
+plugins/ai-profiles/plugin.ts
+  h_51b7a781d7f2c3 5
+plugins/ai/package.json
+  h_51b7a781d7f2c3 3
+plugins/ai/plugin.ts
+  h_51b7a781d7f2c3 4
+plugins/antigravity/package.json
+  h_51b7a781d7f2c3 3
+plugins/antigravity/plugin.ts
+  h_51b7a781d7f2c3 5
+plugins/brainstorm/package.json
+  h_51b7a781d7f2c3 3
+plugins/brainstorm/plugin.ts
+  h_51b7a781d7f2c3 5
+plugins/chat/package.json
+  h_51b7a781d7f2c3 3
+plugins/chat/plugin.ts
+  h_51b7a781d7f2c3 4
+plugins/claude/package.json
+  h_51b7a781d7f2c3 3
+plugins/claude/plugin.ts
+  h_51b7a781d7f2c3 3
+plugins/code/package.json
+  h_51b7a781d7f2c3 3
+plugins/code/plugin.ts
+  h_51b7a781d7f2c3 5
+plugins/codex/package.json
+  h_51b7a781d7f2c3 3
+plugins/codex/plugin.ts
+  h_51b7a781d7f2c3 5
+plugins/essentials/package.json
+  h_51b7a781d7f2c3 3
+plugins/essentials/plugin.ts
+  h_51b7a781d7f2c3 6
+plugins/mcp/package.json
+  h_51b7a781d7f2c3 3
+plugins/mcp/plugin.ts
+  h_51b7a781d7f2c3 5
+plugins/sandbox/package.json
+  h_51b7a781d7f2c3 3
+plugins/sandbox/plugin.ts
+  h_51b7a781d7f2c3 5
+plugins/settings/package.json
+  h_51b7a781d7f2c3 3
+plugins/settings/plugin.ts
+  h_51b7a781d7f2c3 5
+scripts/test.ts
+  h_51b7a781d7f2c3 13
+scripts/versions.test.ts
+  h_51b7a781d7f2c3 1-47
+scripts/versions.ts
+  h_51b7a781d7f2c3 1-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fc9ff2a599682d76fb4b8b65c89bd11f4b69785d",
+  "prompts": {},
+  "humans": {
+    "h_51b7a781d7f2c3": {
+      "author": "JustKira <shighgamerhg@gmail.com>"
+    }
+  }
+}
