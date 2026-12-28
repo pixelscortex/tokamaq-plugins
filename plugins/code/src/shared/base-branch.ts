@@ -16,3 +16,12 @@ export function baseRefName(ref: string): string {
   const { branch, origin } = parseBase(ref);
   return `refs/${origin ? "remotes/origin" : "heads"}/${branch}`;
 }
+
+/**
+ * Every ref that holds a saved base's finished work. The branch on this computer may not have
+ * been pulled since its copy on origin moved on, so that copy counts as the base too.
+ */
+export function baseRefNames(ref: string): string[] {
+  const { branch } = parseBase(ref);
+  return [...new Set([baseRefName(ref), baseRefName(onOrigin(branch))])];
+}
