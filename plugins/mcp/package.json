@@ -9,6 +9,7 @@
     "@noble/hashes": "2.0.1"
   },
   "scripts": {
+    "prebuild": "bun bundle-client.ts",
     "test": "bun test tests --path-ignore-patterns 'tests/window/**' && bun ../../node_modules/vitest/vitest.mjs run --config tests/window/vitest.config.ts"
   }
 }

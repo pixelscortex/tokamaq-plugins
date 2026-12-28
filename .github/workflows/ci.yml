@@ -1,0 +1,56 @@
+name: CI
+
+# Lint, builds, types and unit tests. The server and browser suites start real
+# Tokamaq binaries and run locally: see "Tests" in README.md.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          path: tokamaq-plugins
+          persist-credentials: false
+      # A change that needs both repositories uses the same branch name in each.
+      - name: Choose the Tokamaq branch
+        id: tokamaq
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          ref=main
+          if git ls-remote --exit-code --heads https://github.com/pixelscortex/tokamaq "refs/heads/$BRANCH" >/dev/null; then
+            ref=$BRANCH
+          fi
+          echo "Building against Tokamaq $ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: pixelscortex/tokamaq
+          ref: ${{ steps.tokamaq.outputs.ref }}
+          path: tokamaq
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@ecf28ddc73e819eb6fa29df6b34ef8921c743461 # v2.1.3
+        with:
+          bun-version: 1.4.4 # .prototools
+      - name: Install dependencies
+        run: |
+          (cd tokamaq && bun install --frozen-lockfile)
+          (cd tokamaq-plugins && ./setup.sh)
+      - name: Check
+        working-directory: tokamaq-plugins
+        run: scripts/ci.sh
