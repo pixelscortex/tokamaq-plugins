@@ -205,6 +205,7 @@ class Turn {
           cancelKill();
           await this.#start(resume);
         } else if (frame.type === "result") {
+          if (frame.origin?.kind === "task-notification" && !this.stopping) continue;
           try {
             const done = this.#result(frame, reports, permissions.cancelSent, resume);
             if (done) return compacted ? { ...done, compacted } : done;

@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
+import type { CallerActionContext } from "@tokamaq/sdk";
 import { ASK_FOR_TURN, type Run, type TurnAnswer } from "@tokamaq/sdk/agent-turn";
 import { recordedLines } from "../../../tests/support/recorded-lines";
 import { ReplyEvents } from "../src/server/events";
 import { Permissions } from "../src/server/permissions";
 import { MissingSession, ReplySession, replyDisposition, replyResult, reportFrame } from "../src/server/reply";
+import { turn } from "../src/server/turn";
 import { parse, type Json } from "../src/server/wire";
 
 const lines = (name: string) => recordedLines(import.meta.dir, "claude-" + name);
@@ -98,6 +100,40 @@ test("Claude distinguishes a resumed session, missing session and a new reply wi
   const history = await decode("history");
   expect(history.sessions).toEqual(["b8e8347d-3dfe-4df7-a2e2-501951905e66"]);
   expect(history.text).toBe("TIDAL");
+});
+
+test("Claude waits for the prompt's reply when a background task finishes on resume", async () => {
+  const sessionId = "resumed";
+  const writes: Json[] = [];
+  const text: string[] = [];
+  const usage: Parameters<Run["usage"]>[0][] = [];
+  async function* stdout() {
+    yield JSON.stringify({ type: "system", subtype: "task_notification", status: "stopped", reason: "unfinished_at_resume" });
+    yield JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: writes[0].request_id } });
+    yield JSON.stringify({
+      type: "result", subtype: "success", origin: { kind: "task-notification" }, session_id: sessionId,
+      result: "", num_turns: 0, usage: { input_tokens: 0, output_tokens: 0 },
+    });
+    yield JSON.stringify({ ...writes[1], isReplay: true });
+    yield JSON.stringify({
+      type: "result", subtype: "success", session_id: sessionId, result: "Status OK",
+      usage: { input_tokens: 42, output_tokens: 3 },
+    });
+  }
+  const ctx = {
+    proc: () => ({
+      stdout: stdout(), stderr: [], exited: Promise.resolve(0),
+      write: (line: string) => writes.push(JSON.parse(line)), closeInput() {}, stop() {},
+    }),
+  } as unknown as CallerActionContext;
+  const run = {
+    sessionId, prompt: "Status?", history: [], onSteer() {}, onStop() {},
+    text: (value: string) => text.push(value),
+    usage: (value: (typeof usage)[number]) => usage.push(value),
+  } as unknown as Run;
+  expect(await turn(ctx, run)).toEqual({ sessionId });
+  expect(text).toEqual(["Status OK"]);
+  expect(usage).toEqual([{ inputTokens: 42, outputTokens: 3 }]);
 });
 
 test("Claude reports thinking, tool transitions, task updates and a helper without leaking child tool calls", async () => {
