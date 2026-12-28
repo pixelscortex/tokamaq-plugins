@@ -2,7 +2,7 @@ import { definePlugin } from "@tokamaq/sdk";
 
 export default definePlugin({
   id: "sandbox",
-  version: "0.2.0",
+  version: "0.3.0",
   name: "Sandbox",
   description: "Run a thread in a disposable sandbox.",
   optional: ["code"],

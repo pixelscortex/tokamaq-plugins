@@ -7,26 +7,26 @@
     },
     "plugins/agent-proxy": {
       "name": "agent-proxy",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "dependencies": {
         "@noble/hashes": "2.0.1",
       },
     },
     "plugins/ai": {
       "name": "ai",
-      "version": "0.1.1",
+      "version": "0.2.0",
     },
     "plugins/ai-profiles": {
       "name": "ai-profiles",
-      "version": "0.1.0",
+      "version": "0.2.0",
     },
     "plugins/antigravity": {
       "name": "antigravity",
-      "version": "0.1.0",
+      "version": "0.2.0",
     },
     "plugins/brainstorm": {
       "name": "brainstorm",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "prosemirror-commands": "1.7.3",
         "prosemirror-history": "1.5.3",
@@ -39,18 +39,18 @@
     },
     "plugins/chat": {
       "name": "chat",
-      "version": "0.3.1",
+      "version": "0.4.0",
       "dependencies": {
         "@tanstack/markdown": "1.2.1",
       },
     },
     "plugins/claude": {
       "name": "claude",
-      "version": "0.1.0",
+      "version": "0.2.0",
     },
     "plugins/code": {
       "name": "code",
-      "version": "0.1.1",
+      "version": "0.3.0",
       "dependencies": {
         "@lumis-sh/lumis": "0.10.13",
         "@lumis-sh/themes": "0.4.9",
@@ -73,18 +73,18 @@
     },
     "plugins/codex": {
       "name": "codex",
-      "version": "0.1.0",
+      "version": "0.2.0",
     },
     "plugins/essentials": {
       "name": "essentials",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "unpdf": "2.1.0",
       },
     },
     "plugins/mcp": {
       "name": "mcp",
-      "version": "0.1.2",
+      "version": "0.2.0",
       "dependencies": {
         "@modelcontextprotocol/client": "2.4.0",
         "@noble/ciphers": "2.4.0",
@@ -93,14 +93,14 @@
     },
     "plugins/sandbox": {
       "name": "sandbox",
-      "version": "0.1.0",
+      "version": "0.3.0",
       "dependencies": {
         "@noble/ciphers": "2.4.0",
       },
     },
     "plugins/settings": {
       "name": "settings",
-      "version": "0.1.0",
+      "version": "0.2.0",
     },
   },
   "packages": {
