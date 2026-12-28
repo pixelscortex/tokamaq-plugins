@@ -277,7 +277,6 @@ export function folderPrefix(root: string, path: string): string {
 
 const MAX_NEW_FILE_BYTES = 100_000_000;
 
-// Code sync applies the same limit in its version tree builder.
 async function maxFileBytes(ctx: CallerActionContext): Promise<number> {
   const override = await ctx.env("TOKAMAQ_SYNC_MAX_FILE_BYTES").catch(() => null) ?? "";
   const bytes = Number(override);

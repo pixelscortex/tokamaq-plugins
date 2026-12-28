@@ -6,7 +6,7 @@ import { api as chat } from "../../plugins/chat/src/server/_generated/api.ts";
 import { api as code } from "../../plugins/code/src/server/_generated/api.ts";
 import { signedIn } from "./signed-in.mjs";
 import { beginPublished, finish, installOutputClient, publish } from "./turn-functions.mjs";
-import { git, until } from "./code-sync-support.mjs";
+import { git, until } from "./driver-helpers.mjs";
 import { rpc } from "../support/mcp-fixtures.mjs";
 import { redact } from "../runner/solo/tool-activity.mjs";
 import { cleanScratch } from "../support/scratch.mjs";

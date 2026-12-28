@@ -17,7 +17,6 @@ export const crossThreadQueries: ReadonlySet<string> = new Set([
   "ai/threads:statuses",
   "code/worktree-data:otherLocations",
   "code/worktree-data:pending",
-  "code-sync/versions:heads",
 ]);
 
 // Reserve these namespaces for sign-in and device services, even when a

@@ -1,9 +1,0 @@
-{
-  "name": "code-sync",
-  "private": true,
-  "type": "module",
-  "version": "0.1.2",
-  "scripts": {
-    "test": "bun ../../node_modules/vitest/vitest.mjs run tests"
-  }
-}

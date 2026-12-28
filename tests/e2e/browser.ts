@@ -75,7 +75,7 @@ for (const id of ["chat", "ai"]) {
 }
 for (const [directory, ids] of [
   [plugins, ["code", "basic-auth"]],
-  [env.TOKAMAQ_E2E_EXTRA_PLUGINS, ["claude", "codex", "antigravity", "code-sync", "mcp", "settings", "agent-proxy", "ai-profiles", "sandbox", "brainstorm", "essentials"]],
+  [env.TOKAMAQ_E2E_EXTRA_PLUGINS, ["claude", "codex", "antigravity", "mcp", "settings", "agent-proxy", "ai-profiles", "sandbox", "brainstorm", "essentials"]],
 ] as const) {
   for (const id of ids) {
     const source = pluginSource(id);

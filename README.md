@@ -3,10 +3,10 @@
 The official plugins monorepo for [Tokamaq](https://github.com/pixelscortex/tokamaq).
 The app ships with no plugins: it loads whatever builds are in its **plugins folder**.
 The desktop defaults are `chat`, `ai`, `code`, `claude`, `codex`, `antigravity`
-and `mcp`. Agent Proxy, AI Profiles Code Sync, and [Sandbox](workers/sandbox/README.md) are opt-in.
+and `mcp`. Agent Proxy, AI Profiles and [Sandbox](workers/sandbox/README.md) are opt-in.
 
 For the API v2 launch set, follow the [stopped-copy upgrade and recovery guide](scripts/migration/README.md)
-before replacing existing builds. Code Sync is outside that migration.
+before replacing existing builds.
 
 ## Set up
 
@@ -170,10 +170,6 @@ runner removes it on success and prints its path on failure.
 - `agent-routing`: Runner host isolation, incompatible providers, reloads and crash recovery with no CLI.
 - `agent-proxy-server`: sign-in, company management and proxy requests against the Runner and cloud server builds.
 - `ai-profiles-server`: profile management and persistence against both server builds.
-- `code-sync`: records the creator’s Git base, clones or adopts member copies, and runs turns in those copies.
-- `code-sync-story`: follows one thread across three Runners and tests copy, transfer and turn interruptions.
-- `code-sync-random`: checks version trees, hand edits and convergence after seeded edits and Runner interruptions. Set `SEED` to replay a run, or `ROUNDS=200` for a longer run.
-- `code-sync-measure` (opt-in): measures catch-up for many files and large packs, including before a turn.
 - `starter`: loads all eight plugins and stores a Chat message in a fresh installation.
 - `chat-schema`: upgrades the legacy Chat schema and reads the original assistant message after restart.
 - `measure-linux-memory` (opt-in, Linux only): samples idle Runner plugin host memory from `/proc`.
