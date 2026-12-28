@@ -3,9 +3,9 @@ import { For, Match, Show, Switch, createEffect, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { isFailure, type Id, type MachineFailure, type ResultOf, type TokamaqClient } from "@tokamaq/sdk";
 import { useClient } from "@tokamaq/sdk/client";
-import { FileName, Icon, Row, ScrollArea } from "@tokamaq/ui";
+import { Button, FileName, Icon, Row, ScrollArea, icons } from "@tokamaq/ui";
 import { api } from "../../server/_generated/api";
-import { turnsOf } from "../lib/changes";
+import { review, turnsOf } from "../lib/changes";
 import { fileCodeIcon } from "../lib/icons";
 import { Counts, filesLabel, minus, plus } from "./counts";
 
@@ -21,24 +21,8 @@ type Loaded =
 /** The most hunk lines the panel shows; the caller action cuts the diff there (`DIFF_LINE_LIMIT`). */
 const LINE_BUDGET = "3,000";
 
-/** The turn to show: the one asked for, or the latest turn that changed files. */
-async function load(client: TokamaqClient, threadId: Id<"threads">, turnId?: string): Promise<Loaded> {
-  const turns = await turnsOf(client, threadId, { fresh: true });
-  let turn = turns.find((candidate) => candidate.turnId === turnId);
-  // From the header's control: the counts are cheap to read, so find the turn with them first.
-  for (let index = turns.length - 1; !turnId && index >= 0; index--) {
-    const candidate = turns[index]!;
-    const change = await client.action(api.changes.forTurn, {
-      threadId,
-      turnId: candidate.turnId,
-      ranEarlier: [],
-    });
-    if (isFailure(change)) return unavailable(change);
-    if (change?.files) {
-      turn = candidate;
-      break;
-    }
-  }
+async function load(client: TokamaqClient, threadId: Id<"threads">, turnId: string): Promise<Loaded> {
+  const turn = (await turnsOf(client, threadId, { fresh: true })).find((candidate) => candidate.turnId === turnId);
   if (!turn) return { state: "none" };
   const diff = await client.action(api.changes.diff, { threadId, turnId: turn.turnId });
   if (isFailure(diff)) return unavailable(diff);
@@ -53,11 +37,11 @@ function unavailable(failure: MachineFailure): Loaded {
 }
 
 /**
- * The review panel in its simplest form (Paper "Coding · threads + review",
- * "Panel · review", without tabs or buttons): "Turn 3 · 4 files +86 −21",
- * the files with their counts, then plain diffs with no syntax colour.
+ * What one turn changed, from the snapshots before and after it, so later
+ * edits never show here: "Turn 3 · 4 files +86 −21", the files with their
+ * counts, then plain diffs with no syntax colour.
  */
-export function ReviewPanel(props: { threadId: Id<"threads">; turnId: string | undefined }): JSX.Element {
+export function ReviewPanel(props: { threadId: Id<"threads">; turnId: string }): JSX.Element {
   const client = useClient();
   const [loaded, setLoaded] = createSignal<Loaded>({ state: "loading" }, { ownedWrite: true });
   createEffect(
@@ -84,7 +68,7 @@ export function ReviewPanel(props: { threadId: Id<"threads">; turnId: string | u
       case "failed":
         return <Note>Couldn't read this turn's changes: {current.reason}</Note>;
       case "none":
-        return <Note>No turn in this thread has changed files yet.</Note>;
+        return <Note>This turn is no longer in the thread.</Note>;
       case "unsaved":
         return <Note>Turn {current.number}: this turn's code wasn't saved.</Note>;
       case "ready":
@@ -92,14 +76,17 @@ export function ReviewPanel(props: { threadId: Id<"threads">; turnId: string | u
     }
   };
   return (
-    <section aria-label="Review" class="flex min-h-0 flex-1 flex-col">
+    <section aria-label="Review" class="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {view()}
+      <div class="absolute end-2 top-2">
+        <Button variant="ghost" icon={icons.close} label="Close panel" onClick={() => review.set(undefined)} />
+      </div>
     </section>
   );
 }
 
 function Note(props: { children: JSX.Element }): JSX.Element {
-  return <p class="px-4 py-3 text-row text-ink-2">{props.children}</p>;
+  return <p class="py-3 ps-4 pe-12 text-row text-ink-2">{props.children}</p>;
 }
 
 function TurnReview(props: { number: number; diff: Diff }): JSX.Element {
@@ -107,7 +94,7 @@ function TurnReview(props: { number: number; diff: Diff }): JSX.Element {
     `Turn ${props.number} · ${filesLabel(props.diff.files.length)} ${plus(props.diff.added)} ${minus(props.diff.removed)}`;
   return (
     <>
-      <h2 aria-label={title()} class="flex h-12 shrink-0 items-center gap-2 ps-4 pe-2">
+      <h2 aria-label={title()} class="flex h-12 shrink-0 items-center gap-2 ps-4 pe-12">
         <span class="text-row font-medium text-ink">Turn {props.number}</span>
         <span class="text-row text-ink-2">· {filesLabel(props.diff.files.length)}</span>
         <Counts added={props.diff.added} removed={props.diff.removed} />

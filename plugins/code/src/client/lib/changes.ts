@@ -180,7 +180,7 @@ export function turnChanged(props: MessageProps): boolean {
   return !!change && (change.files > 0 || change.tracking !== null);
 }
 
-/** The review panel: open for one thread, on one turn, or on the latest changed turn. */
+/** The panel beside a thread: one turn's changes, or the thread's files when no turn is given. */
 export const review = state<{ readonly threadId: string; readonly turnId?: string } | undefined>(undefined);
 
 export function openReview(threadId: string, turnId?: string): void {

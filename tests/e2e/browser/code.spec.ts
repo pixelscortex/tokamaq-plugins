@@ -254,7 +254,7 @@ test("reopening Chat removes local snapshots of a thread deleted elsewhere", asy
   }
 });
 
-test("a turn's change card opens the files panel and the branch chip follows the branch", async ({
+test("a turn's change card opens that turn's changes, beside the files panel, and the branch chip follows the branch", async ({
   browser,
 }) => {
   const context = await browser.newContext();
@@ -318,9 +318,26 @@ test("a turn's change card opens the files panel and the branch chip follows the
     git("checkout", "--quiet", "-b", "feat/csv-export");
     await expect(page.getByRole("img", { name: "Branch feat/csv-export" })).toBeVisible();
 
+    // The review is the turn's own snapshots: what is written after the turn is not in it.
+    await writeFile(join(folder, "agent.txt"), "changed by hand later\n");
     await card.click();
+    const turnReview = page.getByRole("region", { name: "Review" });
+    const filesButton = page.getByRole("button", { name: "Files panel" });
+    await expect(turnReview.getByRole("heading", { name: "Turn 1 · 2 files +2 −1" })).toBeVisible();
+    await expect(turnReview.getByRole("article", { name: "Diff of README.md" })).toContainText("Export as PDF or CSV.");
+    await expect(turnReview).toContainText("written by the agent");
+    await expect(turnReview).not.toContainText("changed by hand later");
+    await expect(filesButton).toHaveAttribute("aria-pressed", "false");
+    await turnReview.getByRole("button", { name: "Close panel" }).click();
+    await expect(turnReview).toHaveCount(0);
+    await writeFile(join(folder, "agent.txt"), "written by the agent\n");
+
+    await card.click();
+    await expect(turnReview).toBeVisible();
+    await filesButton.click();
+    await expect(turnReview).toHaveCount(0);
     const panel = page.getByRole("region", { name: "Files" });
-    await expect(page.getByRole("button", { name: "Files panel" })).toHaveAttribute("aria-pressed", "true");
+    await expect(filesButton).toHaveAttribute("aria-pressed", "true");
     const readme = panel.getByRole("button", { name: "README.md Modified" });
     await expect(readme).toBeVisible();
     const divider = panel.getByRole("separator", { name: "Resize file explorer" });

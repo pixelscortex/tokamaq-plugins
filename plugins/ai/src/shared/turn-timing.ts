@@ -11,6 +11,12 @@ export const BEAT_MS = 10_000;
  * A slow agent in an open app keeps sending signs, so it is never interrupted.
  */
 export const SILENCE_MS = 45_000;
+/**
+ * How long a window waits for its Runner to take a queued message before it
+ * fails the message with the Runner's reason. Shorter than `SILENCE_MS`, after
+ * which the server would say the app was closed.
+ */
+export const RUNNER_WAIT_MS = 30_000;
 /** The reason an interrupted turn shows: "Interrupted · Tokamaq was closed". */
 export const CLOSED = "Tokamaq was closed";
 

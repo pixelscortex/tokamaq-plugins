@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { render } from "@solidjs/web";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { TokamaqClient, fail, type ClientTransport, type Id, type JsonValue } from "@tokamaq/sdk";
 import { ShortcutContext } from "@tokamaq/sdk/client";
 import { ClientContext } from "@tokamaq/sdk/solid";
@@ -24,9 +24,11 @@ function profileInfo(
     })),
   };
 }
-import { refreshAgents } from "../src/client/lib/agents";
+import { api, refreshAgents } from "../src/client/lib/agents";
 import { clearSignIn } from "../src/client/lib/managed";
 import { startTurn } from "../src/client/lib/turn";
+import { windowAction } from "../src/client/lib/window-actions";
+import { SILENCE_MS } from "../src/shared/turn-timing";
 import { AgentRow } from "../src/client/ui/agent-row";
 
 // The agent row on its own, with a stand-in client: the Runner answers
@@ -53,6 +55,9 @@ let creator: JsonValue = { id: "local", name: "Sam" };
 let canRun = true;
 let asked = 0;
 let hasMachine = true;
+/** Why the Runner refuses `run:turn` while it has no build of AI to run. */
+let refusesTurns = false;
+let failedQueued: JsonValue[] = [];
 let active: JsonValue = null;
 let queued: JsonValue = [];
 let shortcut: (() => void) | undefined;
@@ -77,6 +82,10 @@ function client(): TokamaqClient {
     mutation: async (name: string, args: JsonValue) => {
       mutations.push(name);
       if (name === "ai/turns:enqueue") return null;
+      if (name === "ai/turns:failQueued") {
+        failedQueued.push(args);
+        return null;
+      }
       if (name === "ai/choices:rememberModel") {
         remembered.push(args);
         return null;
@@ -107,6 +116,7 @@ function client(): TokamaqClient {
       if (name === "ai/run:steer") return { error: null };
       if (name === "ai/run:turn") {
         turnArgs.push(args as JsonValue);
+        if (refusesTurns) return fail("runnerCapabilityUnavailable", { pluginId: "ai", capability: "run:turn" });
         return (args.messageId === sent.messageId && runningHere) || { turnId, state: "done" };
       }
       if (name === "ai/agents:setClient") {
@@ -222,6 +232,8 @@ afterEach(() => {
   canRun = true;
   asked = 0;
   hasMachine = true;
+  refusesTurns = false;
+  failedQueued = [];
   active = null;
   queued = [];
   actions.length = 0;
@@ -506,6 +518,54 @@ test("a transient noMachine leaves Stop and steer usable and retries a ready que
   } finally {
     finish({ turnId, state: "stopped" });
     await sending;
+  }
+});
+
+const queuedHead = {
+  _id: "ai/turns:queued",
+  threadId: "chat/threads:queued",
+  messageId: "queued",
+  agent: { id: "solo", name: "Solo" },
+};
+const launches = () => actions.filter((name) => name === "ai/run:turn").length;
+
+test("a queued message the Runner refuses for now starts once the Runner can run it", async () => {
+  installed = [{ id: "solo", name: "Solo", info: ready }];
+  queued = [queuedHead];
+  refusesTurns = true;
+  const connection = client();
+  mount(threadId, connection);
+  await waitFor(() => expect(launches()).toBeGreaterThan(0));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const refusals = launches();
+
+  refusesTurns = false;
+  await refreshAgents(connection);
+  // Any action the Runner answers shows it is back.
+  await windowAction(connection, api.working.list, {});
+  await waitFor(() => expect(launches()).toBe(refusals + 1));
+  expect(failedQueued).toEqual([]);
+});
+
+test("a queued message the Runner never runs fails with that reason before the server calls the app closed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    installed = [{ id: "solo", name: "Solo", info: ready }];
+    queued = [queuedHead];
+    refusesTurns = true;
+    mount(threadId);
+    await vi.advanceTimersByTimeAsync(SILENCE_MS - 20_000);
+    const refusals = launches();
+    expect(refusals).toBeGreaterThan(0);
+    expect(failedQueued).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    // It tries once more before giving up.
+    expect(launches()).toBe(refusals + 1);
+    expect(failedQueued).toEqual([
+      { turnId: queuedHead._id, error: "This Runner can’t run this action. Reopen Tokamaq to connect its Runner." },
+    ]);
+  } finally {
+    vi.useRealTimers();
   }
 });
 

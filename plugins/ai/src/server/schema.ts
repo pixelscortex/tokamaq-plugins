@@ -295,6 +295,7 @@ export default schema({
     .index("by_threadId_startedAt", (f) => [f.threadId, f.startedAt])
     .index("by_threadId_state", (f) => [f.threadId, f.state])
     .index("by_threadId_state_startedAt", (f) => [f.threadId, f.state, f.startedAt])
+    .index("by_threadId_state_finishedAt", (f) => [f.threadId, f.state, f.finishedAt])
     .index("by_state", (f) => [f.state])
     .index("by_messageId", (f) => [f.messageId])
     .index("by_replyId", (f) => [f.replyId]).server(),

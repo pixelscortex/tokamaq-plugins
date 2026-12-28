@@ -10,6 +10,7 @@ import { branchOf, followBranch, openReview, review } from "../lib/changes";
 import { onRunner, rememberClient, useRunnerEpoch } from "../lib/runner";
 import { branchIcon, singleLayoutIcon, splitLayoutIcon } from "../lib/icons";
 import { FilesPanel } from "./files-panel";
+import { ReviewPanel } from "./review-panel";
 import { WorktreeRecovery } from "./worktree-recovery";
 
 /**
@@ -138,6 +139,8 @@ export function RepositoryChip(props: { name?: string; branch?: string | null; o
 export function ReviewToggle(props: HeaderProps): JSX.Element {
   const extraRepos = useQuery(api["repo-data"].list, () => ({ threadId: props.thread._id }));
   const open = () => review()?.threadId === props.thread._id;
+  /** A turn's review is open instead: "Files panel" goes to the files. */
+  const files = () => open() && !review()?.turnId;
   const available = () =>
     Boolean(branchOf(props.thread._id)) ||
     props.thread.folder?.kind === "chosen" ||
@@ -161,7 +164,7 @@ export function ReviewToggle(props: HeaderProps): JSX.Element {
           variant="ghost"
           icon={splitLayoutIcon}
           label="Files panel"
-          aria-pressed={open() ? "true" : "false"}
+          aria-pressed={files() ? "true" : "false"}
           onClick={() => openReview(props.thread._id)}
         />
       </div>
@@ -170,7 +173,8 @@ export function ReviewToggle(props: HeaderProps): JSX.Element {
 }
 
 /**
- * The Files panel in the shell's panel region while open on this header's thread.
+ * What is open on this header's thread, in the shell's panel region: one turn's
+ * changes from its change card, otherwise the Files panel.
  */
 export function ReviewPanelMount(props: HeaderProps): JSX.Element {
   const extraRepos = useQuery(api["repo-data"].list, () => ({ threadId: props.thread._id }));
@@ -182,7 +186,14 @@ export function ReviewPanelMount(props: HeaderProps): JSX.Element {
   return (
     <Show when={available() && review()?.threadId === props.thread._id}>
       <Region.Panel>
-        <FilesPanel threadId={props.thread._id} repositories={JSON.stringify(extraRepos()?.map((repo) => repo.path) ?? [])} />
+        <Show
+          when={review()?.turnId}
+          fallback={
+            <FilesPanel threadId={props.thread._id} repositories={JSON.stringify(extraRepos()?.map((repo) => repo.path) ?? [])} />
+          }
+        >
+          {(turnId) => <ReviewPanel threadId={props.thread._id} turnId={turnId()} />}
+        </Show>
       </Region.Panel>
     </Show>
   );
