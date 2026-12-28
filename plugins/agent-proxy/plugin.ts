@@ -2,7 +2,7 @@ import { definePlugin } from "@tokamaq/sdk";
 
 export default definePlugin({
   id: "agent-proxy",
-  version: "0.2.1",
+  version: "0.3.0",
   name: "Agent Proxy",
   permissions: [
     "env:TOKAMAQ_AGENT_PROXY_ADDRESSES",

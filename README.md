@@ -112,6 +112,11 @@ To publish, open **Actions → Release plugins → Run workflow**. Enter a new t
 (such as `v0.1.0-dev.1`) and choose the Tokamaq ref to build against (defaults to
 `main`).
 
+A plugin that changed since the last release needs a newer version, or the app
+will not offer it as an update. Set the same version in its `plugin.ts` and
+`package.json`. The workflow stops if one was missed; check first with
+`bun scripts/versions.ts <last tag>`.
+
 Once the app installer is available, install a release from Settings → Plugins →
 Install from GitHub.
 

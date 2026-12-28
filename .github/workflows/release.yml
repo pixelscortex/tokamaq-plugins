@@ -22,6 +22,8 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           path: tokamaq-plugins
+          # The version check compares with the last release.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -32,6 +34,11 @@ jobs:
       - uses: oven-sh/setup-bun@ecf28ddc73e819eb6fa29df6b34ef8921c743461 # v2.1.3
         with:
           bun-version: 1.4.4 # .prototools
+      - name: Check plugin versions
+        working-directory: tokamaq-plugins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/versions.ts "$(gh release view --json tagName --jq .tagName)"
       - name: Install Tokamaq dependencies
         working-directory: tokamaq
         run: bun install --frozen-lockfile

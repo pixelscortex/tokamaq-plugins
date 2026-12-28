@@ -1,7 +1,7 @@
 import { definePlugin } from "@tokamaq/sdk";
 export default definePlugin({
   id: "ai",
-  version: "0.1.1",
+  version: "0.2.0",
   name: "AI",
   description: "Agents in chat threads: the agent row, the agent contract and each turn.",
   depends: ["chat"],
