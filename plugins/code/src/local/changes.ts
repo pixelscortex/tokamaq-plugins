@@ -1,4 +1,4 @@
-import { baseRefName } from "../shared/base-branch";
+import { baseRefNames } from "../shared/base-branch";
 import type { CallerActionContext, Id } from "@tokamaq/sdk";
 import { readGit, readGitUntil, threadRefs, turnRefs, type Repository } from "./git";
 
@@ -328,11 +328,13 @@ export async function repoSummary(
 ): Promise<RepoSummary> {
   const { root } = repo;
   const one = (args: string[]) => readGit(ctx, root, args).then((lines) => lines[0]?.trim(), () => undefined);
-  const [branch, head, shared] = await Promise.all([
+  const [branch, head, bases] = await Promise.all([
     currentBranch(ctx, repo),
     one(["rev-parse", "HEAD"]),
-    base.ref === "HEAD" ? undefined : one(["merge-base", "HEAD", baseRefName(base.ref)]),
+    base.ref === "HEAD" ? [] : readGit(ctx, root, ["for-each-ref", "--format=%(refname)", ...baseRefNames(base.ref)]),
   ]);
+  // Given several refs, Git answers with the newest commit HEAD shares with any of them.
+  const shared = bases.length ? await one(["merge-base", "HEAD", ...bases]) : undefined;
   // After merging the base branch in, only this branch's own work counts.
   const from = shared ?? base.commit;
   const [stats, status] = await Promise.all([

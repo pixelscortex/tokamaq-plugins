@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { CallerActionContext } from "@tokamaq/sdk";
 import { expect, test } from "vitest";
+import { repoSummary } from "../src/local/changes";
 import { addWorktree, baseCommit, existingAncestor, inspectFolder, locateWorktree, matchesWorktree, removeWorktree, repairWorktree, repositoryDigest, restoreWorktree } from "../src/local/worktrees";
 import { worktreeSlug, worktreeTarget } from "../src/shared/worktree-path";
 
@@ -193,4 +194,38 @@ test("finding a worktree parent stops after the filesystem root", async () => {
   })).rejects.toThrow("filesystem root is unavailable");
   expect(new Set(checked).size).toBe(checked.length);
   expect(checked.at(-1)).toMatch(/^(?:[a-z]:)?[/\\]$/i);
+});
+
+test("a thread's counts leave out work that origin has and the local base branch does not", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "worktree-stale-base-")));
+  const repo = join(root, "repo");
+  const commit = async (name: string, text: string) => {
+    await writeFile(join(repo, name), text);
+    git(repo, "add", name);
+    git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", name);
+    return git(repo, "rev-parse", "HEAD");
+  };
+  try {
+    await mkdir(repo);
+    git(repo, "init", "-b", "main");
+    const base = { ref: "main", commit: await commit("first.txt", "1\n") };
+    const summary = () => repoSummary(ctx, { root: repo, prefix: "" }, base);
+    git(repo, "checkout", "-b", "work");
+    const upstream = await commit("upstream.txt", "1\n2\n3\n");
+    // Nothing is known of origin: all of it is this thread's work.
+    expect(await summary()).toMatchObject({ added: 3, merged: false });
+
+    // The thread took in what origin has; main here was never pulled.
+    git(repo, "update-ref", "refs/remotes/origin/main", upstream);
+    expect(await summary()).toMatchObject({ added: 0, removed: 0, merged: true });
+    await commit("own.txt", "1\n");
+    expect(await summary()).toMatchObject({ added: 1, removed: 0, merged: false });
+
+    // The other way round: main here is ahead of origin.
+    git(repo, "update-ref", "refs/remotes/origin/main", base.commit);
+    git(repo, "update-ref", "refs/heads/main", upstream);
+    expect(await summary()).toMatchObject({ added: 1, removed: 0, merged: false });
+  } finally {
+    await clear(root);
+  }
 });
