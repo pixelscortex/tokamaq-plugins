@@ -152,9 +152,11 @@ Drawn from the page "Flow · AI turns & delegation (proposal)" (Paper file
   opens every step follow.
 - **Live thinking**: while the agent's latest output is thinking, the last
   ~320 characters of it (cut at a word, after its latest headline) show as two
-  lines under the head, the newest words fainter and the oldest dissolving at
-  the top. The server keeps `thinkingMs` (thinking stretches between reports,
-  at most 5 s each, ended by text or a step) and `lastOutput`.
+  lines under the head, both fully visible with no fade at the top, the newest
+  words fainter. Short text starts on the first line; longer text drops whole
+  lines from the top. The same for every agent. The server keeps `thinkingMs`
+  (thinking stretches between reports, at most 5 s each, ended by text or a
+  step) and `lastOutput`.
 - **Summary line** (ended): "Thought 14s · 6 actions · 2 delegated" in
   `text-label`, the first part in `ink-2`, the total time on the right; it
   opens to the whole thinking and every step, read only while open.
