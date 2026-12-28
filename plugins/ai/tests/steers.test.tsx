@@ -213,7 +213,7 @@ test("work done before a steer closes above it; only later work is below", async
   expect(root.querySelector("[aria-label=Usage]")).toBeNull();
 });
 
-test("a command still running when the steer came stays above it", async () => {
+test("a command still running when the steer came is what the one live head waits for", async () => {
   exchanges = [{ assistant: "", user: "Check the cache", createdAt: 60_000, mark }];
   turn = {
     _id: "t" as Turn["_id"], state: "running", startedAt: 0, segmented: true, pendingSteer: "Check the cache",
@@ -223,11 +223,11 @@ test("a command still running when the steer came stays above it", async () => {
   };
   const root = mount(both, "");
   await screen.findByText("Check the cache");
-  const text = root.textContent!;
-  expect(text.indexOf("pnpm build")).toBeGreaterThan(-1);
-  expect(text.indexOf("pnpm build")).toBeLessThan(text.indexOf("Check the cache"));
-  expect(root.querySelector("[data-part=live-head]")!.textContent).toContain("Working");
-  expect(root.querySelector("[data-part=live-head]")!.textContent).not.toContain("pnpm build");
+  const head = root.querySelector("[data-part=live-head]")!;
+  expect(head.textContent).toContain("Waiting forpnpm build");
+  expect(root.textContent!.split("pnpm build")).toHaveLength(2);
+  expect(root.querySelector("[data-part=closed-work]")!.textContent).toBe("5 actions1m 0s");
+  expect(root.querySelectorAll('[data-slot="status-icon"]')).toHaveLength(1);
 });
 
 test("a finished steered reply keeps each message's work with it", async () => {

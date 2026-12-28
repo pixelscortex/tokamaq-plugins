@@ -166,9 +166,10 @@ Drawn from the page "Flow · AI turns & delegation (proposal)" (Paper file
   simply appears.
 - **Steers**: a steer closes the work above it. The steps, thinking, helpers and
   delegated tasks from before it settle into a summary line under that
-  message's text, with that stretch's own time; a step still running stays
-  there as one row. Below the steer the agent's header and the live head start
-  over ("Working"), and only new steps join them. The live head keeps the
+  message's text, with that stretch's own time. Below the steer the agent's
+  header and the live head start over ("Working"), and only new steps join them.
+  While a step from before the steer still runs, the live head says "Waiting for"
+  and names it, so it has one spinner, never a second one above the steer. The live head keeps the
   whole turn's clock. Steers recorded before this kept no position for their
   work, so those replies still show it all at the end.
 - **Step names**: the same for every agent. Codex reads and searches through

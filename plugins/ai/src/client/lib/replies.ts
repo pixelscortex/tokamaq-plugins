@@ -167,8 +167,10 @@ export function thought(ms: number | undefined): string {
  * "Running · pnpm build", "Waiting · on Codex 6.3 Astra", "Needs you · to
  * approve a deploy"). Read in this order: a question, a Stop, the step in
  * progress, children still working, then what the agent reported last.
+ * A step that began before the last steer (`carried`) is what the steer waits
+ * on, so it reads "Waiting for · pnpm build".
  */
-export function liveHead(turn: Turn): {
+export function liveHead(turn: Turn, carried = false): {
   status: "running" | "needs-you";
   verb: string;
   detail?: string;
@@ -186,6 +188,7 @@ export function liveHead(turn: Turn): {
   if (turn.stoppingAt !== undefined) return { status: "running", verb: "Stopping" };
   const step = turn.current;
   if (step && step.type === "tool" && step.kind !== "other") {
+    if (carried) return waitingFor(step);
     const { verb, detail } = doingParts(step);
     return { status: "running", verb, detail, mono: true };
   }
@@ -197,6 +200,7 @@ export function liveHead(turn: Turn): {
       detail: `on ${open.map((task) => childName(task)).join(" and ")}`,
     };
   if (step) {
+    if (carried) return waitingFor(step);
     const { verb, detail } = doingParts(step);
     return { status: "running", verb, detail };
   }
@@ -204,6 +208,12 @@ export function liveHead(turn: Turn): {
     return { status: "running", verb: "Thinking", ...(turn.thinkingHeadline && { detail: turn.thinkingHeadline }) };
   if (turn.lastOutput === "text") return { status: "running", verb: "Writing" };
   return { status: "running", verb: "Working" };
+}
+
+/** A described command by its sentence, any other step by what it acts on. */
+function waitingFor(step: NonNullable<Turn["current"]>) {
+  const about = saidOf(step);
+  return { status: "running" as const, verb: "Waiting for", detail: about ?? step.title, mono: !about };
 }
 
 /**
